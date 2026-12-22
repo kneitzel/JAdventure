@@ -1,0 +1,15 @@
+{
+  "colors": {
+    "primary": "#58253b",
+    "border": "#632652",
+    "accent": "#ffbf62"
+  },
+  "texture": "",
+  "groups": {
+    "glove": [
+      {"shape": "ball", "paint": "primary", "points": [0, 0, 0, 9, 9, 9]},
+      {"shape": "ball", "paint": "primary", "points": [0, -5, -4, 6, 6, 5]},
+      {"shape": "rod", "paint": "border", "points": [0, 3, 0, 0, 6, 0, 8.5]}
+    ]
+  }
+}

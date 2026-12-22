@@ -1,0 +1,21 @@
+#!/bin/bash
+# Install only the reviewed JDK in the current user's JAdventure directory.
+set -euo pipefail
+[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "macOS arm64 required" >&2; exit 1; }
+parent="$HOME/.local/share/jadventure"
+target="$parent/temurin-25.0.5.1+2"
+mkdir -p "$parent"
+if [[ ! -e "$target" && ! -L "$target" ]]; then
+    work=$(mktemp -d "$parent/.install.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$work/jdk.tar.gz" \
+      'https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz'
+    (cd "$work" && echo '248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b  jdk.tar.gz' | shasum -a 256 -c -)
+    tar -xf "$work/jdk.tar.gz" -C "$work"
+    codesign --verify --deep --strict "$work/jdk-25.0.5.1+2"
+    mv "$work/jdk-25.0.5.1+2" "$target"
+fi
+codesign --verify --deep --strict "$target"
+export JADV_JAVA_HOME="$target/Contents/Home"
+. "$(dirname "$0")/../.mvn/temurin.sh"
+"$JAVA_HOME/bin/java" -version

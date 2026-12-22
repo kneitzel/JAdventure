@@ -1,0 +1,4 @@
+{
+  "west": {"typeId":"shield","position":{"x":16.2,"y":15},"respawnSeconds":3},
+  "east": {"typeId":"shield","position":{"x":18.8,"y":15}}
+}

@@ -1,0 +1,28 @@
+JAdventure 0.1-SNAPSHOT / macOS arm64 / private review
+
+Keep the accompanying sources directory beside the server and client.
+The original third-party sources corresponding to the 100 server libraries
+are in sources/libraries/ in the companion directory. The supplied
+sources/libraries.tsv maps each binary to a source JAR and SHA-256.
+Extract a source JAR as a ZIP file. Original source headers and license
+terms remain in force. No account or network is needed for these copies.
+
+The following covered code is available in source form under EPL 2.0.
+See EPL-2.0-and-alternative.txt and the original LICENSE and NOTICE files.
+For Jakarta Annotation, EL, Interceptor, JSON, Transaction and Parsson use
+the EPL 2.0 option wherever that choice is offered. Preserve Apache 2.0
+for Apache-only files. Jakarta CDI, Lang Model and Inject use Apache 2.0.
+
+Vert.x 4.5.36: preserve EPL 2.0 for the authorization code listed in
+vertx-epl.tsv in vertx-auth-common and vertx-web. The affected source files
+and their copyright and contributor notices are in the matching archives.
+For files permitting a choice between Apache and EPL use Apache 2.0.
+This also applies to the copied Vert.x portions in Quarkus, including
+ForwardedParser and the Jackson adapters. Do not remove individual notices.
+The transformed code listed in changes.txt is separate from the original
+JARs. The two transformed Vert.x classes are from vertx-core, outside the
+EPL-only authorization code. Retain the source archives and this statement.
+
+No warranty or liability is assumed on behalf of any contributor.
+No commercial support, trademark license or endorsement is implied.
+This is a local review candidate. A stand-alone binary lacks this source set.

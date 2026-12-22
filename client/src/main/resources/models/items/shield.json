@@ -1,0 +1,39 @@
+{
+  "colors": {
+    "primary": "#235299",
+    "accent": "#ffbc48",
+    "edge": "#193e80"
+  },
+  "texture": "",
+  "groups": {
+    "held": [
+      {"shape": "mesh", "paint": "primary", "points": [0, 0, -16, -24, -21, -9, 0, -30, -9], "triangles": [0, 1, 2]},
+      {"shape": "rod", "paint": "accent", "points": [-24, -21, -9, 0, -30, -9, 2.8]},
+      {"shape": "ball", "paint": "accent", "points": [-24, -21, -9, 3, 3, 3]},
+      {"shape": "mesh", "paint": "primary", "points": [0, 0, -16, 0, -30, -9, 24, -21, -9], "triangles": [0, 1, 2]},
+      {"shape": "rod", "paint": "accent", "points": [0, -30, -9, 24, -21, -9, 2.8]},
+      {"shape": "ball", "paint": "accent", "points": [0, -30, -9, 3, 3, 3]},
+      {"shape": "mesh", "paint": "primary", "points": [0, 0, -16, 24, -21, -9, 21, 8, -9], "triangles": [0, 1, 2]},
+      {"shape": "rod", "paint": "accent", "points": [24, -21, -9, 21, 8, -9, 2.8]},
+      {"shape": "ball", "paint": "accent", "points": [24, -21, -9, 3, 3, 3]},
+      {"shape": "mesh", "paint": "edge", "points": [0, 0, -16, 21, 8, -9, 0, 32, -9], "triangles": [0, 1, 2]},
+      {"shape": "rod", "paint": "accent", "points": [21, 8, -9, 0, 32, -9, 2.8]},
+      {"shape": "ball", "paint": "accent", "points": [21, 8, -9, 3, 3, 3]},
+      {"shape": "mesh", "paint": "edge", "points": [0, 0, -16, 0, 32, -9, -21, 8, -9], "triangles": [0, 1, 2]},
+      {"shape": "rod", "paint": "accent", "points": [0, 32, -9, -21, 8, -9, 2.8]},
+      {"shape": "ball", "paint": "accent", "points": [0, 32, -9, 3, 3, 3]},
+      {"shape": "mesh", "paint": "edge", "points": [0, 0, -16, -21, 8, -9, -24, -21, -9], "triangles": [0, 1, 2]},
+      {"shape": "rod", "paint": "accent", "points": [-21, 8, -9, -24, -21, -9, 2.8]},
+      {"shape": "ball", "paint": "accent", "points": [-21, 8, -9, 3, 3, 3]},
+      {"shape": "mesh", "paint": "accent", "points": [0, -22, -18, 6, -6, -18, 17, -2, -18, 5, 2, -18, 0, 20, -18, -5, 2, -18, -17, -2, -18, -6, -6, -18, 0, -2, -20], "triangles": [8, 0, 1, 8, 1, 2, 8, 2, 3, 8, 3, 4, 8, 4, 5, 8, 5, 6, 8, 6, 7, 8, 7, 0]},
+      {"shape": "ball", "paint": "#de4144", "points": [0, -2, -21, 5, 5, 3]}
+    ]
+  },
+  "anchors": {
+    "off": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  }
+}

@@ -1,0 +1,53 @@
+.root {
+    -fx-font-family: "Avenir Next";
+    -fx-font-size: 14;
+    -fx-background-color: radial-gradient(center 50% 40%, radius 68%, #386058, #142f31 75%, #112628);
+}
+.label { -fx-text-fill: #fff3d4; }
+.button {
+    -fx-background-color: #244343; -fx-text-fill: #f9edd4; -fx-font-weight: bold;
+    -fx-background-radius: 8; -fx-padding: 10 14; -fx-cursor: hand;
+}
+.button:hover { -fx-background-color: #385e55; }
+.button:pressed { -fx-translate-y: 1; }
+.button:active, .primary { -fx-background-color: #ffce75; -fx-text-fill: #263533; }
+.button:active:hover, .primary:hover { -fx-background-color: #ffe4a3; }
+.button:active .glyph { -fx-stroke: #243834; }
+.glyph { -fx-stroke: #f6cc79; -fx-fill: transparent; -fx-stroke-width: 1.8; -fx-stroke-line-join: round; -fx-stroke-line-cap: round; }
+.name, .zone, .title, .section { -fx-font-family: "Georgia"; -fx-font-weight: bold; }
+.title { -fx-font-size: 40; }
+.zone { -fx-font-size: 20; }
+.name { -fx-font-size: 25; }
+.section { -fx-font-size: 18; }
+.gold { -fx-font-weight: bold; -fx-text-fill: #ffce75; }
+.badge, .bar, .zoom, .feedback, .entrance {
+    -fx-background-color: #102a2bf5; -fx-background-radius: 13;
+    -fx-border-color: #ddad6177; -fx-border-width: 1; -fx-border-radius: 13;
+    -fx-effect: dropshadow(gaussian, #14251f46, 16, 0, 0, 5);
+}
+.entrance { -fx-padding: 32 40 22 40; -fx-background-color: #102a2b; }
+.profile { -fx-font-size: 16; }
+.text-field { -fx-text-fill: #f6efd8; -fx-padding: 11; -fx-background-radius: 8; -fx-background-color: #234340; }
+.text-field:focused { -fx-background-color: #ffce75, #234340; -fx-background-insets: 0,1; }
+.badge { -fx-padding: 11 16; }
+.zoom { -fx-padding: 4; }
+.zoom .button { -fx-padding: 4 11; -fx-font-size: 19; }
+.bar { -fx-padding: 7; }
+.feedback { -fx-font-weight: bold; -fx-padding: 7 15; -fx-font-size: 13; }
+.sheet { -fx-background-color: linear-gradient(to bottom,#1c3e3b,#112c2e 42%,#0e2326); -fx-border-color: #dfc48266 transparent transparent #dfc48266; -fx-border-width: 0 0 0 1; }
+.medallion { -fx-background-color: radial-gradient(center 50% 38%, radius 70%, #466958,#254a43); -fx-background-radius: 52; -fx-border-radius: 52; -fx-border-color: #e2bd7099; }
+.online { -fx-text-fill: #9cdeab; -fx-font-size: 12; }
+.muted, .slot, .quiet { -fx-text-fill: #b6ccc3; -fx-font-size: 13; }
+.quiet { -fx-background-color: transparent; -fx-padding: 6 0; -fx-graphic-text-gap: 9; }
+.slot { -fx-font-size: 10; }
+.item { -fx-font-size: 12; -fx-font-weight: bold; }
+.piece { -fx-background-color: #274643; -fx-padding: 5 7; -fx-min-height: 45; -fx-background-radius: 8; }
+.vacant { -fx-background-color: #193435; -fx-border-color: #78968a40; -fx-border-radius: 8; }
+.vacant .glyph, .quiet .glyph { -fx-stroke: #9bb9a8; }
+.change { -fx-padding: 7 8; -fx-font-size: 11; -fx-background-color: #143033; -fx-text-fill: #ffda8b; }
+.loot, .hero, .actor { -fx-font-size: 12; -fx-font-weight: bold; -fx-padding: 2 8; -fx-background-radius: 7; -fx-background-color: #12282add; }
+.loot { -fx-background-color: #352c21db; -fx-text-fill: #ffe4a1; }
+.loot:near { -fx-background-color: #ffcf74; -fx-text-fill: #233834; }
+.hero { -fx-background-color: #10392ae6; -fx-text-fill: #ddffb0; }
+
+.inventory, .inventory > .viewport { -fx-background-color: transparent; -fx-padding: 0; }

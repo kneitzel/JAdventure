@@ -1,0 +1,19 @@
+[user]
+title = "Playing JAdventure"
+lang = "en"
+contents = "docs/USER_GUIDE.md"
+
+[operator]
+title = "Operations manual"
+lang = "en"
+contents = "docs/OPERATIONS.md"
+
+[developer]
+title = "Developer guide"
+lang = "en"
+contents = "docs/DEVELOPMENT.md"
+
+[specification]
+title = "Local game specification"
+lang = "en"
+chapters = ["docs/SPECIFICATION.md"]

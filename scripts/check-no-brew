@@ -1,0 +1,33 @@
+#!/bin/bash
+# Test a relocated application and the server in a fresh macOS profile.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. .mvn/temurin.sh
+work=$(mktemp -d "$PWD/client/target/no-brew-XXXXXX")
+mkdir "$work/home"
+echo "Evidence: $work"
+app="$work/Moved JAdventure.app"
+ditto "${1:-client/target/app/JAdventure.app}" "$app"
+python3 scripts/check-macos.py "$app"
+policy='(version 1)(allow default)(deny file-read* (subpath "/opt/homebrew") (subpath "/usr/local"))'
+for base in /opt/homebrew /usr/local; do
+    if [[ -d "$base" ]]; then
+        if sandbox-exec -p "$policy" /bin/ls "$base" > /dev/null 2>"$work/denied.log"; then
+            echo "Sandbox did not block $base" >&2
+            exit 1
+        fi
+        grep -Ei 'operation not permitted|denied|nicht erlaubt' "$work/denied.log"
+    fi
+done
+env -i HOME="$work/home" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+    JADV_JAVA_HOME="$JAVA_HOME" JADV_TEST_SERVER="${2:-server/target/quarkus-app}" JADV_TEST_APP="$app" JADV_TEST_PORT="${JADV_TEST_PORT:-21789}" \
+    sandbox-exec -p "$policy" /usr/bin/env JADV_TRACE_LIBRARIES=1 \
+    JAVA_TOOL_OPTIONS="-Duser.home=\"$work/home\"" /bin/bash scripts/check-play >"$work/play.log" 2>&1 || {
+    tail -25 "$work/play.log"; exit 1; }
+logs=$(sed -n 's/^Nachweise in //p' "$work/play.log")
+for log in "$logs/mira.log" "$logs/server.log" "$work/play.log"; do
+    grep -q 'dyld\[' "$log"
+    if grep -E '/opt/homebrew/|/usr/local/' "$log"; then exit 1; fi
+done
+grep '^OK: two JavaFX clients' "$work/play.log"
+echo "OK: no Homebrew access"

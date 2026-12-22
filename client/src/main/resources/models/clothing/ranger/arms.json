@@ -1,0 +1,20 @@
+{
+  "colors": {
+    "primary": "#20874c",
+    "border": "#0c4b35",
+    "accent": "#f8be50"
+  },
+  "texture": "",
+  "groups": {
+    "sleeve": [
+      {"shape": "rod", "paint": "primary", "points": [0, -12, 0, 0, 12, 0, 8.5]}
+    ],
+    "bracer": [
+      {"shape": "rod", "paint": "border", "points": [0, -12, 0, 0, 12, 0, 8.2]},
+      {"shape": "rod", "paint": "accent", "points": [0, -4, 0, 0, -1, 0, 9]}
+    ],
+    "elbow": [
+      {"shape": "ball", "paint": "border", "points": [0, 0, 0, 9, 9, 9]}
+    ]
+  }
+}

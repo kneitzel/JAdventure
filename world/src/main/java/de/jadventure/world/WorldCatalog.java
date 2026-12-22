@@ -1,0 +1,276 @@
+package de.jadventure.world;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.MapData;
+import org.jadv.protocol.Obstacle;
+import org.jadv.protocol.Point;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Local authoring format. Builds each map once and resolves all references before activation.
+ * @param levels immutable resolved definitions
+ */
+public record WorldCatalog(Map<String,LevelDefinition> levels) {
+    /** Retain the activated snapshot independently of subsequent edits. */
+    public WorldCatalog {
+        levels = Map.copyOf(levels);
+        if (levels.isEmpty()) throw new IllegalArgumentException("Keine Level");
+    }
+
+    /** Opens the server's data file without loading any classes or external assets.
+     * @param file trusted local JSON
+     * @return validated catalog
+     */
+    public static WorldCatalog load(Path file) {
+        return read(file).resolve();
+    }
+
+    /** Reads editable authoring records, retaining layout and anchor references.
+     * @param file trusted local JSON
+     * @return source to resolve before use
+     */
+    public static Source read(Path file) {
+        try {
+            Source source = Game.JSON.readerFor(Source.class)
+                    .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                    .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT).readValue(file.toFile());
+            if (source == null) throw new IllegalArgumentException("Leere Weltdatei");
+            return source;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Welt nicht lesbar: " + file, e);
+        }
+    }
+
+    /** Chooses a level by stable ID.
+     * @param id level key
+     * @return resolved level
+     */
+    public LevelDefinition level(String id) { return require(levels, id, "Level"); }
+
+    /** Resolves a named reference with a useful diagnostic.
+     * @param entries definitions
+     * @param key local reference
+     * @param kind description
+     * @param <T> referenced data type
+     * @return resolved value
+     */
+    private static <T> T require(Map<String,T> entries, String key, String kind) {
+        if (key == null || key.isBlank() || entries.get(key) == null) {
+            throw new IllegalArgumentException(kind + " fehlt: " + key);
+        }
+        return entries.get(key);
+    }
+
+    /** Reusable patch in its own coordinate system.
+     * @param rows terrain symbols
+     * @param obstacles local solid scenery
+     * @param items optional item sites with local coordinates
+     */
+    public record Part(List<String> rows, List<Obstacle> obstacles,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String,ItemSpawn> items) {
+        /** Freeze the collections, including optional sites on older templates. */
+        public Part {
+            if (rows.isEmpty()) throw new IllegalArgumentException("Leeres Bauteil");
+            rows = List.copyOf(rows);
+            obstacles = List.copyOf(obstacles);
+            items = items==null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(items));
+            if (items.size()>ItemStock.MAX_GROUND) throw new IllegalArgumentException("Zu viele Fundstücke");
+            new MapData(rows.getFirst().length(), rows.size(), obstacles, rows);
+        }
+
+        /** Creates a terrain-only template.
+         * @param rows terrain symbols
+         * @param obstacles local solid scenery
+         */
+        public Part(List<String> rows, List<Obstacle> obstacles) {
+            this(rows,obstacles,Map.of());
+        }
+
+        /** Check sites even on unused parts. Drafts may be incomplete while painting.
+         * @throws IllegalArgumentException if a site cannot be used
+         */
+        public void validateSites() {
+            if (items.isEmpty()) return;
+            var ground = new Navigation(new MapData(rows.getFirst().length(), rows.size(), obstacles, rows),0,List.of());
+            items.forEach((key, site) -> {
+                if (key.isBlank() || site==null) throw new IllegalArgumentException("Ungültige Fundstelle");
+                Point p=site.position();
+                if (!ground.canMove(p,p)) throw new IllegalArgumentException("Gesperrter Fundort: " + key);
+            });
+        }
+    }
+
+    /** Expanded content shared by scenarios on one map.
+     * @param map terrain without item markers
+     * @param items independent sites per layout slot
+     */
+    private record Assembly(MapData map, Map<String,ItemSpawn> items) {}
+
+    /** Unexpanded terrain.
+     * @param layout rows of template names
+     * @param anchors named points in assembled world coordinates
+     */
+    public record Plan(List<List<String>> layout, Map<String,Point> anchors) {
+        /** Stamps equally sized patches, preserving local offsets and fractional coordinates.
+         * @param parts template library
+         * @return dense raster and translated circles
+         */
+        Assembly assemble(Map<String,Part> parts) {
+            if (anchors == null || layout == null) throw new IllegalArgumentException("Unvollständige Karte");
+            if (layout.isEmpty() || layout.getFirst().isEmpty()) throw new IllegalArgumentException("Leere Karte");
+            int columns = layout.getFirst().size();
+            var first = require(parts,layout.getFirst().getFirst(),"Bauteil");
+            int w = first.rows().getFirst().length(), h = first.rows().size();
+            if (columns > 64/w || layout.size() > 64/h) throw new IllegalArgumentException("Karte zu groß");
+            var rows = new ArrayList<String>();
+            var circles = new ArrayList<Obstacle>();
+            var items = new HashMap<String,ItemSpawn>();
+            for (var strip : layout) {
+                if (strip.size() != columns) throw new IllegalArgumentException("Lücke im Layout");
+                int y = rows.size();
+                for (int j=0; j<h; j++) rows.add("");
+                for (int i=0; i<columns; i++) {
+                    var part = require(parts, strip.get(i), "Bauteil");
+                    if (part.rows().size()!=h || part.rows().getFirst().length()!=w) {
+                        throw new IllegalArgumentException("Unterschiedliche Bauteilgrößen");
+                    }
+                    for (int j=0; j<h; j++) rows.set(y+j, rows.get(y+j) + part.rows().get(j));
+                    for (var entry : part.items().entrySet()) {
+                        var site = entry.getValue();
+                        var p = site.position();
+                        String id = "part/" + i + "/" + y/h + "/" + entry.getKey();
+                        items.put(id,new ItemSpawn(site.typeId(),new Point(i*w+p.x(),y+p.y()),site.respawnSeconds()));
+                        if (items.size()>ItemStock.MAX_GROUND) throw new IllegalArgumentException("Zu viele Fundstellen");
+                    }
+                    for (Obstacle o : part.obstacles()) {
+                        circles.add(new Obstacle(o.kind(), i*w + o.x(), y + o.y(), o.radius()));
+                    }
+                }
+            }
+            int width = w*columns;
+            anchors.forEach((key, p) -> {
+                if (key.isBlank() || !(p.x()>=0 && p.x()<width && p.y()>=0 && p.y()<rows.size())) {
+                    throw new IllegalArgumentException("Ungültiger Kartenpunkt: " + key);
+                }
+            });
+            return new Assembly(new MapData(width,rows.size(),circles,rows),Map.copyOf(items));
+        }
+
+        /** Resolves a point on this map.
+         * @param key anchor key
+         * @return world position
+         */
+        Point at(String key) { return require(anchors,key,"Kartenpunkt"); }
+    }
+
+    /** Loot placement.
+     * @param typeId catalog type
+     * @param at anchor
+     * @param respawnSeconds optional delay
+     */
+    public record Offer(String typeId, String at, Long respawnSeconds) {}
+
+    /** Fixed object placement.
+     * @param at anchor
+     * @param kind local model key or null for invisible objects
+     * @param radius ground radius
+     * @param visible render the object
+     * @param blocksMovement include in swept collision and pickup checks
+     */
+    public record Placement(String at, String kind, double radius,
+                             @JsonProperty(required=true) boolean visible,
+                             @JsonProperty(required=true) boolean blocksMovement) {}
+
+    /** Level-specific contents.
+     * @param title public label
+     * @param map terrain name
+     * @param starts actor anchors
+     * @param spawns named offers
+     * @param objects independent solid and decorative objects
+     */
+    public record Level(String title, String map, Map<String,String> starts,
+                         Map<String,Offer> spawns, Map<String,Placement> objects) {
+        /** Converts author references to immutable game data.
+         * @param key level key
+         * @param plan referenced plan
+         * @param terrain assembled terrain
+         * @return definition for all instances of this level
+         */
+        LevelDefinition resolve(String key, Plan plan, Assembly terrain) {
+            var positions = new HashMap<String,Point>();
+            if (title == null || starts == null || spawns == null || objects == null) {
+                throw new IllegalArgumentException("Unvollständiges Level: " + key);
+            }
+            starts.forEach((actor, at) -> positions.put(actor, plan.at(at)));
+            var offers = new HashMap<>(terrain.items());
+            spawns.forEach((id, offer) -> {
+                if (offers.containsKey(id)) throw new IllegalArgumentException("Doppelte Fundstellen-ID: " + id);
+                offers.put(id,new ItemSpawn(offer.typeId(),plan.at(offer.at()),offer.respawnSeconds()));
+            });
+            var placed = new HashMap<String,LevelDefinition.PlacedObject>();
+            objects.forEach((id, obj) -> {
+                Point p = plan.at(obj.at());
+                String kind = obj.visible() ? obj.kind() : "hidden";
+                var shape = new Obstacle(kind, p.x(), p.y(), obj.radius());
+                placed.put(id, new LevelDefinition.PlacedObject(shape, obj.visible(), obj.blocksMovement()));
+            });
+            return new LevelDefinition(key,title,map,terrain.map(),positions,offers,placed);
+        }
+    }
+
+    /** Root of one local world file.
+     * @param schema authoring version
+     * @param parts reusable parts
+     * @param maps plans
+     * @param levels level scenarios
+     */
+    public record Source(int schema, Map<String,Part> parts, Map<String,Plan> maps, Map<String,Level> levels) {
+        /** Materializes all maps once before resolving level references.
+         * @return complete snapshot
+         */
+        public WorldCatalog resolve() {
+            if (parts == null || maps == null || levels == null) {
+                throw new IllegalArgumentException("Welt benötigt parts, maps und levels");
+            }
+            if (schema != 1) throw new IllegalArgumentException("Unbekanntes Weltformat");
+            var terrain = new HashMap<String,Assembly>();
+            if (parts.keySet().stream().anyMatch(String::isBlank)) {
+                throw new IllegalArgumentException("Leere Bauteil-ID");
+            }
+            parts.forEach((id, part) -> {
+                if (part==null) throw new IllegalArgumentException("Fehlendes Bauteil: " + id);
+                try {
+                    part.validateSites();
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException("Bauteil " + id + " · " + ex.getMessage(),ex);
+                }
+            });
+            maps.forEach((id, plan) -> {
+                if (!id.matches("[a-z0-9-]{1,48}")) throw new IllegalArgumentException("Ungültige Karten-ID: " + id);
+                terrain.put(id, plan.assemble(parts));
+            });
+            var resolved = new HashMap<String,LevelDefinition>();
+            levels.forEach((id, level) -> {
+                try {
+                    resolved.put(id, level.resolve(id, require(maps,level.map(),"Karte"), terrain.get(level.map())));
+                } catch (IllegalArgumentException ex) {
+                    throw new IllegalArgumentException("Level " + id + " · " + ex.getMessage(), ex);
+                }
+            });
+            return new WorldCatalog(resolved);
+        }
+    }
+}

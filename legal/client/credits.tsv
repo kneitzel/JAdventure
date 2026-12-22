@@ -1,0 +1,8 @@
+coordinate	file	terms	sha256
+com.fasterxml.jackson.core:jackson-annotations:2.21	jackson-annotations-2.21.jar	The Apache Software License, Version 2.0	53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b
+com.fasterxml.jackson.core:jackson-core:2.21.8	jackson-core-2.21.8.jar	The Apache Software License, Version 2.0	604ef7765013daf5cde192e40bc4c8412c4ca93f4aaf7bf8e9a62fad1e1026bb
+com.fasterxml.jackson.core:jackson-databind:2.21.8	jackson-databind-2.21.8.jar	The Apache Software License, Version 2.0	ad77f2285717e2f34c319d988b7c85783a47d0b33f33a501d1fcbf196e61bbaa
+org.openjfx:javafx-base:27.0.1.1	javafx-base-27.0.1.1-mac-aarch64.jar	GPLv2+CE	db1954b79b9152df4562864489f9a901b9bdd7abb4d647ae13f66a45a2789537
+org.openjfx:javafx-controls:27.0.1.1	javafx-controls-27.0.1.1-mac-aarch64.jar	GPLv2+CE	b0ffde4e9ae3b0eccc128e7d293b7cebbdd4f7dd41cd6f72197ba2d5968eac5c
+org.openjfx:javafx-graphics:27.0.1.1	javafx-graphics-27.0.1.1-mac-aarch64.jar	GPLv2+CE	a8bcd1f316a71359506764165f78f84210bf0e852d0612234fb335b452866c88
+org.openjfx:javafx-swing:27.0.1.1	javafx-swing-27.0.1.1-mac-aarch64.jar	GPLv2+CE	df725208ca502c15c3c3583d7ae78d782e124df58e5da47d07c8380d6b55877e

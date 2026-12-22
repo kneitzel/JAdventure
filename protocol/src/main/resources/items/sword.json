@@ -1,0 +1,8 @@
+{
+  "id": "sword",
+  "name": "Einhandschwert",
+  "slots": [
+    "main"
+  ],
+  "modelId": "sword"
+}

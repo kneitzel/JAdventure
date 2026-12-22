@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "parts": {
+    "wiese": {
+      "rows": ["ggggg", "ggggg", "ggggg", "ggggg", "ggggg"],
+      "obstacles": []
+    },
+    "wald": {
+      "rows": ["ggggg", "ggggg", "ggggg", "ggggg", "ggggg"],
+      "obstacles": [
+        {"kind": "pine", "x": 1.5, "y": 1.4, "radius": 0.72},
+        {"kind": "pine", "x": 3.6, "y": 2.8, "radius": 0.91},
+        {"kind": "rock", "x": 2.0, "y": 3.7, "radius": 0.52}
+      ]
+    },
+    "lichtung": {
+      "rows": ["ggggg", "ggggg", "ggggg", "ggggg", "ggggg"],
+      "obstacles": [
+        {"kind": "stump", "x": 1.3, "y": 3.1, "radius": 0.56},
+        {"kind": "pine", "x": 3.5, "y": 1.3, "radius": 0.84}
+      ]
+    },
+    "weg": {
+      "rows": ["ggggg", "ggggg", "wwwww", "ggggg", "ggggg"],
+      "obstacles": []
+    },
+    "fluss": {
+      "rows": ["g~~~g", "g~~~g", "g~~~g", "g~~~g", "g~~~g"],
+      "obstacles": []
+    },
+    "bruecke": {
+      "rows": ["g~~~g", "g===g", "w===w", "g===g", "g~~~g"],
+      "obstacles": []
+    }
+  },
+  "maps": {
+    "ufer": {
+      "layout": [
+        ["wald", "lichtung", "wald", "fluss", "wiese", "wald"],
+        ["wiese", "wald", "lichtung", "fluss", "wiese", "lichtung"],
+        ["weg", "weg", "weg", "bruecke", "weg", "weg"],
+        ["wald", "lichtung", "wald", "fluss", "lichtung", "wald"]
+      ],
+      "anchors": {
+        "west": {"x": 9, "y": 12.5},
+        "sued": {"x": 8, "y": 14.5},
+        "horst": {"x": 22.5, "y": 5},
+        "mitte": {"x": 12.5, "y": 12.5},
+        "schild": {"x": 21.5, "y": 12.5},
+        "wegweiser": {"x": 15, "y": 10.3}
+      }
+    }
+  },
+  "levels": {
+    "gesperrt": {
+      "title": "Mühlenweg · Sperre",
+      "map": "ufer",
+      "starts": {"Robin": "west", "Mira": "sued", "Drache": "horst"},
+      "spawns": {"beute": {"typeId": "shield", "at": "schild", "respawnSeconds": 5}},
+      "objects": {
+        "pfahl": {"at": "wegweiser", "kind": "marker", "radius": 0.45, "visible": true, "blocksMovement": true},
+        "schranke": {"at": "mitte", "radius": 1.15, "visible": false, "blocksMovement": true}
+      }
+    },
+    "frei": {
+      "title": "Mühlenweg · Freie Fahrt",
+      "map": "ufer",
+      "starts": {"Robin": "west", "Mira": "sued", "Drache": "horst"},
+      "spawns": {"beute": {"typeId": "shield", "at": "schild", "respawnSeconds": 5}},
+      "objects": {
+        "pfahl": {"at": "wegweiser", "kind": "marker", "radius": 0.45, "visible": true, "blocksMovement": true}
+      }
+    }
+  }
+}

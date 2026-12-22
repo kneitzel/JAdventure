@@ -1,0 +1,19 @@
+{
+  "colors": {
+    "primary": "#184936",
+    "border": "#0c4b35",
+    "accent": "#f8be50"
+  },
+  "texture": "",
+  "groups": {
+    "thigh": [
+      {"shape": "rod", "paint": "primary", "points": [0, -12, 0, 0, 12, 0, 9]}
+    ],
+    "shin": [
+      {"shape": "rod", "paint": "border", "points": [0, -12, 0, 0, 12, 0, 9]}
+    ],
+    "knee": [
+      {"shape": "ball", "paint": "primary", "points": [0, 0, 0, 9, 10, 10]}
+    ]
+  }
+}

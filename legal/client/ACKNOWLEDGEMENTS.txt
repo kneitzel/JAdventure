@@ -1,0 +1,21 @@
+JAdventure / client / macOS arm64 / local test build
+This software is based in part on the work of the Independent JPEG Group.
+OpenJFX 27.0.1.1 (Oracle and contributors) supplies JavaFX base, controls,
+graphics and Swing. See javafx/ for the original licensing material, including
+third-party notices. The list includes platform-specific material.
+Eclipse Temurin 25.0.5.1+2 (Eclipse Adoptium, Oracle and contributors)
+supplies the linked OpenJDK runtime and jpackage launcher. The bundled
+FreeType component uses the GPL v2 option, with additional MIT notices.
+See Temurin-NOTICE.txt for project and trademark information.
+The runtime contains selected modules and was linked and signed locally.
+JAdventure is independent of the runtime and toolkit vendors. Preserve all module notices under runtime/Contents/Home/legal/.
+Jackson (FasterXML and contributors) provides JSON support. Retain all original
+META-INF notices, including FastDoubleParser, fast_float and Schubfach.
+See shared/ for the JAdventure license and the Apache License.
+No redistribution clearance. Corresponding sources and native inputs require
+separate review before delivery.
+
+The unmodified upstream archives supplied in sources/runtime/ contain
+OpenJDK 25.0.5.1+2, the matching Temurin build scripts and OpenJFX 27.0.1.1.
+The application launcher and standard icon originate in jdk.jpackage.
+Use of the vendor names identifies the components only.
