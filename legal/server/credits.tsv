@@ -1,0 +1,101 @@
+coordinate	file	terms	sha256
+com.fasterxml.jackson.core:jackson-annotations:2.21	jackson-annotations-2.21.jar	The Apache Software License, Version 2.0	53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b
+com.fasterxml.jackson.core:jackson-core:2.21.8	jackson-core-2.21.8.jar	The Apache Software License, Version 2.0	604ef7765013daf5cde192e40bc4c8412c4ca93f4aaf7bf8e9a62fad1e1026bb
+com.fasterxml.jackson.core:jackson-databind:2.21.8	jackson-databind-2.21.8.jar	The Apache Software License, Version 2.0	ad77f2285717e2f34c319d988b7c85783a47d0b33f33a501d1fcbf196e61bbaa
+com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.21.8	jackson-datatype-jdk8-2.21.8.jar	The Apache Software License, Version 2.0	a7b796d0ec9d0a8d5cb683a01f2a70638dc968444c66031ed366b0ab70911d84
+com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.8	jackson-datatype-jsr310-2.21.8.jar	The Apache Software License, Version 2.0	63a0854504aa90ed8f34f891aaa5259f9bd622bac115323559a38abdc1e81632
+com.fasterxml.jackson.module:jackson-module-parameter-names:2.21.8	jackson-module-parameter-names-2.21.8.jar	The Apache Software License, Version 2.0	e85e512d196bb3cc0a7c86ec98d4e22998e81dc84021cb02064eec1c5ce88bed
+io.netty:netty-buffer:4.1.140.Final	netty-buffer-4.1.140.Final.jar	Apache License, Version 2.0	d79b3012f1cce4052cf18a89132a839019807e52c4db21bb5bc34e6e3a5248fc
+io.netty:netty-codec:4.1.140.Final	netty-codec-4.1.140.Final.jar	Apache License, Version 2.0	80d2ea6050ec628464c3beea6549a09544e4c19fd7579543e1a658e1caae7e41
+io.netty:netty-codec-dns:4.1.140.Final	netty-codec-dns-4.1.140.Final.jar	Apache License, Version 2.0	665cda522d815ebe99c542be694f692ce7cad13d2df2e31712b10f260ba180ed
+io.netty:netty-codec-haproxy:4.1.140.Final	netty-codec-haproxy-4.1.140.Final.jar	Apache License, Version 2.0	c0e93e7051d7a9886b260cf428b31fde942f4137dcf3eae0b42f5df1a29767fc
+io.netty:netty-codec-http:4.1.140.Final	netty-codec-http-4.1.140.Final.jar	Apache License, Version 2.0	8d8fc6746f2db2aad9339e7001a8c8b254ede3b47e0440cdef9df19af100d61f
+io.netty:netty-codec-http2:4.1.140.Final	netty-codec-http2-4.1.140.Final.jar	Apache License, Version 2.0	2bceb360c9dd7e6299caa005d742d92afb85cd3d0ccb28a0a0dd35876e783c48
+io.netty:netty-codec-socks:4.1.140.Final	netty-codec-socks-4.1.140.Final.jar	Apache License, Version 2.0	3e314ab2a8f9d2b1d7f03e1c61d01a2ff741756368aa7f69355c858c803b6205
+io.netty:netty-common:4.1.140.Final	netty-common-4.1.140.Final.jar	Apache License, Version 2.0	298e6c4ac1e01362c8be9db30728b8ab4c93e32fd5d916bbe15170df6321b97c
+io.netty:netty-handler:4.1.140.Final	netty-handler-4.1.140.Final.jar	Apache License, Version 2.0	ed825f76a081de170ce6224f5a1807846db86236f4943394a7e7a1a379c41bf9
+io.netty:netty-handler-proxy:4.1.140.Final	netty-handler-proxy-4.1.140.Final.jar	Apache License, Version 2.0	7f0548d5bf28a798452d02fd1d247326a7ecd60a257bc06ad5d83d1adb8cdb23
+io.netty:netty-resolver:4.1.140.Final	netty-resolver-4.1.140.Final.jar	Apache License, Version 2.0	02513f495dcb4400b4b9df700c462b831c7efa3f2d0515c7ede496fb8852cc92
+io.netty:netty-resolver-dns:4.1.140.Final	netty-resolver-dns-4.1.140.Final.jar	Apache License, Version 2.0	9ecc45643673e9cfeec87119d5dd7756dccc6320d82f77154f59c0759ce62ea5
+io.netty:netty-tcnative-classes:2.0.85.Final	netty-tcnative-classes-2.0.85.Final.jar	The Apache Software License, Version 2.0	3c1bcba8d80d7002277effe67509979b3a7bd22341bab276b946837f0b76f831
+io.netty:netty-transport:4.1.140.Final	netty-transport-4.1.140.Final.jar	Apache License, Version 2.0	bfb7a296c1dceaeee706e1330ecf1cb324b32badb68098f70b663717aacfe8b0
+io.netty:netty-transport-native-unix-common:4.1.140.Final	netty-transport-native-unix-common-4.1.140.Final.jar	Apache License, Version 2.0	612226327f45efc42fe9e7864c0115d8a3f7281aea8c554afc1fc40d9a41d554
+io.quarkus.arc:arc:3.40.2.1	arc-3.40.2.1.jar	Apache License, Version 2.0	e7b0efadf61526295f6ec0b1843f0631e96da56acc4989fef1dff5214bf36b68
+io.quarkus:quarkus-arc:3.40.2.1	quarkus-arc-3.40.2.1.jar	The Apache Software License, Version 2.0	47b4deb3053451f3c335c9735738f9a58000eb527c07649e0ea1ad90d25573a8
+io.quarkus:quarkus-bootstrap-runner:3.40.2.1	quarkus-bootstrap-runner-3.40.2.1.jar	Apache License, Version 2.0	9d11233a54f9a3a6821403217e052a82f0319152158b9053cfe75caa34984279
+io.quarkus:quarkus-classloader-commons:3.40.2.1	quarkus-classloader-commons-3.40.2.1.jar	Apache License, Version 2.0	a006556d039bf7ac6fb8d78d085f51e57ea42a49ee6d745ee8a6336b70c1886f
+io.quarkus:quarkus-core:3.40.2.1	quarkus-core-3.40.2.1.jar	The Apache Software License, Version 2.0	535dfb908151f3aa9b196ca455825e6bca18b66c4e60cc2bb10b12e37cf96a63
+io.quarkus:quarkus-credentials:3.40.2.1	quarkus-credentials-3.40.2.1.jar	The Apache Software License, Version 2.0	765266963351225ece59e1cc9e0e3224b34a10729a7acb5e79db071a7fe518d3
+io.quarkus:quarkus-development-mode-spi:3.40.2.1	quarkus-development-mode-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	97bc6e4275233aa6ee94acbaff4e94f0b69508cf8d3fb6eb299098cb098b1946
+io.quarkus:quarkus-fs-util:1.4.2	quarkus-fs-util-1.4.2.jar	Apache License, Version 2.0	a6034133b21de4e3aee4bc9e250f8416abfbdc0c86e6e0737f766415c3866169
+io.quarkus:quarkus-jackson:3.40.2.1	quarkus-jackson-3.40.2.1.jar	The Apache Software License, Version 2.0	abfc56a67f11e169ed242b6292eab278f96319577550d78908f92344b195c4bb
+io.quarkus:quarkus-mutiny:3.40.2.1	quarkus-mutiny-3.40.2.1.jar	The Apache Software License, Version 2.0	13142838b13ab305d008530987e7a6b9bcdeea3b540f2a78a12557e529df8117
+io.quarkus:quarkus-netty:3.40.2.1	quarkus-netty-3.40.2.1.jar	The Apache Software License, Version 2.0	232be543cf5d63f8614306098ada9eced061776d992296720a5d4bf72fb95b62
+io.quarkus:quarkus-security-runtime-spi:3.40.2.1	quarkus-security-runtime-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	28288bde006b4c822a415d7a8a69645a6271680344dd555b3d82972da8581b01
+io.quarkus:quarkus-smallrye-context-propagation:3.40.2.1	quarkus-smallrye-context-propagation-3.40.2.1.jar	The Apache Software License, Version 2.0	a394bed979b592424f3ce5d0a6bea891f53f9d3c796da3f8b73fd26d241d5459
+io.quarkus:quarkus-tls-registry:3.40.2.1	quarkus-tls-registry-3.40.2.1.jar	The Apache Software License, Version 2.0	bacfc92572b25fdff4101e8ccc49c8af23bcf805dc1c9d435da3951d32832b78
+io.quarkus:quarkus-tls-registry-spi:3.40.2.1	quarkus-tls-registry-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	2a1304ebc357cfb8795469a785be35632164fb990c2d36cb9eb366fe3402fed7
+io.quarkus:quarkus-value-registry:3.40.2.1	quarkus-value-registry-3.40.2.1.jar	Apache License, Version 2.0	59e51786470895330130ce86572c16ba43157c44363d15dc11ec113703a558dd
+io.quarkus:quarkus-vertx:3.40.2.1	quarkus-vertx-3.40.2.1.jar	The Apache Software License, Version 2.0	32f46fd79606dc0a1797a8718dd0dc510efb801aff1d2835ada18f7059b14bc9
+io.quarkus:quarkus-vertx-http:3.40.2.1	quarkus-vertx-http-3.40.2.1.jar	The Apache Software License, Version 2.0	086d9a45a312c3b9cce462b24c2273c2446d124f69e9672fd7c8b6922a294b31
+io.quarkus:quarkus-vertx-latebound-mdc-provider:3.40.2.1	quarkus-vertx-latebound-mdc-provider-3.40.2.1.jar	The Apache Software License, Version 2.0	cf2883d46ab33ab0597916c8ca80cd2ffc5eb0d1c3d4d8ad9144291b1e623752
+io.quarkus:quarkus-virtual-threads:3.40.2.1	quarkus-virtual-threads-3.40.2.1.jar	The Apache Software License, Version 2.0	d6113589d3bf6672a4a0d347198e25fa929d906c0d6f340750960d3873b7b6e5
+io.quarkus:quarkus-websockets-next:3.40.2.1	quarkus-websockets-next-3.40.2.1.jar	The Apache Software License, Version 2.0	8e7ccf0f21914bdc3bb0d16875790574786ea47b125a1072665d50944213d5d5
+io.quarkus:quarkus-websockets-next-kotlin:3.40.2.1	quarkus-websockets-next-kotlin-3.40.2.1.jar	The Apache Software License, Version 2.0	42e3d1319027a20fb16233c04e7e349a1aad4740eed392f4a579c1c3b1335095
+io.quarkus:quarkus-websockets-next-spi:3.40.2.1	quarkus-websockets-next-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	a1611f79875ec47cbac91298ca90d82d1aa183563f1415569f114ada20cd873a
+io.quarkus.security:quarkus-security:2.3.2	quarkus-security-2.3.2.jar	The Apache Software License, Version 2.0	9176a0e5b88d7b29ab28b5137d5702d44a248da3d7e7fa80f1b89d4ec64f929a
+io.quarkus.vertx.utils:quarkus-vertx-utils:3.40.2.1	quarkus-vertx-utils-3.40.2.1.jar	Apache License, Version 2.0	54217b5895cc3a269a5b21586e236801fa022b178d90bbb2c56ed130a152e250
+io.smallrye.certs:smallrye-private-key-pem-parser:0.9.4	smallrye-private-key-pem-parser-0.9.4.jar	Apache License 2.0	2444ab1430505d1a8a9f6c9797fba60e14948bfe27cf8c98ae012c37bf768c15
+io.smallrye.common:smallrye-common-annotation:2.19.0	smallrye-common-annotation-2.19.0.jar	Apache License, Version 2.0	a29ef5d8ed9e306ed683a4d680bb1c03f89c41196aa0a41c95eb0dda8e81e346
+io.smallrye.common:smallrye-common-classloader:2.19.0	smallrye-common-classloader-2.19.0.jar	Apache License, Version 2.0	868c3fcb738281b2b360ba706b9074b674ee6c697d971a52bd77f4099ba2fd5c
+io.smallrye.common:smallrye-common-constraint:2.19.0	smallrye-common-constraint-2.19.0.jar	Apache License, Version 2.0	4454a2f32caeadb47cf6f0565c667f64c21facbee959cf15bcfc8ec8755c471a
+io.smallrye.common:smallrye-common-cpu:2.19.0	smallrye-common-cpu-2.19.0.jar	Apache License, Version 2.0	845825ee711b0e0511c2cd12430680b767c6ee69e60d6b32bb90befd52420927
+io.smallrye.common:smallrye-common-expression:2.19.0	smallrye-common-expression-2.19.0.jar	Apache License, Version 2.0	27863f0441acd0b003536f63ddfd40f9f8c02f16d97d1fd1e9f616d683541aaa
+io.smallrye.common:smallrye-common-function:2.19.0	smallrye-common-function-2.19.0.jar	Apache License, Version 2.0	c78f2661e82821d3ac7153b88bec4aaec375e041aae261832e5e5f4ac17f4800
+io.smallrye.common:smallrye-common-io:2.19.0	smallrye-common-io-2.19.0.jar	Apache License, Version 2.0	33d549ed88eb279926706a894459f8fc4ad8a23b1eb01b01b4c72d3e723da877
+io.smallrye.common:smallrye-common-net:2.19.0	smallrye-common-net-2.19.0.jar	Apache License, Version 2.0	f3d1be529e43214df263f29703dec41bc9b8d1bd0a4af8678166814ae2da5a96
+io.smallrye.common:smallrye-common-os:2.19.0	smallrye-common-os-2.19.0.jar	Apache License, Version 2.0	ac12ba8e86119ebd0a3b14d1053a3b6a4722f63978e9c718fb1ffcbbd4e3a3b5
+io.smallrye.common:smallrye-common-ref:2.19.0	smallrye-common-ref-2.19.0.jar	Apache License, Version 2.0	56b3173ab124b82559fe6f16bfcbefbe7f904c0e53d2507bb2e3606b43d6d1de
+io.smallrye.common:smallrye-common-search:2.19.0	smallrye-common-search-2.19.0.jar	Apache License, Version 2.0	973738a728d8efac3c0ab75d3a54236ce5f9c435b4b4a2f9bc0f16a0c46001ff
+io.smallrye.common:smallrye-common-vertx-context:2.19.0	smallrye-common-vertx-context-2.19.0.jar	Apache License, Version 2.0	2c3d3326bab62064e7120ad6c1e4f99e267176b2efd74a44b3ab2cd5aa5c69d6
+io.smallrye.config:smallrye-config:3.17.2	smallrye-config-3.17.2.jar	Apache License, Version 2.0	d93d4fec79674f67391c44fc995c61209ef72e816b0fc40ffd631ab883310c14
+io.smallrye.config:smallrye-config-common:3.17.2	smallrye-config-common-3.17.2.jar	Apache License, Version 2.0	ebbb7b03044580440f63788cb743664749e7169b8eb382b3cfc44a4fb328bb85
+io.smallrye.config:smallrye-config-core:3.17.2	smallrye-config-core-3.17.2.jar	Apache License, Version 2.0	092050099d3144bcc64b33165b3c2b7d25a519808d3c7618a6e1c1debcc0d832
+io.smallrye.reactive:mutiny:3.3.0	mutiny-3.3.0.jar	Apache License, Version 2.0	468035abda56638307e8dad7d4be3bd818b05725f0559140b32e087be017b83f
+io.smallrye.reactive:mutiny-smallrye-context-propagation:3.3.0	mutiny-smallrye-context-propagation-3.3.0.jar	Apache License, Version 2.0	e7b20ad3a01d0b0944dfbf86538392621ef38e87e6c69722902fc5bc9af674ff
+io.smallrye.reactive:smallrye-mutiny-vertx-auth-common:3.23.1	smallrye-mutiny-vertx-auth-common-3.23.1.jar	The Apache Software License, Version 2.0	d4defd33cf294ac695d7817b764f52626d7690d0bee944ba4b84ffa02278faab
+io.smallrye.reactive:smallrye-mutiny-vertx-bridge-common:3.23.1	smallrye-mutiny-vertx-bridge-common-3.23.1.jar	The Apache Software License, Version 2.0	8b14169047ddbb2e5da91de00b37d62ff8b2ca49ae4553a0742660c50fe91065
+io.smallrye.reactive:smallrye-mutiny-vertx-core:3.23.1	smallrye-mutiny-vertx-core-3.23.1.jar	The Apache Software License, Version 2.0	dc5578295b8e5dc10f9fd8028ecb3ac3ed8b2ccc54b8b80172181188f577372e
+io.smallrye.reactive:smallrye-mutiny-vertx-runtime:3.23.1	smallrye-mutiny-vertx-runtime-3.23.1.jar	The Apache Software License, Version 2.0	ab996413864654f8977a4459154d36b093dabd661e8d17c3854d2ca20616bf8c
+io.smallrye.reactive:smallrye-mutiny-vertx-uri-template:3.23.1	smallrye-mutiny-vertx-uri-template-3.23.1.jar	The Apache Software License, Version 2.0	95b798fd11f3d199593388c85aea6f9ffbae178a2d48444d9d79b4ca3714fa57
+io.smallrye.reactive:smallrye-mutiny-vertx-web:3.23.1	smallrye-mutiny-vertx-web-3.23.1.jar	The Apache Software License, Version 2.0	106413b6575604c1eff68a1ad6bbe890d635a7c55ee198858ce4bd8012189da0
+io.smallrye.reactive:smallrye-mutiny-vertx-web-common:3.23.1	smallrye-mutiny-vertx-web-common-3.23.1.jar	The Apache Software License, Version 2.0	05e78bf89604a2653ede8cdad2f540aa63e5e97d1304188a86769db9a57e7558
+io.smallrye:smallrye-context-propagation:2.3.0	smallrye-context-propagation-2.3.0.jar	The Apache Software License, Version 2.0	bc7d83a626d92d223c9f479c24c80e09df4c801781134ace9d826803b8f8eaff
+io.smallrye:smallrye-context-propagation-api:2.3.0	smallrye-context-propagation-api-2.3.0.jar	The Apache Software License, Version 2.0	da0bc273588cefb478e98c4e137f65cc394a54253e35684d5d917060fdc4147c
+io.smallrye:smallrye-context-propagation-storage:2.3.0	smallrye-context-propagation-storage-2.3.0.jar	The Apache Software License, Version 2.0	0fb685500b833b819c934147f0d2f0ab00397df196442aa3fa0b1a6d962dedd0
+io.smallrye:smallrye-fault-tolerance-vertx:6.11.5	smallrye-fault-tolerance-vertx-6.11.5.jar	Apache License, Version 2.0	8e8f5c3fe1a8518446e03dd0d462f91eea8c5cf4b052430aacf8c4977f55ad4d
+io.vertx:vertx-auth-common:4.5.36	vertx-auth-common-4.5.36.jar	The Apache Software License, Version 2.0 | Eclipse Public License - v 1.0	e55e970c9b3a593a6db7034391823a5f2366af209e6a1873b2fc1dababbe7fae
+io.vertx:vertx-bridge-common:4.5.36	vertx-bridge-common-4.5.36.jar	The Apache Software License, Version 2.0 | Eclipse Public License - v 1.0	2690600142c1a3f96fcdc9dca1aa661dcb3de1c62c3f95d3b980c86b4ce94864
+io.vertx:vertx-core:4.5.36	vertx-core-4.5.36.jar	The Apache Software License, Version 2.0 | Eclipse Public License - v 2.0	073b4d6b8c03c83e18161486a7c975899b5ad0f7110685fcf9bf683b28392441
+io.vertx:vertx-uri-template:4.5.36	vertx-uri-template-4.5.36.jar	The Apache Software License, Version 2.0 | Eclipse Public License - v 1.0	a2cc73ea6db6e7925071f61c14d42028e5ddf93cb9e4cafd620ed504b3ac9cca
+io.vertx:vertx-web:4.5.36	vertx-web-4.5.36.jar	The Apache Software License, Version 2.0 | Eclipse Public License - v 2.0	7a0ca1be325c0709df5fbf4ad6ed2dd6286e77cf9afe62cf85952bf420cf275e
+io.vertx:vertx-web-common:4.5.36	vertx-web-common-4.5.36.jar	The Apache Software License, Version 2.0 | Eclipse Public License - v 1.0	8c0f8ebbf78db198f7d3d7d63ab87e1f84d792f688adab20827b053954818a13
+jakarta.annotation:jakarta.annotation-api:3.0.0	jakarta.annotation-api-3.0.0.jar	EPL 2.0 | GPL2 w/ CPE	b01f55552284cfb149411e64eabca75e942d26d2e1786b32914250e4330afaa2
+jakarta.el:jakarta.el-api:6.0.1	jakarta.el-api-6.0.1.jar	Eclipse Public License v. 2.0 | GNU General Public License, version 2 with the GNU Classpath Exception	7e84b5bed49de32b79cc5e85d90b6f5adb1a953ac67283adbb41c1e297f9c605
+jakarta.enterprise:jakarta.enterprise.cdi-api:4.1.0	jakarta.enterprise.cdi-api-4.1.0.jar	Apache License 2.0	c42c808f17925129a0800f618febe050d966e181a4c7384c8a5e7a0283d68699
+jakarta.enterprise:jakarta.enterprise.lang-model:4.1.0	jakarta.enterprise.lang-model-4.1.0.jar	Apache License 2.0	bb56f571f60d2862b2387d5468fe8f5540f8094727283ed991f89082708095ee
+jakarta.inject:jakarta.inject-api:2.0.1	jakarta.inject-api-2.0.1.jar	The Apache Software License, Version 2.0	f7dc98062fccf14126abb751b64fab12c312566e8cbdc8483598bffcea93af7c
+jakarta.interceptor:jakarta.interceptor-api:2.2.0	jakarta.interceptor-api-2.2.0.jar	EPL 2.0 | GPL2 w/ CPE	d240d72b4dd38a2e431c804079810010cb97903678fa5f987fb7434878b04398
+jakarta.json:jakarta.json-api:2.1.3	jakarta.json-api-2.1.3.jar	Eclipse Public License 2.0 | GNU General Public License, version 2 with the GNU Classpath Exception	bc934142805ea1d794f1440563965a3861a2a9fb7414ecd3fe44f26500734414
+jakarta.transaction:jakarta.transaction-api:2.0.1	jakarta.transaction-api-2.0.1.jar	EPL 2.0 | GPL2 w/ CPE	50c0a7c760c13ae6c042acf182b28f0047413db95b4636fb8879bcffab5ba875
+org.crac:crac:1.5.0	crac-1.5.0.jar	BSD-2-Clause	f4426e1641c8f0fa2f025a4cd7c40c285abaf265930e6717adfcaef03d034850
+org.eclipse.microprofile.config:microprofile-config-api:3.1.1	microprofile-config-api-3.1.1.jar	Apache License, Version 2.0	0d4eaa7e17730e153b1e0613104a989af7d7a0d4ba4d19c84c71862bff993773
+org.eclipse.microprofile.context-propagation:microprofile-context-propagation-api:1.3	microprofile-context-propagation-api-1.3.jar	Apache License, Version 2.0	69ccc04487e87779d4970aa50c673cc34a9df080c1c0e8d8eab2e8b46f825cf4
+org.eclipse.parsson:parsson:1.1.9	parsson-1.1.9.jar	Eclipse Public License 2.0 | GNU General Public License, version 2 with the GNU Classpath Exception	03dc4dc834a928730d52a50952de0f30c35e0daf048889132be19ee1e5053a6c
+org.jboss.logging:jboss-logging:3.6.3.Final	jboss-logging-3.6.3.Final.jar	Apache License 2.0	7c12ee575508f81e22b1db9334b969d0ec54ef0fd1dcba24eeab1a44235fc366
+org.jboss.logmanager:jboss-logmanager:3.2.2.Final	jboss-logmanager-3.2.2.Final.jar	Apache License 2.0	91d3d76c1e41d403cd717026cd6e8c4495068cb3a4a06461d9d984920fbb856c
+org.jboss.slf4j:slf4j-jboss-logmanager:2.0.2.Final	slf4j-jboss-logmanager-2.0.2.Final.jar	Apache License 2.0	ba469a975e9d1e79f34a8baa1a0afa8b01bbd8cf080537c0e0899476d31db84b
+org.jboss.threads:jboss-threads:3.9.2	jboss-threads-3.9.2.jar	Apache License 2.0	ac0fd044686122014143267d3688245852ca07c6c4474320c9172062a5af6634
+org.jctools:jctools-core:4.0.5	jctools-core-4.0.5.jar	Apache License, Version 2.0	d65e5f38bcd0984e26f87187687f1f70dd52740c4d5e046f8d104e01ab5db95f
+org.slf4j:slf4j-api:2.0.18	slf4j-api-2.0.18.jar	MIT	44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55
+org.wildfly.common:wildfly-common:2.0.1	wildfly-common-2.0.1.jar	Apache License 2.0	fa4a710db7ae3e598a5f41639eb54e9f7b09de5fd0f58f56bd6070f21d956374

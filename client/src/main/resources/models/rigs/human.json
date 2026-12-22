@@ -1,0 +1,81 @@
+{
+  "anchors": {
+    "shoulder": {
+      "x": 25,
+      "y": -92,
+      "z": 0
+    },
+    "hip": {
+      "x": 11,
+      "y": -53,
+      "z": 0
+    },
+    "ankle": {
+      "x": 12,
+      "y": -9,
+      "z": 0
+    },
+    "neck": {
+      "x": 0,
+      "y": -105,
+      "z": 0
+    },
+    "cloak": {
+      "x": 0,
+      "y": -100,
+      "z": 10
+    },
+    "fist": {
+      "x": 33,
+      "y": -61,
+      "z": -11
+    },
+    "main": {
+      "x": -38,
+      "y": -69,
+      "z": -20
+    },
+    "off": {
+      "x": 38,
+      "y": -75,
+      "z": -24
+    },
+    "twoHanded": {
+      "x": -6,
+      "y": -75,
+      "z": -37
+    }
+  },
+  "motions": [
+    "idle",
+    "walk",
+    "run",
+    "attack",
+    "block"
+  ],
+  "colors": {
+    "skin": "#ffb77d",
+    "iris": "#211934",
+    "hair": "#853729"
+  },
+  "outfits": {
+    "Robin": {
+      "shoes": "ranger",
+      "legs": "ranger",
+      "chest": "ranger",
+      "shoulders": "ranger",
+      "arms": "ranger",
+      "hands": "ranger",
+      "head": "ranger"
+    },
+    "Mira": {
+      "shoes": "base",
+      "legs": "base",
+      "chest": "base",
+      "shoulders": "base",
+      "arms": "base",
+      "hands": "base",
+      "head": "base"
+    }
+  }
+}

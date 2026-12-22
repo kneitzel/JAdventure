@@ -1,0 +1,14 @@
+JAdventure / server / macOS arm64 / local test build
+Quarkus, SmallRye, Vert.x, Netty, Jakarta, MicroProfile, Jackson, JBoss and
+other contributors provide the services listed in credits.tsv. Keep the
+library archives intact, including their original notices and license texts.
+See shared/ for JAdventure and Apache licensing, changes.txt for transformations
+and netty/ and tcnative/ for upstream project notices. These cover optional
+features as well. A notice does not imply a native library was shipped.
+Brotli4j and its native codec are excluded. HTTP compression stays disabled.
+CRaC is provided by Azul Systems (crac.txt). SLF4J includes its own MIT
+notice. Jackson Core includes parser and conversion notices.
+Additional CRaC source headers, BSD 2-Clause (see crac.txt):
+Copyright 2023 Azul Systems, Inc.
+See SOURCES.txt for the license choices and the accompanying source files.
+No redistribution clearance.

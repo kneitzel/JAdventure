@@ -1,0 +1,36 @@
+#!/bin/bash
+# Test only on a separate loopback port with a fresh, disposable world.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. .mvn/temurin.sh
+dest=$(mktemp -d "$PWD/client/target/play-XXXXXX")
+echo "Nachweise in $dest"
+port=${JADV_TEST_PORT:-18787}
+url="ws://127.0.0.1:$port"
+host=""
+peer=""
+finish() {
+    for pid in "$peer" "$host"; do
+        if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    done
+}
+trap finish EXIT
+if [[ ${JADV_TRACE_LIBRARIES:-} == 1 ]]; then export DYLD_PRINT_LIBRARIES=1; fi
+options=("-Djadv.save=$dest/save")
+if [[ ${JADV_TEST_RESPAWN:-} == 1 ]]; then options+=("-Djadv.spawns=$PWD/docs/examples/spawns.json"); fi
+if [[ -n "${JADV_TEST_LEVEL:-}" ]]; then
+    options+=("-Djadv.world=$PWD/docs/examples/muehlenweg.json" "-Djadv.level=$JADV_TEST_LEVEL")
+fi
+java "${options[@]}" "-Dquarkus.http.port=$port" -jar "${JADV_TEST_SERVER:-server/target/quarkus-app}/quarkus-run.jar" > "$dest/server.log" 2>&1 &
+host=$!
+for i in {1..100}; do
+    if grep -q 'Listening on:' "$dest/server.log"; then break; fi
+    kill -0 "$host" || { cat "$dest/server.log"; exit 1; }
+    sleep .1
+done
+grep -q 'Listening on:' "$dest/server.log" || { cat "$dest/server.log"; exit 1; }
+app=${JADV_TEST_APP:-client/target/app/JAdventure.app}
+"$app/Contents/MacOS/JAdventure" --server="$url" --player=Mira > "$dest/mira.log" 2>&1 &
+peer=$!
+java --module-path client/target/fx-modules --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics \
+    -cp 'client/target/test-classes:client/target/classes:client/target/image-input/*' org.jadv.client.PlayCheck "$dest" "$url"

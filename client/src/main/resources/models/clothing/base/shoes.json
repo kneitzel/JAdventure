@@ -1,0 +1,16 @@
+{
+  "colors": {
+    "primary": "#482948",
+    "border": "#632652",
+    "accent": "#ffbf62"
+  },
+  "texture": "",
+  "groups": {
+    "shoe": [
+      {"shape": "ball", "paint": "primary", "points": [0, 0, -4, 10, 9, 15]},
+      {"shape": "ball", "paint": "primary", "points": [0, 0, -10, 10, 8, 10]},
+      {"shape": "rod", "paint": "border", "points": [0, -7, -1, 0, -10, -1, 10]},
+      {"shape": "box", "paint": "accent", "points": [0, -5, -11, 6, 4, 3]}
+    ]
+  }
+}

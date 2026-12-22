@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.jadv</groupId>
+        <artifactId>jadventure</artifactId>
+        <version>0.1-SNAPSHOT</version>
+    </parent>
+    <artifactId>world</artifactId>
+    <dependencies>
+        <dependency>
+            <groupId>org.jadv</groupId>
+            <artifactId>protocol</artifactId>
+        </dependency>
+    </dependencies>
+</project>

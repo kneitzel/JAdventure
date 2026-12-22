@@ -1,0 +1,56 @@
+[![UK](images/uk.png) English](RIGHTS.md) · [![DE](images/de.png) Deutsch](RIGHTS_de.md) · [Übersicht](README_de.md)
+
+# Lizenzhinweise und Rechteprüfung
+
+**Nur für lokale Tests. Die Weitergabe von App und Server bleibt gesperrt.** Das Temurin-Image bestand den lokalen Test mit gesperrtem Homebrew-Zugriff. Der genaue Metal-Bau, ein unabhängiger Zieltest und die Freigabe der konkreten Lieferung sind gesondert zu prüfen. Die [MIT-Lizenz](../legal/shared/JAdventure-MIT.txt) von JAdventure ersetzt keine Bedingungen Dritter.
+
+## Danksagungen
+
+| Verwendung | Komponenten und Bedingungen | Was erhalten bleiben muss |
+| --- | --- | --- |
+| Bau aus Quellen | Apache Software Foundation, Maven Wrapper 3.2.0 und Maven 3.9.11. Der Wrapper ist enthalten. Maven selbst wird heruntergeladen. | [Apache 2.0](../legal/shared/Apache-2.0.txt), [Wrapper-Hinweis](../legal/wrapper/NOTICE.txt), JAR und Skriptköpfe. Die [Wrapper-Änderung](../legal/wrapper/README.txt) wählt Temurin unter macOS. |
+| Desktop | Oracle und Mitwirkende, [Eclipse Temurin](../legal/client/Temurin-NOTICE.txt) 25.0.5.1+2 und OpenJFX 27.0.1.1. GPL v2 mit Classpath-Ausnahme für entsprechend gekennzeichnete Teile. Diese Software beruht teilweise auf der Arbeit der Independent JPEG Group. | [Clientkatalog](../legal/client/credits.tsv), [Danksagung](../legal/client/ACKNOWLEDGEMENTS.txt), [JavaFX-Lizenz](../legal/client/javafx/LICENSE), zugehörige Ausnahmen, Dritthinweise, Rechtsdateien der Laufzeit und passende Quellen. |
+| Beide Prozesse | FasterXML und Mitwirkende, Jackson 2.21.8 mit Annotations 2.21, Apache 2.0. Für eingebettete Parser und Zahlenkonvertierung gelten zusätzlich MIT- und Boost-Hinweise. | Original-JARs einschließlich aller META-INF-Dateien erhalten. |
+| Server | Quarkus 3.40.2.1, Netty, Vert.x, SmallRye, Jakarta, MicroProfile, JBoss und Mitwirkende. Der [Serverkatalog](../legal/server/credits.tsv) nennt Versionen und deklarierte Bedingungen einschließlich Lizenzalternativen. | [Danksagung](../legal/server/ACKNOWLEDGEMENTS.txt), [Änderungen](../legal/server/changes.txt), [Netty-Hinweise](../legal/server/netty/NOTICE.txt), [Quellzugang](../legal/server/SOURCES.txt), [CRaC](../legal/server/crac.txt), sämtliche Originalhinweise und verpflichtender Quellzugang. |
+| Bau und Tests | Maven-Plugins, Quarkus-Build und JUnit Jupiter 6.1.3. JUnit steht unter EPL 2.0. Einzelne Dateien der Bauwerkzeuge können abweichenden Lizenzen unterliegen. | Werkzeug-Caches, Tests und Berichte von Binärlieferungen ausschließen. Erzeugte Inhalte gesondert prüfen. |
+
+Die letzte Spalte jedes Katalogs identifiziert das geprüfte Archiv über SHA-256. Ein senkrechter Strich trennt POM-Angaben. Vor der Lizenzwahl Dateiköpfe und tatsächliche Alternativen prüfen. JavaFX-Einträge bezeichnen Eingaben für die zusammengebaute Laufzeit. Andere Einträge bezeichnen unveränderte Bibliotheks-JARs. Der Client enthält Hinweise unter `Contents/app/legal/` und `Contents/runtime/Contents/Home/legal/`. Im Server-JAR unter `quarkus-app/app/` stehen die Ergänzungen in `META-INF/jadventure/`.
+
+Der Desktopeditor enthält zusätzlich das eigene Modul `world`. Die Paketprüfung vergleicht es bytegenau mit dem Servermodul. Die Rechte jeder importierten Welt vor einer Weitergabe gesondert prüfen.
+
+Der Server verwendet 100 externe JARs. Die HTTP-Kompression ist deaktiviert, Brotli4j ist ausgeschlossen. Vor einer Aktivierung den nativen Codec neu prüfen. Dem Paket die unveränderten Quellen unter `sources/libraries/` und die Zuordnung `sources/libraries.tsv` beilegen. Für die [32 verzeichneten Vert.x-Dateien](../legal/server/vertx-epl.tsv) sowie die entsprechenden Jakarta- und Parsson-Anteile gilt der [EPL-2.0-Weg](../legal/server/EPL-2.0-and-alternative.txt). Wo ausdrücklich wählbar, nutzen wir bei Vert.x Apache 2.0. Die Originalhinweise bleiben erhalten.
+
+## Bei jeder Änderung
+
+1. Vor Verwendung neue und geänderte Eingaben erfassen. Dazu gehören indirekte Bibliotheken, erzeugter Code, native Dateien, Symbole, Schriften, Modelle, Texturen, Ton, Karten, Datensätze, Übersetzungen, Dokumentation und Dienste. Verweise, private Eingaben, Zwischenspeicherung, Netzwerkzugriffe, Export und Weitergabe unterscheiden.
+2. Quelle, Urheber oder Rechteinhaber, Stand, Datum, genaue Bedingungen, Änderungen, Empfänger, Beleg und Pflichten dokumentieren. Vereinbarkeit, Hinweise, Quellen und Bauskripte, Marken, Datenbankrechte, Datenschutz und Anbieterbedingungen einzeln prüfen. Öffentlicher Zugriff oder KI-Unterstützung allein belegen keine Erlaubnis. Ungeklärte Nutzungen ausschließen und eine Entscheidung nachverfolgen.
+3. Isoliert bauen und aufgelöste Dateien einschließlich Plugins und Plattformvarianten mit den Originalen vergleichen. Abschließende Änderungen und neue Dateien prüfen. Beide Anleitungen, betroffene Kataloge, Originalhinweise und gegebenenfalls Website-Danksagungen aktualisieren. Bei reiner Eigenarbeit den Prüfumfang angeben. [Prüfsummen der Eingaben](../legal/inputs.sha256) erst nach Sichtung jeder Abweichung erneuern. Jede Zeile enthält einen SHA-256-Wert, zwei Leerzeichen und einen relativen Pfad.
+4. Im Projektstamm mit Python ab 3.11 und Git prüfen. Zuerst die [Pakete bauen](DEVELOPMENT_de.md#bauen). Eine vertrauenswürdige Projektkopie verwenden. Hooks einmal pro Klon und nach Änderungen am Hook installieren.
+
+```sh
+python3 scripts/check-rights.py install
+python3 scripts/check-rights.py doctor
+python3 scripts/check-rights.py inputs
+python3 scripts/check-rights.py packages
+python3 scripts/test-rights.py
+scripts/check-no-brew
+```
+
+Das [Prüfskript](../scripts/check-rights.py) erwartet die geprüfte Struktur für macOS arm64. Jede weitere Plattform benötigt eine eigene Prüfung. Die Paketprüfung vergleicht Archive, Klassentransformationen und Hinweise. Die [macOS-Prüfung](../scripts/check-macos.py) vergleicht Modulhinweise, Starter, Icon, native Sektionen und JavaFX-Bibliotheken mit den ausgewählten Eingaben. Der [isolierte Test](../scripts/check-no-brew) benötigt eine grafische Sitzung und die macOS-Entwicklerwerkzeuge. Er versetzt eine Kopie, startet beide Spieler mit Teststand und sperrt Lesezugriffe auf beide Homebrew-Verzeichnisse. Zwei OK-Meldungen erwarten. Für eine erhaltene Kopie den App-Pfad und das Serververzeichnis als Argumente übergeben. Bei Abweichungen keine Prüfsummen ungeprüft aus dem neuen Bau übernehmen.
+
+## Commits und Weitergabe
+
+`git diff --cached` sichten und `.git/hooks/pre-commit` ausführen. Den ausgegebenen Befehl erst nach manueller Prüfung mit konkretem Befund und dauerhaftem Nachweis verwenden. Erneut prüfen. Die Einträge in `.git/jadventure-rights/` binden Dateibaum und Vorgänger. Pre-Push prüft auch Zwischenstände. Bei importierter Historie jede Änderung prüfen und `python3 scripts/check-rights.py review COMMIT` mit der vollständigen ID aufrufen. Befunde niemals automatisiert erzeugen. Hooks wirken lokal und können Urheberschaft nicht belegen.
+
+Vor Weitergabe die genaue Ausgabe mit Hinweisen und zugehörigen Quellpaketen isolieren. Spielstände, Geheimnisse und private Dateien ausschließen. Verschachtelte Archive öffnen. Die folgenden Befehle mit dem tatsächlichen Verzeichnis und Ziel ausführen. Die Entscheidung außerhalb des Verzeichnisses aufbewahren.
+
+```sh
+python3 scripts/check-rights.py inventory DIRECTORY
+python3 scripts/check-rights.py check DIRECTORY DESTINATION DECISION.json
+```
+
+Die Entscheidung braucht `project` mit dem Wert `JAdventure`, ein ausdrückliches `approved` mit dem Wert true, die passende `destination`, das vollständig geprüfte Inventar in `files`, eine leere Liste `open` und schriftliche Angaben zu `owner`, `date`, `version`, `rights`, `notices` und `sources`. Fehlende Belege, geänderte Dateien oder eine fehlgeschlagene Kontrolle sperren die Weitergabe. Identität und Befugnis gesondert prüfen. Der lokale Abgleich kann die Echtheit der Entscheidung nicht feststellen. Die ausgelieferten Bytes erneut vergleichen. Eine Veröffentlichung erfordert einen ausdrücklichen Auftrag.
+
+---
+
+[Übersicht](README_de.md) · [![UK](images/uk.png) English](RIGHTS.md) · [![DE](images/de.png) Deutsch](RIGHTS_de.md)

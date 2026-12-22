@@ -1,0 +1,8 @@
+{
+  "id": "shield",
+  "name": "Schild",
+  "slots": [
+    "off"
+  ],
+  "modelId": "shield"
+}

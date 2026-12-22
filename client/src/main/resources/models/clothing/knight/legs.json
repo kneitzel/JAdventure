@@ -1,0 +1,22 @@
+{
+  "colors": {
+    "primary": "#abc5df",
+    "border": "#334a6b",
+    "accent": "#ffbc48"
+  },
+  "texture": "",
+  "groups": {
+    "thigh": [
+      {"shape": "rod", "paint": "primary", "points": [0, -12, 0, 0, 12, 0, 10.5]}
+    ],
+    "shin": [
+      {"shape": "rod", "paint": "primary", "points": [0, -12, 0, 0, 12, 0, 10]},
+      {"shape": "rod", "paint": "accent", "points": [0, -9, 0, 0, -6, 0, 10.3]}
+    ],
+    "knee": [
+      {"shape": "ball", "paint": "primary", "points": [0, 0, 0, 10.4, 10, 10]},
+      {"shape": "ball", "paint": "accent", "points": [0, 0, -6, 9, 9, 6]},
+      {"shape": "ball", "paint": "primary", "points": [0, 0, -7, 7, 7, 6]}
+    ]
+  }
+}

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.jadv</groupId>
+        <artifactId>jadventure</artifactId>
+        <version>0.1-SNAPSHOT</version>
+    </parent>
+    <artifactId>client</artifactId>
+    <dependencies>
+        <dependency>
+            <groupId>org.jadv</groupId>
+            <artifactId>protocol</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.jadv</groupId>
+            <artifactId>world</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-swing</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration><argLine>--enable-native-access=ALL-UNNAMED</argLine></configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>${antrun.version}</version>
+                <executions>
+                    <execution>
+                        <id>local-app-image</id>
+                        <phase>package</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <property name="input" location="${project.build.directory}/image-input"/>
+                                <property name="output" location="${project.build.directory}/app"/>
+                                <property name="fx.module.path" location="${project.build.directory}/fx-modules"/>
+                                <delete dir="${fx.module.path}"/>
+                                <delete dir="${input}"/>
+                                <delete dir="${output}"/>
+                                <mkdir dir="${input}"/>
+                                <copy todir="${input}/legal">
+                                    <fileset dir="${project.basedir}/../legal" includes="shared/**,client/**"/>
+                                </copy>
+                                <copy file="${project.build.directory}/${project.build.finalName}.jar" todir="${input}"/>
+                                <copy todir="${input}" flatten="true">
+                                    <restrict>
+                                        <path refid="maven.runtime.classpath"/>
+                                        <type type="file"/>
+                                        <not><name name="**/javafx-*.jar"/></not>
+                                    </restrict>
+                                </copy>
+                                <copy todir="${fx.module.path}" flatten="true">
+                                    <restrict>
+                                        <path refid="maven.runtime.classpath"/>
+                                        <type type="file"/>
+                                        <name name="**/javafx-*-${javafx.version}-*.jar"/>
+                                    </restrict>
+                                </copy>
+                                <exec executable="${java.home}/bin/jpackage" failonerror="true">
+                                    <arg value="--type"/><arg value="app-image"/>
+                                    <arg value="--name"/><arg value="JAdventure"/>
+                                    <arg value="--dest"/><arg value="${output}"/>
+                                    <arg value="--input"/><arg value="${input}"/>
+                                    <arg value="--main-jar"/><arg value="${project.build.finalName}.jar"/>
+                                    <arg value="--main-class"/><arg value="org.jadv.client.Launcher"/>
+                                    <arg value="--module-path"/><arg value="${fx.module.path}"/>
+                                    <arg value="--add-modules"/><arg value="javafx.controls,javafx.swing,java.net.http,java.logging,java.naming,java.sql"/>
+                                    <arg value="--java-options"/><arg value="--enable-native-access=javafx.graphics"/>
+                                </exec>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

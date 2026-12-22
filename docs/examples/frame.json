@@ -1,0 +1,51 @@
+{
+  "welcome": null,
+  "frame": {
+    "revision": 304,
+    "actors": [
+      {
+        "name": "Robin",
+        "x": 24.492205640501986,
+        "y": 7.2718305037079265,
+        "heading": 20,
+        "action": "idle",
+        "elapsed": 0.05,
+        "equipped": [
+          "684b5ec6-26a5-4ca2-be22-a7f49b2aa541",
+          "58f573b7-9c9d-4ae3-9fe7-b7eb01759ab7"
+        ],
+        "target": null
+      },
+      {
+        "name": "Drache",
+        "x": 17.964061995226647,
+        "y": 9.722971045619778,
+        "heading": -25.01149338028303,
+        "action": "walk",
+        "elapsed": 0,
+        "equipped": [],
+        "target": {
+          "x": 16.714586086761585,
+          "y": 7.044864028846599
+        }
+      }
+    ],
+    "ground": {},
+    "types": {
+      "684b5ec6-26a5-4ca2-be22-a7f49b2aa541": "legs",
+      "46ed8370-c774-4370-add5-34257c5102d1": "shield",
+      "8a752d3b-4d00-4311-be11-2bcfa3be1adc": "sword",
+      "58f573b7-9c9d-4ae3-9fe7-b7eb01759ab7": "chest",
+      "16cce655-d2f6-4eca-9a9c-6196af719c4d": "greatsword"
+    },
+    "inventory": [
+      "8a752d3b-4d00-4311-be11-2bcfa3be1adc",
+      "46ed8370-c774-4370-add5-34257c5102d1",
+      "16cce655-d2f6-4eca-9a9c-6196af719c4d"
+    ],
+    "gait": "walk",
+    "notice": "",
+    "replyId": ""
+  },
+  "error": null
+}

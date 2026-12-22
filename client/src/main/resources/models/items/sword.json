@@ -1,0 +1,27 @@
+{
+  "colors": {
+    "primary": "#89b4dd",
+    "accent": "#ffbc48",
+    "edge": "#235299"
+  },
+  "texture": "",
+  "groups": {
+    "held": [
+      {"shape": "rod", "paint": "#65362a", "points": [0, -10, 0, 0, 13, 0, 3.6]},
+      {"shape": "ball", "paint": "accent", "points": [0, 13, 0, 5, 5, 5]},
+      {"shape": "rod", "paint": "accent", "points": [-15.0, -8, 0, 0, -12, 0, 3.5]},
+      {"shape": "rod", "paint": "accent", "points": [15.0, -8, 0, 0, -12, 0, 3.5]},
+      {"shape": "ball", "paint": "accent", "points": [0, -10, 0, 7, 7, 5]},
+      {"shape": "ball", "paint": "edge", "points": [0, -10, -4, 4, 4, 2]},
+      {"shape": "mesh", "paint": "primary", "points": [0, -10, -3, -7.5, -14, 0, -5.625, -59, 0, 0, -75, 0, 0, -62, -3, 0, -10, 3, 0, -62, 3], "triangles": [0, 1, 2, 0, 2, 4, 4, 2, 3, 5, 1, 2, 5, 2, 6, 6, 2, 3]},
+      {"shape": "mesh", "paint": "#edfaff", "points": [0, -10, -3, 7.5, -14, 0, 5.625, -59, 0, 0, -75, 0, 0, -62, -3, 0, -10, 3, 0, -62, 3], "triangles": [0, 1, 2, 0, 2, 4, 4, 2, 3, 5, 1, 2, 5, 2, 6, 6, 2, 3]}
+    ]
+  },
+  "anchors": {
+    "main": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  }
+}

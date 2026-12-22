@@ -1,0 +1,72 @@
+{
+  "anchors": {
+    "neck": {
+      "x": 0,
+      "y": -117,
+      "z": -46
+    },
+    "jaw": {
+      "x": 0,
+      "y": 18,
+      "z": -20
+    },
+    "wing": {
+      "x": 22,
+      "y": -88,
+      "z": 7
+    },
+    "wrist": {
+      "x": 62,
+      "y": -41,
+      "z": 4
+    },
+    "tail": {
+      "x": 0,
+      "y": -58,
+      "z": 48
+    },
+    "hind": {
+      "x": 32,
+      "y": -60,
+      "z": 35
+    },
+    "front": {
+      "x": 26,
+      "y": -60,
+      "z": -27
+    },
+    "fire": {
+      "x": 0,
+      "y": 30,
+      "z": -54
+    }
+  },
+  "motions": [
+    "idle",
+    "walk",
+    "run",
+    "fly",
+    "fire"
+  ],
+  "colors": {
+    "upper": "#12ac9e",
+    "lower": "#116469",
+    "rim": "#48dccc",
+    "bone": "#fff1bd",
+    "gold": "#ffb329",
+    "ink": "#142336",
+    "chest": "#ffda79",
+    "membrane": "#ffae39",
+    "lining": "#ef7339"
+  },
+  "groups": {
+    "body": [
+      {"shape": "ball", "paint": "lower", "points": [0, -62, 9, 41, 39, 61]},
+      {"shape": "ball", "paint": "upper", "points": [0, -68, 7, 42, 40, 60]},
+      {"shape": "ball", "paint": "gold", "points": [0, -55, -13, 35, 32, 43]},
+      {"shape": "ball", "paint": "upper", "points": [0, -83, -28, 33, 40, 34]},
+      {"shape": "ball", "paint": "chest", "points": [0, -79, -41, 28, 37, 25]},
+      {"shape": "ball", "paint": "bone", "points": [0, -95, -46, 26, 22, 23]}
+    ]
+  }
+}

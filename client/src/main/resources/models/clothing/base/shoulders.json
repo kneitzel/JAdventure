@@ -1,0 +1,15 @@
+{
+  "colors": {
+    "primary": "#b14168",
+    "border": "#632652",
+    "accent": "#ffbf62"
+  },
+  "texture": "",
+  "groups": {
+    "shoulder": [
+      {"shape": "ball", "paint": "border", "points": [0, 0, 0, 13, 12, 14]},
+      {"shape": "ball", "paint": "accent", "points": [0, 3, 0, 13.4, 5, 14.4]},
+      {"shape": "ball", "paint": "primary", "points": [0, -2, 0, 13.5, 10, 14.5]}
+    ]
+  }
+}

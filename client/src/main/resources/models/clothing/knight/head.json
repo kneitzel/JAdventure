@@ -1,0 +1,30 @@
+{
+  "colors": {
+    "primary": "#d0e7f2",
+    "border": "#334a6b",
+    "accent": "#ffbc48"
+  },
+  "texture": "",
+  "groups": {
+    "cap": [
+      {"shape": "ball", "paint": "border", "points": [0, -125, 3, 33, 30, 30]},
+      {"shape": "ball", "paint": "primary", "points": [0, -138, 1, 34, 20, 33]},
+      {"shape": "ball", "paint": "border", "points": [0, -136, -3, 35, 5, 34]},
+      {"shape": "ball", "paint": "accent", "points": [0, -139, -4, 35, 3.5, 34]},
+      {"shape": "ball", "paint": "border", "points": [-26, -121, -14, 7, 17, 10]},
+      {"shape": "ball", "paint": "primary", "points": [-29, -119, -11, 5.5, 14, 11]},
+      {"shape": "ball", "paint": "accent", "points": [-32, -119, -17, 3.5, 4, 3.5]},
+      {"shape": "ball", "paint": "border", "points": [26, -121, -14, 7, 17, 10]},
+      {"shape": "ball", "paint": "primary", "points": [29, -119, -11, 5.5, 14, 11]},
+      {"shape": "ball", "paint": "accent", "points": [32, -119, -17, 3.5, 4, 3.5]},
+      {"shape": "rod", "paint": "accent", "points": [0, -139, -37, 0, -154, -22, 3.1]},
+      {"shape": "rod", "paint": "accent", "points": [0, -154, -22, 0, -158, 4, 3.1]},
+      {"shape": "ball", "paint": "accent", "points": [0, -137, -37, 5, 5, 2.5]},
+      {"shape": "ball", "paint": "#28c5d5", "points": [0, -137, -39, 3, 3, 1]},
+      {"shape": "rod", "paint": "accent", "points": [0, -156, 2, 0, -165, 2, 6]},
+      {"shape": "ball", "paint": "#de4144", "points": [0, -167, 9, 8, 9, 14]},
+      {"shape": "cone", "paint": "#de4144", "points": [0, -168, 13, 0, -157, 39, 9]},
+      {"shape": "cone", "paint": "#ff7450", "points": [0, -170, 12, 0, -166, 36, 5]}
+    ]
+  }
+}

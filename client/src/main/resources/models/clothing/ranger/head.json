@@ -1,0 +1,30 @@
+{
+  "colors": {
+    "primary": "#20874c",
+    "border": "#0c4b35",
+    "accent": "#f8be50"
+  },
+  "texture": "",
+  "groups": {
+    "cap": [
+      {"shape": "ball", "paint": "border", "points": [0, -125, 3, 33, 30, 30]},
+      {"shape": "ball", "paint": "primary", "points": [0, -138, 1, 34, 20, 33]},
+      {"shape": "ball", "paint": "border", "points": [0, -136, -3, 35, 5, 34]},
+      {"shape": "ball", "paint": "accent", "points": [0, -139, -4, 35, 3.5, 34]},
+      {"shape": "ball", "paint": "border", "points": [-26, -121, -14, 7, 17, 10]},
+      {"shape": "ball", "paint": "primary", "points": [-29, -119, -11, 5.5, 14, 11]},
+      {"shape": "ball", "paint": "accent", "points": [-32, -119, -17, 3.5, 4, 3.5]},
+      {"shape": "ball", "paint": "border", "points": [26, -121, -14, 7, 17, 10]},
+      {"shape": "ball", "paint": "primary", "points": [29, -119, -11, 5.5, 14, 11]},
+      {"shape": "ball", "paint": "accent", "points": [32, -119, -17, 3.5, 4, 3.5]},
+      {"shape": "cone", "paint": "primary", "points": [0, -140, 3, 0, -152, 47, 19]},
+      {"shape": "cone", "paint": "#c96726", "points": [-12, -134, -28, -18, -124, -26, 6]},
+      {"shape": "cone", "paint": "#db7329", "points": [-4, -135, -30, -9, -129, -32, 5]},
+      {"shape": "mesh", "paint": "primary", "points": [-32, -137, -13, 0, -156, -16, 32, -137, -13, 0, -138, -42], "triangles": [0, 1, 3, 3, 1, 2]},
+      {"shape": "rod", "paint": "#9fda5c", "points": [-32, -137, -13, 0, -138, -42, 1.4]},
+      {"shape": "rod", "paint": "#9fda5c", "points": [32, -137, -13, 0, -138, -42, 1.4]},
+      {"shape": "rod", "paint": "accent", "points": [25, -140, -24, 36, -160, 0, 1.6]},
+      {"shape": "cone", "paint": "#ffe281", "points": [32, -152, -9, 41, -167, 9, 5]}
+    ]
+  }
+}
