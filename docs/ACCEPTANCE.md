@@ -106,6 +106,8 @@ scripts/check-editor
 
 This repository check is separate from the gameplay rules and assumptions. In Actions run Sol PR review on the default branch with blank inputs. Expect a successful model check. Open a PR, verify a review on the exact head, push a correction and verify that the previous status cannot satisfy the new commit. Resolve accepted findings manually. Record the SHA, review and any skipped checks. A failed review must block merge once enforced. See the [workflow instructions](../.github/codex/README.md). Never include saves, private data or unapproved third-party material in a patch. This check grants no source, package or release approval.
 
+Check [Build and verify](../.github/workflows/build.yml) on each PR into `main`. On Linux verify both guides, the input checksums and the rights checker tests. On macOS ARM64 verify the Maven build, unit and server integration tests, packaged dependencies and notices. Expect **CI Quality Gate** to pass only when both jobs succeed. Update the branch if `main` advances. A new push replaces the previous PR run. No game packages are published. The GUI checks above remain separate.
+
 ## Record your review
 
 Use one row per check. Mark it passed, failed or not run. An open question belongs with the assumption or rule it affects.
