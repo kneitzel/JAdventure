@@ -1,0 +1,74 @@
+name: Build and verify
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jadventure-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  documentation:
+    name: Check both documentation editions and source inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-docs.py
+      - run: python3 scripts/check-rights.py inputs
+      - run: python3 scripts/test-rights.py
+
+  build:
+    name: Verify the server and macOS ARM64 client
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          java-package: jdk+jmods
+          cache: maven
+          overwrite-settings: false
+      - name: Require the reviewed Temurin build
+        run: |
+          if ! ( . .mvn/temurin.sh ); then
+            bash scripts/install-temurin
+          fi
+          . .mvn/temurin.sh
+          echo "JADV_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Build both packages and run unit and server integration tests
+        run: ./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify
+      - name: Verify packaged inputs, native libraries and notices
+        run: python3 scripts/check-rights.py packages
+
+  quality-gate:
+    name: ${{ github.event_name == 'pull_request' && 'CI Quality Gate' || 'PR gate (not applicable)' }}
+    needs: [build, documentation]
+    if: always() && github.event_name == 'pull_request'
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require successful verification
+        env:
+          RESULT_1: ${{ needs['build'].result }}
+          RESULT_2: ${{ needs['documentation'].result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "build = $RESULT_1"
+          test "$RESULT_1" = success
+          echo "documentation = $RESULT_2"
+          test "$RESULT_2" = success
