@@ -14,6 +14,10 @@ import coverage_plan as plan
 import review
 
 
+def right_lines(file):
+    return {line for side, line in plan.locations(file) if side == "RIGHT"}
+
+
 def example(lines=4):
     return dict(filename="A.java", status="A", binary=False, additions=lines, deletions=0,
                 patch=f"@@ -0,0 +1,{lines} @@\n" + "+Übung\n" * lines)
@@ -48,13 +52,13 @@ class CoverageTest(unittest.TestCase):
             files = {f["filename"]: f for f in plan.read_diff(work, "HEAD^", "HEAD")}
             self.assertEqual(len(files), 7)
             self.assertTrue(files["mixed"]["binary"])
-            self.assertEqual(plan.added_lines(files["mixed"]), {1})
+            self.assertEqual(right_lines(files["mixed"]), {1})
             self.assertEqual(files["type"]["deletions"], 2)
-            self.assertEqual(plan.added_lines(files["type"]), {1})
+            self.assertEqual(right_lines(files["type"]), {1})
             self.assertEqual(files["old"]["deletions"], 2)
             self.assertEqual(files["new name"]["previous_filename"], "old name")
             self.assertTrue(files["binary"]["binary"])
-            self.assertEqual(plan.added_lines(files["big"]), set(range(1, 3275)))
+            self.assertEqual(right_lines(files["big"]), set(range(1, 3275)))
             self.assertIn("+never-read", files["link"]["patch"])
 
     def test_large_utf8_patch(self):
@@ -66,6 +70,12 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual([r for f in slices for r in f["patch"].splitlines() if r.startswith("+")],
                          [f"+{i}|Übung" for i in range(1, 98001)])
         self.assertEqual(sum(f["additions"] for f in slices), 98000)
+
+    def test_final_http_body(self):
+        file = dict(example(2), patch="@@ -0,0 +1,2 @@\n" + ("+" + '\\"' * 36000 + "\n") * 2)
+        parts = list(plan.requests([file], {}, "guide", review.request_body))
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(all(len(review.request_body(p)) <= plan.LIMIT for p in parts))
 
     def test_exact_byte_limit(self):
         file = dict(example(1), filename="ä" * 100, patch="@@ -0,0 +1 @@\n+x\n")
@@ -93,15 +103,15 @@ class CoverageTest(unittest.TestCase):
         with patch.object(plan, "TARGET", 1):
             # Directly exercise splitting at hunk boundaries with long preceding context.
             large = dict(file, patch=file["patch"].replace(" context", " " + "x" * 350))
-            pieces = list(plan.fragments(large, 600))
-            self.assertEqual(set().union(*(plan.added_lines(f) for f in pieces)), {3, 31})
+            pieces = list(plan.fragments(large, lambda f: len(plan.encode(f).encode()) <= 600))
+            self.assertEqual(set().union(*(right_lines(f) for f in pieces)), {3, 31})
             request = json.loads(next(plan.requests([file], old, "guide")))
             self.assertEqual(set(request["previous"]), {"yes"})
             self.assertIn("+31|last", request["changes"][0]["patch"])
 
     def test_no_truncation(self):
         with self.assertRaises(ValueError):
-            plan.added_lines(dict(example(), deletions=1))
+            right_lines(dict(example(), deletions=1))
         with self.assertRaises(ValueError):
             list(plan.requests([example()], {}, "g" * plan.LIMIT))
         with self.assertRaises(ValueError):
@@ -111,7 +121,7 @@ class CoverageTest(unittest.TestCase):
 class WorkflowTest(unittest.TestCase):
     def setUp(self):
         self.files = [example()]
-        self.finding = dict(path="A.java", line=3, key="leak", message="Avoid @mentions")
+        self.finding = dict(side="RIGHT", path="A.java", line=3, key="leak", message="Avoid @mentions")
         self.part = dict(complete=True, findings=[self.finding], fixed=[])
         self.report = dict(head="a"*40, base="b"*40, digest=plan.digest(self.files),
                            results=[self.part, self.part], count=2)
@@ -166,6 +176,15 @@ class WorkflowTest(unittest.TestCase):
                 review.main("publish")
             status.assert_called_once_with("failure")
             api.assert_not_called()
+
+    def test_removed_guard(self):
+        file = dict(example(0), status="D", deletions=1, patch="@@ -3 +2,0 @@\n-guard()\n")
+        self.finding["side"] = "LEFT"
+        self.assertIn("-3|guard()", plan.numbered(file)["patch"])
+        self.assertEqual(review.comments(self.part, {}, [file])[0]["side"], "LEFT")
+        self.finding["side"] = "RIGHT"
+        with self.assertRaises(ValueError):
+            review.comments(self.part, {}, [file])
 
     def test_wrong_line(self):
         self.finding["line"] = 8

@@ -30,7 +30,7 @@ A successful review is neither a release decision nor a rights clearance.
 Review every changed text line for the same base and head. Recover omitted
 patches from Git blobs without checking out the proposed revision. Split by
 file and, when needed, by line with absolute diff offsets. Each request must
-fit within 500,000 UTF-8 bytes including guidance and relevant previous
+fit within 500,000 UTF-8 bytes for the serialized HTTP body, including instructions, schema, guidance and previous
 findings. Publish success only after every request completed and the combined
 result was checked against the current diff. Never use a partial review as a
 passing result.
@@ -61,3 +61,7 @@ A file type change can have separate removal and addition patches for one
 path. Both text sides are included. An empty PR produces a zero-part summary
 without a model call only if the Git file list, counts, patch and GitHub
 changed-file count all agree that there are no changes.
+
+Each added line carries its absolute RIGHT number. Each removed line carries
+its original LEFT number. This lets Sol flag a deletion even when no new
+line replaces it. The publisher validates both the location and the side.

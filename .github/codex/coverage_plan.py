@@ -94,39 +94,40 @@ def read_diff(directory, base, head):
                     metadata="".join(headers))
         if previous is not None:
             file["previous_filename"] = previous
-        added_lines(file)
+        locations(file)
         files.append(file)
     check(next(sections, None) is None and next(stats, None) is None, "Unpaired Git output")
     return files
 
 
-def added_lines(file):
-    """Count both sides independently of Git numstat, preserving absolute right lines."""
-    added = set()
-    deleted = 0
-    right = None
+def locations(file):
+    """Preserve both sides of each change, including pure deletions."""
+    changed = set()
+    left = right = None
     for row in file["patch"].split("\n"):
         match = HUNK.match(row)
         if match:
-            right = int(match[3])
-        elif row.startswith("-"):
-            deleted += 1
-        elif row.startswith((" ", "+")):
-            check(right is not None, "Missing hunk")
-            if row.startswith("+"):
-                added.add(right)
-            right += 1
-    check(len(added) == file["additions"] and deleted == file["deletions"], "Incomplete Git patch")
-    return added
+            left, right = int(match[1]), int(match[3])
+        elif row.startswith(("-", " ", "+")):
+            check(left is not None, "Missing hunk")
+            if row.startswith("-"):
+                changed.add(("LEFT", left))
+            elif row.startswith("+"):
+                changed.add(("RIGHT", right))
+            left += not row.startswith("+")
+            right += not row.startswith("-")
+    added = sum(side == "RIGHT" for side, _ in changed)
+    check(added == file["additions"] and len(changed)-added == file["deletions"], "Incomplete Git patch")
+    return changed
 
 
 def digest(files):
     return hashlib.sha256(encode(files).encode()).hexdigest()
 
 
-def fragments(file, budget):
+def fragments(file, fits):
     """Split a large hunk at line boundaries. Recompute lengths and zero-count starts."""
-    if len(encode(file).encode()) <= budget:
+    if fits(file):
         yield file
         return
     def split(rows, old, new):
@@ -138,7 +139,7 @@ def fragments(file, budget):
         piece = dict(file, patch=header + "".join(rows),
                      additions=sum(r.startswith("+") for r in rows),
                      deletions=sum(r.startswith("-") for r in rows))
-        if len(encode(piece).encode()) <= budget:
+        if fits(piece):
             yield piece
             return
         check(len(rows) > 1, "Single diff line exceeds request budget")
@@ -168,49 +169,45 @@ def fragments(file, budget):
 
 
 def numbered(file):
-    """Show explicit right lines so the model need not count a large hunk."""
+    """Show absolute line numbers without requiring the model to count a hunk."""
     rows = []
-    line = None
+    left = right = None
     for row in file["patch"].split("\n"):
         match = HUNK.match(row)
         if match:
-            line = int(match[3])
-        elif row.startswith(("+", " ")):
+            left, right = int(match[1]), int(match[3])
+        elif row.startswith(("+", "-", " ")):
             if row.startswith("+"):
-                row = f"+{line}|" + row[1:]
-            line += 1
+                row = f"+{right}|" + row[1:]
+            elif row.startswith("-"):
+                row = f"-{left}|" + row[1:]
+            left += not row.startswith("+")
+            right += not row.startswith("-")
         rows.append(row)
     return dict(file, patch="\n".join(rows))
 
 
-def requests(files, previous, guidance):
+def requests(files, previous, guidance, serialize=str.encode):
     """Include relevant prior comments in every part. Never truncate the change."""
     def payload(batch):
         paths = {f[key] for f in batch for key in ("filename", "previous_filename") if key in f}
         return encode(dict(repository_guidance=guidance, changes=batch,
                            previous={k: v for k, v in previous.items() if v["path"] in paths}))
+    def fits(file):
+        return len(serialize(payload([file]))) <= LIMIT
+
     batch = []
     for file in files:
         file = numbered(file)
-        # Subtract only the request envelope. fragments() budgets the entire
-        # serialized file, including its metadata, exactly once.
-        size = len(encode(file).encode())
-        envelope = len(payload([file]).encode()) - size
-        available = LIMIT - envelope
-        check(available > 0, "Too much review history for one file")
-        if size <= available:
-            parts = [file]
-        else:
-            # Account for the extra flag before constructing the split pieces.
+        if not fits(file):
             file["partial_file"] = True
-            parts = list(fragments(file, available))
-        check(parts and sum(p["deletions"] for p in parts) == file["deletions"]
-              and set().union(*(added_lines(p) for p in parts)) == added_lines(file), "Lost diff lines")
+        parts = list(fragments(file, fits))
+        check(parts and set().union(*(locations(p) for p in parts)) == locations(file), "Lost diff lines")
         for part in parts:
-            if batch and len(payload(batch + [part]).encode()) > TARGET:
+            if batch and len(serialize(payload(batch + [part]))) > TARGET:
                 yield payload(batch)
                 batch = []
-            check(len(payload([part]).encode()) <= LIMIT, "Oversized review request")
+            check(fits(part), "Oversized review request")
             batch.append(part)
     if batch:
         yield payload(batch)
