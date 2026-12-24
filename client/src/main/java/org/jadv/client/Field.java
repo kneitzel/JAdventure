@@ -578,7 +578,8 @@ final class Field extends Pane {
         labels();
         drops.entrySet().removeIf(entry -> {
             Drop drop = entry.getValue();
-            if (drop.point.equals(frame.ground().get(entry.getKey()))) return false;
+            if (drop.point.equals(frame.ground().get(entry.getKey()))
+                    && drop.type.equals(frame.types().get(entry.getKey()))) return false;
             actors.getChildren().remove(drop.node);
             getChildren().remove(drop.label);
             return true;
@@ -706,6 +707,8 @@ final class Field extends Pane {
 
     /** Model and pickup target for one item. */
     private final class Drop {
+        /** Projected appearance, including anonymous outlines. */
+        final String type;
         /** Parent on the ground. */
         final Group node=new Group();
         /** Floating geometry. */
@@ -721,6 +724,7 @@ final class Field extends Pane {
          * @param point world position
          */
         Drop(String id, String type, Point point) {
+            this.type=type;
             ItemType item=Game.ACCOUNT_TYPES.get(type);
             this.point=point;
             boolean light=type.equals("light");

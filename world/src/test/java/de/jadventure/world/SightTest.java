@@ -59,6 +59,10 @@ final class SightTest {
         for (char code:new char[]{'#','f'}) {
             var map=new ChunkMap(256,4,(x,y)->x==1 && y==0?code:'g');
             assertTrue(EYES.sees(map,START,1,0));
+            var inside=new Point(1.5,.5);
+            assertTrue(EYES.sees(map,inside,1,0));
+            assertFalse(EYES.sees(map,inside,2,0));
+            assertEquals(HIDDEN,EYES.detail(map,inside,new Point(1.6,.5),HUMAN,false));
             assertFalse(EYES.sees(map,START,2,0));
             for (Point point:new Point[]{new Point(1.5,.5),new Point(1.5,1.5),new Point(2.5,.5)})
                 assertEquals(HIDDEN,EYES.detail(map,START,point,HUMAN,true));

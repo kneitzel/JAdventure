@@ -26,8 +26,9 @@ final class ChatAudit {
      * @param channel fixed channel
      * @param sender character
      * @param count destination count
-     * @param body unexpired optional text */
-    record Entry(long at,String channel,UUID sender,int count,String body) {}
+     * @param body unexpired optional text
+     * @param id stable tie breaker within one millisecond */
+    record Entry(long at,String channel,UUID sender,int count,String body,UUID id) {}
     /** Storage boundary. */
     private final Database db;
     /** Per-channel opt-in. */
@@ -112,6 +113,23 @@ final class ChatAudit {
      * @return at most 100 records with an atomic access receipt
      * @throws SQLException on failed access */
     List<Entry> inspect(UUID operator,String reason,long from,long until,long now) throws SQLException {
+        return inspect(operator,reason,from,until,now,"");
+    }
+
+    /** @param operator verified administrator
+     * @param reason specific purpose
+     * @param from inclusive UTC time
+     * @param until exclusive UTC time
+     * @param now request time
+     * @param cursor last timestamp and UUID or empty for the first page
+     * @return next bounded page with an independent audit receipt
+     * @throws SQLException on failed access */
+    List<Entry> inspect(UUID operator,String reason,long from,long until,long now,String cursor) throws SQLException {
+        var parts=cursor.split("/",-1);
+        if (!cursor.isEmpty() && parts.length!=2) throw new IllegalArgumentException("Fortsetzung prüfen");
+        long sent=cursor.isEmpty()?-1:Long.parseLong(parts[0]);
+        UUID id=cursor.isEmpty()?new UUID(0,0):UUID.fromString(parts[1]);
+        if (!cursor.isEmpty() && (sent<from || sent>=until)) throw new IllegalArgumentException("Fortsetzung prüfen");
         if (reason.isBlank() || reason.length()>240 || from<0 || until<=from || until-from>86_400_000L)
             throw new IllegalArgumentException("Anlass und Zeitraum bis 24 Stunden erforderlich");
         return db.transaction(c->{
@@ -127,17 +145,21 @@ final class ChatAudit {
             }
             var result=new ArrayList<Entry>();
             try (var sql=c.prepareStatement("""
-                    SELECT sent,channel,sender,recipients,CASE WHEN erase_body>? THEN body ELSE NULL END
+                    SELECT sent,channel,sender,recipients,CASE WHEN erase_body>? THEN body ELSE NULL END,id
                     FROM accounts.chat_record WHERE sent>=? AND sent<? AND erase_row>?
+                    AND (sent>? OR (sent=? AND id>?))
                     ORDER BY sent,id FETCH FIRST 100 ROWS ONLY
                     """)) {
                 sql.setLong(1,now);
                 sql.setLong(2,from);
                 sql.setLong(3,until);
                 sql.setLong(4,now);
+                sql.setLong(5,sent);
+                sql.setLong(6,sent);
+                sql.setObject(7,id);
                 try (var rows=sql.executeQuery()) {
                     while (rows.next()) result.add(new Entry(rows.getLong(1),rows.getString(2),
-                            rows.getObject(3,UUID.class),rows.getInt(4),rows.getString(5)));
+                            rows.getObject(3,UUID.class),rows.getInt(4),rows.getString(5),rows.getObject(6,UUID.class)));
                 }
             }
             return List.copyOf(result);

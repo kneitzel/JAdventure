@@ -43,6 +43,7 @@ final class TargetsTest {
         t.update(List.of(actor(13,"Wolf",-1)));
         assertNull(t.refresh(first));
         t.recall();
+        assertEquals(0,t.attack());
         assertFalse(t.status().contains("Wolf"));
         t.select("Wolf");
         t.update(List.of());

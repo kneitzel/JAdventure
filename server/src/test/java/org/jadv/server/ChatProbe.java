@@ -47,5 +47,12 @@ final class ChatProbe {
         });
         audit.purge(11+14*day);
         assertTrue(audit.inspect(admin,"Test",0,100,10).isEmpty());
+        for (int i=0;i<101;i++) audit.record(line,1);
+        var page=audit.inspect(admin,"Test",0,100,100);
+        assertEquals(100,page.size());
+        var last=page.getLast();
+        var more=audit.inspect(admin,"Test",0,100,100,last.at()+"/"+last.id());
+        assertEquals(1,more.size());
+        assertFalse(page.contains(more.getFirst()));
     }
 }

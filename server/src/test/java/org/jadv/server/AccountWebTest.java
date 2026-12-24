@@ -173,6 +173,7 @@ final class AccountWebTest {
         assertTrue(page.contains("Schritte 1"));
         assertTrue(page.contains("Datenbank H2"));
         assertTrue(page.contains("Maximum 6 Wartende 0"));
+        assertTrue(page.contains("Anmeldungen 0 Maximum 4 Wartende 0"));
         assertTrue(page.contains("Eingangsbytes 11 Ausgangsbytes 25"));
         request("/admin/stop","",400);
         assertFalse(closed.get());
@@ -222,5 +223,13 @@ final class AccountWebTest {
         }
         request("/register",null,200);
         assertEquals(1,accounts.list().size());
+    }
+
+    /** Invalid stored records must fail closed without running arbitrary work factors. */
+    @Test void malformed() {
+        String valid=Passwords.hash("test-only-value");
+        for (String invalid:java.util.List.of(valid.replace("600000","0"),valid.replace("600000","xx"),
+                valid.replace("600000","2147483647"),valid.substring(0,valid.length()-1)+"?"))
+            assertFalse(Passwords.matches("test-only-value",invalid));
     }
 }

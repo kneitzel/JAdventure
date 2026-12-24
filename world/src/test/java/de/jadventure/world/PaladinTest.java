@@ -118,6 +118,15 @@ final class PaladinTest {
         assertEquals(2,attack.parts().size());
         assertTrue(hit.total()>0);
         assertEquals(hit.parts().getFirst().remaining(),hit.total());
+        var rolls=new java.util.concurrent.atomic.AtomicInteger();
+        var rng=new java.util.Random(47) {
+            @Override public int nextInt(int bound) { return rolls.getAndIncrement()==0?0:bound-1; }
+        };
+        var alert=new Damage.Defence(new Damage.Chances(5000,0,0),0,0,0,java.util.Set.of(),List.of(),0,0);
+        var avoided=Damage.resolve(attack,alert,rng,(k,v)->v);
+        assertEquals(Damage.Reaction.DODGE,avoided.reaction());
+        assertEquals(0,avoided.total());
+        assertEquals(1,rolls.get());
     }
 
     /** The protector, judge and light bearer use distinct paths in a shared area. */

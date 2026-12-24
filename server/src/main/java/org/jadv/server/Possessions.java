@@ -323,6 +323,7 @@ final class Possessions implements Party.Store {
             state = state.advance(next);
             return true;
         } catch (SQLException failure) {
+            invalidate();
             if ("23505".equals(failure.getSQLState())) return false;
             throw new IllegalStateException("Bestand nicht gespeichert.",failure);
         }

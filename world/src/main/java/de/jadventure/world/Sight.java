@@ -103,6 +103,7 @@ public final class Sight {
         int x=(int)from.x(),y=(int)from.y(),endX=(int)to.x(),endY=(int)to.y();
         if (from.x()<0 || from.y()<0 || to.x()<0 || to.y()<0) return false;
         if (endX>=map.width() || endY>=map.height() || x>=map.width() || y>=map.height()) return false;
+        if ((!surface || x!=endX || y!=endY) && map.opaque(x,y)) return false;
         for (var o:map.obstacles()) {
             if (!o.kind().equals("rock") && !o.kind().equals("pine")) continue;
             if (surface && (int)o.x()==endX && (int)o.y()==endY) continue;

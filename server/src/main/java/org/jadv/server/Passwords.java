@@ -43,11 +43,19 @@ final class Passwords {
      * @return true only for the matching credential
      */
     static boolean matches(String supplied, String stored) {
-        if (supplied == null || supplied.length() > 256) return false;
+        if (stored==null || stored.length()>128 || supplied == null || supplied.length() > 256) return false;
         String[] parts = stored.split(":", -1);
         if (parts.length != 4 || !"pbkdf2-sha256".equals(parts[0])) return false;
-        int rounds = Integer.parseInt(parts[1]);
-        return MessageDigest.isEqual(Base64.getDecoder().decode(parts[3]), derive(supplied, parts[2], rounds));
+        if (!Integer.toString(ROUNDS).equals(parts[1]) || !parts[2].matches("[A-Za-z0-9_-]{43}")
+                || !parts[3].matches("[A-Za-z0-9+/]{43}=")) return false;
+        try {
+            var bytes=Base64.getDecoder().decode(parts[3]);
+            return Base64.getEncoder().encodeToString(bytes).equals(parts[3])
+                    && Base64.getUrlEncoder().withoutPadding().encodeToString(Base64.getUrlDecoder().decode(parts[2])).equals(parts[2])
+                    && MessageDigest.isEqual(bytes,derive(supplied,parts[2],ROUNDS));
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
     }
 
     /**

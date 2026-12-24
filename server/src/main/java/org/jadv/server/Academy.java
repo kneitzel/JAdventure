@@ -53,6 +53,8 @@ final class Academy {
         final long until;
         /** Effective steps. */
         int turns;
+        /** Completed seconds of active protection after binding both attackers. */
+        int protectedSeconds;
         /** Local partner life. */
         int partner=60;
         /** Cumulative objective amount. */
@@ -78,7 +80,8 @@ final class Academy {
                 case "Verteidiger" -> {
                     if (action.equals("Binden")) score=Math.min(2,score+1);
                     partner-=8*(2-score);
-                    yield score==2 && partner>0 && turns>=10;
+                    if (score==2 && action.equals("Schützen")) protectedSeconds++;
+                    yield partner>0 && protectedSeconds>=10;
                 }
                 case "Waffenmeister","Richter" -> { flags.add(action); yield flags.containsAll(LESSONS.get(path).actions); }
                 case "Berserker" -> {

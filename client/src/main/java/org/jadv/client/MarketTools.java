@@ -87,6 +87,7 @@ final class MarketTools {
     /** @param request private intent */
     private void send(Struct request) {
         if (waiting || channel==null) return;
+        if (text(request,"mode").equals("preview")) key="";
         waiting=true;
         confirm.setDisable(true);
         channel.accept(request);

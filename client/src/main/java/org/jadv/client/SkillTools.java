@@ -35,7 +35,9 @@ final class SkillTools {
     /** Exact source selection list. */
     private final VBox choices=new VBox(5);
     /** Shortcut for one exact source. */
-    final Button quick=new Button("Fähigkeit hier ablegen");
+    private final Button quick=new Button("Fähigkeit hier ablegen");
+    /** Accept replacements even when the previous rank cannot be cast. */
+    final javafx.scene.layout.StackPane shortcut=new javafx.scene.layout.StackPane(quick);
     /** Re-query while open or displaying a shortcut. */
     private final Timeline timer=new Timeline(new KeyFrame(Duration.millis(500),e->read()));
     /** Session-bound communication. */
@@ -59,12 +61,12 @@ final class SkillTools {
         var pane=new ScrollPane(new VBox(7,values,status,extra,search,choices));
         pane.setFitToWidth(true);
         workspace.tool("skills","Fähigkeiten",pane,"left",false);
-        quick.setOnDragOver(e->{
+        shortcut.setOnDragOver(e->{
             if (e.getGestureSource() instanceof Button source && choices.getChildren().contains(source))
                 e.acceptTransferModes(TransferMode.COPY);
             e.consume();
         });
-        quick.setOnDragDropped(e->{
+        shortcut.setOnDragDropped(e->{
             var key=e.getDragboard().getString();
             boolean found=grants.stream().anyMatch(g->text(g,"selection").equals(key));
             if (found) { bound=key; render(); }

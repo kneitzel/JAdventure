@@ -127,6 +127,13 @@ public final class Editions implements Terrain {
      * @return resulting value including local overrides
      */
     public char read(Target target,int x,int y) {
+        int columns=width(),rows=height();
+        if (target==Target.PART && columns==4096) {
+            var bounds=scope(target);
+            columns=bounds.width();
+            rows=bounds.height();
+        }
+        if (x<0 || y<0 || x>=columns || y>=rows) throw new IndexOutOfBoundsException("Geländefeld");
         if (target==Target.INSTANCE) return cell(x,y);
         var value=layers.get(target).get(y*width()+x);
         return value!=null?value:inherited(target,x,y);
@@ -251,7 +258,10 @@ public final class Editions implements Terrain {
             @Override public int width() { return copy.width(); }
             @Override public int height() { return copy.height(); }
             @Override public List<Obstacle> obstacles() { return copy.obstacles(); }
-            @Override public char cell(double x,double y) { return copy.read(Target.LEVEL,(int)x,(int)y); }
+            @Override public char cell(double x,double y) {
+                if (!(x>=0 && y>=0 && x<width() && y<height())) throw new IndexOutOfBoundsException("Geländefeld");
+                return copy.read(Target.LEVEL,(int)x,(int)y);
+            }
         };
     }
 

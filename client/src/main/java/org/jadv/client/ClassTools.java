@@ -42,6 +42,8 @@ final class ClassTools {
     private final Label exercise=new Label();
     /** Valid moves. */
     private final VBox moves=new VBox(4);
+    /** Lock all career actions together while a request is outstanding. */
+    private final VBox contents=new VBox(8);
     /** Remaining points as previewed. */
     private int remaining;
     /** Level at preview. */
@@ -89,7 +91,7 @@ final class ClassTools {
         trial.setOnAction(e->practice("trial","","",0));
         save.setOnAction(e->practice("gearSave","","",0));
         restore.setOnAction(e->practice("gearApply",java.util.UUID.randomUUID().toString(),"",0));
-        var contents=new VBox(8,profile,paths,preview,confirm,attributes,allocate,lesson,trial,exercise,moves,save,restore);
+        contents.getChildren().addAll(profile,paths,preview,confirm,attributes,allocate,lesson,trial,exercise,moves,save,restore);
         var scroll=new javafx.scene.control.ScrollPane(contents);
         scroll.setFitToWidth(true);
         workspace.tool("career","Klasse und Entwicklung",scroll,"right",false);
@@ -109,6 +111,7 @@ final class ClassTools {
     /** @param action read or explicitly confirmed operation */
     private void submit(String action) {
         if (pending!=null || channel==null || profile.getScene()==null) return;
+        contents.setDisable(true);
         pending=selected();
         confirm.setDisable(true);
         requested=attributes.getSelectionModel().getSelectedIndex();
@@ -122,6 +125,7 @@ final class ClassTools {
      * @param turn expected step */
     private void practice(String action,String key,String move,int turn) {
         if (pending!=null || channel==null) return;
+        contents.setDisable(true);
         pending=selected();
         requested=attributes.getSelectionModel().getSelectedIndex();
         channel.accept(data("action",action,"path",pending,"move",move,"key",key,"turn",turn));
@@ -131,6 +135,7 @@ final class ClassTools {
     void answer(AccountPacket packet) {
         var path=pending;
         pending=null;
+        contents.setDisable(false);
         if (packet==null || packet.special()==null) { preview.setText("Klasse nicht verfügbar"); return; }
         if (!selected().equals(path) || requested!=attributes.getSelectionModel().getSelectedIndex()) { send(false); return; }
         var body=packet.special();

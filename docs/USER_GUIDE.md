@@ -34,7 +34,7 @@ Click open ground behind the rocks. Your actor finds a path to the marker. Click
 
 **Visibility.** Watch **Umgebung** while approaching. A **Gestalt** can turn into a human or dragon, then reveal a name. An item first appears as **Gegenstand**. Walk closer until you can select the piece. To see the shield in the meadow go around the rocks to 13 / 9.5. Both accounts can see it there. Only the winner of the pickup keeps it. In Grenzland a distant **Licht** marks the beacon. It cannot be picked up.
 
-**Exploration map.** In an account game select **Ansicht → Erkunderkarte**. The map opens on the left. Drag the tab to another edge or a separate window. The yellow dot marks your character. Coordinates remain visible if the camera is elsewhere. The map follows the camera window. Right-click the map to return to your position. Bright cells are in view, grey cells show the last visit and dark cells are unknown. A remembered bridge might be gone. Loose items and travellers leave no traces. Other characters on your account start with their own map.
+**Exploration map.** In an account game select **Ansicht → Erkunderkarte**. The map opens on the left. Drag the tab to another edge or a separate window. The yellow dot marks your character. Your coordinates remain visible when your character is outside the camera view. The map follows the camera window. Right-click the map to return to your position. Bright cells are in view, grey cells show the last visit and dark cells are unknown. A remembered bridge might be gone. Loose items and travellers leave no traces. Other characters on your account start with their own map.
 
 **Explore.** Click a dark cell of the exploration map or the game view. The ring marks your destination. Your character sets off using the terrain they know. A newly seen obstacle can change the route. If **Weg blockiert** appears, choose another destination. **Ziel nicht erreichbar** means that the planner could not find a route from the current information. Try a nearer waypoint.
 
@@ -51,7 +51,7 @@ The tavern also has a west entrance at 25 / 8. The greatsword lies in that doorw
 | 3 | Angriff | Punch or swing the equipped sword |
 | 4 | Blocken | Defend with shield, blade or arms |
 
-With no target you see a short gait preview. Gestures pause travel briefly and do no damage. In the local demo even a flying dragon occupies the space below its body. Its fire is harmless there.
+In the local demo you see a short gait preview when you have no target. There, gestures pause travel briefly and do no damage. In the local demo even a flying dragon occupies the space below its body. Its fire is harmless there.
 
 **Mill road.** Run [Muehlenweg.command](../Muehlenweg.command) to start both players in a fresh game. The level title shows the variant. Head right. If the empty road refuses a destination, click farther along it to go around the barrier. Cross on the wooden bridge to collect the shield. [Compare both variants](ACCEPTANCE.md#p9-mill-road).
 
@@ -164,7 +164,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Group and travel
 
-**Meet the group.** Choose **Ansicht → Gruppe**. Enter the full character name or right-click an identified player and choose **Einladen**. Accept within 60 seconds. Select a member and choose **Folgen**. Movement or loss of their position stops following. Choose a meaning and Shift-click the field for a 15-second pin. Use the numbered diamonds to mark the visible young dragon. A hidden target loses the symbol until you see that same enemy again. Only an explicit mapping effect makes shared terrain permanent.
+**Meet the group.** Choose **Ansicht → Gruppe**. Enter the full character name or right-click an identified player and choose **Einladen**. Accept within 60 seconds. Select a member and choose **Folgen**. You stop following if you move your own character or lose access to the other member’s position. Choose a meaning and Shift-click the field for a 15-second pin. Use the numbered diamonds to mark the visible young dragon. A hidden target loses the symbol until you see that same enemy again. Only an explicit mapping effect makes shared terrain permanent.
 
 **Chat.** Open **Ansicht → Chat** independently of **Gruppe**. Read the logging notice. Choose **Gruppe**, **Sagen** for nearby listeners who recognize you, or **Flüstern** with a full name. Press Enter to send. Your own whisper line does not confirm delivery. For **Ignorieren** and **Zulassen**, fill in the character name. System notices remain visible. Messages missed while offline cannot be retrieved.
 
@@ -190,7 +190,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Death and rewards
 
-**After death.** Open Kampf to read and accept or decline an offer. Wait for help or choose the local start after ten seconds when unlocked. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability.
+**After death.** Open Kampf to read and accept or decline an offer. Wait for help or choose the local start after ten seconds when unlocked. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability. If the list fails to load, refresh before accepting a new offer.
 
 **Loot rights.** Beute gesperrt identifies an enemy already claimed by others. You may help. To earn rewards, contribute effectively during an eligible attempt. Mere presence does not qualify. Death and disconnection retain your contribution.
 
@@ -200,11 +200,11 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 On the account meadow approach **Dorfschmied · NPC** within three metres. Choose **Dorfschmied ansprechen**, or right-click the smith on the map and select **Sprechen**. With friendly protection enabled, double-click also works. Select **Vorstellen**. Wait for the greeting and **Besondere Waren**. This option explains the smith’s work. It does not buy anything. Use **Gespräch beenden** to close. Reopen the menu if an offer expires or a reply is lost. After a successful introduction the smith remembers this character.
 
-**Trading.** Stand near the village smith outside combat. Open Handel and load offers. Select each line, set Menge and choose Hinzufügen. Check Warenkorb prüfen for material costs and the final balance. Only Verbindlich buchen confirms the terms. A changed offer needs a fresh confirmation.
+**Trading.** Stand near the village smith outside combat. Open Handel and load offers. Select each line, set Menge and choose Hinzufügen. Check Warenkorb prüfen for material costs and the final balance. Only Verbindlich buchen confirms the terms. A changed offer needs a fresh confirmation. After a failed preview, load a fresh quote before confirming.
 
 **Buyback.** Reload Handel at the same merchant with the selling character. Choose Rückkauf with quantity one for the full listed remainder. Check the UTC expiry and original payment. Units added to ordinary stock are unavailable for personal return.
 
-**Direct trade.** Both players open Spielertausch nearby outside combat. Invite by full character name. Select an item and amount or clear the item, enter copper and replace your offer. Read both sides before confirming. An empty side means a gift. After any change both players must approve again.
+**Direct trade.** Both players open Spielertausch nearby outside combat. Invite by full character name. Select an item and amount or clear the item, enter copper and replace your offer. Read both sides before confirming. An empty side means a gift. After any change both players must approve again. Refresh keeps your selected item if still available. If it disappears, choose another explicitly.
 
 Near the village smith open Werkstatt, take the basic course, read the manual and gather each material. Load stock and targets, choose a recipe and quantity, then check and approve each unit. Stay nearby for two seconds. Repair costs one ore. Enchant a sword with one crystal for five strength without changing its colour. Salvage destroys its enhancements.
 

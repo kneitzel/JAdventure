@@ -48,6 +48,11 @@ final class AcademyProbe {
             assertEquals(initial.keySet(),a.possessions.load().pieces().keySet());
             assertEquals(0L,(long)db.transaction(c->Rewards.money(c,hero,0)));
         }
+        var late=new Academy.Trial("Verteidiger",0);
+        assertFalse(late.step("Binden",1000));
+        assertFalse(late.step("Binden",2000));
+        for (int second=3;second<=11;second++) assertFalse(late.step("Schützen",second*1000L));
+        assertTrue(late.step("Schützen",12000));
         var failed=new Academy.Trial("Verteidiger",0);
         for (int second=1;second<=4;second++) assertFalse(failed.step("Schützen",second*1000L));
         assertTrue(failed.partner<=0);

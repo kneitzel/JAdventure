@@ -245,7 +245,21 @@ final class Conditions {
             if (operator == Operator.PRESENT) return status(value != null);
             if (operator == Operator.ABSENT) return status(value == null);
             var targets = operands.stream().map(arg -> arg.read(context)).toList();
-            if (value == null || targets.contains(null)) return Status.FAILED;
+            if (value == null || targets.contains(null)) {
+                var type=declared(left,value,context);
+                for (int i=0;i<targets.size();i++) {
+                    var other=declared(operands.get(i),targets.get(i),context);
+                    boolean compatible=switch (operator) {
+                        case CONTAINS -> type==Catalog.Type.STRING && other==type;
+                        case EQ,NE,IN -> type==other || numeric(type) && numeric(other);
+                        default -> numeric(type) && numeric(other);
+                    };
+                    if (!compatible) return Status.ERROR;
+                }
+                if (operator==Operator.BETWEEN && !targets.contains(null)
+                        && order(targets.getFirst(),targets.getLast())>0) return Status.ERROR;
+                return Status.FAILED;
+            }
             var first = targets.getFirst();
             return status(switch (operator) {
                 case EQ -> equal(value, first);
@@ -289,5 +303,22 @@ final class Conditions {
             if (value.type() != Catalog.Type.INTEGER && value.type() != Catalog.Type.FLOAT)
                 throw new IllegalArgumentException("Zahl erforderlich");
         return new BigDecimal(a.text()).compareTo(new BigDecimal(b.text()));
+    }
+
+    /** @param operand declared input
+     * @param value evaluated value or null for a suppressed property
+     * @param context current actors
+     * @return declared property type even when suppressed */
+    private static Catalog.Type declared(Operand operand,Catalog.Value value,Context context) {
+        if (value!=null) return value.type();
+        if (operand instanceof Property p)
+            return context.values.get(p.role).catalog.properties.get(p.key).fallback().type();
+        throw new IllegalArgumentException("Unbekannter Typ");
+    }
+
+    /** @param type declared type
+     * @return true for both comparable number representations */
+    private static boolean numeric(Catalog.Type type) {
+        return type==Catalog.Type.INTEGER || type==Catalog.Type.FLOAT;
     }
 }

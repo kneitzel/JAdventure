@@ -22,6 +22,8 @@ final class TradeTools {
     Consumer<Struct> channel;
     /** Complete visible terms. */
     private final Label status=new Label();
+    /** Previous item disappeared and an empty offer needs explicit consent. */
+    private boolean lost;
     /** Full recipient name. */
     private final TextField name=new TextField();
     /** Decimal copper. */
@@ -64,7 +66,8 @@ final class TradeTools {
         sign.setDisable(true);
         var cancel=new Button("Abbrechen");
         var clear=new Button("Ohne Stück anbieten");
-        clear.setOnAction(e->goods.getSelectionModel().clearSelection());
+        clear.setOnAction(e->{ lost=false; goods.getSelectionModel().clearSelection(); });
+        goods.getSelectionModel().selectedIndexProperty().addListener((o,old,i)->{ if (i.intValue()>=0) lost=false; });
         actions.addAll(java.util.List.of(invite,edit,cancel));
         invite.setOnAction(e->send("invite"));
         edit.setOnAction(e->send("edit"));
@@ -82,6 +85,10 @@ final class TradeTools {
         if (waiting || channel==null) return;
         var lines=new java.util.ArrayList<Struct>();
         int selected=goods.getSelectionModel().getSelectedIndex();
+        if (mode.equals("edit") && lost && selected<0) {
+            status.setText("Stück neu wählen oder ohne Stück anbieten.");
+            return;
+        }
         if (mode.equals("edit") && selected>=0) {
             try { lines.add(data("id",text(pieces.get(selected),"id"),"count",Integer.parseInt(quantity.getText()))); }
             catch (NumberFormatException invalid) { status.setText("Menge prüfen"); sign.setDisable(true); return; }
@@ -106,9 +113,16 @@ final class TradeTools {
         int version=index(body,"revision");
         var list=rows(body,"items");
         if (!key.equals(next) || !list.equals(pieces)) {
+            int old=goods.getSelectionModel().getSelectedIndex();
+            String id=key.equals(next) && old>=0?text(pieces.get(old),"id"):"";
+            if (!key.equals(next)) lost=false;
             pieces=list;
             goods.getItems().setAll(pieces.stream().map(p->text(p,"label")).toList());
             goods.getSelectionModel().clearSelection();
+            if (!id.isEmpty()) {
+                for (int i=0;i<pieces.size();i++) if (id.equals(text(pieces.get(i),"id"))) goods.getSelectionModel().select(i);
+                lost=goods.getSelectionModel().getSelectedIndex()<0;
+            }
         }
         key=next;
         revision=version;

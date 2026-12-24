@@ -357,6 +357,9 @@ public final class Party {
 
     /** Release temporary NPC state. Leave character consumables untouched. */
     private void restoreBoss() {
+        wounds.removeIf(wound->wound.enemy==patrol);
+        flames.removeIf(flame->flame.victim==patrol);
+        blessings.removeIf(blessing->blessing.target==patrol);
         attempts.remove(patrol);
         alerted.remove(patrol);
         patrol.relocate(patrol.home(),ticks);
@@ -1102,7 +1105,7 @@ public final class Party {
         ticks++;
         if (!recalls.isEmpty()) recalls.values().removeIf(t->t.until<=clock.millis());
         if (!respawns.isEmpty()) respawn();
-        if (durable && stock!=null) refill();
+        if (durable && stock!=null && !walkers.isEmpty()) refill();
         store.effects(clock.millis(),java.util.Collections.unmodifiableSet(walkers.keySet()));
         if (walkers.isEmpty()) return;
         walkers.values().forEach(w -> w.before=w.position);
@@ -1831,7 +1834,12 @@ public final class Party {
                 throw new IllegalArgumentException("Zu wenig Leben");
             pay.run();
             if (gift) target.book.gifts.put(w.hero,new Abilities.Gift(name,now+300000));
-            else if (name.equals("Schutzbund")) { p.bond=target; p.since=ticks; s.begin(name,ticks,160); }
+            else if (name.equals("Schutzbund")) {
+                if (p.bond!=null) p.bond.links.removeIf(l->l.protector()==w);
+                p.bond=target;
+                p.since=ticks;
+                s.begin(name,ticks,160);
+            }
             else if (name.equals("Lichtbrücke")) { p.bridge=target; s.begin(name,ticks,200); }
             else { w.book.adjust("Leben",-cost,now); health.heal(w,target,cost*20L); }
         } else return pray(w,request,art,enemy,reference,friendly,null);
@@ -2784,6 +2792,8 @@ public final class Party {
             if (route.isEmpty()) throw new IllegalArgumentException("Kein Weg");
             pay.run();
             w.actions.cancel();
+            w.stop();
+            w.target=target.position;
             w.path=route;
             fighter.charge=target;
             fighter.arrival=ticks+40;
@@ -3169,7 +3179,7 @@ public final class Party {
         Navigation plan() {
             planned=knowledge.barriers();
             var known=knowledge.routeMap(geometry);
-            var bodies=patrol.blocksPlayers() && eyes.sight.detail(geometry,position,patrol.position,
+            var bodies=patrol.alive() && patrol.blocksPlayers() && eyes.sight.detail(geometry,position,patrol.position,
                     Perception.DRAGON,false)!=Sight.Detail.HIDDEN
                     ?List.of(new org.jadv.protocol.Obstacle("npc",patrol.position.x(),patrol.position.y(),patrol.radius))
                     :List.<org.jadv.protocol.Obstacle>of();
@@ -3181,6 +3191,11 @@ public final class Party {
          * @return whether the original goal is still reachable
          */
         boolean replan(Navigation planner) {
+            if (training.warrior.charge!=null || target==null) {
+                training.warrior.charge=null;
+                blocked();
+                return false;
+            }
             path=planner.route(position,target,pickup==null?0:Game.REACH);
             if (!path.isEmpty()) return true;
             blocked();
@@ -3197,6 +3212,7 @@ public final class Party {
         void stop() {
             checked=null;
             stalled=null;
+            if (!path.isEmpty()) training.warrior.charge=null;
             if (pickup!=null) reply=pickup.requestId();
             pickup=null;
             target=null;

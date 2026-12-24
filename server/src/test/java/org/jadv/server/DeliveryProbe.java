@@ -3,7 +3,6 @@ package org.jadv.server;
 import com.google.protobuf.Struct;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.jadv.protocol.Wizard.*;
 import static org.jadv.server.Delivery.*;
@@ -62,7 +61,7 @@ final class DeliveryProbe {
             return null;
         });
         var gate=new CountDownLatch(1);
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             var results=new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
             for (String mode:java.util.List.of("coins","potion")) results.add(pool.submit(()->{
                 gate.await();
@@ -77,7 +76,7 @@ final class DeliveryProbe {
                 return true;
             }));
             gate.countDown();
-            assertNotEquals(results.getFirst().get(),results.getLast().get());
+            assertNotEquals(pool.read(results.getFirst()),pool.read(results.getLast()));
         }
         var claims=rows(a.rewards.respond(hero,data("action","read"),DAY+61000),"items");
         assertTrue(claims.stream().anyMatch(x->text(x,"name").contains("Brief")));

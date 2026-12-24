@@ -208,8 +208,8 @@ final class Navigation {
     private Deque<Point> compute(Point from,Point target,double reach) {
         if (!inside(from) || reach==0 && !inside(target)) return new ArrayDeque<>();
         if (reached(from, target, reach)) return new ArrayDeque<>();
-        if ((map.width()>64 || map.height()>64)) return sparseRoute(from,target,reach);
         if (canMove(from, target)) return new ArrayDeque<>(List.of(target));
+        if ((map.width()>64 || map.height()>64)) return sparseRoute(from,target,reach);
         if (reach == 0 && !canMove(target, target)) return new ArrayDeque<>();
         double[] costs = new double[width * height];
         int[] previous = new int[costs.length];

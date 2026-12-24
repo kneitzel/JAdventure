@@ -54,7 +54,6 @@ final class SessionsTest {
         var created=s.roster(token,"create",blank.choose("mage"));
         assertEquals(1,created.heroes().size());
         assertEquals("mage",created.heroes().getFirst().vocation());
-        db.release();
     }
 
     /** A travelling account cannot bypass the lock. A lost session retains its attempt. */
@@ -285,6 +284,9 @@ final class SessionsTest {
         s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
         var move=org.jadv.protocol.AccountPacket.command(1,"play","","","","")
                 .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("move","go","",19,15),0));
+        var mixed=move.withPlay(move.play().inventory(null,"unrelated",null));
+        assertThrows(IllegalArgumentException.class,()->s.play(token,mixed,new org.jadv.protocol.Updates()));
+        assertNull(s.worlds.party(hero.id()).view(hero.id()).actors().getFirst().target());
         s.play(token,move,new org.jadv.protocol.Updates());
         var store=new Positions(db);
         time=9999;
@@ -393,5 +395,79 @@ final class SessionsTest {
             for (var task : pending) task.get();
         }
         assertEquals(0, s.pendingTransfers());
+    }
+
+    /** Close each pool even if the scenario failed before logout. */
+    @org.junit.jupiter.api.AfterEach
+    void closeDatabase() { if (db!=null) db.release(); }
+
+    /** A failed release cannot preserve either credential or reset the retry budget. */
+    @Test void revokeAll() {
+        var s=setup();
+        var admin=s.login("root","root-test-password",true).token();
+        var token=s.login("player","user-test-password",false).token();
+        var web=s.login("player","user-test-password",true).token();
+        var id=s.current(token,false).id();
+        var tries=new AtomicInteger();
+        s.attach(token,()->{},()->{
+            if (tries.incrementAndGet()<4) throw new IllegalStateException(new java.sql.SQLException());
+        });
+        assertThrows(IllegalStateException.class,()->s.reset(admin,id));
+        s.update();
+        assertEquals(2,tries.get());
+        time=999;
+        s.update();
+        assertEquals(2,tries.get());
+        time=1000;
+        s.update();
+        assertEquals(3,tries.get());
+        time=2000;
+        s.update();
+        assertEquals(4,tries.get());
+        assertThrows(SecurityException.class,()->s.current(token,false));
+        assertThrows(SecurityException.class,()->s.current(web,true));
+    }
+
+    /** A competing writer advances the ledger even when the stock has equal contents. */
+    @Test void refreshLedger() {
+        setup();
+        var first=new Possessions(db);
+        var second=new Possessions(db);
+        var stale=first.load();
+        assertTrue(second.commit(second.load(),null,null));
+        assertThrows(IllegalStateException.class,()->first.commit(stale,null,null));
+        assertTrue(first.commit(first.reconcile(stale),null,null));
+    }
+
+    /** @throws Exception if a notification failure loses or duplicates a committed victory */
+    @Test @Tag("JADV-102") void deliverAgain() throws Exception {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Jona","human",null).choose("warrior")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("warrior"));
+        var world=s.worlds.party(hero.id());
+        world.intervene("teleport",hero.id().toString(),new org.jadv.protocol.Point(16.2,15),"",change->{});
+        var smith=world.view(hero.id()).actors().stream().filter(a->a.name().equals(org.jadv.protocol.Game.SMITH)).findFirst().orElseThrow();
+        world.command(hero.id(),new org.jadv.protocol.Command("attack","start",Long.toString(smith.reference()),0,0));
+        for (int step=0;step<1200 && world.victory()==null;step++) {
+            world.abilities(hero.id()).adjust("Leben",100000,time);
+            world.tick();
+        }
+        var victory=world.victory();
+        assertNotNull(victory);
+        var notices=new AtomicInteger();
+        s.worlds.reward=(id,text)->{
+            assertEquals(hero.id(),id);
+            if (notices.incrementAndGet()==1) throw new IllegalStateException("test notification");
+        };
+        var failure=assertThrows(IllegalStateException.class,()->s.worlds.tick(true));
+        assertEquals("test notification",failure.getMessage());
+        assertEquals(victory,world.victory());
+        assertEquals(101L,(long)db.transaction(c->Rewards.money(c,hero.id(),0)));
+        s.worlds.tick(true);
+        assertNull(world.victory());
+        s.worlds.tick(true);
+        assertEquals(2,notices.get());
+        assertEquals(101L,(long)db.transaction(c->Rewards.money(c,hero.id(),0)));
     }
 }

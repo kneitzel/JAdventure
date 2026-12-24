@@ -188,10 +188,12 @@ final class Effects {
                 break;
             }
             if (!entry.rule.equals(rule)) throw new IllegalArgumentException("Effektversion");
-            if (rule.repeat==Repeat.EXTEND) end=Math.min(Math.addExact(entry.end,rule.duration),
-                    Math.addExact(now,Math.multiplyExact(rule.duration,rule.cap)));
+            if (rule.repeat==Repeat.EXTEND) {
+                long cap=rule.duration>(Long.MAX_VALUE-now)/rule.cap?Long.MAX_VALUE:now+rule.duration*rule.cap;
+                end=entry.end+Math.min(rule.duration,cap-entry.end);
+            }
             int count=rule.repeat==Repeat.STACK ? Math.min(rule.cap,entry.stacks+1) : entry.stacks;
-            entries.put(entry.id,new Entry(entry.id,rule,caster,source,end,entry.next,count,entry.paused));
+            entries.put(entry.id,new Entry(entry.id,rule,entry.caster,entry.source,end,entry.next,count,entry.paused));
             return entry.id;
         }
         if (entries.size()>=256) throw new IllegalArgumentException("Zu viele Effekte");

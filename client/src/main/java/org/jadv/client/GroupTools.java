@@ -135,6 +135,7 @@ final class GroupTools {
             field.signal(null,"","");
             return;
         }
+        status.setText("");
         var body=result.special();
         chat.receive(body);
         tracking.setText(text(body,"following"));

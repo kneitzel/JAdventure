@@ -73,4 +73,11 @@ final class NavigationTest {
         var map = new Navigation(barrier, Game.PLAYER_RADIUS, List.of());
         assertTrue(map.route(new Point(1, 2), new Point(9, 2), 0).isEmpty());
     }
+
+    /** An open long segment does not need a search near its destination. */
+    @Test void distant() {
+        var planner=new Navigation(new ChunkMap(4096,32,(x,y)->'g'),.3,List.of());
+        var target=new Point(4050,15);
+        assertEquals(List.of(target),List.copyOf(planner.route(new Point(1,15),target,0)));
+    }
 }

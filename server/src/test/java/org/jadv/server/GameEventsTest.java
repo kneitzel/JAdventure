@@ -73,7 +73,7 @@ final class GameEventsTest {
         assertEquals(List.of("Korn:0"), instances.getFirst().seen);
         assertTrue(instances.get(1).seen.isEmpty());
         world.advance(2);
-        assertEquals(2, instances.getFirst().seen.size());
+        assertEquals(List.of("Korn:0","Korn:1"),instances.getFirst().seen);
         assertEquals(1, instances.get(2).seen.size());
         world.emit(new Named("farm:start"), Set.of(b));
         world.retire(b);

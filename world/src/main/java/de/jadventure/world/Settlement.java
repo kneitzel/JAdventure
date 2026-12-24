@@ -221,7 +221,7 @@ final class Settlement {
         long effective=Math.min(offered,Math.subtractExact(maximum,remaining));
         if (offered>0) allocate(target,account.offers,effective,offered);
         long after=Math.clamp(remaining+effective,0L,maximum);
-        if (after==0 && target.rescue) {
+        if ((after+5)/10==0 && target.rescue) {
             target.rescue=false;
             after=ONE;
         }

@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 
 import static org.jadv.protocol.Wizard.*;
 import static org.jadv.server.MarketProbe.*;
@@ -114,23 +113,23 @@ record CircuitProbe(UUID maker,UUID buyer,String sword,Struct done) {
         assertEquals(bought,pieces(db,b,"sword").getFirst());
         assertTrue(pieces(db,b,"ore").isEmpty());
         var gate=new CountDownLatch(1);
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             var results=new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
             for (int i=0;i<2;i++) {
                 var counter=new Accounts(db).market;
                 var accept=pay(counter.respond(b,"smith",preview(line(id,1)),565000));
                 results.add(pool.submit(()->{
                     gate.await();
-                    try {
-                        var result=counter.respond(b,"smith",accept,566000);
-                        assertEquals("paid",text(result,"state"));
-                        assertEquals(result,counter.respond(b,"smith",accept,566100));
-                        return true;
-                    } catch (IllegalArgumentException unavailable) { return false; }
+                    Struct result;
+                    try { result=counter.respond(b,"smith",accept,566000); }
+                    catch (IllegalArgumentException unavailable) { return false; }
+                    assertEquals("paid",text(result,"state"));
+                    assertEquals(result,counter.respond(b,"smith",accept,566100));
+                    return true;
                 }));
             }
             gate.countDown();
-            assertNotEquals(results.getFirst().get(),results.getLast().get());
+            assertNotEquals(pool.read(results.getFirst()),pool.read(results.getLast()));
         }
         money(db,a,b,25,1544);
         assertTrue(pieces(db,b,"sword").isEmpty());

@@ -183,4 +183,18 @@ final class EffectsTest {
         assertEquals(1,restored.advance(7000,0,false,false).stream().filter(Ended.class::isInstance).count());
         assertTrue(restored.empty());
     }
+
+    /** In-place extensions retain their source and may already be at the representable cap. */
+    @Test void origin() {
+        var rule=new Rule("hold",1,"hold","heal",Basis.REAL,Long.MAX_VALUE,0,1,Repeat.EXTEND,
+                Scope.GLOBAL,1,true,true,false);
+        var original=effects.apply(rule,a,a);
+        assertEquals(original,effects.apply(rule,b,b));
+        effects.lost(b);
+        assertTrue(effects.advance(0,0,false,false).isEmpty());
+        assertFalse(effects.empty());
+        effects.lost(a);
+        assertEquals(1,effects.advance(0,0,false,false).size());
+        assertTrue(effects.empty());
+    }
 }

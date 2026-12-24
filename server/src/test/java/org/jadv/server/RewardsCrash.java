@@ -17,6 +17,7 @@ public final class RewardsCrash {
      * @throws Exception on unexpected storage failure */
     public static void main(String[] args) throws Exception {
         if (!"isolated".equals(System.getenv("JADV_TEST_CRASH"))) throw new IllegalStateException();
+        if ("postgresql".equals(System.getenv("JADV_DB_PROFILE"))) LoadSeed.disposable(System.getenv(),false);
         var db=new Database(System.getenv());
         db.initialize();
         db.retain();

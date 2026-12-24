@@ -139,6 +139,14 @@ final class Migrations {
                     }
                 }
             }
+            if (installed==0 && "H2".equals(connection.getMetaData().getDatabaseProductName())) {
+                try (var present=sql.executeQuery("""
+                        SELECT 1 FROM information_schema.tables
+                        WHERE LOWER(table_schema)='accounts' AND LOWER(table_name)='account'
+                        """)) {
+                    if (present.next()) throw new SQLException("Incomplete H2 migration","JA015");
+                }
+            }
             while (installed < VERSIONS.size()) {
                 for (String statement : VERSIONS.get(installed)) sql.execute(statement);
                 // Complete data migration before recording its version. The next H2 DDL can commit that row.

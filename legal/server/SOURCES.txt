@@ -27,7 +27,7 @@ No warranty or liability is assumed on behalf of any contributor.
 No commercial support, trademark license or endorsement is implied.
 This is a local review candidate. A stand-alone binary lacks this source set.
 
-Include the following unchanged JDBC sources in the companion set.
+Include the following unchanged third-party source archives in the companion set.
 H2 (MPL 2.0), corresponding source:
 https://repo.maven.apache.org/maven2/com/h2database/h2/2.5.252/h2-2.5.252-sources.jar
 SHA-256 ff3d277f962df614283d0a754949eea1e4685ed645f603a590f19c5dbbdb83b3

@@ -297,8 +297,11 @@ final class AccountWeb implements AutoCloseable {
                     if (path.equals("/admin/chat")) {
                         try {
                             var entries=sessions.chatRecords(token,form.getOrDefault("reason",""),
-                                    Long.parseLong(form.getOrDefault("from","")),Long.parseLong(form.getOrDefault("until","")));
+                                    Long.parseLong(form.getOrDefault("from","")),Long.parseLong(form.getOrDefault("until","")),
+                                    form.getOrDefault("cursor",""));
                             var result=new StringBuilder("Chatbelege · ").append(entries.size());
+                            if (entries.size()==100) result.append("\nFortsetzung · ").append(entries.getLast().at())
+                                    .append("/").append(entries.getLast().id());
                             for (var entry:entries) result.append("\n").append(entry.at()).append(" · ").append(entry.channel())
                                     .append(" · ").append(entry.sender()).append(" · ").append(entry.count())
                                     .append(" · ").append(entry.body()==null?"":entry.body().replaceAll("\\p{Cntrl}"," "));

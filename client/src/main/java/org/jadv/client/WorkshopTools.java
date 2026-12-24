@@ -36,6 +36,8 @@ final class WorkshopTools {
     private List<Struct> targets=List.of();
     /** Immutable submitted arguments until the next preview. */
     private Struct pending;
+    /** Confirmed preview or active work, independent of subsequent requests. */
+    private Struct active;
     /** One-based serial index. */
     private int unit;
     /** Series identity. */
@@ -76,8 +78,9 @@ final class WorkshopTools {
         confirm.setOnAction(e->work("start"));
         cancel.setDisable(true);
         cancel.setOnAction(e->{
+            if (active==null) return;
             timer.pause();
-            send(data("action",pending==null?"workshop":text(pending,"action"),"mode","cancel","key",key));
+            send(data("action",text(active,"action"),"mode","cancel","key",text(active,"key")));
         });
         workspace.tool("workshop","Werkstatt",new ScrollPane(new VBox(6,form,status,confirm,cancel)),"right",false);
     }
@@ -120,10 +123,11 @@ final class WorkshopTools {
         if (reply==null || reply.special()==null) {
             status.setText("Nicht bestätigt. Standort, Vorrat und letzte Buchung prüfen.");
             if (text(request,"mode").equals("cancel")) status.setText("Abbruch nicht bestätigt. Bitte erneut abbrechen.");
-            else form.setDisable(false);
-            cancel.setDisable(false);
+            else form.setDisable(active!=null);
+            cancel.setDisable(active==null);
             return;
         }
+        active=null;
         var body=reply.special();
         status.setText(text(body,"message"));
         switch (text(request,"mode")) {
@@ -136,10 +140,12 @@ final class WorkshopTools {
             case "preview" -> {
                 revision=text(body,"revision");
                 confirm.setDisable(false);
+                active=request;
                 cancel.setDisable(false);
                 return;
             }
             case "start" -> {
+                active=request;
                 cancel.setDisable(false);
                 timer.setOnFinished(e->{
                     if (text(request,"action").equals("occupation"))

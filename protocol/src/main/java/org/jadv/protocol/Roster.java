@@ -156,7 +156,7 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
             seen |= 1<<field;
             boolean text = field<=3 || !race || field==8;
             if ((tag&7)!=(text?2:0)) throw new IOException("Invalid wire type");
-            result[field]=text?in.readStringRequireUtf8():Integer.toString(in.readUInt32());
+            result[field]=text?in.readStringRequireUtf8():field==9?(in.readBool()?"1":"0"):Integer.toString(in.readUInt32());
         }
         return result;
     }

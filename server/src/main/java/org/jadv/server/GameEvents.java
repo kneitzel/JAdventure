@@ -166,8 +166,9 @@ public final class GameEvents {
 
     /** @param due absolute simulation step
      * @param target original assignment
-     * @param signal expiration */
-    private record Timer(long due, Listener target, Alarm signal) {}
+     * @param signal expiration
+     * @param parent event scheduling the alarm */
+    private record Timer(long due, Listener target, Alarm signal, Event parent) {}
 
     /** @param listener accepted source
      * @param reaction validated proposal */
@@ -374,23 +375,26 @@ public final class GameEvents {
      * @param recipients selected by trusted game logic */
     public void emit(Signal signal, Set<UUID> recipients) {
         if (signal instanceof Attempt || signal instanceof Alarm || signal instanceof Committed) throw new IllegalArgumentException("Reserviert.");
-        deliver(signal, Set.copyOf(recipients), null);
+        deliver(signal, Set.copyOf(recipients), null,null);
     }
 
     /** @param result committed receipt, emitted only by the transaction owner */
     void committed(Party.Receipt result) {
-        deliver(new Committed(result), Set.of(result.order().hero()), null);
+        deliver(new Committed(result), Set.of(result.order().hero()), null,null);
     }
 
     /** @param signal root event
      * @param recipients explicit scope
-     * @param only timer target or null */
-    private void deliver(Signal signal, Set<UUID> recipients, Listener only) {
+     * @param only timer target or null
+     * @param parent alarm origin or null for a new chain */
+    private void deliver(Signal signal, Set<UUID> recipients, Listener only,Event parent) {
         requireIdle();
         dispatching = true;
         try {
             var queue = new ArrayDeque<Delivery>();
-            queue.add(new Delivery(new Event(++sequence, 0, sequence, 0, signal), recipients, only));
+            var initial=parent==null?new Event(++sequence,0,sequence,0,signal)
+                    :new Event(parent.origin,parent.id,++sequence,parent.depth+1,signal);
+            queue.add(new Delivery(initial,recipients,only));
             int remaining = 256;
             while (!queue.isEmpty()) {
                 var delivery = queue.removeFirst();
@@ -405,7 +409,7 @@ public final class GameEvents {
                         remaining--;
                         if (response.proposal.next instanceof Alarm alarm) {
                             if (timers.size() >= 4096) fault(work.listener, "Timerlimit");
-                            else timers.add(new Timer(step + response.delay, work.listener, alarm));
+                            else timers.add(new Timer(step + response.delay, work.listener, alarm,event));
                         } else {
                             var next = new Event(event.origin, event.id, ++sequence, event.depth+1, response.proposal.next);
                             queue.addLast(new Delivery(next, Set.of(actor), null));
@@ -463,7 +467,7 @@ public final class GameEvents {
         step = now;
         while (!timers.isEmpty() && timers.peek().due <= step) {
             var timer = timers.remove();
-            deliver(timer.signal, Set.of(timer.target.key.actor), timer.target);
+            deliver(timer.signal, Set.of(timer.target.key.actor), timer.target,timer.parent);
         }
     }
 

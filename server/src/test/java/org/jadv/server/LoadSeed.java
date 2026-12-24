@@ -72,7 +72,7 @@ public final class LoadSeed {
                 if (!row.next() || !marker.equals(row.getString(1))) throw new IllegalArgumentException("Wrong test cluster");
             }
             if (fresh) try (var row=sql.executeQuery("""
-                    SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%'
+                    SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND LEFT(nspname,3)<>'pg_'
                     UNION ALL SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
                     """)) {
                 if (row.next()) throw new IllegalArgumentException("Empty database required");

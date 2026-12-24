@@ -23,6 +23,9 @@ final class Worlds {
     /** Confirmed reward dispatch. */
     java.util.function.BiConsumer<UUID,String> reward=(id,text)->{};
 
+    /** Committed victories awaiting live stat refresh and individual notifications. */
+    private final java.util.Map<UUID,java.util.ArrayDeque<Rewards.Share>> delivery=new java.util.HashMap<>();
+
     /** @param area loaded simulation
      * @param now real time */
     private void publish(Area area,long now) {
@@ -42,9 +45,13 @@ final class Worlds {
             party.reported();
         }
         while (party.victory()!=null) {
-            var booking=accounts.rewards.book(party.victory(),now,area.boss);
-            party.delivered(booking.result().attempt());
-            if (booking.fresh()) for (var row:booking.result().shares()) {
+            var attempt=party.victory().attempt();
+            var pending=delivery.computeIfAbsent(attempt,key->{
+                var booking=accounts.rewards.book(party.victory(),now,area.boss);
+                return booking.fresh()?new java.util.ArrayDeque<>(booking.result().shares()):new java.util.ArrayDeque<>();
+            });
+            while (!pending.isEmpty()) {
+                var row=pending.getFirst();
                 var activeArea=active.get(row.hero());
                 if (activeArea!=null) {
                     var growth=accounts.classes.read(row.hero());
@@ -55,7 +62,10 @@ final class Worlds {
                     }
                 }
                 reward.accept(row.hero(),"Belohnung · "+row.copper()+" Kupfer · "+row.xp()+" Erfahrung · "+row.claims().size()+" Stück");
+                pending.removeFirst();
             }
+            party.delivered(attempt);
+            delivery.remove(attempt);
         }
     }
 

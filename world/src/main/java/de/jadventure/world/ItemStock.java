@@ -91,8 +91,6 @@ public record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> p
      * @return new stock
      */
     ItemStock add(ItemInstance piece) {
-        if (spawns.size()+pieces.values().stream().filter(it->it.position()!=null && it.spawnId()==null).count()>=MAX_GROUND)
-            throw new IllegalArgumentException("Zu viele Bodenstücke");
         var next = new HashMap<>(pieces);
         if (next.putIfAbsent(piece.id(), piece) != null) throw new IllegalArgumentException("Doppelte ID");
         return new ItemStock(spawns, next, vacant);

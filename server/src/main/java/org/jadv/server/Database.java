@@ -109,6 +109,8 @@ final class Database {
             Logger.getLogger(Database.class).infof("JAdventure DB · Schema %d", version);
             return true;
         } catch (SQLException failure) {
+            if ("JA015".equals(failure.getSQLState()))
+                throw new IllegalStateException("JA015 · H2-Migration unvollständig. Datei sichern und geprüften Stand wiederherstellen.");
             // Driver messages may include deployment settings.
             throw new IllegalStateException("Datenbankstart fehlgeschlagen (SQLState " + failure.getSQLState() + ")");
         }

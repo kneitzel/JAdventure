@@ -119,9 +119,15 @@ final class WarriorTest {
         var hero=new Hero(id,"Alva","human","warrior");
         var shield=new ItemInstance(UUID.randomUUID().toString(),"shield",null,null,id.toString(),true);
         var stock=new ItemStock(Map.of(),Map.of(shield.id(),shield),Map.of());
+        var writes=new java.util.concurrent.atomic.AtomicInteger();
         var world=new Party(Clock.systemUTC(),new Party.Store() {
             @Override public ItemStock load() { return stock; }
-            @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+            @Override public boolean commit(ItemStock value,UUID key,String request) {
+                assertFalse(value.pieces().get(shield.id()).equipped());
+                assertEquals("swap",request);
+                writes.incrementAndGet();
+                return true;
+            }
             @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
             @Override public boolean smith() { return true; }
         },"drachenwiese",map,new Point(16.2,15),new Point(90,15));
@@ -149,6 +155,12 @@ final class WarriorTest {
         world.tick();
         assertEquals(123000,world.stamina(id));
         assertTrue(world.credits.stream().anyMatch(c->c.kind().equals("damage") && c.amount()>0));
+        assertTrue(world.retained(id));
+        world.command(id,new org.jadv.protocol.Command("unequip","swap",shield.id(),0,0));
+        for (int step=1;step<20;step++) world.tick();
+        assertEquals(0,writes.get());
+        world.tick();
+        assertEquals(1,writes.get());
     }
 
     /** Watch and interception on the same actor produce one 40 percent transfer. */
@@ -204,5 +216,19 @@ final class WarriorTest {
         world.tick();
         assertEquals(normal,unit.book.maximum("Leben"));
         assertEquals(0,unit.book.amount("Leben"));
+    }
+
+    /** Only this protector's contributions disappear on reset. */
+    @Test void clearLinks() {
+        var recipient=new Body(map,"Ria",new Point(16,15),.3);
+        var link=new Settlement.Link(unit,3000,0);
+        var other=new Settlement.Link(recipient,2000,0);
+        recipient.links.addAll(List.of(link,other));
+        fighter.recipients.add(recipient);
+        fighter.links.add(link);
+        fighter.clear();
+        assertEquals(List.of(other),recipient.links);
+        assertTrue(fighter.links.isEmpty());
+        assertTrue(fighter.recipients.isEmpty());
     }
 }

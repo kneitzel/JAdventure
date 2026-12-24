@@ -50,6 +50,9 @@ final class Warrior {
 
     /** Discard transient effects on death or path replacement. */
     void clear() {
+        for (var body:recipients) body.links.removeIf(link->link.protector()==school.owner && links.contains(link));
+        recipients.clear();
+        links.clear();
         guard=false;
         perfect=0;
         watched=intercept=charge=weak=null;

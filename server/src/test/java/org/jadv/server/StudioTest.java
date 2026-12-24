@@ -17,6 +17,15 @@ final class StudioTest {
         var editor=new Studio(UUID.randomUUID());
         var json=CatalogStore.encode(Sandbox.bundle(editor));
         assertFalse(json.contains(editor.owner.toString()));
+        var sandbox=new Sandbox();
+        var part=java.util.Base64.getEncoder().encodeToString(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var compare=data("mode","compare","offset",0,"part",part,"last",1);
+        sandbox.respond(editor,compare);
+        editor.version++;
+        assertTrue(text(sandbox.respond(editor,data("mode","adopt")),"message").contains("ungültig"));
+        editor.version--;
+        sandbox.respond(editor,compare);
+        assertTrue(text(sandbox.respond(editor,data("mode","adopt")),"message").contains("Importiert"));
         var first=Sandbox.preview(Sandbox.parse(json),4000,19);
         assertEquals(first,Sandbox.preview(Sandbox.parse(json),4000,19));
         assertTrue(first.contains("WARRIOR") && first.contains("MAGE") && first.contains("PRIEST"));
@@ -61,6 +70,14 @@ final class StudioTest {
         assertTrue(Studio.resolve(child,studio.entries).contains("smith"));
         assertThrows(IllegalArgumentException.class,()->new Studio.Entry("x","NPC","","name","SET","INTEGER","x","","",""));
         assertThrows(IllegalArgumentException.class,()->new Studio.Entry("x","NPC","","name","SET","INTEGER","5","Unknown","",""));
+        var before=java.util.Map.copyOf(studio.entries);
+        for (String value:java.util.List.of("x","5")) {
+            var rejected=studio.respond(data("mode","put","id","child","kind","NPC","base","smith",
+                    "field","power","operation","SET","type","INTEGER","value",value,
+                    "implementation",value.equals("5")?"Unknown":"","parameter","","reference",""));
+            assertTrue(text(rejected,"message").startsWith("Fehler"));
+            assertEquals(before,studio.entries);
+        }
         assertEquals(3,studio.entries.size());
     }
 }

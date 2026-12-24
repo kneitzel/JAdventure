@@ -196,7 +196,7 @@ final class PlayScreen implements AutoCloseable {
             trade=new TradeTools(workspace);
             fight=new FightTools(workspace,field);
             skills=new SkillTools(workspace,field);
-            bar.getChildren().add(skills.quick);
+            bar.getChildren().add(skills.shortcut);
             possessions=new PossessionTools(workspace,this::toast);
             bottom.getChildren().addFirst(possessions.strip);
         }

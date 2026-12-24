@@ -62,6 +62,12 @@ final class AccountPacketTest {
                 java.util.List.of(),"","",5);
         assertTrue(hex.formatHex(roster.encode()).startsWith("4005"));
         assertEquals(roster,Roster.decode(roster.encode()));
+        var playable=new Roster("","",null,java.util.List.of(),
+                java.util.List.of(new Race("human","Mensch","",180,43,100,100,"human",true)),"","",5);
+        var wire=playable.encode();
+        assertEquals(1,wire[wire.length-1]);
+        wire[wire.length-1]=2;
+        assertEquals(playable,Roster.decode(wire));
         assertThrows(IOException.class, () -> AccountPacket.decode(hex.parseHex(fixture+"820100")));
         assertThrows(IOException.class, () -> Roster.decode(hex.parseHex("0a01410a0142")));
         assertThrows(IOException.class, () -> Roster.decode(hex.parseHex("1a0130")));

@@ -52,11 +52,11 @@ final class DialogueProbe {
         var confirmed=a.dialogue(talk(first)).special();
         assertEquals(2,rows(confirmed,"offers").size());
         assertEquals("error",a.dialogue(talk(first)).operation());
-        try (var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (var pool=new ProbeTasks(a,b)) {
             var left=pool.submit(()->a.dialogue(query).special());
             var right=pool.submit(()->b.dialogue(query).special());
-            assertEquals(2,rows(left.get(),"offers").size());
-            assertEquals(1,rows(right.get(),"offers").size());
+            assertEquals(2,rows(pool.read(left),"offers").size());
+            assertEquals(1,rows(pool.read(right),"offers").size());
         }
     }
 }

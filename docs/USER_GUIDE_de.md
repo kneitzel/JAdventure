@@ -47,7 +47,7 @@ Die Taverne hat auch einen Westeingang bei 25 / 8. Das Zweihandschwert liegt dor
 | 3 | Angriff | Faustschlag oder Hieb mit dem angelegten Schwert |
 | 4 | Blocken | Mit Schild, Klinge oder Armen schützen |
 
-Ohne Ziel erscheint eine kurze Gangvorschau. Gesten pausieren den Weg kurz und verursachen keinen Schaden. In der lokalen Demo belegt auch der fliegende Drache die Fläche unter seinem Körper. Sein Feuer ist dort harmlos.
+In der lokalen Demo erscheint ohne Ziel eine kurze Gangvorschau. Dort pausieren Gesten den Weg kurz und verursachen keinen Schaden. In der lokalen Demo belegt auch der fliegende Drache die Fläche unter seinem Körper. Sein Feuer ist dort harmlos.
 
 **Mühlenweg.** [Muehlenweg.command](../Muehlenweg.command) öffnet für beide Spieler eine frische Partie. Der Leveltitel nennt die Variante. Gehe nach rechts. Falls du auf dem leeren Weg ein Ziel nicht erreichst, klicke weiter hinten auf den Weg. Robin umgeht die Sperre. Überquere die Holzbrücke zum Schild. [Beide Varianten vergleichen](ACCEPTANCE_de.md#p9-mühlenweg).
 
@@ -174,7 +174,7 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 ### Tod und Belohnungen
 
-**Nach dem Tod.** Öffne Kampf und prüfe ein Angebot, bevor du es annimmst oder ablehnst. Warte auf Hilfe oder wähle nach zehn Sekunden den Levelstart, wenn der Versuch offen ist. Gruppenchat und Einsicht bleiben möglich. Du behältst den Besitz. Getragene Stücke verlieren Haltbarkeit.
+**Nach dem Tod.** Öffne Kampf und prüfe ein Angebot, bevor du es annimmst oder ablehnst. Warte auf Hilfe oder wähle nach zehn Sekunden den Levelstart, wenn der Versuch offen ist. Gruppenchat und Einsicht bleiben möglich. Du behältst den Besitz. Getragene Stücke verlieren Haltbarkeit. Falls die Liste nicht geladen werden kann, aktualisiere sie vor der Annahme eines neuen Angebots.
 
 **Beuterecht.** Beute gesperrt kennzeichnet ein bereits anderweitig beanspruchtes Ziel. Du kannst helfen. Für eine Belohnung brauchst du einen wirksamen Beitrag in einem berechtigten Versuch. Bloße Anwesenheit reicht nicht. Tod und Verbindungsabbruch erhalten deinen Beitrag.
 
@@ -184,11 +184,11 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 Auf der Kontowiese bis auf drei Meter an **Dorfschmied · NPC** herangehen. **Dorfschmied ansprechen** wählen oder auf der Karte rechts auf den Schmied klicken und **Sprechen** wählen. Bei aktivem Angriffsschutz geht auch ein Doppelklick. **Vorstellen** wählen. Begrüßung und **Besondere Waren** abwarten. Die Option erklärt die Arbeit des Schmieds. Sie löst keinen Kauf aus. Mit **Gespräch beenden** schließen. Nach Ablauf oder Antwortverlust das Menü neu öffnen. Nach erfolgreicher Vorstellung erkennt der Schmied diese Figur wieder.
 
-**Handeln.** Stelle dich außerhalb des Kampfes zum Dorfschmied. Öffne Handel und lade Angebote. Wähle je Position Menge und Hinzufügen. Kontrolliere über Warenkorb prüfen Materialbedarf und Restguthaben. Erst Verbindlich buchen bestätigt die Bedingungen. Ein geändertes Angebot erfordert eine neue Bestätigung.
+**Handeln.** Stelle dich außerhalb des Kampfes zum Dorfschmied. Öffne Handel und lade Angebote. Wähle je Position Menge und Hinzufügen. Kontrolliere über Warenkorb prüfen Materialbedarf und Restguthaben. Erst Verbindlich buchen bestätigt die Bedingungen. Ein geändertes Angebot erfordert eine neue Bestätigung. Nach einer fehlgeschlagenen Vorschau vor der Bestätigung ein neues Angebot abrufen.
 
 **Rückkauf.** Lade Handel bei demselben Händler mit der verkaufenden Figur neu. Wähle Rückkauf mit Menge eins für den gesamten aufgeführten Rest. Prüfe UTC-Frist und ursprüngliche Gegenleistung. In den regulären Bestand übernommene Einheiten kannst du nicht persönlich zurückkaufen.
 
-**Spielertausch.** Öffnet beide Spielertausch in der Nähe außerhalb des Kampfes. Lade über den vollständigen Figurennamen ein. Wähle Stück und Menge oder lösche die Auswahl, gib Kupfer an und ersetze dein Angebot. Lies beide Seiten vor der Bestätigung. Eine leere Seite bedeutet ein Geschenk. Nach jeder Änderung müssen beide erneut zustimmen.
+**Spielertausch.** Öffnet beide Spielertausch in der Nähe außerhalb des Kampfes. Lade über den vollständigen Figurennamen ein. Wähle Stück und Menge oder lösche die Auswahl, gib Kupfer an und ersetze dein Angebot. Lies beide Seiten vor der Bestätigung. Eine leere Seite bedeutet ein Geschenk. Nach jeder Änderung müssen beide erneut zustimmen. Beim Aktualisieren bleibt die Auswahl erhalten, solange das Stück verfügbar ist. Verschwindet es, wähle selbst ein neues.
 
 Beim Dorfschmied Werkstatt öffnen, Grundkurs belegen, Anleitung lesen und Material sammeln. Bestand und Zielstücke laden, Rezept und Menge wählen, jede Einheit prüfen und bestätigen. Zwei Sekunden in der Nähe bleiben. Reparatur kostet ein Erz. Ein Kristall verzaubert ein Schwert mit fünf Kraft bei gleicher Farbe. Verwertung zerstört Verbesserungen.
 
@@ -210,7 +210,7 @@ Bei einer zweiten Spielanmeldung lässt **Abbrechen** das bisherige Fenster akti
 
 Melden sich zwei Spielfenster gleichzeitig an, erhält nur eines sofort die Steuerung. Vor der Übernahme prüfen, welches Fenster aktiv ist. Browsersitzungen können geöffnet bleiben. Ändert sich während der Anmeldung das Passwort, das aktuelle Passwort verwenden. Ist der Dienst ausgelastet, vor dem nächsten Versuch kurz warten.
 
-**Figur löschen.** Verlasse die Welt. Wähle die Figur, drücke **Figur löschen …** und prüfe den angezeigten Namen. **Abbrechen** erhält alles. **Endgültig löschen** entfernt Figur, Position, Inventar und Ausrüstung dauerhaft. Andere können den Namen wieder verwenden. Verfällt der Dialog nach 60 Sekunden, brich ab und wähle erneut. Nach Verbindungsverlust zuerst den Bestand prüfen.
+**Figur löschen.** Verlasse die Welt. Wähle die Figur, drücke **Figur löschen …** und prüfe den angezeigten Namen. **Abbrechen** erhält alles. **Endgültig löschen** entfernt Figur, Position, Inventar und Ausrüstung dauerhaft. Andere können den Namen wieder verwenden. Verfällt der Dialog nach 60 Sekunden, brich ab und wähle erneut. Nach Verbindungsverlust zuerst die Figurenliste prüfen.
 
 ## Werkzeuge anordnen
 

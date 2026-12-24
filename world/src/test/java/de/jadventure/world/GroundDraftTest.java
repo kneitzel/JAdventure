@@ -52,6 +52,10 @@ final class GroundDraftTest {
     @Test void newRun() {
         var map=new Editions(new ChunkMap(4096,8,(x,y)->'g'));
         var original=map.newInstance();
+        assertThrows(IndexOutOfBoundsException.class,()->map.read(Target.PART,4,0));
+        assertThrows(IndexOutOfBoundsException.class,()->map.read(Target.MAP,4096,0));
+        assertThrows(IndexOutOfBoundsException.class,()->original.cell(-.5,0));
+        assertThrows(IndexOutOfBoundsException.class,()->original.cell(0,Double.NaN));
         map.publish(map.prepare(Target.PART,0,java.util.List.of(new Cell(0,0,'w')),0,
                 java.util.UUID.randomUUID(),1,"Weg"));
         var next=map.newInstance();

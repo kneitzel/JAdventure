@@ -77,8 +77,9 @@ final class SettlementTest {
     /** Do not clamp a negative intermediate balance before healing. */
     @Test void simultaneous() {
         a.book.adjust("Leben",-140000,0);
-        step.heal(b,a,30*ONE);
-        step.hit(c,a,hit(20),0);
+        assertEquals(10000,a.book.amount("Leben"));
+        step.heal(b,a,40*ONE);
+        step.hit(c,a,hit(30),0);
         step.finish(1,50);
         assertEquals(20000,a.book.amount("Leben"));
         assertEquals(80*ONE,Settlement.healing(50,40,7500,12500,8000,false));
@@ -163,5 +164,16 @@ final class SettlementTest {
         step.hit(b,a,hit(1),0);
         step.finish(2,100);
         assertFalse(a.alive());
+    }
+
+    /** Four fixed units round to zero thousandths and must trigger rescue. */
+    @Test void roundedRescue() {
+        a.rescue=true;
+        long raw=a.book.amount("Leben")*10L-4;
+        var hit=new Damage.Hit(Damage.Reaction.HIT,false,List.of(new Damage.Portion("slash",raw,0,raw)),raw);
+        step.hit(c,a,hit,0);
+        step.finish(1,50);
+        assertFalse(a.rescue);
+        assertEquals(1000,a.book.amount("Leben"));
     }
 }

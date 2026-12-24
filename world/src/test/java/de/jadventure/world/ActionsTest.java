@@ -135,4 +135,15 @@ final class ActionsTest {
         tick(72);
         assertFalse(owner.actions.busy());
     }
+
+    /** A cancelled windup cannot extend the six-step input window. */
+    @Test void cancelledDeadline() {
+        var order=new Actions.Order(front,4,false);
+        var slow=new Actions.Weapon("slow",3,30,1,10,0);
+        assertTrue(owner.actions.request(0,order));
+        owner.actions.step(0,slow,o->true,null);
+        owner.actions.cancel();
+        assertFalse(owner.actions.request(3,order));
+        assertTrue(owner.actions.request(4,order));
+    }
 }

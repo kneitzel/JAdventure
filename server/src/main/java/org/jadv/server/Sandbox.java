@@ -115,6 +115,7 @@ final class Sandbox {
                 }
                 case "adopt" -> {
                     if (pending==null) throw new IllegalArgumentException("Vergleich fehlt");
+                    if (pending.revision!=draft.version) throw new IllegalArgumentException("Andere Basis");
                     draft.entries=new TreeMap<>(pending.definitions);
                     draft.rules=pending.scenario;
                     pending=null;

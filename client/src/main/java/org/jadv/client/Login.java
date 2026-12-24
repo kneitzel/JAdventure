@@ -79,6 +79,8 @@ public final class Login extends Application {
     private final java.util.ArrayDeque<Command> pending = new java.util.ArrayDeque<>();
     /** Unconfirmed action retained across transport recovery only. */
     private String outstandingItem;
+    /** Monotonic deadline for reading a blocked item receipt. */
+    private long receiptDue;
     /** Outstanding local gate intent. */
     private Roster trip;
     /** Query this receipt once after automatic resume. */
@@ -544,12 +546,15 @@ public final class Login extends Application {
     private void poll(long expected,Materials materials) {
         if (expected!=generation) return;
         var active=connection;
-        String query = receiptQuery;
         var head=pending.peekFirst();
         boolean item=head!=null && java.util.Set.of("take","equip","unequip").contains(head.op());
+        if (item && outstandingItem!=null && System.nanoTime()-receiptDue>=0) receiptQuery=outstandingItem;
+        String query=receiptQuery;
         var intent=query==null && (!item || outstandingItem==null)?pending.pollFirst():null;
-        if (intent != null && java.util.Set.of("take","equip","unequip").contains(intent.op()))
-            outstandingItem = intent.requestId();
+        if (intent!=null && item) {
+            outstandingItem=intent.requestId();
+            receiptDue=System.nanoTime()+5_000_000_000L;
+        }
         var travel=intent==null && query==null && outstandingItem==null ? trip:null;
         var camera=game.camera();
         Thread.startVirtualThread(() -> {

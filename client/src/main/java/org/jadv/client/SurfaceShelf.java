@@ -31,6 +31,10 @@ final class SurfaceShelf extends ScrollPane {
     private final Map<Character,Surface> types=new LinkedHashMap<>();
     /** Loaded previews. */
     private final Map<Character,Image> images=new HashMap<>();
+    /** One transfer per symbol at a time. */
+    private final java.util.Set<Character> fetching=new java.util.HashSet<>();
+    /** Earliest retry after failed transfer or decoding, in nanoseconds. */
+    private final Map<Character,Long> retry=new HashMap<>();
     /** Authoring fields. */
     private final TextField id=field("id",""),name=field("name",""),description=field("description",""),
             colour=field("colour","#526e3b"),speed=field("speed","100"),height=field("height","0"),
@@ -143,18 +147,22 @@ final class SurfaceShelf extends ScrollPane {
     Image image(char code) {
         var value=types.get(code);
         if (value==null || value.texture().isEmpty()) return null;
-        if (!images.containsKey(code)) {
-            images.put(code,null);
+        if (!closed && !images.containsKey(code) && (!retry.containsKey(code)
+                || System.nanoTime()-retry.get(code)>=0) && fetching.add(code)) {
             window.background(()->{
                 try {
                     byte[] bytes=Materials.image(connection,value);
                     Platform.runLater(()->{
                         if (closed) return;
-                        images.put(code,new Image(new ByteArrayInputStream(bytes)));
+                        var picture=new Image(new ByteArrayInputStream(bytes));
+                        if (picture.isError()) { failed(code); return; }
+                        fetching.remove(code);
+                        retry.remove(code);
+                        images.put(code,picture);
                         window.draw();
                     });
                 } catch (IOException | RuntimeException error) {
-                    Platform.runLater(()->{ if (!closed) window.message("Bild nicht verfügbar."); });
+                    Platform.runLater(()->{ if (!closed) failed(code); });
                 }
             });
         }
@@ -251,4 +259,11 @@ final class SurfaceShelf extends ScrollPane {
 
     /** A rejected page leaves the previous complete pages available for retry. */
     void rejected() { reading=false; }
+
+    /** @param code failed transfer, eligible again on a later draw */
+    private void failed(char code) {
+        fetching.remove(code);
+        retry.put(code,System.nanoTime()+2_000_000_000L);
+        window.message("Bild nicht verfügbar.");
+    }
 }

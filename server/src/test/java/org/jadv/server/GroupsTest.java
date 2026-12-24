@@ -122,8 +122,10 @@ final class GroupsTest {
         var second=groups.propose(ids[1],ids[2],false);
         groups.lead(ids[0],"restrict",null);
         assertThrows(IllegalArgumentException.class,()->groups.decide(ids[2],second.id(),true));
+        groups.suppress(ids[1],true);
         var request=groups.propose(ids[2],ids[1],true);
         groups.decide(ids[0],request.id(),true);
+        groups.suppress(ids[1],false);
         assertThrows(IllegalArgumentException.class,()->groups.propose(ids[4],ids[2],false));
         var pending=groups.propose(ids[0],ids[3],false);
         groups.lead(ids[0],"dissolve",null);

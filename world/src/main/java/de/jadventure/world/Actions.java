@@ -74,7 +74,12 @@ final class Actions {
     boolean request(long tick,Order next) {
         if (phase==Phase.SWITCH) return false;
         if (phase==Phase.WINDUP || phase==Phase.RECOVERY || tick<ready) {
-            if (Math.max(ready,until+(phase==Phase.WINDUP?weapon.recovery:0))-tick>6) return false;
+            long deadline=switch (phase) {
+                case WINDUP -> Math.max(ready,until+weapon.recovery);
+                case RECOVERY -> Math.max(ready,until);
+                default -> ready;
+            };
+            if (deadline-tick>6) return false;
             queued=next;
             return true;
         }

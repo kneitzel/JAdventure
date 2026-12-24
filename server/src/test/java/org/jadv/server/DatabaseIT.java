@@ -540,13 +540,13 @@ final class DatabaseIT {
                 DialogueProbe.clients(a,b);
                 var sword=frame.ground().keySet().stream().filter(k -> frame.types().get(k).equals("sword")).findFirst().orElseThrow();
                 var take=new Command("take","contest",sword,0,0);
-                try (var threads=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                try (var threads=new ProbeTasks(a,b)) {
                     var gate=new java.util.concurrent.CyclicBarrier(2);
                     var tasks=java.util.List.of(a,b).stream().map(client -> threads.submit(() -> {
                         gate.await(3,TimeUnit.SECONDS);
                         return client.play(take).play().frame().inventory().contains(sword);
                     })).toList();
-                    assertNotEquals(tasks.getFirst().get(15,TimeUnit.SECONDS),tasks.getLast().get(15,TimeUnit.SECONDS));
+                    assertNotEquals(threads.read(tasks.getFirst()),threads.read(tasks.getLast()));
                 }
                 var owner=a.send("frame").play().frame().inventory().contains(sword) ? a : b;
                 var observer=owner==a ? b : a;
@@ -1050,4 +1050,19 @@ final class DatabaseIT {
         assertThrows(SecurityException.class,()->world.resource(token,get,projection));
     }
 
+
+    /** @throws Exception on failure to construct or detect a torn version-one migration */
+    @Test void partialSchema() throws Exception {
+        var db=new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("partial").toString()));
+        try {
+            db.transaction(c->{
+                try (var sql=c.createStatement()) {
+                    sql.execute("CREATE SCHEMA accounts");
+                    sql.execute("CREATE TABLE accounts.account (id INT)");
+                }
+                return null;
+            });
+            assertTrue(assertThrows(IllegalStateException.class,db::initialize).getMessage().contains("JA015"));
+        } finally { db.release(); }
+    }
 }

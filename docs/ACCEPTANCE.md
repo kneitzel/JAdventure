@@ -508,7 +508,7 @@ JADV-85, A-55. Run ./mvnw -pl server -am -Dtest=TacticsTest,GroupsTest,EffectsTe
 
 ### P82 Live chat
 
-JADV-86, A-56. Run scripts/check-database --roleplay ChatTest,TacticsTest,GroupsTest,SessionsTest. Compare 20 m and 20.01 m, partial names, ignore, a departed member, a disconnected recipient and a sixth attempt. Check content and metadata expiry, purpose and access evidence. Package both applications and run python3 -B scripts/check-accounts.py. Confirm two profiles exchange live messages in the docked chat. Cursor input must leave the camera unchanged.
+JADV-86, A-56. Run scripts/check-database --roleplay ChatTest,TacticsTest,GroupsTest,SessionsTest. Compare 20 m and 20.01 m, partial names, ignore, a departed member, a disconnected recipient and a sixth attempt. Check content and metadata expiry, purpose and access evidence. Package both applications and run python3 -B scripts/check-accounts.py. Confirm two profiles exchange live messages in the docked chat. Cursor input must leave the camera unchanged. Read 101 records at one timestamp in two pages without overlap.
 
 ### P83 Local travel
 
@@ -600,7 +600,7 @@ JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres,
 
 ### P105 Class comparison
 
-JADV-109, A-79. Run BalanceTest twice. Compare 320 BAL rows on levels 1, 10, 25 and 50 with equipment, healer loss, range and bow variants. Confirm a single transfer before absorption and three targets within a cone.
+JADV-109, A-79. Run BalanceTest twice. Compare 320 BAL rows on levels 1, 10, 25 and 50 with equipment, healer loss, range and bow variants. Confirm a single transfer before absorption and three targets within a cone. Check level 50 medians for warrior damage with equipment, rogue damage with a bow, remaining life after healer loss and redirected damage at range.
 
 ### P106 Prices and purse
 
@@ -688,7 +688,7 @@ JADV-130, A-100. Run scripts/check-database --stories AccountWebTest,ChatTest,Gr
 
 ### P127 Controlled shutdown and recovery
 
-JADV-131, A-101. Run scripts/check-database --stories AccountWebTest, scripts/check-database --roleplay AbilitiesTest, scripts/check-accounts.py --recovery and scripts/check-database --recovery. Check failed activation, transaction boundaries, controlled stop and a single replacement after expiry.
+JADV-131, A-101. Run scripts/check-database --stories AccountWebTest, scripts/check-database --roleplay AbilitiesTest, scripts/check-accounts.py --recovery and scripts/check-database --recovery. Check failed activation, transaction boundaries, controlled stop and a single replacement after expiry. Reject an unknown phase, a linked H2 file, a foreign PostgreSQL cluster and an existing pgdata schema before writes.
 
 ### P128 Role playing load tests
 

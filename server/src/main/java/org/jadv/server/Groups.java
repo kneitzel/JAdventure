@@ -193,7 +193,7 @@ final class Groups {
         require(target);
         UUID candidate=request?sender:target;
         Team team=teams.get(request?target:sender);
-        if (sender.equals(target) || teams.containsKey(candidate) || blocked.contains(target)
+        if (sender.equals(target) || teams.containsKey(candidate) || !request && blocked.contains(target)
                 || request && team==null || !request && team!=null && !admits(team,sender)
                 || refused.containsKey(new Pair(sender,target))
                 || offers.values().stream().anyMatch(o->o.sender.equals(sender) && o.target.equals(target))

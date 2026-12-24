@@ -31,6 +31,7 @@
 <label>Anlass<input name="reason" required maxlength="240"></label>
 <label>Von (UTC-Millisekunden)<input type="number" name="from" required></label>
 <label>Bis exklusiv (höchstens 24 Stunden)<input type="number" name="until" required></label>
+<label>Fortsetzung (erste Seite leer)<input name="cursor" maxlength="60"></label>
 <button>Chatbelege prüfen</button></form></details>
 <form action="/admin/stop" method="post" class="row">
 <input type="hidden" name="csrf" value="{csrf}">

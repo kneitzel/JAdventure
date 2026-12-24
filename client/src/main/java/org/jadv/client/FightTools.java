@@ -95,6 +95,8 @@ final class FightTools {
         waiting=false;
         offers.setDisable(false);
         if (packet==null || packet.special()==null) {
+            shown=java.util.List.of();
+            offers.getChildren().clear();
             status.setText("Kampfstatus nicht verfügbar");
             target.setText("");
             return;

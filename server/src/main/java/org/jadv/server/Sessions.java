@@ -442,6 +442,9 @@ final class Sessions {
         if (!binding.playing) throw new IllegalArgumentException("Zuerst die Welt betreten.");
         var party=worlds.party(binding.selected);
         var tactics=worlds.area(binding.selected).tactics();
+        String query=request.play()==null?null:request.play().query();
+        if (query!=null && (!request.operation().equals("frame") || request.play().intention()!=null))
+            throw new IllegalArgumentException("Nur Belegabfrage.");
         if ("play".equals(request.operation())) {
             if (paused()) throw new IllegalStateException("Simulation pausiert.");
             if (request.play()==null || request.play().intention()==null) throw new IllegalArgumentException("Eingabe fehlt.");
@@ -461,10 +464,8 @@ final class Sessions {
         if (centre==null || !Frontier.ID.equals(party.level())) centre=party.locations().get(binding.selected).point();
         var window=Frontier.window(party.knowledge(binding.selected),centre);
         window=tactics.terrain(binding.selected,window);
-        String query = request.play() == null ? null : request.play().query();
         org.jadv.protocol.InventoryResult result = null;
         if (query != null) {
-            if (!request.operation().equals("frame")) throw new IllegalArgumentException("Nur Belegabfrage.");
             var receipt = accounts.possessions.receipt(binding.selected, query);
             if (receipt != null && !receipt.order().action().equals("manage")) {
                 var order = receipt.order();
@@ -500,6 +501,7 @@ final class Sessions {
                 if (paused()) accounts.possessions.pause(now);
                 if (now >= retryAt) {
                     for (var id:worlds.locations().keySet()) worlds.party(id).reconcile();
+                    expire();
                     save();
                     checkpoint = now + 10_000;
                     failedSince = -1;
@@ -745,26 +747,36 @@ final class Sessions {
      * @param token pending offer or live session to cancel immediately
      */
     synchronized void logout(String token) {
+        var pending=detach(token);
+        if (pending!=null) release(pending);
+    }
+
+    /** @param token external credential
+     * @return internal retry key or null for an already released session */
+    private String detach(String token) {
         offers.remove(token);
-        var removed = bindings.remove(token);
-        if (removed != null) {
-            offers.values().removeIf(offer->offer.session().equals(removed.id));
-            // No client knows this internal key. A failed checkpoint remains retryable.
-            String pending=Passwords.token();
-            removed.until=0;
-            removed.disable();
-            bindings.put(pending,removed);
-            if (removed.playing && !worlds.party(removed.selected).canLeave(removed.selected)) {
-                groups.lost(removed.selected);
-                removed.stop.run();
-                return;
-            }
-            removed.stop.run();
-            removed.until=0;
-            removed.release.run();
-            if (removed.playing) groups.exit(removed.selected);
-            bindings.remove(pending);
+        var removed=bindings.remove(token);
+        if (removed==null) return null;
+        offers.values().removeIf(offer->offer.session().equals(removed.id));
+        String pending=Passwords.token();
+        removed.until=0;
+        removed.disable();
+        bindings.put(pending,removed);
+        return pending;
+    }
+
+    /** @param pending internal retry key for a revoked session */
+    private void release(String pending) {
+        var removed=bindings.get(pending);
+        if (removed==null) return;
+        removed.stop.run();
+        if (removed.playing && !worlds.party(removed.selected).canLeave(removed.selected)) {
+            groups.lost(removed.selected);
+            return;
         }
+        removed.release.run();
+        if (removed.playing) groups.exit(removed.selected);
+        bindings.remove(pending);
     }
 
     /**
@@ -838,8 +850,17 @@ final class Sessions {
 
     /** @param condition sessions to release */
     private void revoke(java.util.function.Predicate<Binding> condition) {
-        bindings.entrySet().stream().filter(e -> condition.test(e.getValue()))
-                .map(Map.Entry::getKey).toList().forEach(this::logout);
+        var pending=bindings.entrySet().stream().filter(e -> condition.test(e.getValue()))
+                .map(Map.Entry::getKey).toList().stream().map(this::detach).toList();
+        RuntimeException failure=null;
+        for (String key:pending) {
+            try { release(key); }
+            catch (RuntimeException error) {
+                if (failure==null) failure=error;
+                else if (failure!=error) failure.addSuppressed(error);
+            }
+        }
+        if (failure!=null) throw failure;
     }
 
     /** @return generic access failure without account information */
@@ -927,8 +948,20 @@ final class Sessions {
      * @return operator-only records
      * @throws java.sql.SQLException on failed recording */
     synchronized List<ChatAudit.Entry> chatRecords(String token,String purpose,long start,long end) throws java.sql.SQLException {
+        return chatRecords(token,purpose,start,end,"");
+    }
+
+    /** @param token browser session
+     * @param purpose audit purpose
+     * @param start inclusive time
+     * @param end exclusive time
+     * @param cursor last entry on the previous page
+     * @return newly authorized page
+     * @throws java.sql.SQLException on storage failure */
+    synchronized List<ChatAudit.Entry> chatRecords(String token,String purpose,long start,long end,String cursor)
+            throws java.sql.SQLException {
         admin(token);
-        return accounts.audit.inspect(bindings.get(token).user,purpose,start,end,clock.millis());
+        return accounts.audit.inspect(bindings.get(token).user,purpose,start,end,clock.millis(),cursor);
     }
 
     /**
@@ -1010,8 +1043,17 @@ final class Sessions {
         if (previous!=0) intervals.record(now-previous);
         previous=now;
         try {
-            expire();
-            tick();
+            synchronized (this) {
+                if (failedSince<0) {
+                    try { expire(); }
+                    catch (IllegalStateException failure) {
+                        if (!(failure.getCause() instanceof java.sql.SQLException)) throw failure;
+                        failedSince=clock.millis();
+                        retryAt=failedSince+1000;
+                    }
+                }
+                tick();
+            }
         } finally {
             steps.record(System.nanoTime()-now);
         }

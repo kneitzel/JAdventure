@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.jadv.protocol.Hero;
 import org.jadv.protocol.Race;
@@ -58,7 +57,7 @@ final class CustodyProbe {
                 loaded.terrain().version(),List.of(cell),0,hero.id(),"Sperren",null));
         assertTrue(denied.getMessage().contains("Bodenstück"),denied.getMessage());
         loaded.leave(hero.id());
-        try (var pool=Executors.newFixedThreadPool(2)) {
+        try (var pool=new ProbeTasks()) {
             var gate=new CyclicBarrier(2);
             var results=List.of(true,false).stream().map(take->pool.submit(()->{
                 var independent=new Possessions(db);
@@ -74,7 +73,7 @@ final class CustodyProbe {
                     return false;
                 }
             })).toList();
-            assertNotEquals(results.getFirst().get(10,TimeUnit.SECONDS),results.getLast().get(10,TimeUnit.SECONDS));
+            assertNotEquals(pool.read(results.getFirst()),pool.read(results.getLast()));
         }
         var result=repo.load();
         var winner=result.pieces().get(key);

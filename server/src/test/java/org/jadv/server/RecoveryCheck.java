@@ -46,7 +46,9 @@ public final class RecoveryCheck {
         if ("h2".equals(env.get("JADV_DB_PROFILE"))) {
             var path=Path.of(env.get("JADV_DB_PATH")).toAbsolutePath();
             verify(path.getParent().toRealPath().equals(TEMP.toRealPath()),"H2 test directory");
-            if (phase.equals("seed")) verify(Files.notExists(Path.of(path+".mv.db")),"fresh H2");
+            var file=Path.of(path+".mv.db");
+            if (phase.equals("seed")) verify(Files.notExists(file,java.nio.file.LinkOption.NOFOLLOW_LINKS),"fresh H2");
+            else verify(Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS),"regular H2 file");
         } else {
             verify(port!=null && port.matches("[0-9]+") &&
                     (url.equals("jdbc:postgresql://127.0.0.1:"+port+"/jadv_test") ||
@@ -238,6 +240,8 @@ public final class RecoveryCheck {
      * @throws Exception on any failed assertion
      */
     public static void main(String[] args) throws Exception {
+        verify(args.length==1 && java.util.Set.of("seed","killed","stopped","restored","refilled").contains(args[0])
+                || args.length==2 && java.util.Set.of("crash","graceful","restart").contains(args[0]),"test phase");
         verify(TEMP.getFileName().toString().startsWith("jadv-ui-")
                 && TEMP.toRealPath().getParent().equals(Path.of("/tmp").toRealPath()),"test directory");
         if (args.length==2) live(URI.create(args[1]),args[0]);

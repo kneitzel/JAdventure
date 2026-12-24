@@ -113,8 +113,11 @@ final class WizardWindow implements AutoCloseable {
         stage.setOnHidden(event->close());
         stage.show();
         map.setOnMouseClicked(e->{
-            x.setText(Double.toString(Math.floor(cx+(e.getX()-240)/scale)+.5));
-            y.setText(Double.toString(Math.floor(cy-(e.getY()-240)/scale)+.5));
+            double a=Math.floor(cx+(e.getX()-240)/scale)+.5;
+            double b=Math.floor(cy-(e.getY()-240)/scale)+.5;
+            if (!(a>=0 && a<width && b>=0 && b<height)) return;
+            x.setText(Double.toString(a));
+            y.setText(Double.toString(b));
             jump();
         });
         timer.setCycleCount(Animation.INDEFINITE);
@@ -390,12 +393,14 @@ final class WizardWindow implements AutoCloseable {
      * @param accept FX callback for a successful response
      */
     void send(Struct request,Consumer<Struct> accept) {
+        int expected=epoch;
         queue.execute(()->{
             if (closed) return;
             try {
                 var response=connection.wizard(request);
                 Platform.runLater(()->{
                     if (closed) return;
+                    if (expected!=epoch && text(request,"action").equals("region")) return;
                     if (response.special()!=null) accept.accept(response.special());
                     else {
                         status.setText(response.message());
@@ -405,7 +410,11 @@ final class WizardWindow implements AutoCloseable {
                                 inspecting=false;
                                 if (response.message().startsWith("Magier")) close();
                             }
-                            case "region" -> { loading.clear(); next=-1; }
+                            case "region" -> {
+                                int id=index(request,"y")/SIDE*columns()+index(request,"x")/SIDE;
+                                loading.remove(id);
+                                if (next==id) next=-1;
+                            }
                             case "palette" -> shelf.rejected();
                             case "enable" -> close();
                         }

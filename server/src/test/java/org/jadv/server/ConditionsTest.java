@@ -109,6 +109,8 @@ final class ConditionsTest {
         var suppressed = new Context(visitor.actors(), Map.of(Role.ITEM, new Element(Catalog.seed(),"sword",
                 new Catalog.Patch(Map.of(), java.util.Set.of(name.key())))), visitor.draws(), List.of(),99);
         assertEquals(PASSED, rules.evaluate(compare(name,ABSENT),suppressed));
+        assertEquals(ERROR,rules.evaluate(compare(name,GT,number(7)),suppressed));
+        assertEquals(ERROR,rules.evaluate(compare(number(7),EQ,name),suppressed));
         assertEquals(ERROR, rules.evaluate(compare(name,EQ,number(7)),visitor));
         var sample = new Draw("offer");
         assertEquals(PASSED, rules.evaluate(compare(sample,BETWEEN,number(7),number(9)),visitor));

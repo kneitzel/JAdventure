@@ -99,15 +99,36 @@ final class PatrolTest {
             }
             @Override public void delete(UUID owner,UUID id,ItemStock value) { fail(); }
         };
-        var world=new Party(Clock.fixed(Instant.ofEpochMilli(40_000),ZoneOffset.UTC),store);
+        var time=new java.util.concurrent.atomic.AtomicLong(1000);
+        var world=new Party(new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return Clock.fixed(instant(),zone); }
+            @Override public Instant instant() { return Instant.ofEpochMilli(time.get()); }
+        },store);
         world.enter(hero,race,null);
         world.leave(hero.id());
+        assertEquals(0,store.changes);
+        time.set(40_000);
         world.tick();
+        assertEquals(0,store.changes);
         world.enter(hero,race,null);
         assertEquals(1,store.changes);
         var frame=world.view(hero.id());
         assertEquals(Set.of(piece.id()),frame.inventory());
         assertEquals(1,frame.ground().size());
         assertFalse(frame.ground().containsKey(piece.id()));
+    }
+
+    /** Distant pages have independent density limits. */
+    @Test void groundPages() {
+        var pieces=new java.util.HashMap<String,ItemInstance>();
+        for (int i=0;i<128;i++) {
+            var key=UUID.randomUUID().toString();
+            pieces.put(key,new ItemInstance(key,"sword",new Point(5,5),null,null,false));
+        }
+        var stock=new ItemStock(Map.of(),pieces,Map.of());
+        var key=UUID.randomUUID().toString();
+        assertThrows(IllegalArgumentException.class,()->stock.add(new ItemInstance(key,"sword",new Point(6,5),null,null,false)));
+        assertEquals(129,stock.add(new ItemInstance(key,"sword",new Point(65,5),null,null,false)).pieces().size());
     }
 }

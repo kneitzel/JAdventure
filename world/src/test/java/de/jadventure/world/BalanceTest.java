@@ -220,6 +220,7 @@ final class BalanceTest {
 
     /** Compare medians and ranges without translating target values into game rules. */
     @Test void compare() {
+        var baseline=new java.util.HashMap<String,Long>();
         for (int level:List.of(1,10,25,50)) for (String mode:List.of("base","gear","loss","range","bow")) {
             if (level==1 && mode.equals("bow")) continue;
             for (int path=-1;path<(level==1?0:15);path++) {
@@ -231,6 +232,14 @@ final class BalanceTest {
                     for (int k=0;k<10;k++) {
                         long[] values={runs[0][i][k],runs[1][i][k],runs[2][i][k]};
                         Arrays.sort(values);
+                        if (level==50 && path==-1) {
+                            var key=i+"/"+k;
+                            if (mode.equals("base")) baseline.put(key,values[1]);
+                            if (mode.equals("gear") && i==0 && k==0 || mode.equals("bow") && i==3 && k==0)
+                                assertTrue(values[1]>baseline.get(key),row.toString());
+                            if (mode.equals("loss") && i==0 && k==6 || mode.equals("range") && i==4 && k==3)
+                                assertTrue(values[1]<baseline.get(key),row.toString());
+                        }
                         row.append(" ").append(values[1]).append("/").append(values[2]-values[0]);
                     }
                     System.out.println(row);
