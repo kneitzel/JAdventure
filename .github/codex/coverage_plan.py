@@ -130,7 +130,12 @@ def fragments(file, fits):
     if fits(file):
         yield file
         return
+
     def split(rows, old, new):
+        # The parent advances both offsets over context, including a context
+        # line that cannot fit. Only send fragments with actual changes.
+        if not any(r.startswith(("+", "-")) for r in rows):
+            return
         removed = sum(r.startswith((" ", "-")) for r in rows)
         inserted = sum(r.startswith((" ", "+")) for r in rows)
         left = old - int(removed == 0)

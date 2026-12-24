@@ -52,7 +52,7 @@ still need human review. A split file cannot automatically close a thread.
 Look for groups of up to 15 inline comments, followed by the completion
 summary on the exact head. If GitHub refuses inline positions, the findings
 appear in a review body with locations. Invalid UTF-8 text, an indivisible
-line or history above the request budget, or a compressed report above
+changed line or history above the request budget, or a compressed report above
 400,000 base64 characters stops the run. Reduce the change if it hits these
 limits. If either revision moved, rerun with the current head. Keep manual
 review separate from the automated completion status.
@@ -62,6 +62,7 @@ path. Both text sides are included. An empty PR produces a zero-part summary
 without a model call only if the Git file list, counts, patch and GitHub
 changed-file count all agree that there are no changes.
 
+When splitting, Sol can omit oversized unchanged context.
 Each added line carries its absolute RIGHT number. Each removed line carries
 its original LEFT number. This lets Sol flag a deletion even when no new
 line replaces it. The publisher validates both the location and the side.

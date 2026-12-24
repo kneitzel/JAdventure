@@ -77,6 +77,15 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(len(parts), 2)
         self.assertTrue(all(len(review.request_body(p)) <= plan.LIMIT for p in parts))
 
+    def test_oversized_context(self):
+        file = dict(example(2), deletions=1,
+                    patch="@@ -12,2 +12,3 @@\n+one\n " + "x" * plan.LIMIT + "\n-old\n+new\n")
+        chunks = [c for p in plan.requests([file], {}, "", review.request_body)
+                  for c in json.loads(p)["changes"]]
+        self.assertEqual(set().union(*(plan.locations(c) for c in chunks)),
+                         {("RIGHT", 12), ("LEFT", 13), ("RIGHT", 14)})
+        self.assertTrue(all("xxx" not in c["patch"] for c in chunks))
+
     def test_exact_byte_limit(self):
         file = dict(example(1), filename="ä" * 100, patch="@@ -0,0 +1 @@\n+x\n")
         used = len(next(plan.requests([file], {}, "")).encode())
