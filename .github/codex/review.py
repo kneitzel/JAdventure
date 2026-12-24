@@ -308,8 +308,12 @@ def publish():
             # Keep all findings visible with path and absolute line, without marking a thread fixed.
             details = []
             for item in group:
-                path = re.sub(r"[^a-zA-Z0-9._/-]", "_", item["path"])
-                details.append(f"`{path}:{item['line']}` " + item["body"].split("\n", 1)[1])
+                # Quote control characters and delimit the path with a code span
+                # longer than any run of backticks in the filename.
+                path = json.dumps(item["path"], ensure_ascii=False)
+                fence = "`" * (1 + max(map(len, re.findall(r"`+", path)), default=0))
+                location = f"{fence}{path}:{item['line']}{fence}"
+                details.append(location + " " + item["body"].split("\n", 1)[1])
             unchanged()
             api(PULL + "/reviews", dict(commit_id=HEAD, event="COMMENT",
                                        body=f"[Sol findings]({RUN}) · `{HEAD}`\n\n" + "\n\n".join(details)))

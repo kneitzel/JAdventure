@@ -58,14 +58,20 @@ class CoverageTest(unittest.TestCase):
             self.assertIn("+never-read", files["link"]["patch"])
 
     def test_large_utf8_patch(self):
-        file = example(48000)
+        file = example(98000)
         parts = list(plan.requests([file], {}, "guide"))
         self.assertGreater(len(parts), 2)
         self.assertTrue(all(len(p.encode()) <= plan.LIMIT for p in parts))
         slices = [c for p in parts for c in json.loads(p)["changes"]]
         self.assertEqual([r for f in slices for r in f["patch"].splitlines() if r.startswith("+")],
-                         [f"+{i}|Übung" for i in range(1, 48001)])
-        self.assertEqual(sum(f["additions"] for f in slices), 48000)
+                         [f"+{i}|Übung" for i in range(1, 98001)])
+        self.assertEqual(sum(f["additions"] for f in slices), 98000)
+
+    def test_exact_byte_limit(self):
+        file = dict(example(1), filename="ä" * 100, patch="@@ -0,0 +1 @@\n+x\n")
+        used = len(next(plan.requests([file], {}, "")).encode())
+        file["patch"] = file["patch"].replace("x", "x" * (plan.LIMIT - used + 1))
+        self.assertEqual(len(next(plan.requests([file], {}, "")).encode()), plan.LIMIT)
 
     def test_offsets_and_history(self):
         file = dict(example(2), deletions=1,
@@ -154,12 +160,14 @@ class WorkflowTest(unittest.TestCase):
             review.comments(self.part, {}, self.files)
 
     def test_publish_unavailable_inline(self):
+        self.files[0]["filename"] = self.finding["path"] = "Dörfer/a `` b.java"
+        self.report["digest"] = plan.digest(self.files)
         with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
              patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
              patch.object(review, "changes", return_value=self.files), \
              patch.object(review, "api", side_effect=[urllib.error.HTTPError("",422,"",{},None), {}, {}]) as api:
             review.publish()
-            self.assertIn("A.java:3", api.call_args_list[1].args[1]["body"])
+            self.assertIn('```"Dörfer/a `` b.java":3```', api.call_args_list[1].args[1]["body"])
             self.assertIn("2 parts", api.call_args.args[1]["body"])
 
 

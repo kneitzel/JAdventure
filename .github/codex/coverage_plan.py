@@ -188,17 +188,21 @@ def requests(files, previous, guidance):
     batch = []
     for file in files:
         file = numbered(file)
-        overhead = len(payload([dict(file, patch="")]).encode())
-        check(overhead < LIMIT, "Too much review history for one file")
-        # A long individual line may exceed the preferred batch size.
-        budget = min(LIMIT - overhead, max(TARGET, max(
-            (len(encode(r).encode()) for r in file["patch"].split("\n")), default=0) + 2048))
-        parts = list(fragments(file, budget))
+        # Subtract only the request envelope. fragments() budgets the entire
+        # serialized file, including its metadata, exactly once.
+        size = len(encode(file).encode())
+        envelope = len(payload([file]).encode()) - size
+        available = LIMIT - envelope
+        check(available > 0, "Too much review history for one file")
+        if size <= available:
+            parts = [file]
+        else:
+            # Account for the extra flag before constructing the split pieces.
+            file["partial_file"] = True
+            parts = list(fragments(file, available))
         check(parts and sum(p["deletions"] for p in parts) == file["deletions"]
               and set().union(*(added_lines(p) for p in parts)) == added_lines(file), "Lost diff lines")
         for part in parts:
-            if len(parts) > 1:
-                part["partial_file"] = True
             if batch and len(payload(batch + [part]).encode()) > TARGET:
                 yield payload(batch)
                 batch = []
