@@ -106,6 +106,8 @@ final class CatalogTest {
             CatalogStore.bind(c, third, "sword");
             return null;
         });
+        assertEquals("JA004",assertThrows(SQLException.class,()->db.transaction(c->
+                CatalogStore.publish(c,2,swords("Veraltet",12)))).getSQLState());
         assertThrows(SQLException.class, () -> db.transaction(c ->
                 CatalogStore.publish(c, 3, Catalog.seed())));
         assertThrows(SQLException.class, () -> db.transaction(c -> {

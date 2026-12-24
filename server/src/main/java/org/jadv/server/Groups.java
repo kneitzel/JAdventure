@@ -24,7 +24,14 @@ final class Groups {
      * @param leader acting captain
      * @param restricted only captain decides admission
      * @param members in admission order */
-    record View(UUID id,UUID leader,boolean restricted,List<Member> members) {}
+    record View(UUID id,UUID leader,boolean restricted,List<Member> members) {
+        /** @param actor member who earned the credit, possibly offline
+         * @return the name at the time this group was observed */
+        String name(UUID actor) {
+            return members.stream().map(Member::actor).filter(h->h.id().equals(actor))
+                    .findFirst().orElseThrow().name();
+        }
+    }
     /** @param id opaque invitation
      * @param sender issuing character
      * @param target addressed character

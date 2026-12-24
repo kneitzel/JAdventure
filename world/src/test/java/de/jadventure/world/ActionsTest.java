@@ -74,6 +74,8 @@ final class ActionsTest {
         tick(36);
         assertSame(target,tick(44));
         owner.actions.step(45,blade,order->false,null);
+        assertTrue(owner.actions.busy());
+        tick(60);
         assertFalse(owner.actions.busy());
     }
 
@@ -145,5 +147,34 @@ final class ActionsTest {
         owner.actions.cancel();
         assertFalse(owner.actions.request(3,order));
         assertTrue(owner.actions.request(4,order));
+    }
+
+    /** Losing the target clears repetition without shortening recovery. */
+    @Test void lostAfterRelease() {
+        assertTrue(owner.actions.request(0,new Actions.Order(front,4,true)));
+        tick(0);
+        assertSame(front,tick(8));
+        owner.actions.step(9,blade,order->false,null);
+        assertNull(owner.actions.target());
+        assertEquals(Actions.Phase.RECOVERY,owner.actions.phase());
+        tick(24);
+        assertEquals(Actions.Phase.FREE,owner.actions.phase());
+        assertNull(tick(36));
+    }
+
+    /** Invalid inventory verbs share the invalid input contract. */
+    @Test void missingVerb() {
+        assertThrows(IllegalArgumentException.class,()->new Party.Order(java.util.UUID.randomUUID(),"bad",null,"",0));
+    }
+
+    /** Cancellation after release does not permit an early weapon change. */
+    @Test void cancelledRecovery() {
+        owner.actions.request(0,new Actions.Order(front,4,true));
+        tick(0);
+        assertSame(front,tick(8));
+        owner.actions.cancel();
+        assertFalse(owner.actions.change(9,()->fail()));
+        tick(24);
+        assertTrue(owner.actions.change(24,()->{}));
     }
 }

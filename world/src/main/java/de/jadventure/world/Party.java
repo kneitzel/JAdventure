@@ -365,6 +365,7 @@ public final class Party {
         patrol.relocate(patrol.home(),ticks);
         patrol.book=new Abilities(10,10,10,10);
         patrol.defence=new Damage.Defence(new Damage.Chances(0,0,0),0,0,0,Set.of(),List.of(),0,0);
+        patrol.training.active.clear();
         patrol.wards.clear();
         patrol.links.clear();
         patrol.spells.cancel();
@@ -453,7 +454,7 @@ public final class Party {
         /** Reject malformed orders before resource acquisition. */
         public Order {
             if (hero == null || request == null || request.isBlank() || request.length() > 120 || expected < -1
-                    || !Set.of("take", "equip", "unequip", "manage").contains(action) || item == null || item.length() > 120)
+                    || action==null || !Set.of("take", "equip", "unequip", "manage").contains(action) || item == null || item.length() > 120)
                 throw new IllegalArgumentException("Ungültiger Auftrag.");
         }
     }
@@ -633,7 +634,7 @@ public final class Party {
             smith=new Npc(geometry,Game.SMITH,new Point(15.5,15),.3);
             residents.add(smith);
             inhabitants.put(smith,smith.position);
-            farmer=new Npc(geometry,"Bauer",new Point(18.5,16),.3);
+            farmer=new Npc(geometry,org.jadv.protocol.Game.FARMER,new Point(18.5,16),.3);
             residents.add(farmer);
             inhabitants.put(farmer,farmer.position);
         }
@@ -799,6 +800,17 @@ public final class Party {
         return result;
     }
 
+    /** Identify server-only booking keys before writing a direct inventory command.
+     * @param request client request ID
+     * @return whether the prefix belongs to a server transaction */
+    private static boolean internalRequest(String request) {
+        int split=request.indexOf('-');
+        return split>0 && switch (request.substring(0,split)) {
+            case "swap","cart","forge","job","death","skill","delivery","outfit","claim" -> true;
+            default -> false;
+        };
+    }
+
     /**
      * @param id verified identity
      * @param command player intention
@@ -818,8 +830,9 @@ public final class Party {
                 !Double.isFinite(command.x()) || !Double.isFinite(command.y())) {
             throw new IllegalArgumentException("Ungültige Eingabe.");
         }
-        if (command.op().equals("sprint")) w.training.rogue.reveal();
         boolean inventory = Set.of("take", "equip", "unequip").contains(command.op());
+        if (inventory && internalRequest(command.requestId()))
+            throw new IllegalArgumentException("Interne Vorgangs-ID.");
         if (w.pickup != null && command.requestId().equals(w.pickup.requestId())) {
             if (!command.equals(w.pickup) || expected != w.expected)
                 throw new IllegalArgumentException("Vorgangs-ID bereits anders verwendet.");
@@ -895,6 +908,7 @@ public final class Party {
             }
             case "passive","defensive" -> w.combat.stance(ticks,Combat.Stance.valueOf(command.op().toUpperCase(java.util.Locale.ROOT)));
             case "sprint" -> {
+                w.training.rogue.reveal();
                 w.sprint=w.book.available("Ausdauer")>0;
                 w.gait="run";
             }
@@ -1174,7 +1188,7 @@ public final class Party {
                     var terrain=geometry.type(geometry.cell(w.before.x(),w.before.y()));
                     double step=pace*(terrain==null?1:terrain.speed()/100.0)/Body.HZ;
                     int spent=(int)Math.round(sprint*Math.min(1,Navigation.distance(w.position,w.before)/step));
-                    w.book.adjust("Ausdauer",-spent,clock.millis());
+                    w.book.charge("Ausdauer",spent,clock.millis());
                     if (w.book.available("Ausdauer")==0) w.sprint=false;
                 }
                 members.put(entry.getKey(),w.position);
@@ -2850,6 +2864,7 @@ public final class Party {
         int strength=store.limits(stock,w.hero.toString()).strength();
         var attack=Damage.melee(type,strength,school.stats.get(1),target.behind(w));
         int chance=name.equals("Präzisionsschlag")?fighter.precision():500;
+        // ratio is a percentage. Offence and the resulting scale are both in basis points.
         int factor=ratio*fighter.offence(ticks,target)/100;
         factor=factor*(directFactor(w,true)+(school.has("Schlachtruf",ticks)?1000:0))/10000;
         if (!Set.of("Schwerer Schlag","Wuchtschlag","Hinrichten","Gegenangriff","Doppelschlag").contains(name))

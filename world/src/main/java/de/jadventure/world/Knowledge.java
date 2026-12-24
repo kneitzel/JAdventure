@@ -33,6 +33,8 @@ public final class Knowledge {
     private double radius=-1;
     /** Revision of the map at the last observation. */
     private long revision=-1;
+    /** Fixed visual overlay for observed terrain. Never stored in the exploration pages. */
+    private java.util.List<org.jadv.protocol.Obstacle> fixtures=java.util.List.of();
     /** Last sent region, invalidated on movement or geometry change. */
     private Patch cached;
 
@@ -67,7 +69,6 @@ public final class Knowledge {
             @Override public int height() { return terrain.height(); }
             @Override public java.util.List<org.jadv.protocol.Obstacle> obstacles() { return scenery; }
             @Override public char cell(double x,double y) {
-                if (!terrain.obstacles().isEmpty() && terrain.generation()==0) return 'g';
                 char cell=known((int)x,(int)y);
                 return cell=='?'?'g':cell;
             }
@@ -99,13 +100,12 @@ public final class Knowledge {
     private static int offset(int x,int y) { return y%Terrain.EDGE*Terrain.EDGE+x%Terrain.EDGE; }
 
     /**
-     * @param map authoritative fixed geometry
      * @param x column in sight
      * @param y row in sight
-     * @return public surface representation of this cell
+     * @return fixed fixture symbol, or zero for an ordinary terrain cell
      */
-    private static char surface(Terrain map,int x,int y) {
-        for (var obstacle:map.obstacles()) {
+    private char fixture(int x,int y) {
+        for (var obstacle:fixtures) {
             double dx=x+.5-obstacle.x(),dy=y+.5-obstacle.y();
             if (dx*dx+dy*dy<=obstacle.radius()*obstacle.radius()
                     || x==(int)obstacle.x() && y==(int)obstacle.y()) {
@@ -118,7 +118,7 @@ public final class Knowledge {
                 };
             }
         }
-        return map.cell(x,y);
+        return 0;
     }
 
     /**
@@ -131,6 +131,7 @@ public final class Knowledge {
         radius=sight.metres();
         eye=from;
         revision=map.generation();
+        fixtures=map.obstacles();
         cached=null;
         visible.clear();
         left=Math.max(0,(int)(from.x()-sight.metres()));
@@ -147,7 +148,7 @@ public final class Knowledge {
                 Arrays.fill(empty,'?');
                 return empty;
             });
-            char symbol=surface(map,x,y);
+            char symbol=map.cell(x,y);
             if (cells[i]!=symbol) {
                 if (routing(symbol) || routing(cells[i])) barriers++;
                 cells[i]=symbol;
@@ -187,7 +188,7 @@ public final class Knowledge {
             int x=own.left()+i%Patch.SIDE,y=own.top()+i/Patch.SIDE;
             if (current(x,y) || !other.current(x,y)) continue;
             char cell=other.known(x,y);
-            result[i]=cell;
+            result[i]=other.display(cell,x,y);
             memory.clear(i);
             if (learn && known(x,y)!=cell) {
                 var page=pages.computeIfAbsent(key(x,y),ignored->{
@@ -216,7 +217,7 @@ public final class Knowledge {
         for (int row=y;row<y+Patch.SIDE;row++) for (int col=x;col<x+Patch.SIDE;col++) {
             char cell=known(col,row);
             if (cell!='?' && !current(col,row)) memory.set(cells.length());
-            cells.append(cell);
+            cells.append(display(cell,col,row));
         }
         cached=new Patch(x,y,cells.toString(),ByteString.copyFrom(memory.toByteArray()));
         return cached;
@@ -226,5 +227,15 @@ public final class Knowledge {
      * @return whether the planner needs to reconsider this surface */
     private static boolean routing(char symbol) {
         return org.jadv.protocol.Surface.dynamic(symbol) || "~#fms".indexOf(symbol)>=0;
+    }
+
+    /** @param ground last observed terrain or unknown
+     * @param x column
+     * @param y row
+     * @return the map symbol without disclosing unseen fixtures */
+    private char display(char ground,int x,int y) {
+        if (ground=='?' || fixtures.isEmpty()) return ground;
+        char symbol=fixture(x,y);
+        return symbol==0?ground:symbol;
     }
 }

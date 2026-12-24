@@ -9,7 +9,16 @@ import java.util.UUID;
 /** One in-memory attempt for a placed enemy, independent of contribution and reward records. */
 final class Encounter {
     /** Attempt disposition. */
-    enum Status { READY, ACTIVE, WON, RESET }
+    enum Status {
+        /** Available for engagement. */
+        READY,
+        /** Fight in progress. */
+        ACTIVE,
+        /** Encounter defeated. */
+        WON,
+        /** Encounter reset. */
+        RESET
+    }
 
     /** @param percent inclusive health threshold
      * @param mandatory run when a large hit also crosses a later phase */

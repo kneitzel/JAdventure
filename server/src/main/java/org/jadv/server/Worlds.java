@@ -89,7 +89,7 @@ final class Worlds {
         book.life().confirmed();
         var group=groups.view(id);
         if (group!=null) for (var member:group.members())
-            if (member.connected() && !member.reserved()) message.accept(member.actor().id(),groups.require(id).name()+" ist gefallen");
+            if (member.connected() && !member.reserved()) message.accept(member.actor().id(),group.name(id)+" ist gefallen");
     }
 
     /** Common road linking the two initial maps. */

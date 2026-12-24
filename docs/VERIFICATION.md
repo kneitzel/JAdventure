@@ -120,7 +120,7 @@ Use the method name in the linked source. Method names identify the assertion. T
 | JADV-129/A | Complete | Two independent clients reach the forge objective. Both storage profiles exercise the return visit. Separate simulations cover normal, open and sealed attempts. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P125 |
 | JADV-130/A | Complete | Web checks and dual profile tests cover reason, role, time, ownership, retention and duplicate protection. | [AccountWebTest](../server/src/test/java/org/jadv/server/AccountWebTest.java) | P126 |
 | JADV-131/A | Complete | Restored separate H2 and PostgreSQL copies with pinned story, pending claim and expiring offer. Checked crash boundaries, revival and rejection of missing or changed definitions. RecoveryCheck.offline and AccountWebTest cover process control. | [RestoreProbe.run](../server/src/test/java/org/jadv/server/RestoreProbe.java) | P127 |
-| JADV-132/A | Partial | On macOS arm64 with 100 users, step p95/p99 reached 69.1/152.0 ms on H2 and 71.5/163.9 ms on PostgreSQL. Reply p95 reached 102.4 and 114.5 ms respectively. All six local runs had a unique pickup winner and matching replay results. Timing limits remain exceeded. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
+| JADV-132/A | Partial | On macOS arm64 with 100 users, step p95/p99 reached 62.3/136.7 ms on H2 and 56.0/143.8 ms on PostgreSQL. Reply p95 reached 82.5 and 83.0 ms respectively. All six local runs had a unique pickup winner and matching replay results. Timing limits remain exceeded. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
 | JADV-133/A | Complete | Mac desktop rehearsal with independent players, all classes, administration and editor. Both storage profiles and local demos tested. Pending device, balance and performance limits are listed below. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P129 |
 | JADV-68/B | Complete | Concurrent HTTP forms and game sockets with a live player on both stores. | [LoginProbe](../server/src/test/java/org/jadv/server/LoginProbe.java) | P63 |
 | JADV-68/A | Complete | Bounded checks and queue, free JDBC slots and simulation, revocation and stop during verification. | [LoginTest](../server/src/test/java/org/jadv/server/LoginTest.java) | P63 |
@@ -217,8 +217,8 @@ Use the method name in the linked source. Method names identify the assertion. T
 | Case | Status | Outcome | Evidence | Scope |
 | --- | --- | --- | --- | --- |
 | JADV-44/A | Complete | Fixed centre, edge policy and a second login. | [PlayCheck](../client/src/test/java/org/jadv/client/PlayCheck.java) | P21 · `checkWorkspace` |
-| JADV-44/B | Complete | Restart and off-screen recovery using injected coordinates on one display. | [LayoutCheck](../client/src/test/java/org/jadv/client/LayoutCheck.java) | P23 · `check-layout` |
-| JADV-44/C | Partial | Off-screen coordinates are covered on a single macOS display. Live removal of a second display remains open. | [LayoutCheck](../client/src/test/java/org/jadv/client/LayoutCheck.java) | P24 · DEVICE_TEST |
+| JADV-44/B | Complete | Restart and off-screen recovery using injected coordinates on one display. | [LayoutCheck.start](../client/src/test/java/org/jadv/client/LayoutCheck.java) | P23 · `check-layout` |
+| JADV-44/C | Partial | Off-screen coordinates are covered on a single macOS display. Live removal of a second display remains open. | [P24 · manual display removal](ACCEPTANCE.md#p24-displays) | P24 · DEVICE_TEST |
 | JADV-45/A | Complete | Independent tools with live contents and placement changes. | [PlayCheck](../client/src/test/java/org/jadv/client/PlayCheck.java) | P22 · `tools` |
 
 ## Verification by rule
@@ -254,6 +254,11 @@ Use the method name in the linked source. Method names identify the assertion. T
 | JADV-34 | [PartEditor](../client/src/main/java/org/jadv/client/editor/PartEditor.java), [PartCanvas](../client/src/main/java/org/jadv/client/editor/PartCanvas.java), [PartDraft](../client/src/main/java/org/jadv/client/editor/PartDraft.java) | [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java), [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) |
 | JADV-35 | [WorldCatalog](../world/src/main/java/de/jadventure/world/WorldCatalog.java), [PartDraft](../client/src/main/java/org/jadv/client/editor/PartDraft.java), [PartEditor](../client/src/main/java/org/jadv/client/editor/PartEditor.java) | [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java), [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) |
 | JADV-36 | [PartEditor](../client/src/main/java/org/jadv/client/editor/PartEditor.java), [WorldDraft](../client/src/main/java/org/jadv/client/editor/WorldDraft.java), [WorldEditor](../client/src/main/java/org/jadv/client/editor/WorldEditor.java) | [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java), [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) |
+
+### Account game and server
+
+| Rule | Implementation | Additional evidence |
+| --- | --- | --- |
 | JADV-41 | [Hub](../server/src/main/java/org/jadv/server/Hub.java), [Database](../server/src/main/java/org/jadv/server/Database.java), [Migrations](../server/src/main/java/org/jadv/server/Migrations.java) | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) |
 | JADV-43 | [Positions](../server/src/main/java/org/jadv/server/Positions.java), [Possessions](../server/src/main/java/org/jadv/server/Possessions.java), [Database](../server/src/main/java/org/jadv/server/Database.java) | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) |
 | JADV-69 | [Login](../client/src/main/java/org/jadv/client/Login.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/AccountConnection.java) | [AccountPacketTest](../protocol/src/test/java/org/jadv/protocol/AccountPacketTest.java), [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) |

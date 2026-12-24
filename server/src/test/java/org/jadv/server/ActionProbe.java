@@ -6,7 +6,6 @@ import de.jadventure.world.Party.Order;
 import java.util.HashMap;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.jadv.protocol.Point;
 
@@ -35,14 +34,14 @@ final class ActionProbe {
         var next = offered.take(piece, hero.toString(), 1000);
         var duplicate = new Possessions(db);
         assertEquals(offered, duplicate.load());
-        try (var pool = Executors.newFixedThreadPool(2)) {
+        try (var pool = new ProbeTasks()) {
             var barrier = new CyclicBarrier(2);
             var results = java.util.List.of(repo, duplicate).stream().map(store -> pool.submit(() -> {
                 barrier.await(5, TimeUnit.SECONDS);
                 return store.transfer(next, order, 1000, "Aufgenommen");
             })).toList();
-            assertNotEquals(results.getFirst().get(10, TimeUnit.SECONDS),
-                    results.getLast().get(10, TimeUnit.SECONDS));
+            assertNotEquals(pool.read(results.getFirst()),
+                    pool.read(results.getLast()));
         }
         var fresh = new Possessions(db);
         var receipt = fresh.prior(order);

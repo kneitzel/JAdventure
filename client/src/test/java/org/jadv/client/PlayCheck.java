@@ -40,6 +40,11 @@ public final class PlayCheck {
                     } catch (IllegalStateException starting) { continue; }
                 }
                 check(Path.of(args[0]),args[1]);
+                // Request both exits while both event loops are still running.
+                if (!"1".equals(System.getenv("JADV_TEST_NO_SIGNAL"))) {
+                    java.nio.file.Files.createFile(Path.of(args[0],"finish"));
+                    System.out.println("finish signal ns "+System.nanoTime());
+                }
                 leave();
                 await(() -> root().lookup("#join") != null, "signed out");
                 // Let the new scene finish its layout and native focus callbacks before the last window closes.
@@ -210,6 +215,8 @@ public final class PlayCheck {
             throw new AssertionError("game must remain fixed");
         }
         for (String edge : List.of("left","bottom","right")) {
+            if (!(manager.checkMove(game,DockTarget.area(edge)) instanceof MoveCheck.Rejected))
+                throw new AssertionError("map moved to "+edge);
             if (!(manager.checkMove(tool,DockTarget.area(edge)) instanceof MoveCheck.Rejected)) continue;
             throw new AssertionError(edge);
         }

@@ -21,11 +21,46 @@ import static org.jadv.server.Catalog.Value;
 /** One character or NPC's derived values. Only the authoritative simulation mutates sources. */
 final class Attributes {
     /** Ordered numeric stages. */
-    enum Op { ADD, PERCENT, MULTIPLY, SET, MINIMUM, MAXIMUM }
+    enum Op {
+        /** Add a fixed amount. */
+        ADD,
+        /** Add a percentage bonus. */
+        PERCENT,
+        /** Apply a factor. */
+        MULTIPLY,
+        /** Set an explicit value. */
+        SET,
+        /** Enforce a lower bound. */
+        MINIMUM,
+        /** Enforce an upper bound. */
+        MAXIMUM
+    }
     /** Source activation. */
-    enum Scope { CARRIED, IN_INVENTORY, DIRECT_INVENTORY, EQUIPPED, ACTIVE_HAND }
+    enum Scope {
+        /** All possessions. */
+        CARRIED,
+        /** Inventory including containers. */
+        IN_INVENTORY,
+        /** Main inventory only. */
+        DIRECT_INVENTORY,
+        /** Currently worn gear. */
+        EQUIPPED,
+        /** Weapon in use. */
+        ACTIVE_HAND
+    }
     /** Repeated passive effects. */
-    enum Mode { UNIQUE, STRONGEST, STACK, LIMITED, PER_UNIT }
+    enum Mode {
+        /** One matching contribution. */
+        UNIQUE,
+        /** Highest priority by strength. */
+        STRONGEST,
+        /** All contributions. */
+        STACK,
+        /** Up to the policy limit. */
+        LIMITED,
+        /** Count units individually. */
+        PER_UNIT
+    }
 
     /** @param initial fixed or fallback base
      * @param growth permanent development

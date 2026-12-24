@@ -51,6 +51,13 @@ final class ExchangeProbe {
             return keys0;
         });
         var x=accounts.exchange;
+        var reserved=accounts.possessions.events.reserved;
+        reserved.add(keys[0]);
+        var blocked=send(x,a,b,"invite",null,0,null,0);
+        assertTrue(rows(blocked,"items").stream().noneMatch(row->text(row,"id").equals(keys[0])));
+        assertThrows(IllegalArgumentException.class,()->send(x,a,null,"edit",blocked,0,keys[0],1));
+        send(x,a,null,"cancel",blocked,0,null,0);
+        assertTrue(reserved.remove(keys[0]));
         var first=send(x,a,b,"invite",null,0,null,0);
         var offered=send(x,a,null,"edit",first,10,keys[0],4);
         send(x,a,null,"sign",offered,0,null,0);
@@ -70,7 +77,12 @@ final class ExchangeProbe {
         var both=send(x,a,null,"sign",one,0,null,0);
         assertTrue(text(both,"message").contains("Tausch gebucht"));
         assertEquals(both,send(x,a,null,"sign",one,0,null,0));
-        assertEquals(both,send(new Accounts(db).exchange,a,null,"view",null,0,null,0));
+        var history=send(new Accounts(db).exchange,a,null,"view",null,0,null,0);
+        assertEquals("Letzter abgeschlossener Tausch · "+text(both,"message"),text(history,"message"));
+        var nextOffer=send(x,a,b,"invite",null,0,null,0);
+        var cancelled=send(x,a,null,"cancel",nextOffer,0,null,0);
+        assertEquals("Tausch nicht gebucht",text(cancelled,"message"));
+        assertEquals(cancelled,send(x,a,null,"sign",nextOffer,0,null,0));
         var items=new Possessions(db).load();
         assertEquals(b.toString(),items.pieces().get(keys[0]).owner());
         assertEquals(a.toString(),items.pieces().get(keys[1]).owner());
@@ -93,6 +105,7 @@ final class ExchangeProbe {
                 send(x,b,null,"sign",gift,0,null,0);
                 send(x,a,null,"sign",gift,0,null,0);
             }
+            if (i<2) assertEquals("Tausch nicht gebucht",text(send(x,b,null,"sign",gift,0,null,0),"message"));
             assertTrue(accounts.possessions.events.reserved.isEmpty());
         }
         var result=new Possessions(db).load();

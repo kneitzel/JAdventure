@@ -29,6 +29,8 @@ public final class LoadCheck {
         final URI address;
         /** Participant ordinal. */
         final int index;
+        /** Verified return to play after reconnect. */
+        boolean resumed;
         /** Live socket. */
         AccountConnection socket;
         /** Identity for controlled self-teleports. */
@@ -112,7 +114,6 @@ public final class LoadCheck {
         void play(long start,int seconds,String item) throws Exception {
             long next=start;
             int action=0,inspection=0;
-            boolean resumed=false;
             int samples=0;
             boolean pickup=false;
             while (System.nanoTime()<start+seconds*1_000_000_000L) {
@@ -189,12 +190,14 @@ public final class LoadCheck {
      * @throws Exception on failure of any assertion
      */
     public static void main(String[] args) throws Exception {
+        int count=Integer.parseInt(args[1]);
+        if (count<(RPG?8:6) || count>100) throw new IllegalArgumentException("Required participants missing or capacity exceeded");
         var address=URI.create(args[0]);
         if (!"127.0.0.1".equals(address.getHost())) throw new IllegalArgumentException();
         var sync=Path.of(System.getenv("JADV_TEST_SYNC"));
         var devices=new ArrayList<Device>();
         try {
-            for (int i=1;i<Integer.parseInt(args[1]);i++) devices.add(new Device(address,i));
+            for (int i=1;i<count;i++) devices.add(new Device(address,i));
             if (RPG) {
                 var a=devices.get(5).socket;
                 var b=devices.get(6).socket;
@@ -213,12 +216,14 @@ public final class LoadCheck {
             run(devices,15,sword);
             if (devices.stream().filter(d->d.view.inventory().contains(sword)).count()!=1)
                 throw new AssertionError("Ownership divergence");
+            long resumed=devices.stream().filter(d->d.resumed).count();
+            if (resumed!=1) throw new AssertionError("Missing recovery");
             var all=new ArrayList<Long>();
             devices.forEach(device->all.addAll(device.times));
             Collections.sort(all);
             int n=all.size();
-            System.out.printf(java.util.Locale.ROOT,"replies=%d ms p50 %.3f p95 %.3f p99 %.3f winner=1 resumed=1 errors=0%n",
-                    n,all.get((n*50-1)/100)/1e6,all.get((n*95-1)/100)/1e6,all.get((n*99-1)/100)/1e6);
+            System.out.printf(java.util.Locale.ROOT,"replies=%d ms p50 %.3f p95 %.3f p99 %.3f winner=1 resumed=%d errors=0%n",
+                    n,all.get((n*50-1)/100)/1e6,all.get((n*95-1)/100)/1e6,all.get((n*99-1)/100)/1e6,resumed);
             if (RPG) System.out.println("OK: party=30 purchase=1 stale=1 quest=3 replay=4");
             Files.createFile(sync.resolve("sample"));
             for (int i=0;!Files.exists(sync.resolve("done"));i++) {

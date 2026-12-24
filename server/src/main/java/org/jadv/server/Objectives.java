@@ -12,7 +12,20 @@ import java.util.UUID;
 /** Consume verified events in the transaction of the source. Never replay a group lookup after a commit. */
 final class Objectives {
     /** Server evidence only. */
-    enum Kind { VISIT, GATHER, ESCORT, ACTION, VICTORY, DELIVER }
+    enum Kind {
+        /** Reach a location. */
+        VISIT,
+        /** Collect materials. */
+        GATHER,
+        /** Accompany an actor. */
+        ESCORT,
+        /** Perform a specified action. */
+        ACTION,
+        /** Win an encounter. */
+        VICTORY,
+        /** Hand over goods. */
+        DELIVER
+    }
     /** @param key stable cause
      * @param kind source
      * @param target checked definition key
@@ -117,7 +130,7 @@ final class Objectives {
                     && name.equals(event.target) && (task.equals("DELIVER:letter") || task.equals("VISIT:help"));
             if (!legacy && !name.equals(task) && !name.startsWith(task+"#")) continue;
             int value=(int)Math.min(entry.getValue(),(long)run.count(name)+event.amount);
-            counts.put(run.phase()+"/"+name,value);
+            counts.put(run.countKey(name),value);
         }
         if (counts.equals(run.counts())) return;
         try (var prior=c.prepareStatement("SELECT content FROM game_world.quest_event WHERE run_id=? AND cause=?")) {
@@ -127,10 +140,6 @@ final class Objectives {
         }
         var result=new Quests.Run(run.id(),run.hero(),run.definition(),run.phase(),run.status(),run.revision()+1,
                 run.deadline(),counts,run.answers()).ready();
-        if (result.achieved() && result.current().choices().keySet().equals(Set.of("next"))) {
-            result=new Quests.Run(run.id(),run.hero(),run.definition(),result.current().choices().get("next"),
-                    run.status(),result.revision(),run.deadline(),counts,run.answers()).ready();
-        }
         try (var put=c.prepareStatement("INSERT INTO game_world.quest_event VALUES(?,?,?)")) {
             put.setObject(1,run.id());
             put.setObject(2,event.key);

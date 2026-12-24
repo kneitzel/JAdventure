@@ -82,11 +82,14 @@ final class SessionsTest {
         var resumed=s.resume(token);
         assertEquals(attempt,s.worlds.party(hero.id()).attempt());
         s.lost(resumed);
-        time+=31000;
+        time+=331000;
         s.expire();
         assertThrows(SecurityException.class,()->s.resume(resumed));
         var takeover=s.take(s.login("player","user-test-password",false).token());
         assertEquals(hero.id(),s.active(takeover).selected());
+        assertTrue(s.groups.connected(hero.id()));
+        assertEquals(hero.id(),s.groups.require(hero.id()).id());
+        assertNotNull(s.social(takeover,org.jadv.protocol.Wizard.data("action","read")));
         assertEquals(attempt,world.attempt());
         assertThrows(SecurityException.class,()->s.abort(takeover,world.level(),attempt));
         var admin=s.login("root","root-test-password",true).token();
@@ -98,6 +101,7 @@ final class SessionsTest {
         s.end(admin,session.id());
         assertThrows(SecurityException.class,()->s.resume(takeover));
         assertThrows(SecurityException.class,()->s.take(offer));
+        assertThrows(SecurityException.class,()->s.login("player","user-test-password",false));
         assertTrue(world.present(hero.id()));
         s.abort(admin,world.level(),attempt);
         assertFalse(world.sealed());
@@ -214,7 +218,8 @@ final class SessionsTest {
         assertNull(s.groups.view(guest.id()));
     }
 
-    /** Audit access requires the web administrator. */
+    /** Audit access requires the web administrator.
+     * @throws Exception if the audit store cannot be read */
     @Test @Tag("JADV-86")
     void privateChat() throws Exception {
         var service=setup();
@@ -280,7 +285,7 @@ final class SessionsTest {
     void checkpoint() {
         var s=setup();
         var token=s.login("player","user-test-password",false).token();
-        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Reisende","human",null).choose("paladin")).heroes().getFirst();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Bauer","human",null).choose("paladin")).heroes().getFirst();
         s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
         var move=org.jadv.protocol.AccountPacket.command(1,"play","","","","")
                 .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("move","go","",19,15),0));
@@ -303,9 +308,13 @@ final class SessionsTest {
         for (int i=0;i<20;i++) s.tick();
         var next=s.resume(token);
         var snapshot=s.play(next,org.jadv.protocol.AccountPacket.command(2,"frame","","","",""),new org.jadv.protocol.Updates()).frame();
-        assertEquals(java.util.List.of("Bauer",org.jadv.protocol.Game.ACCOUNT_DRAGON,org.jadv.protocol.Game.SMITH,hero.name()).stream().sorted().toList(),
+        assertEquals(java.util.List.of(org.jadv.protocol.Game.FARMER,org.jadv.protocol.Game.ACCOUNT_DRAGON,org.jadv.protocol.Game.SMITH,hero.name()).stream().sorted().toList(),
                 snapshot.actors().stream().map(a->a.name()).sorted().toList());
         assertEquals(org.jadv.protocol.Game.ACCOUNT_DRAGON,snapshot.actors().getLast().name());
+        var sender=new org.jadv.protocol.Updates();
+        var receiver=new org.jadv.protocol.Updates();
+        assertNotNull(receiver.apply(sender.send(snapshot,1,0)));
+        assertNotNull(receiver.apply(sender.send(snapshot,2,receiver.sequence())));
         var actual=snapshot.actors().getFirst();
         assertNull(actual.target());
         assertEquals(checkpoint.point().x()+.125,actual.x());

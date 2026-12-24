@@ -69,7 +69,7 @@ final class CustodyProbe {
                             899999,"Aufgenommen");
                     return independent.commit(result,null,null);
                 } catch (IllegalStateException conflict) {
-                    assertInstanceOf(java.sql.SQLException.class,conflict.getCause());
+                    if (!(conflict.getCause() instanceof java.sql.SQLException sql) || !"JA004".equals(sql.getSQLState())) throw conflict;
                     return false;
                 }
             })).toList();

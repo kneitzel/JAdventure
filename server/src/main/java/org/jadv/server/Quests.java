@@ -29,7 +29,18 @@ final class Quests {
             """);
 
     /** Terminal states are retained for permanent proof. */
-    enum Status { ACTIVE, READY, DONE, FAILED, ABANDONED }
+    enum Status {
+        /** Objectives in progress. */
+        ACTIVE,
+        /** Ready for completion. */
+        READY,
+        /** Successfully completed. */
+        DONE,
+        /** Failure condition met. */
+        FAILED,
+        /** Given up by the hero. */
+        ABANDONED
+    }
     /** @param title public objective
      * @param tasks task identifiers and required positive quantities
      * @param required number of distinct tasks to finish
@@ -84,7 +95,7 @@ final class Quests {
 
         /** @param key local objective
          * @return count in this phase only */
-        int count(String key) { return counts.getOrDefault(phase+"/"+key,0); }
+        int count(String key) { return counts.getOrDefault(countKey(key),0); }
 
         /** @return eligibility for advancement */
         boolean achieved() {
@@ -101,8 +112,14 @@ final class Quests {
             return new Run(id,hero,definition,target,status,revision+1,deadline,counts,changed).ready();
         }
 
-        /** @return ready at an achieved terminal node */
+        /** @param key objective name, including any slashes
+         * @return the escaped phase and the unmodified objective */
+        String countKey(String key) { return phase.replace("%","%25").replace("/","%2F")+"/"+key; }
+
+        /** @return the first actionable or completed node of this acyclic definition */
         Run ready() {
+            if (status==Status.ACTIVE && achieved() && current().choices.keySet().equals(Set.of("next")))
+                return new Run(id,hero,definition,current().choices.get("next"),status,revision,deadline,counts,answers).ready();
             return status==Status.ACTIVE && achieved() && current().choices.isEmpty()
                     ?new Run(id,hero,definition,phase,Status.READY,revision,deadline,counts,answers):this;
         }

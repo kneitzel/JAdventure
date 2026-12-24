@@ -36,6 +36,10 @@ final class GameEventsTest {
             if (broken) throw new IllegalStateException("broken");
             String crop = context.parameters().get("crop").toString();
             seen.add(crop + ":" + event.depth());
+            if (event.signal() instanceof Named name && name.name().equals("farm:later"))
+                return List.of(new Reaction(1,new Proposal(Set.of(),new Alarm("many"))));
+            if (event.signal() instanceof Alarm alarm && alarm.key().equals("many"))
+                return java.util.Collections.nCopies(256,new Reaction(0,new Proposal(Set.of(),new Named("farm:day"))));
             if (event.signal() instanceof Named name && name.name().equals("farm:many"))
                 return java.util.Collections.nCopies(256, new Reaction(0, new Proposal(Set.of(), new Named("farm:day"))));
             if (event.signal() instanceof Named name && name.name().equals("farm:start"))
@@ -212,5 +216,19 @@ final class GameEventsTest {
         world.attach(actor,new Assignment("slow",type,80,Map.of()));
         assertFalse(world.allows(new Party.Order(actor,"claim","take",UUID.randomUUID().toString(),0)));
         assertTrue(world.report().contains("Zeitlimit"));
+    }
+
+    /** Scheduling an alarm consumes one of the root's 256 reactions. */
+    @Test void delayedLimit() {
+        var world=new GameEvents(()->0L);
+        var actor=UUID.randomUUID();
+        var farmer=new Farmer();
+        var type=world.approve(Farmer.class,1,()->farmer,
+                Map.of("crop",new Parameter(String.class,"Korn",0,0)),Set.of(Named.class,Alarm.class));
+        world.attach(actor,new Assignment("first",type,40,Map.of()));
+        world.emit(new Named("farm:later"),Set.of(actor));
+        world.advance(1);
+        assertEquals(257,farmer.seen.size());
+        assertTrue(world.report().contains("Kettenlimit"));
     }
 }

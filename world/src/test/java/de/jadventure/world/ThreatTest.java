@@ -51,7 +51,8 @@ final class ThreatTest {
         list.provoke(a,2,60);
         assertSame(a,choose(2));
         list.provoke(b,7,60);
-        list.add(a,200,7);
+        list.provoke(b,8,2);
+        list.add(a,200,8);
         assertSame(b,choose(66));
         assertSame(a,choose(67));
         list.provoke(b,90,0);
@@ -107,5 +108,19 @@ final class ThreatTest {
         list.anchor(new Point(4,4));
         assertFalse(list.busy());
         assertTrue(npc.path.isEmpty());
+    }
+
+    /** A remaining opponent cannot keep a pending strike against a departed body alive. */
+    @Test void departedTarget() {
+        list.add(a,200,0);
+        list.add(b,100,0);
+        assertSame(a,choose(0));
+        npc.actions.request(0,new Actions.Order(a,0,false));
+        var blade=new Actions.Weapon("bite",3,8,16,36,0);
+        npc.actions.step(0,blade,o->true,null);
+        list.forget(a);
+        assertSame(b,choose(1));
+        assertNull(npc.actions.step(8,blade,o->true,null));
+        assertNull(npc.actions.target());
     }
 }

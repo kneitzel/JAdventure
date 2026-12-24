@@ -275,8 +275,9 @@ final class Navigation {
                 for (var link=step;link.previous()!=null;link=link.previous()) path.addFirst(link.point());
                 return path;
             }
+            if (allocated>=SEARCH_LIMIT) continue;
             int cx=(int)Math.round(point.x()*SCALE),cy=(int)Math.round(point.y()*SCALE);
-            for (int stride : STRIDES) {
+            expand: for (int stride : STRIDES) {
                 for (int dy=-1;dy<=1;dy++) for (int dx=-1;dx<=1;dx++) {
                     if (dx==0 && dy==0) continue;
                     var next=new Point((cx+dx*stride)/(double)SCALE,(cy+dy*stride)/(double)SCALE);
@@ -285,7 +286,8 @@ final class Navigation {
                     var other=best.get(next);
                     if (other!=null && other.distance()<=cost) continue;
                     if (!canMove(point,next)) continue;
-                    if (++allocated>SEARCH_LIMIT) return path;
+                    if (allocated>=SEARCH_LIMIT) break expand;
+                    allocated++;
                     var link=new Step(next,step,cost,cost+1.25*distance(next,target));
                     best.put(next,link);
                     open.add(link);

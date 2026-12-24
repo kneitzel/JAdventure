@@ -68,7 +68,8 @@ final class PerceptionTest {
         }
     }
 
-    /** Remote objects never unlock a ground key or an interaction. */
+    /** Remote objects never unlock a ground key or an interaction.
+     * @throws IOException if the test world cannot be loaded */
     @Test void observers() throws IOException {
         var near=enter("Asta",100,start.x());
         var weak=enter("Bert",50,start.x());
@@ -86,6 +87,9 @@ final class PerceptionTest {
         assertFalse(clear.types().containsKey(key));
         assertTrue(clear.ground().keySet().stream().anyMatch(k->"outline".equals(clear.types().get(k))));
         assertFalse(clear.ground().containsKey(key));
+        for (String prefix:java.util.List.of("swap","cart","forge","job","death","skill","delivery","outfit","claim"))
+            assertThrows(IllegalArgumentException.class,()->party.command(weak.id(),
+                    new Command("take",prefix+"-"+weak.id(),key,0,0)));
         party.command(weak.id(),new Command("take","guess",key,0,0));
         var after=b.read(weak,false);
         assertTrue(after.actors().stream().allMatch(x->x.target()==null));
@@ -246,7 +250,8 @@ final class PerceptionTest {
         assertEquals("Ziel nicht freigegeben",party.view(eye.id()).notice());
     }
 
-    /** The receiver must forget the name immediately and never learn the route. */
+    /** The receiver must forget the name immediately and never learn the route.
+     * @throws IOException if the test world cannot be loaded */
     @Test void downgrade() throws IOException {
         var near=enter("Asta",100,start.x());
         var other=enter("Secret",100,25.5);

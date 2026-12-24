@@ -86,6 +86,7 @@ final class TradeTools {
         var lines=new java.util.ArrayList<Struct>();
         int selected=goods.getSelectionModel().getSelectedIndex();
         if (mode.equals("edit") && lost && selected<0) {
+            sign.setDisable(true);
             status.setText("Stück neu wählen oder ohne Stück anbieten.");
             return;
         }

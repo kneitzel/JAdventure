@@ -140,7 +140,7 @@ final class FightTools {
             if (next.equals(previous)) continue;
             if (Game.ACCOUNT_DRAGON.equals(actor.name())) {
                 if (next.equals("fly")) append("Drache · Flug");
-                if ("fly".equals(previous)) append("Drache · Landung");
+                if ("fly".equals(previous) && java.util.Set.of("walk","fire").contains(next)) append("Drache · Landung");
             }
             if ("attack".equals(next)) append(actor.name()+" · Angriff");
             if ("block".equals(next)) append(actor.name()+" · Block");

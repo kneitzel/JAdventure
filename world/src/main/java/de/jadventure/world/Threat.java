@@ -18,11 +18,14 @@ final class Threat {
         long value;
         /** Last step of usable contact. */
         long contact;
-        /** First observed step. */
+        /** Remember the first observation.
+         * @param tick step of first contact */
         Entry(long tick) { contact=tick; }
     }
 
-    /** Observation without source identity or coordinates. */
+    /** Observation without source identity or coordinates.
+     * @param intensity strength of the noise
+     * @param expires end of the observation in world steps */
     record Sound(int intensity,long expires) {}
 
     /** @param receiver alert recipient
@@ -96,6 +99,7 @@ final class Threat {
         if (enemies.remove(enemy)==null) return;
         if (forced==enemy) forced=null;
         if (selected==enemy) selected=null;
+        if (npc.actions.target()==enemy) npc.actions.cancel();
         if (enemies.isEmpty()) {
             returning=true;
             npc.actions.cancel();
@@ -121,8 +125,8 @@ final class Threat {
         if (duration<=0 || enemy==npc || !enemy.alive()) return;
         long max=enemies.values().stream().mapToLong(e->e.value).max().orElse(1);
         add(enemy,Math.max(1,max)-amount(enemy),tick);
+        release=forced==enemy?Math.max(release,tick+duration):tick+duration;
         forced=enemy;
-        release=tick+duration;
     }
 
     /** @param source healer or protector

@@ -10,15 +10,70 @@ import org.jadv.protocol.Game;
 /** Validated, immutable server definitions. All references are local to one edition. */
 final class Catalog {
     /** Storage types. */
-    enum Type { STRING, INTEGER, FLOAT, BOOLEAN }
+    enum Type {
+        /** Text. */
+        STRING,
+        /** Whole number. */
+        INTEGER,
+        /** Floating point number. */
+        FLOAT,
+        /** Truth value. */
+        BOOLEAN
+    }
     /** Allowed destinations of properties. */
-    enum Kind { HERO, NPC, ITEM, RACE, TERRAIN, CELL, LEVEL, INSTANCE, PARTY, FACTION, WORLD }
+    enum Kind {
+        /** Player character. */
+        HERO,
+        /** Non-player character. */
+        NPC,
+        /** Item. */
+        ITEM,
+        /** Ancestry. */
+        RACE,
+        /** Terrain definition. */
+        TERRAIN,
+        /** Individual map cell. */
+        CELL,
+        /** Level definition. */
+        LEVEL,
+        /** Loaded level. */
+        INSTANCE,
+        /** Player group. */
+        PARTY,
+        /** Faction. */
+        FACTION,
+        /** Entire game world. */
+        WORLD
+    }
     /** Trusted server callers. */
-    enum Writer { GAME, WIZARD }
+    enum Writer {
+        /** Game logic. */
+        GAME,
+        /** Privileged editor. */
+        WIZARD
+    }
     /** Additional audience constraint after checking element visibility. */
-    enum Audience { SERVER, MAGIER, OWNER, GROUP, PUBLIC }
+    enum Audience {
+        /** Internal state. */
+        SERVER,
+        /** Wizard view. */
+        MAGIER,
+        /** Owning player. */
+        OWNER,
+        /** Party members. */
+        GROUP,
+        /** All eligible viewers. */
+        PUBLIC
+    }
     /** Policy for individual changes. */
-    enum Lifetime { PERMANENT, SESSION, INSTANCE }
+    enum Lifetime {
+        /** Durable property. */
+        PERMANENT,
+        /** Current login. */
+        SESSION,
+        /** Current world instance. */
+        INSTANCE
+    }
 
     /**
      * Lossless typed scalar including signed 64-bit integers.

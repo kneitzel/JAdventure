@@ -193,4 +193,17 @@ final class RogueTest {
         assertFalse(state.has("Konzentrationsübung",1));
         assertFalse(state.core("Giftklinge"));
     }
+
+    /** A replay of an already accepted sprint must not reveal a newly hidden rogue. */
+    @Test void sprintReplay() {
+        enter("Assassine",item("dagger",0,"main"));
+        var sprint=new org.jadv.protocol.Command("sprint","dash","",0,0);
+        party.command(id,sprint);
+        party.technique(id,UUID.randomUUID(),"Schleichen","","",false);
+        assertTrue(party.posture(id).startsWith("Schleichen"));
+        party.command(id,sprint);
+        assertTrue(party.posture(id).startsWith("Schleichen"));
+        party.command(id,new org.jadv.protocol.Command("sprint","new","",0,0));
+        assertTrue(party.posture(id).startsWith("Sichtbar"));
+    }
 }

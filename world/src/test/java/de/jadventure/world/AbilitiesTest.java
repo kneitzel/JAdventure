@@ -103,4 +103,19 @@ final class AbilitiesTest {
         assertNotNull(book.pending());
         assertEquals(40000,book.amount("Mana"));
     }
+
+    /** Switching physical profiles never mixes resources. Regeneration cannot erase a cost. */
+    @Test void physicalPools() {
+        book.physical(true);
+        assertEquals("Wut",book.primary());
+        book.physical(false);
+        assertEquals("Energie",book.primary());
+        book.charge("Ausdauer",1000,1);
+        book.adjust("Ausdauer",1000,1);
+        assertEquals(1000,book.charged("Ausdauer"));
+        book.physical(true);
+        assertEquals("Wut",book.primary());
+        assertFalse(book.save(2,false).pools().containsKey("Kombopunkte"));
+        assertFalse(book.save(2,false).pools().containsKey("Energie"));
+    }
 }

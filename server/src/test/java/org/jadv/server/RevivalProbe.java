@@ -54,14 +54,14 @@ final class RevivalProbe {
         party.offer(id,"Uta",Revival.Route.COMBAT);
         var choices=party.choices(id);
         assertEquals(2,choices.size());
-        try (var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             var tasks=choices.stream().map(choice->pool.submit(()->{
                 synchronized (worlds) {
                     try { return worlds.revive(id,choice.id()); }
                     catch (IllegalArgumentException expired) { return false; }
                 }
             })).toList();
-            assertNotEquals(tasks.getFirst().get(),tasks.getLast().get());
+            assertNotEquals(pool.read(tasks.getFirst()),pool.read(tasks.getLast()));
         }
         var winner=party.abilities(id).life().saved().accepted();
         assertFalse(worlds.revive(id,winner));

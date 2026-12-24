@@ -17,7 +17,16 @@ import static org.jadv.protocol.Wizard.*;
 /** Live communication serialized by Sessions. Delivery is consumed once and lost on a disconnect. */
 final class Chat {
     /** SYSTEM has no client sending route. */
-    enum Channel { GROUP, SYSTEM, SAY, WHISPER }
+    enum Channel {
+        /** Current party. */
+        GROUP,
+        /** Server notifications. */
+        SYSTEM,
+        /** Local speech. */
+        SAY,
+        /** Private message. */
+        WHISPER
+    }
     /** @param at creation time
      * @param sender authenticated character
      * @param name display sender
@@ -63,7 +72,7 @@ final class Chat {
      * @param name sender display name
      * @return whether the receiver muted this name */
     boolean muted(UUID id,String name) {
-        return ignored.getOrDefault(id,Set.of()).contains(name.strip().toLowerCase(java.util.Locale.ROOT));
+        return ignored.getOrDefault(id,Set.of()).contains(Heroes.nameKey(name));
     }
 
     /** Drop expired queues and rate windows even without another delivery. */
@@ -76,6 +85,14 @@ final class Chat {
     /** @param id character leaving the current transport */
     void disconnect(UUID id) { pending.remove(id); }
 
+    /** Release all per-character state after permanent deletion.
+     * @param id deleted character */
+    void forget(UUID id) {
+        disconnect(id);
+        ignored.remove(id);
+        windows.remove(id);
+    }
+
     /** @param id current character
      * @param request plain text or local ignore operation */
     void send(UUID id,Struct request) {
@@ -84,12 +101,13 @@ final class Chat {
         if (target.length()>64) throw new IllegalArgumentException("Name zu lang.");
         if (!text(request,"action").equals("chat")) {
             if (target.isBlank()) throw new IllegalArgumentException("Name fehlt.");
-            var list=ignored.computeIfAbsent(id,k->new HashSet<>());
-            String key=target.toLowerCase(java.util.Locale.ROOT);
+            var list=ignored.get(id);
+            String key=Heroes.nameKey(target);
             if (text(request,"action").equals("ignore")) {
-                if (list.size()>=100) throw new IllegalArgumentException("Ignorierliste voll.");
+                if (list==null) list=ignored.computeIfAbsent(id,k->new HashSet<>());
+                if (list.size()>=100 && !list.contains(key)) throw new IllegalArgumentException("Ignorierliste voll.");
                 list.add(key);
-            } else list.remove(key);
+            } else if (list!=null && list.remove(key) && list.isEmpty()) ignored.remove(id);
             return;
         }
         var channel=Channel.valueOf(text(request,"channel"));
@@ -147,7 +165,7 @@ final class Chat {
         if (group==null) { system(id,summary); return; }
         var recipients=new java.util.HashSet<UUID>();
         for (var member:group.members()) if (member.connected()) recipients.add(member.actor().id());
-        dispatch(new Line(clock.millis(),id,groups.require(id).name(),Channel.GROUP,summary,group.id()),recipients);
+        dispatch(new Line(clock.millis(),id,group.name(id),Channel.GROUP,summary,group.id()),recipients);
     }
 
     /** @param line validated message

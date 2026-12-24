@@ -8,7 +8,16 @@ import org.jadv.protocol.Point;
 /** A single life transition under the instance monitor. Only committed facts survive unloading. */
 public final class Revival {
     /** Ordered states. */
-    public enum Phase { ALIVE, DYING, DEAD, REVIVING }
+    public enum Phase {
+        /** Living character. */
+        ALIVE,
+        /** Death in progress. */
+        DYING,
+        /** Waiting for revival. */
+        DEAD,
+        /** Revival in progress. */
+        REVIVING
+    }
 
     /** @param death open death identity
      * @param accepted most recent successful offer
@@ -31,7 +40,20 @@ public final class Revival {
 
     /** Resource percentages by recovery path. */
     public enum Route {
-        POINT(50,50,50), TEMPLE(100,100,100), SPELL(30,20,30), IMPROVED(60,40,60), COMBAT(20,10,20), PRAYER(30,20,30), RECALL(20,20,20);
+        /** Return at the revival point. */
+        POINT(50,50,50),
+        /** Full temple restoration. */
+        TEMPLE(100,100,100),
+        /** Basic revival spell. */
+        SPELL(30,20,30),
+        /** Enhanced revival spell. */
+        IMPROVED(60,40,60),
+        /** Revival during combat. */
+        COMBAT(20,10,20),
+        /** Revival through prayer. */
+        PRAYER(30,20,30),
+        /** Return by recall. */
+        RECALL(20,20,20);
         /** Life percentage. */
         final int life;
         /** Mana percentage. */

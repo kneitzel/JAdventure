@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.jadv.protocol.Point;
 
@@ -52,7 +51,7 @@ final class PackingProbe {
         entries.put(key,last);
         var shared=new ItemStock(base.spawns(),entries,base.vacant());
         assertTrue(repo.commit(shared,null,null));
-        try (var pool=Executors.newFixedThreadPool(2)) {
+        try (var pool=new ProbeTasks()) {
             var gate=new CyclicBarrier(2);
             var results=java.util.List.of(a,b).stream().map(hero->pool.submit(()->{
                 var independent=new Possessions(db);
@@ -66,7 +65,7 @@ final class PackingProbe {
                     return false;
                 }
             })).toList();
-            assertNotEquals(results.getFirst().get(10,TimeUnit.SECONDS),results.getLast().get(10,TimeUnit.SECONDS));
+            assertNotEquals(pool.read(results.getFirst()),pool.read(results.getLast()));
         }
         var result=repo.load();
         assertFalse(result.pieces().containsKey(key));

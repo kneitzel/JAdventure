@@ -12,15 +12,90 @@ import java.util.UUID;
 /** Server-side pure rules. Previews and execution evaluate independent immutable snapshots. */
 final class Conditions {
     /** A configuration error cannot become a pass through boolean composition. */
-    enum Status { PASSED, FAILED, ERROR }
+    enum Status {
+        /** Condition met. */
+        PASSED,
+        /** Condition unmet. */
+        FAILED,
+        /** Evaluation failed. */
+        ERROR
+    }
     /** Ordered attitudes, independent of how reputation is represented. */
-    enum Grade { HOSTILE_III, HOSTILE_II, HOSTILE_I, NEUTRAL, FRIENDLY_I, FRIENDLY_II, FRIENDLY_III }
+    enum Grade {
+        /** Most hostile. */
+        HOSTILE_III,
+        /** Moderately hostile. */
+        HOSTILE_II,
+        /** Slightly hostile. */
+        HOSTILE_I,
+        /** No preference. */
+        NEUTRAL,
+        /** Slightly friendly. */
+        FRIENDLY_I,
+        /** Moderately friendly. */
+        FRIENDLY_II,
+        /** Most friendly. */
+        FRIENDLY_III
+    }
     /** Source roles for typed values. */
-    enum Role { SELF, ACTOR, TARGET, ITEM, SOURCE, PARTY, INSTANCE, WORLD, EVENT }
+    enum Role {
+        /** Current subject. */
+        SELF,
+        /** Initiating character. */
+        ACTOR,
+        /** Affected target. */
+        TARGET,
+        /** Object in question. */
+        ITEM,
+        /** Origin of the action. */
+        SOURCE,
+        /** Participating group. */
+        PARTY,
+        /** Loaded level. */
+        INSTANCE,
+        /** Global context. */
+        WORLD,
+        /** Triggering event. */
+        EVENT
+    }
     /** Supported comparisons. */
-    enum Operator { EQ, NE, LT, LE, GT, GE, BETWEEN, IN, PRESENT, ABSENT, CONTAINS }
+    enum Operator {
+        /** Equal. */
+        EQ,
+        /** Different. */
+        NE,
+        /** Strictly less. */
+        LT,
+        /** Less or equal. */
+        LE,
+        /** Strictly greater. */
+        GT,
+        /** Greater or equal. */
+        GE,
+        /** Within bounds. */
+        BETWEEN,
+        /** Member of a set. */
+        IN,
+        /** Value exists. */
+        PRESENT,
+        /** Value missing. */
+        ABSENT,
+        /** Contains the operand. */
+        CONTAINS
+    }
     /** Composition operators. */
-    enum Logic { ALL, ANY, NOT, NONE, AT_LEAST }
+    enum Logic {
+        /** Require all children. */
+        ALL,
+        /** Require a match. */
+        ANY,
+        /** Invert one result. */
+        NOT,
+        /** Reject any match. */
+        NONE,
+        /** Require a minimum count. */
+        AT_LEAST
+    }
 
     /** @param from evaluating actor
      * @param to counterpart */

@@ -8,7 +8,6 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.jadv.protocol.AccountConnection;
 import org.jadv.protocol.Roster;
@@ -35,7 +34,7 @@ public final class LoginProbe {
         var ready=new CountDownLatch(PAIRS*2);
         var results=new ArrayList<Future<String>>();
         try (var player=new AccountConnection(address); var browser=HttpClient.newHttpClient();
-                var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+                var workers=new ProbeTasks()) {
             player.send("hello");
             player.send("login","Visitor",secret,"","");
             var id=player.send("roster").roster().heroes().getFirst().id();
@@ -95,6 +94,7 @@ public final class LoginProbe {
                 System.out.printf(Locale.ROOT,"24 logins %.1f ms, %d frames, max %.1f ms, %d ticks%n",
                         elapsed/1e6,samples,longest/1e6,last-first);
             } finally {
+                sockets.forEach(AccountConnection::close);
                 results.forEach(f->f.cancel(true));
                 start.countDown();
             }

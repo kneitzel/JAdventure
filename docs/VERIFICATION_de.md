@@ -120,7 +120,7 @@ Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt 
 | JADV-129/A | Complete | Zwei getrennte Clients erreichen die Schmiedeaufgabe. Beide Speicherprofile prüfen die Heimkehr. Getrennte Simulationen decken reguläre, offene und gesperrte Versuche ab. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P125 |
 | JADV-130/A | Complete | Webprüfungen und beide Datenbankprofile decken Anlass, Rolle, Zeit, Besitz, Fristen und Wiederholungsschutz ab. | [AccountWebTest](../server/src/test/java/org/jadv/server/AccountWebTest.java) | P126 |
 | JADV-131/A | Complete | Getrennte Kopien auf H2 und PostgreSQL mit gebundenem Auftrag, offenem Anspruch und ablaufendem Angebot wiederhergestellt. Abbruchgrenzen, Wiederbelebung und Zurückweisung fehlender oder veränderter Definitionen geprüft. RecoveryCheck.offline und AccountWebTest prüfen die Prozesssteuerung. | [RestoreProbe.run](../server/src/test/java/org/jadv/server/RestoreProbe.java) | P127 |
-| JADV-132/A | Partial | Auf macOS arm64 mit 100 Teilnehmern erreichte Schritt p95/p99 auf H2 69,1/152,0 ms und auf PostgreSQL 71,5/163,9 ms. Antwort p95 lag bei 102,4 bzw. 114,5 ms. Alle sechs lokalen Läufe ergaben einen eindeutigen Gewinner und gleiche Belege bei Wiederholung. Zeitgrenzen sind überschritten. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
+| JADV-132/A | Partial | Auf macOS arm64 mit 100 Teilnehmern erreichte Schritt p95/p99 auf H2 62,3/136,7 ms und auf PostgreSQL 56,0/143,8 ms. Antwort p95 lag bei 82,5 bzw. 83,0 ms. Alle sechs lokalen Läufe ergaben einen eindeutigen Gewinner und gleiche Belege bei Wiederholung. Zeitgrenzen sind überschritten. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
 | JADV-133/A | Complete | Mac-Durchlauf mit unabhängigen Spielern, allen Klassen, Verwaltung und Editor. Beide Speicherprofile und lokale Demos geprüft. Offene Geräte-, Balance- und Lastgrenzen stehen unten. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P129 |
 | JADV-68/B | Complete | Gleichzeitige HTTP-Formulare und Spielverbindungen bei laufendem Spiel auf beiden Profilen. | [LoginProbe](../server/src/test/java/org/jadv/server/LoginProbe.java) | P63 |
 | JADV-68/A | Complete | Begrenzte Prüfung und Warteschlange, freie JDBC-Plätze und Simulation, Entzug und Stopp während der Prüfung. | [LoginTest](../server/src/test/java/org/jadv/server/LoginTest.java) | P63 |
@@ -217,8 +217,8 @@ Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt 
 | Fall | Status | Geprüfte Aussage | Beleg | Reichweite |
 | --- | --- | --- | --- | --- |
 | JADV-44/A | Complete | Festes Zentrum, erlaubte Ränder und Wiedereintritt. | [PlayCheck](../client/src/test/java/org/jadv/client/PlayCheck.java) | P21 · `checkWorkspace` |
-| JADV-44/B | Complete | Neustart und Rückholung mit eingesetzten Koordinaten auf einem Bildschirm. | [LayoutCheck](../client/src/test/java/org/jadv/client/LayoutCheck.java) | P23 · `check-layout` |
-| JADV-44/C | Partial | Koordinaten außerhalb eines einzelnen macOS-Bildschirms sind geprüft. Physisches Trennen einer zweiten Anzeige bleibt offen. | [LayoutCheck](../client/src/test/java/org/jadv/client/LayoutCheck.java) | P24 · DEVICE_TEST |
+| JADV-44/B | Complete | Neustart und Rückholung mit eingesetzten Koordinaten auf einem Bildschirm. | [LayoutCheck.start](../client/src/test/java/org/jadv/client/LayoutCheck.java) | P23 · `check-layout` |
+| JADV-44/C | Partial | Koordinaten außerhalb eines einzelnen macOS-Bildschirms sind geprüft. Physisches Trennen einer zweiten Anzeige bleibt offen. | [P24 · manueller Gerätewechsel](ACCEPTANCE_de.md#p24-bildschirme) | P24 · DEVICE_TEST |
 | JADV-45/A | Complete | Unabhängige Werkzeuge mit aktuellen Daten und Positionswechseln. | [PlayCheck](../client/src/test/java/org/jadv/client/PlayCheck.java) | P22 · `tools` |
 
 ## Zuordnung zum Quelltext
@@ -254,6 +254,11 @@ Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt 
 | JADV-34 | [PartEditor](../client/src/main/java/org/jadv/client/editor/PartEditor.java), [PartCanvas](../client/src/main/java/org/jadv/client/editor/PartCanvas.java), [PartDraft](../client/src/main/java/org/jadv/client/editor/PartDraft.java) | [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java), [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) |
 | JADV-35 | [WorldCatalog](../world/src/main/java/de/jadventure/world/WorldCatalog.java), [PartDraft](../client/src/main/java/org/jadv/client/editor/PartDraft.java), [PartEditor](../client/src/main/java/org/jadv/client/editor/PartEditor.java) | [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java), [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) |
 | JADV-36 | [PartEditor](../client/src/main/java/org/jadv/client/editor/PartEditor.java), [WorldDraft](../client/src/main/java/org/jadv/client/editor/WorldDraft.java), [WorldEditor](../client/src/main/java/org/jadv/client/editor/WorldEditor.java) | [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java), [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) |
+
+### Kontospiel und Server
+
+| Regel | Umsetzung | Ergänzende Nachweise |
+| --- | --- | --- |
 | JADV-41 | [Hub](../server/src/main/java/org/jadv/server/Hub.java), [Database](../server/src/main/java/org/jadv/server/Database.java), [Migrations](../server/src/main/java/org/jadv/server/Migrations.java) | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) |
 | JADV-43 | [Positions](../server/src/main/java/org/jadv/server/Positions.java), [Possessions](../server/src/main/java/org/jadv/server/Possessions.java), [Database](../server/src/main/java/org/jadv/server/Database.java) | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) |
 | JADV-69 | [Login](../client/src/main/java/org/jadv/client/Login.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/AccountConnection.java) | [AccountPacketTest](../protocol/src/test/java/org/jadv/protocol/AccountPacketTest.java), [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) |

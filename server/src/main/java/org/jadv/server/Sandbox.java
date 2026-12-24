@@ -14,6 +14,9 @@ import static org.jadv.protocol.Wizard.*;
 
 /** Offline value objects only. No account store, live inventory or reward writer is accessible here. */
 final class Sandbox {
+    /** Start without a running scenario. */
+    Sandbox() {}
+
     /** First data-only package schema. */
     static final String SOURCE="JAdventure.local/1";
     /** @param origin built-in data source

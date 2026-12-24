@@ -67,7 +67,7 @@ final class BalanceTest {
         /** Personal observations. */
         final List<String> refs=new ArrayList<>();
         /** Measured dimensions for each class. */
-        final long[][] counts=new long[5][10];
+        final long[][] counts=new long[5][15];
         /** Effective strength under the chosen equipment. */
         final int[] strength=new int[5];
         /** Matched seed, restarted at every simulation step. */
@@ -153,12 +153,10 @@ final class BalanceTest {
             boolean raised=false;
             for (step=1;step<=1200;step++) {
                 world.rolls=new java.util.Random(65537L*step+seed);
-                int[] before=new int[5];
                 for (int i=0;i<5;i++) {
                     var id=heroes.get(i);
                     var book=world.abilities(id);
                     book.step(millis(),true,world.recovery(id),world.manaRecovery(id));
-                    before[i]=book.amount(book.primary());
                     if (book.amount("Leben")>0) counts[i][5]++;
                 }
                 if (step==600 && mode.equals("range"))
@@ -205,7 +203,12 @@ final class BalanceTest {
                 }
                 for (int i=0;i<5;i++) {
                     var book=world.abilities(heroes.get(i));
-                    counts[i][4]+=Math.max(0,before[i]-book.amount(book.primary()));
+                    counts[i][4]=book.charged(book.primary());
+                    counts[i][10]=book.charged("Ausdauer");
+                    counts[i][11]=book.charged("Mana");
+                    counts[i][12]=book.charged("Wut");
+                    counts[i][13]=book.charged("Energie");
+                    counts[i][14]=book.charged("Kombopunkte");
                     counts[i][6]=book.amount("Leben");
                 }
             }
@@ -229,7 +232,7 @@ final class BalanceTest {
                 for (int i=0;i<5;i++) {
                     if (path>=0 && path/3!=i) continue;
                     StringBuilder row=new StringBuilder("BAL "+level+" "+mode+" "+path+" "+i);
-                    for (int k=0;k<10;k++) {
+                    for (int k=0;k<runs[0][i].length;k++) {
                         long[] values={runs[0][i][k],runs[1][i][k],runs[2][i][k]};
                         Arrays.sort(values);
                         if (level==50 && path==-1) {

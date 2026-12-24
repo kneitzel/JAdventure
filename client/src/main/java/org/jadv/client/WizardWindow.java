@@ -259,7 +259,13 @@ final class WizardWindow implements AutoCloseable {
         send(data("action","inspect","offset",result.size()),reply->{
             shelf.observe(index(reply,"types"));
             edits.observed(index(reply,"version"));
-            result.addAll(rows(reply,"rows"));
+            var entriesOnPage=rows(reply,"rows");
+            if (entriesOnPage.isEmpty() && result.size()<index(reply,"total")) {
+                inspecting=false;
+                message("Unvollständige Übersicht. Aktualisierung folgt.");
+                return;
+            }
+            result.addAll(entriesOnPage);
             if (result.size()<index(reply,"total")) page(result);
             else {
                 inspecting=false;

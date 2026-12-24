@@ -48,7 +48,20 @@ public final class GameEvents {
     public record Event(long origin, long cause, long id, int depth, Signal signal) {}
 
     /** Areas claimed together within one decision. */
-    public enum Area { MOVEMENT, FACING, COMBAT, INTERACTION, CASTING, SPEECH }
+    public enum Area {
+        /** Travel and positioning. */
+        MOVEMENT,
+        /** Turn toward a direction. */
+        FACING,
+        /** Fight actions. */
+        COMBAT,
+        /** Object and actor use. */
+        INTERACTION,
+        /** Spell activation. */
+        CASTING,
+        /** Dialogue and speech. */
+        SPEECH
+    }
 
     /** @param actor instance identity
      * @param assignment stable local identifier
@@ -167,8 +180,18 @@ public final class GameEvents {
     /** @param due absolute simulation step
      * @param target original assignment
      * @param signal expiration
-     * @param parent event scheduling the alarm */
-    private record Timer(long due, Listener target, Alarm signal, Event parent) {}
+     * @param parent event scheduling the alarm
+     * @param budget shared by the root and all descendant alarms */
+    private record Timer(long due, Listener target, Alarm signal, Event parent, Budget budget) {}
+
+    /** A chain owns its allowance until the last timer is consumed or discarded. */
+    private static final class Budget {
+        /** Reactions remaining in the single-threaded dispatcher. */
+        int remaining=256;
+
+        /** Start one root delivery. */
+        Budget() {}
+    }
 
     /** @param listener accepted source
      * @param reaction validated proposal */
@@ -210,7 +233,16 @@ public final class GameEvents {
     GameEvents(java.util.function.LongSupplier timer) { this.timer = timer; }
 
     /** Placement-specific changes to a type definition. */
-    public enum Mode { ADD, OVERRIDE, CONFIGURE, DISABLE }
+    public enum Mode {
+        /** Register another action. */
+        ADD,
+        /** Replace the existing action. */
+        OVERRIDE,
+        /** Change action settings. */
+        CONFIGURE,
+        /** Suppress the action. */
+        DISABLE
+    }
 
     /** @param mode requested operation
      * @param id referenced assignment
@@ -375,19 +407,20 @@ public final class GameEvents {
      * @param recipients selected by trusted game logic */
     public void emit(Signal signal, Set<UUID> recipients) {
         if (signal instanceof Attempt || signal instanceof Alarm || signal instanceof Committed) throw new IllegalArgumentException("Reserviert.");
-        deliver(signal, Set.copyOf(recipients), null,null);
+        deliver(signal, Set.copyOf(recipients), null,null,new Budget());
     }
 
     /** @param result committed receipt, emitted only by the transaction owner */
     void committed(Party.Receipt result) {
-        deliver(new Committed(result), Set.of(result.order().hero()), null,null);
+        deliver(new Committed(result), Set.of(result.order().hero()), null,null,new Budget());
     }
 
     /** @param signal root event
      * @param recipients explicit scope
      * @param only timer target or null
-     * @param parent alarm origin or null for a new chain */
-    private void deliver(Signal signal, Set<UUID> recipients, Listener only,Event parent) {
+     * @param parent alarm origin or null for a new chain
+     * @param budget remaining work for this origin */
+    private void deliver(Signal signal, Set<UUID> recipients, Listener only,Event parent,Budget budget) {
         requireIdle();
         dispatching = true;
         try {
@@ -395,21 +428,20 @@ public final class GameEvents {
             var initial=parent==null?new Event(++sequence,0,sequence,0,signal)
                     :new Event(parent.origin,parent.id,++sequence,parent.depth+1,signal);
             queue.add(new Delivery(initial,recipients,only));
-            int remaining = 256;
             while (!queue.isEmpty()) {
                 var delivery = queue.removeFirst();
                 var event = delivery.event;
                 for (var actor : new java.util.TreeSet<>(delivery.recipients)) {
                     for (var work : decide(actor, delivery)) {
                         var response = work.reaction;
-                        if (remaining == 0 || event.depth >= 16) {
+                        if (budget.remaining == 0 || event.depth >= 16) {
                             fault(work.listener, "Kettenlimit");
                             continue;
                         }
-                        remaining--;
+                        budget.remaining--;
                         if (response.proposal.next instanceof Alarm alarm) {
                             if (timers.size() >= 4096) fault(work.listener, "Timerlimit");
-                            else timers.add(new Timer(step + response.delay, work.listener, alarm,event));
+                            else timers.add(new Timer(step + response.delay, work.listener, alarm,event,budget));
                         } else {
                             var next = new Event(event.origin, event.id, ++sequence, event.depth+1, response.proposal.next);
                             queue.addLast(new Delivery(next, Set.of(actor), null));
@@ -467,7 +499,7 @@ public final class GameEvents {
         step = now;
         while (!timers.isEmpty() && timers.peek().due <= step) {
             var timer = timers.remove();
-            deliver(timer.signal, Set.of(timer.target.key.actor), timer.target,timer.parent);
+            deliver(timer.signal, Set.of(timer.target.key.actor), timer.target,timer.parent,timer.budget);
         }
     }
 

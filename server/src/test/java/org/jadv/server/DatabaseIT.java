@@ -683,7 +683,7 @@ final class DatabaseIT {
                 var joined=first.send("frame").play();
                 assertEquals(fresh.sequence(),joined.base());
                 assertEquals(5,joined.frame().actors().size());
-                assertTrue(joined.frame().actors().stream().anyMatch(a->a.name().equals("Bauer")));
+                assertTrue(joined.frame().actors().stream().anyMatch(a->a.name().equals(org.jadv.protocol.Game.FARMER)));
                 assertEquals(5,two.actors().size());
                 assertEquals(org.jadv.protocol.Game.ACCOUNT_DRAGON,two.actors().getLast().name());
                 assertEquals(17.5,two.actors().get(1).x());
@@ -746,8 +746,8 @@ final class DatabaseIT {
     /**
      * Starts the real package and verifies that the old JSON file was never consumed or changed.
      * @param settings deployment variables
-     * @param restart whether the original sword is already owned
      * @param success expected startup result
+     * @param restart whether the original sword is already owned
      * @throws Exception on process or filesystem failure
      */
     private void runServer(Map<String,String> settings,boolean success,boolean restart) throws Exception {

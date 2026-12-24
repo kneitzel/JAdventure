@@ -14,6 +14,8 @@ public final class Game {
     public static final String SMITH = "Dorfschmied · NPC";
     /** NPC label outside the permitted character name alphabet. */
     public static final String ACCOUNT_DRAGON = "Drache · NPC";
+    /** Farmer label cannot collide with a legal character name. */
+    public static final String FARMER = "Bauer · NPC";
     /** Wire format revision. */
     public static final int VERSION = 3;
     /** Layout revision. */

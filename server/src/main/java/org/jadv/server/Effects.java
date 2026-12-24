@@ -12,17 +12,83 @@ import java.util.UUID;
 /** Server-owned effect instances for one target. No wall clock reads during evaluation. */
 final class Effects {
     /** Time bases. */
-    enum Basis { REAL, PLAY, INSTANCE, VOLATILE }
+    enum Basis {
+        /** Wall clock. */
+        REAL,
+        /** Time spent playing. */
+        PLAY,
+        /** World clock. */
+        INSTANCE,
+        /** Transient world clock. */
+        VOLATILE
+    }
     /** Reapplication policy per group. */
-    enum Repeat { IGNORE, REFRESH, EXTEND, REPLACE, STRONGEST, STACK, INDEPENDENT }
+    enum Repeat {
+        /** Keep the first application. */
+        IGNORE,
+        /** Restart the duration. */
+        REFRESH,
+        /** Add time. */
+        EXTEND,
+        /** Install the new application. */
+        REPLACE,
+        /** Keep the stronger effect. */
+        STRONGEST,
+        /** Accumulate stacks. */
+        STACK,
+        /** Maintain separate applications. */
+        INDEPENDENT
+    }
     /** Competition boundary. */
-    enum Scope { GLOBAL, PER_CASTER, PER_SOURCE, PER_DEFINITION, INDEPENDENT }
+    enum Scope {
+        /** One shared group. */
+        GLOBAL,
+        /** Group by originator. */
+        PER_CASTER,
+        /** Group by source object. */
+        PER_SOURCE,
+        /** Group by effect definition. */
+        PER_DEFINITION,
+        /** Separate group per application. */
+        INDEPENDENT
+    }
     /** Existing application policy when a protection starts. */
-    enum Immunity { PREVENT_NEW, SUPPRESS_EXISTING, REMOVE_EXISTING }
+    enum Immunity {
+        /** Prevent application. */
+        PREVENT_NEW,
+        /** Suspend contributions. */
+        SUPPRESS_EXISTING,
+        /** End existing applications. */
+        REMOVE_EXISTING
+    }
     /** Cause of removal. */
-    enum End { EXPIRED, CANCELLED, REPLACED, DISPELLED, DEATH, SOURCE, INSTANCE }
+    enum End {
+        /** Duration elapsed. */
+        EXPIRED,
+        /** Explicit cancellation. */
+        CANCELLED,
+        /** Superseded by another effect. */
+        REPLACED,
+        /** Removed by a dispel. */
+        DISPELLED,
+        /** Recipient died. */
+        DEATH,
+        /** Source lost. */
+        SOURCE,
+        /** Instance ended. */
+        INSTANCE
+    }
     /** Dynamic execution state. */
-    enum State { ACTIVE, SUPPRESSED, SUSPENDED }
+    enum State {
+        /** Currently contributes. */
+        ACTIVE,
+        /** Temporarily ineffective. */
+        SUPPRESSED,
+        /** Processing paused. */
+        SUSPENDED,
+        /** Duration elapsed. */
+        EXPIRED
+    }
 
     /** @param key stable effect key
      * @param version definition revision
@@ -66,7 +132,7 @@ final class Effects {
      * @param caster original actor
      * @param source concrete source
      * @param end inclusive deadline
-     * @param next next periodic action
+     * @param next next periodic action, zero when none is representable
      * @param stacks count
      * @param paused suspended by unmet requirements */
     record Entry(UUID id,Rule rule,UUID caster,UUID source,long end,long next,int stacks,boolean paused) {
@@ -176,9 +242,9 @@ final class Effects {
         if (protections.containsKey(rule.category)) return null;
         long now=time(rule);
         long end=Math.addExact(now,rule.duration);
-        long next=rule.interval==0 ? Long.MAX_VALUE : Math.addExact(now,rule.interval);
+        long next=rule.interval==0 || rule.interval>Long.MAX_VALUE-now ? 0 : now+rule.interval;
         for (var entry:entries.values()) {
-            if (!competes(entry,rule,caster,source)) continue;
+            if (entry.end<=time(entry.rule) || !competes(entry,rule,caster,source)) continue;
             if (entry.rule.basis!=rule.basis || entry.rule.repeat!=rule.repeat)
                 throw new IllegalArgumentException("Unvereinbare Effektgruppe");
             if (rule.repeat==Repeat.INDEPENDENT || rule.repeat==Repeat.STRONGEST && !entry.source.equals(source)) continue;
@@ -212,6 +278,7 @@ final class Effects {
      * @return current eligibility */
     State state(UUID id) {
         var entry=entries.get(id);
+        if (time(entry.rule)>=entry.end) return State.EXPIRED;
         if (entry.paused) return State.SUSPENDED;
         if (blocked(entry)) return State.SUPPRESSED;
         return suppressedUntil(entry)>=time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
@@ -261,23 +328,23 @@ final class Effects {
             long now=time(rule);
             long cursor=entry.next;
             long last=Math.min(now,entry.end);
-            if (rule.interval>0 && cursor<=last) {
+            if (rule.interval>0 && cursor>0 && cursor<=last) {
                 long skip=!running || !present || entry.paused || blocked(entry)?last:Math.min(last,suppressedUntil(entry));
                 if (cursor<=skip) {
-                    long count=(skip-cursor)/rule.interval+1;
-                    cursor=Math.addExact(cursor,Math.multiplyExact(count,rule.interval));
+                    cursor+=((skip-cursor)/rule.interval)*rule.interval;
                 } else {
                     if (budget==0) continue;
                     pending.add(new Pulse(target,entry.id,entry.source,rule.key,entry.magnitude(),cursor));
                     budget--;
-                    cursor=Math.addExact(cursor,rule.interval);
                 }
+                // Zero denotes an unrepresentable next instant. Keep the application until its own end.
+                cursor=rule.interval>Long.MAX_VALUE-cursor ? 0 : cursor+rule.interval;
                 var changed=new Entry(entry.id,rule,entry.caster,entry.source,entry.end,cursor,
                         entry.stacks,entry.paused);
                 entries.put(entry.id,changed);
-                if (cursor<=last) schedule.add(changed);
+                if (cursor>0 && cursor<=last) schedule.add(changed);
             }
-            if (now>=entry.end && (rule.interval==0 || cursor>entry.end)) expired.add(entry.id);
+            if (now>=entry.end && (rule.interval==0 || cursor==0 || cursor>entry.end)) expired.add(entry.id);
         }
         expired.forEach(id->remove(id,End.EXPIRED));
         var events=List.copyOf(pending);
@@ -304,7 +371,7 @@ final class Effects {
      * @return whether an explicitly removable effect exists */
     boolean dispel(boolean magic,boolean commit) {
         for (String category:magic?List.of("curse","magic.harmful"):List.of("disease","poison")) {
-            for (var entry:entries.values()) if (entry.rule.category.equals(category)) {
+            for (var entry:entries.values()) if (entry.rule.category.equals(category) && state(entry.id)!=State.EXPIRED) {
                 if (commit) remove(entry.id,End.DISPELLED);
                 return true;
             }

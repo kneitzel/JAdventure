@@ -25,7 +25,18 @@ final class Actions {
     record Order(Body body,long ref,boolean repeat) {}
 
     /** Current phase of the weapon channel. */
-    enum Phase { FREE, APPROACH, WINDUP, RECOVERY, SWITCH }
+    enum Phase {
+        /** No pending action. */
+        FREE,
+        /** Move into range. */
+        APPROACH,
+        /** Prepare the attack. */
+        WINDUP,
+        /** Wait after release. */
+        RECOVERY,
+        /** Change equipment. */
+        SWITCH
+    }
 
     /** Owner of this channel. */
     private final Body owner;
@@ -117,11 +128,11 @@ final class Actions {
         if (phase==Phase.APPROACH) cancel();
     }
 
-    /** Cancel without resetting any previously incurred weapon interval. */
+    /** Clear intent without shortening incurred recovery or weapon intervals. */
     void cancel() {
         stopApproach();
         current=queued=null;
-        phase=Phase.FREE;
+        if (phase!=Phase.RECOVERY) phase=Phase.FREE;
         swap=null;
     }
 
@@ -166,7 +177,7 @@ final class Actions {
             return null;
         }
         if (phase==Phase.RECOVERY && tick>=until) {
-            if (!current.repeat) current=null;
+            if (current!=null && !current.repeat) current=null;
             phase=Phase.FREE;
         }
         if (phase==Phase.FREE && tick>=ready) {
@@ -177,11 +188,15 @@ final class Actions {
             if (current!=null) request(tick,current);
         }
         if (current==null) return null;
+        if (phase==Phase.RECOVERY) {
+            if (!visible.test(current)) current=null;
+            return null;
+        }
         if (!visible.test(current) || phase==Phase.WINDUP && !held.equals(weapon)) {
             cancel();
             return null;
         }
-        if (phase==Phase.RECOVERY || phase==Phase.FREE) return null;
+        if (phase==Phase.FREE) return null;
         var target=current.body;
         if (phase==Phase.APPROACH) {
             if (!reaches(target,held)) {

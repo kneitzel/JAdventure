@@ -73,7 +73,10 @@ final class Workshop {
                             """)) {
                         sql.setObject(1,hero);
                         try (var row=sql.executeQuery()) {
-                            if (row.next()) last=CatalogStore.decode(row.getString(1),Party.Receipt.class).message();
+                            if (row.next()) {
+                                var receipt=CatalogStore.decode(row.getString(1),Party.Receipt.class);
+                                if (receipt.order().action().equals("manage")) last=receipt.message();
+                            }
                         }
                     }
                     return menu(goods,book,last);
@@ -89,7 +92,7 @@ final class Workshop {
                 if (prior!=null) return data("message",prior.match(order).message());
                 if (unit>1) {
                     var previous=ItemActions.find(c,hero,"forge-"+key+"-"+(unit-1));
-                    if (previous==null || !previous.order().item().equals(intent)) throw new IllegalArgumentException("Serienlücke");
+                    if (previous==null || !previous.order().action().equals("manage") || !previous.order().item().equals(intent)) throw new IllegalArgumentException("Serienlücke");
                 }
                 boolean release=mode.equals("finish");
                 long revision=ItemActions.revision(c,hero);
@@ -142,7 +145,7 @@ final class Workshop {
         int uses=0;
         for (var item:goods.pieces.values()) if (goods.owner.toString().equals(item.owner()) && !item.equipped()
                 && !Custody.protectedItem(item) && !Custody.stored(item)) {
-            if (item.lot()!=null && item.lot().properties().equals("standard")) units.merge(item.typeId(),item.units(),Integer::sum);
+            if (Merchandise.material(item)) units.merge(item.typeId(),item.units(),Integer::sum);
             if (item.craft()!=null) {
                 if (item.typeId().equals("hammer")) uses+=item.craft().durability();
                 targets.add(data("id",item.id(),"label",Exchange.label(item)));
@@ -221,6 +224,33 @@ final class Workshop {
                 return "Schwert und Verbesserungen verbrauchen für 1 Erz";
             }
             default -> throw new IllegalArgumentException("Unbekanntes Rezept");
+        }
+    }
+
+    /** @param hero verified character
+     * @param input read-only completion query after an uncertain reply
+     * @return existing receipt or confirmed absence without changing any work */
+    Struct receipt(UUID hero,Struct input) {
+        var key=UUID.fromString(text(input,"key"));
+        String request=switch (text(input,"action")) {
+            case "workshop" -> {
+                int unit=index(input,"unit");
+                if (unit<1 || unit>100) throw new IllegalArgumentException("Seriennummer");
+                yield "forge-"+key+"-"+unit;
+            }
+            case "occupation" -> "job-"+key;
+            default -> throw new IllegalArgumentException("Auftrag");
+        };
+        try {
+            return trades.db.transaction(c->{
+                var result=ItemActions.find(c,hero,request);
+                boolean paid=result!=null && result.order().action().equals("manage")
+                        && (!request.startsWith("job-") || result.order().item().startsWith("gather/"));
+                return !paid ? data("state","absent","message","Kein Abschluss gebucht. Auftrag erneut prüfen.")
+                        : data("state","paid","message",result.message());
+            });
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Beleg nicht verfügbar",failure);
         }
     }
 }

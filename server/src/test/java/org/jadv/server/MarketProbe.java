@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 
 import static org.jadv.protocol.Wizard.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,7 +59,12 @@ final class MarketProbe {
             db.transaction(c->Rewards.money(c,id,2000));
             assertThrows(IllegalArgumentException.class,()->m.respond(id,"smith",preview(line("sword",1)),100));
             var p=m.respond(id,"smith",preview(line("ore",1),line("bread",1)),200);
-            assertEquals("paid",text(m.respond(id,"smith",pay(p),300),"state"));
+            var check=data("mode","receipt","key",text(p,"key"));
+            assertEquals("absent",text(m.respond(id,"smith",check,250),"state"));
+            var paid=m.respond(id,"smith",pay(p),300);
+            assertEquals("paid",text(paid,"state"));
+            assertEquals(paid,m.respond(id,"smith",check,350));
+            assertThrows(IllegalArgumentException.class,()->m.respond(id,"other",check,350));
         }
         var buy=preview(line("sword",1));
         var one=pay(m.respond(a,"smith",buy,1000));
@@ -70,11 +74,11 @@ final class MarketProbe {
         assertTrue(text(refresh,"message").contains("950"));
         var two=pay(m.respond(b,"other",buy,1000));
         var signal=new CountDownLatch(1);
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             var x=pool.submit(()->compete(m,a,"smith",signal,pay(refresh)));
             var y=pool.submit(()->compete(m,b,"other",signal,two));
             signal.countDown();
-            assertNotEquals(x.get(),y.get());
+            assertNotEquals(pool.read(x),pool.read(y));
         }
         var items=new Possessions(db).load().pieces().values();
         assertEquals(1,items.stream().filter(p->p.owner()!=null && p.typeId().equals("sword")).count());

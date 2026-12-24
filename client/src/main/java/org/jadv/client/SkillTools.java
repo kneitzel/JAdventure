@@ -133,7 +133,7 @@ final class SkillTools {
             double left=number(grant,"wait");
             String wait=left>0?" · "+(int)Math.ceil(left/1000)+" s":"";
             if (bound.equals(key)) quick.setText(name+wait);
-            if (!name.toLowerCase(java.util.Locale.ROOT).contains(search.getText().toLowerCase(java.util.Locale.ROOT))) continue;
+            if (!(name+" "+key).toLowerCase(java.util.Locale.ROOT).contains(search.getText().toLowerCase(java.util.Locale.ROOT))) continue;
             var button=new Button(name+"\n"+text(grant,"cost")+wait);
             button.setId("skill-"+choices.getChildren().size());
             button.setDisable(passive || left>0);

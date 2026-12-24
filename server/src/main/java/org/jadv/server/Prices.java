@@ -9,7 +9,12 @@ import java.util.Set;
 /** Immutable unit prices. SELL means that the merchant sells to the visitor. */
 final class Prices {
     /** Direction at the merchant. */
-    enum Side { BUY, SELL }
+    enum Side {
+        /** Merchant buys from visitor. */
+        BUY,
+        /** Merchant sells to visitor. */
+        SELL
+    }
 
     /** @param key stable currency
      * @param names low to high

@@ -21,7 +21,14 @@ final class ChatAudit {
                 start_ms BIGINT NOT NULL, end_ms BIGINT NOT NULL, reason VARCHAR(240) NOT NULL, erase_row BIGINT NOT NULL)
             """);
     /** Operator modes. */
-    enum Mode { OFF, META, CONTENT }
+    enum Mode {
+        /** Disable audit logging. */
+        OFF,
+        /** Record envelope data. */
+        META,
+        /** Include message text. */
+        CONTENT
+    }
     /** @param at event instant
      * @param channel fixed channel
      * @param sender character

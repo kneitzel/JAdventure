@@ -139,6 +139,10 @@ public final class Abilities {
     public void physical(boolean warrior) {
         pools.remove("Mana");
         learned.values().removeIf(g->g.costs.containsKey("Mana"));
+        if (warrior) {
+            pools.remove("Energie");
+            pools.remove("Kombopunkte");
+        } else pools.remove("Wut");
         if (warrior) pools.putIfAbsent("Wut",new Pool(0,100000,0,0,0,0,0));
         else {
             pools.putIfAbsent("Energie",new Pool(100000,100000,0,1000,1000,0,0));
@@ -153,7 +157,7 @@ public final class Abilities {
      * @param now server clock */
     void spend(String scope,String key,int cost,long cooldown,long now) {
         checkSpend(scope,key,cost,now);
-        if (cost!=0) adjust(key,-cost,now);
+        if (cost!=0) charge(key,cost,now);
         if (cooldown>0) deadlines.put(scope,now+cooldown);
     }
 
@@ -347,8 +351,24 @@ public final class Abilities {
         long deadline=Math.addExact(now,grant.cooldown);
         cancel();
         if (!grant.equals(find(grant.key())) || !funded(grant)) return null;
-        grant.costs.forEach((key,value)->adjust(key,-value,now));
+        grant.costs.forEach((key,value)->charge(key,value,now));
         deadlines.put(grant.scope,deadline);
         return grant;
+    }
+
+    /** Committed costs by pool over this runtime ledger's lifetime, independent of regeneration. */
+    private final Map<String,Long> charges=new LinkedHashMap<>();
+
+    /** @param key resource name
+     * @return cumulative paid cost in thousandths */
+    long charged(String key) { return charges.getOrDefault(key,0L); }
+
+    /** @param key resource name
+     * @param cost validated cost in thousandths
+     * @param now ledger clock */
+    void charge(String key,int cost,long now) {
+        if (cost<0 || cost>amount(key)) throw new IllegalArgumentException("Kosten");
+        adjust(key,-cost,now);
+        charges.merge(key,(long)cost,Long::sum);
     }
 }

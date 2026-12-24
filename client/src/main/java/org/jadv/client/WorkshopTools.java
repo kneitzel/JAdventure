@@ -26,6 +26,10 @@ final class WorkshopTools {
     private final Button confirm=new Button("Einheit bestätigen");
     /** Abort before release. */
     private final Button cancel=new Button("Abbrechen");
+    /** Check the original completion without repeating a mutation. */
+    private final Button retry=new Button("Abschluss erneut prüfen");
+    /** Read-only queries survive screen reconstruction during reconnect. */
+    private final BookingChecks checks;
     /** Localized operation choices. */
     private final ComboBox<String> operations=new ComboBox<>();
     /** Exact targets. */
@@ -49,8 +53,10 @@ final class WorkshopTools {
     /** Approved inventory. */
     private String revision="";
 
-    /** @param workspace character dock */
-    WorkshopTools(GameWorkspace workspace) {
+    /** @param workspace character dock
+     * @param checks personal receipt queries */
+    WorkshopTools(GameWorkspace workspace,BookingChecks checks) {
+        this.checks=checks;
         operations.getItems().addAll("Kurzschwert weiß","Kurzschwert grün","Verzaubern","Reparieren","Verwerten");
         operations.getSelectionModel().selectFirst();
         var material=new ComboBox<String>();
@@ -82,7 +88,13 @@ final class WorkshopTools {
             timer.pause();
             send(data("action",text(active,"action"),"mode","cancel","key",text(active,"key")));
         });
-        workspace.tool("workshop","Werkstatt",new ScrollPane(new VBox(6,form,status,confirm,cancel)),"right",false);
+        retry.setDisable(checks.job==null);
+        retry.setOnAction(e->send(checks.job));
+        if (checks.job!=null) {
+            form.setDisable(true);
+            status.setText("Abschluss unklar. Bitte Beleg prüfen.");
+        }
+        workspace.tool("workshop","Werkstatt",new ScrollPane(new VBox(6,form,status,confirm,cancel,retry)),"right",false);
     }
 
     /** @param suffix control identifier
@@ -113,6 +125,8 @@ final class WorkshopTools {
         form.setDisable(true);
         confirm.setDisable(true);
         cancel.setDisable(true);
+        retry.setDisable(true);
+        checks.track(request);
         pending=request;
         channel.accept(request);
     }
@@ -122,11 +136,17 @@ final class WorkshopTools {
         var request=pending;
         if (reply==null || reply.special()==null) {
             status.setText("Nicht bestätigt. Standort, Vorrat und letzte Buchung prüfen.");
+            if (checks.job!=null) {
+                retry.setDisable(false);
+                status.setText("Abschluss unklar. Bitte Beleg prüfen.");
+                return;
+            }
             if (text(request,"mode").equals("cancel")) status.setText("Abbruch nicht bestätigt. Bitte erneut abbrechen.");
             else form.setDisable(active!=null);
             cancel.setDisable(active==null);
             return;
         }
+        checks.job=null;
         active=null;
         var body=reply.special();
         status.setText(text(body,"message"));

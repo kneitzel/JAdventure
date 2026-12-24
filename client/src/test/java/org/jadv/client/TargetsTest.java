@@ -51,4 +51,28 @@ final class TargetsTest {
         var layout=ToolLayout.GAME;
         assertNotEquals(layout.file(UUID.randomUUID()),layout.file(UUID.randomUUID()));
     }
+
+    /** Only validated, distinct server addresses survive a history rewrite. */
+    @org.junit.jupiter.api.Test void serverHistory() {
+        var url="ws://127.0.0.1:8080";
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(url),Login.recent(
+                java.util.List.of("invalid","wss://user:secret@example.invalid"," "+url,url,"ws://example.invalid")));
+    }
+
+    /** A lost reply leaves only private, read-only receipt requests for a replacement screen. */
+    @Test void bookingRecovery() {
+        var checks=new BookingChecks();
+        checks.track(org.jadv.protocol.Wizard.data("action","market","mode","confirm","key","cart"));
+        checks.track(org.jadv.protocol.Wizard.data("action","workshop","mode","finish","key","smith","unit",4));
+        checks.track(checks.job);
+        checks.track(org.jadv.protocol.Wizard.data("action","workshop","mode","menu"));
+        assertEquals("receipt",org.jadv.protocol.Wizard.text(checks.cart,"mode"));
+        assertEquals("cart",org.jadv.protocol.Wizard.text(checks.cart,"key"));
+        assertEquals("receipt",org.jadv.protocol.Wizard.text(checks.job,"mode"));
+        assertEquals(4,org.jadv.protocol.Wizard.index(checks.job,"unit"));
+        checks.track(org.jadv.protocol.Wizard.data("action","occupation","mode","gather","key","mine"));
+        assertEquals("mine",org.jadv.protocol.Wizard.text(checks.job,"key"));
+        assertEquals("receipt",org.jadv.protocol.Wizard.text(checks.job,"mode"));
+        assertNull(new BookingChecks().job);
+    }
 }

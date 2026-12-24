@@ -79,4 +79,26 @@ final class KnowledgeTest {
         memory.observe(map,eye,new Sight(100));
         assertTrue(memory.barriers()>old);
     }
+
+    /** A remote revision cannot replace known circles with extra blocked squares. */
+    @Test void circles() {
+        var terrain=new Editions(org.jadv.protocol.Game.meadow());
+        var fixture=terrain.obstacles().getFirst();
+        var knowledge=new Knowledge(Map.of());
+        knowledge.observe(terrain,new Point(fixture.x(),fixture.y()),new Sight(100));
+        var first=knowledge.routeMap(terrain);
+        assertTrue(first.obstacles().contains(fixture));
+        terrain.publish(terrain.prepare(GroundDraft.Target.INSTANCE,0,
+                java.util.List.of(new GroundDraft.Cell(0,0,'w')),0,java.util.UUID.randomUUID(),1,"Weg"));
+        var next=knowledge.routeMap(terrain);
+        assertEquals(first.obstacles(),next.obstacles());
+        assertEquals('g',next.cell(fixture.x(),fixture.y()));
+        int x=(int)fixture.x(),y=(int)fixture.y();
+        terrain.publish(terrain.prepare(GroundDraft.Target.INSTANCE,1,
+                java.util.List.of(new GroundDraft.Cell(x,y,'~')),0,java.util.UUID.randomUUID(),2,"Sperre"));
+        assertEquals('g',knowledge.routeMap(terrain).cell(x,y));
+        knowledge.observe(terrain,new Point(x+.5,y+.5),new Sight(100));
+        assertEquals('~',knowledge.routeMap(terrain).cell(x,y));
+        assertEquals('~',new Knowledge(knowledge.changes()).routeMap(terrain).cell(x,y));
+    }
 }

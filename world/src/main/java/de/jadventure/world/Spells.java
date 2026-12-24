@@ -12,7 +12,16 @@ import org.jadv.protocol.Point;
 /** Spell channel for a single body. Projectiles have no scheduled second impact. */
 final class Spells {
     /** Explicit targeting modes. */
-    enum Shape { BOLT, CIRCLE, CHAIN, SPIRIT }
+    enum Shape {
+        /** Single projectile. */
+        BOLT,
+        /** Area around a point. */
+        CIRCLE,
+        /** Successive jumps. */
+        CHAIN,
+        /** Spirit spell. */
+        SPIRIT
+    }
 
     /** @param key exact source and rank
      * @param school category for selective lockout

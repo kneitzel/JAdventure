@@ -87,6 +87,8 @@ final class RewardsProbe {
         var read=data("action","loot");
         assertEquals(2,rows(rewards.respond(saved.full,read,9000),"items").size());
         for (var row:retry.result().shares()) {
+            assertEquals("standard",row.claims().stream().map(Rewards.Claim::piece)
+                    .filter(item->item.typeId().equals("ore")).findFirst().orElseThrow().lot().properties());
             var id=row.hero();
             var view=rewards.respond(id,read,9000);
             assertEquals(Long.toString(row.copper()),text(view,"balance"));

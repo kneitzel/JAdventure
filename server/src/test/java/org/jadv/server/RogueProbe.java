@@ -25,9 +25,15 @@ final class RogueProbe {
         worlds.enter(hero,new Race("human","Mensch","",180,43,100,100,"human",true));
         var world=worlds.party(hero.id());
         world.train(hero.id(),"ROGUE",10,"",accounts.classes.read(hero.id()).stats());
+        java.util.function.IntSupplier poison=()->world.inventoryState(hero.id()).pieces().values().stream()
+                .filter(p->hero.id().toString().equals(p.owner()) && p.typeId().equals("poison"))
+                .mapToInt(ItemInstance::units).sum();
+        assertEquals(1,poison.getAsInt());
         var request=UUID.randomUUID();
         world.technique(hero.id(),request,"Giftauftrag","","",false);
+        assertEquals(0,poison.getAsInt());
         assertEquals("Bereits ausgeführt",world.technique(hero.id(),request,"Giftauftrag","","",false));
+        assertEquals(0,poison.getAsInt());
         assertEquals(90000,world.abilities(hero.id()).amount("Energie"));
         var items=world.inventoryState(hero.id()).pieces().values();
         var blade=items.stream().filter(p->hero.id().toString().equals(p.owner()) && "main".equals(p.place())).findFirst().orElseThrow();

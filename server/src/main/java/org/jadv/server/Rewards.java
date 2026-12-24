@@ -181,7 +181,7 @@ final class Rewards {
             if (selected!=null) claims.add(new Claim(new ItemInstance(UUID.randomUUID().toString(),selected.type(),
                     null,null,id.toString(),false).crafted(selected.craft()),Math.addExact(now,WEEK)));
             claims.add(new Claim(new ItemInstance(UUID.randomUUID().toString(),"ore",null,null,id.toString(),false,
-                    new Packing.Lot(CatalogStore.current(c),1,"")),0));
+                    new Packing.Lot(CatalogStore.current(c),1,"standard")),0));
             long coins=copper/ids.size()+(shares.size()<copper%ids.size()?1:0);
             money(c,id,coins);
             shares.add(new Share(id,coins,xp,List.copyOf(claims)));

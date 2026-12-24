@@ -21,7 +21,7 @@ public final class LoadSeed {
     public static void main(String[] args) throws Exception {
         var temp=Path.of(System.getenv("JADV_TEST_SYNC")).toRealPath();
         if (!temp.getFileName().toString().startsWith("jadv-ui-")
-                || !temp.getParent().equals(Path.of("/tmp").toRealPath()) || Files.exists(temp.resolve("seed.mv.db")))
+                || !temp.getParent().equals(Path.of("/tmp").toRealPath()) || Files.exists(temp.resolve("seed.mv.db"),java.nio.file.LinkOption.NOFOLLOW_LINKS))
             throw new IllegalArgumentException("Fresh test directory required");
         var env=System.getenv();
         String port=env.get("JADV_TEST_PG_PORT");

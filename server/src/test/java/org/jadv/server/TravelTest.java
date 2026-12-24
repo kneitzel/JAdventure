@@ -79,9 +79,10 @@ final class TravelTest {
         assertTrue(world.within(saved.point(),1).isEmpty());
         world.enter(hero,race,saved);
         assertEquals(saved,world.locations().get(hero.id()));
-        move(world,new Point(4095,15));
+        var destination=new Point(4095,15);
+        move(world,destination);
         assertNotNull(world.view(hero.id()).actors().getFirst().target());
-        for (int i=0;i<32000 && world.locations().get(hero.id()).point().x()!=4095;i++) world.tick();
+        for (int i=0;i<32000 && !destination.equals(world.locations().get(hero.id()).point());i++) world.tick();
         assertEquals(new Point(4095,15),world.locations().get(hero.id()).point());
         assertTrue(map.resident()<=128);
     }

@@ -25,13 +25,41 @@ public final class Craft {
     }
 
     /** Clock used for an optional deadline. */
-    public enum Clock { REAL, PLAY, INSTANCE }
+    public enum Clock {
+        /** Real time. */
+        REAL,
+        /** Played time. */
+        PLAY,
+        /** Instance lifetime. */
+        INSTANCE
+    }
     /** Binding event. */
-    public enum Trigger { NEVER, ACQUIRE, EQUIP, USE }
+    public enum Trigger {
+        /** No automatic binding. */
+        NEVER,
+        /** Bind on receipt. */
+        ACQUIRE,
+        /** Bind when worn. */
+        EQUIP,
+        /** Bind on use. */
+        USE
+    }
     /** Binding target. */
-    public enum Target { CHARACTER, ACCOUNT }
+    public enum Target {
+        /** Bound to a single hero. */
+        CHARACTER,
+        /** Bound to the owner account. */
+        ACCOUNT
+    }
     /** Socket removal policy. */
-    public enum Extraction { FREE, SMITH, DESTROY }
+    public enum Extraction {
+        /** Remove directly. */
+        FREE,
+        /** Requires the smith. */
+        SMITH,
+        /** Consumes the extracted component. */
+        DESTROY
+    }
 
     /** @param trigger first event that fixes ownership
      * @param target character or account

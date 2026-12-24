@@ -19,6 +19,10 @@ final class UpdatesTest {
         var target=java.util.UUID.randomUUID().toString();
         var result=new InventoryResult("fill","take",old,1,1000,"Aufgenommen",Map.of(target,false),Map.of(target,20));
         assertEquals(result,InventoryResult.decode(result.encode()));
+        var ammo=new InventoryResult("fill","take",old,1,1000,"Aufgenommen",Map.of(target,true),Map.of(target,40));
+        assertEquals(ammo,InventoryResult.decode(ammo.encode()));
+        assertThrows(IllegalArgumentException.class,()->new InventoryResult("bad","take",target,1,1000,"",
+                Map.of(target,true),Map.of(target,40)));
         assertThrows(IllegalArgumentException.class,()->new InventoryResult("fill","take",old,1,1000,"",
                 Map.of(target,false),Map.of(old,20)));
         assertThrows(IllegalArgumentException.class,()->new InventoryResult("fill","take",old,1,1000,"",
@@ -47,6 +51,11 @@ final class UpdatesTest {
         var start=sender.send(sample(3,true),3,0);
         assertEquals(sample(3,true),receiver.apply(Play.decode(start.encode(),true)));
         var delta=sender.send(sample(5,true),5,receiver.sequence());
+        var actor=sample(5,true).actors().getFirst();
+        var duplicate=new Frame(5,List.of(actor,actor),Map.of(),Map.of(),Set.of(),"walk","","");
+        assertNull(receiver.apply(new Play(null,duplicate,2,1,List.of(),false,false,5,null,null,null,null,null)));
+        assertNull(receiver.apply(new Play(null,sample(5,true),2,1,List.of("Arno"),false,false,5,null,null,null,null,null)));
+        assertEquals(1,receiver.sequence());
         assertTrue(delta.frame().actors().isEmpty());
         assertFalse(delta.items());
         assertFalse(delta.bag());
@@ -73,6 +82,8 @@ final class UpdatesTest {
     @Test @Tag("JADV-73")
     void inventoryWire() throws IOException {
         String id = java.util.UUID.randomUUID().toString();
+        assertThrows(IllegalArgumentException.class,()->new InventoryResult("key","equip",id,6,1,"",Map.of(id,false)));
+        assertThrows(IllegalArgumentException.class,()->new InventoryResult("key","unequip",id,6,1,"",Map.of(id,true)));
         var result = new InventoryResult("key","equip",id,6,12345,"Angelegt",Map.of(id,true));
         var query=Play.request(null,17).inventory(null,"key",null);
         var decoded=Play.decode(query.encode(),false);

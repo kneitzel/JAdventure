@@ -77,7 +77,7 @@ final class PlayScreen implements AutoCloseable {
      * @param leave return to the owning session
      */
     PlayScreen(Stage window,Welcome welcome,Race race,Consumer<Command> send,Runnable leave) {
-        this(window,welcome,race,send,leave,null);
+        this(window,welcome,race,send,leave,null,null);
     }
 
     /** @param window parent stage
@@ -85,8 +85,9 @@ final class PlayScreen implements AutoCloseable {
      * @param race selected race
      * @param send input dispatcher
      * @param leave sign out
-     * @param hero local profile or null */
-    PlayScreen(Stage window,Welcome welcome,Race race,Consumer<Command> send,Runnable leave,java.util.UUID hero) {
+     * @param hero local profile or null
+     * @param checks personal pending bookings, null in the local demo */
+    PlayScreen(Stage window,Welcome welcome,Race race,Consumer<Command> send,Runnable leave,java.util.UUID hero,BookingChecks checks) {
         scene=window.getScene();
         fade.setOnFinished(e->feedback.setVisible(false));
         profile=welcome.player();
@@ -189,8 +190,8 @@ final class PlayScreen implements AutoCloseable {
             group=new GroupTools(workspace,field,this::toast);
             career=new ClassTools(workspace);
             loot=new LootTools(workspace);
-            market=new MarketTools(workspace);
-            workshop=new WorkshopTools(workspace);
+            market=new MarketTools(workspace,checks);
+            workshop=new WorkshopTools(workspace,checks);
             story=new StoryTools(workspace);
             journal=new JournalTools(workspace);
             trade=new TradeTools(workspace);

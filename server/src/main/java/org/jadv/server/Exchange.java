@@ -107,10 +107,11 @@ final class Exchange {
 
     /** @param c transaction
      * @param hero visitor
+     * @param previous same side of this deal before revision
      * @param input desired changes
      * @return complete terms
      * @throws SQLException on read failure */
-    private Offer proposal(Connection c,UUID hero,Struct input) throws SQLException {
+    private Offer proposal(Connection c,UUID hero,Offer previous,Struct input) throws SQLException {
         var goods=new Merchandise(ItemLedger.load(c).stock(),hero,CatalogStore.current(c));
         long coins=Long.parseLong(text(input,"copper"));
         if (coins<0 || coins>Rewards.money(c,hero,0)) throw new IllegalArgumentException("Guthaben");
@@ -120,7 +121,7 @@ final class Exchange {
             String id=text(row,"id");
             int count=index(row,"count");
             var item=goods.pieces.get(id);
-            if (!ids.add(id) || ids.size()>12 || !goods.transferable(item) || count<1 || count>item.units())
+            if (!ids.add(id) || ids.size()>12 || !goods.transferable(item) || !available(id,previous) || count<1 || count>item.units())
                 throw new IllegalArgumentException("Ware nicht verfügbar");
             chosen.add(new Line(item,count));
         }
@@ -145,13 +146,14 @@ final class Exchange {
                 active.put(hero,deal);
                 active.put(other,deal);
             } else if (!mode.equals("view")) {
-                if (deal==null) return receipt(hero);
+                if (deal==null) return result(hero,UUID.fromString(text(input,"key")));
                 if (!deal.key.toString().equals(text(input,"key")) || deal.revision!=index(input,"revision"))
                     throw new IllegalArgumentException("Vorschlag veraltet");
                 switch (mode) {
-                    case "cancel" -> { cancel(hero); return receipt(hero); }
+                    case "cancel" -> { cancel(hero); return result(hero,deal.key); }
                     case "edit" -> {
-                        var next=db.transaction(c->proposal(c,hero,input));
+                        var previous=deal.offers.get(hero);
+                        var next=db.transaction(c->proposal(c,hero,previous,input));
                         reserve(deal.offers.put(hero,next),false);
                         reserve(next,true);
                         deal.revision=Math.incrementExact(deal.revision);
@@ -166,7 +168,7 @@ final class Exchange {
                             cancel(hero);
                             try { db.transaction(c->{ settle(c,approved,now); return null; }); }
                             finally { repo.invalidate(); }
-                            return receipt(hero);
+                            return result(hero,approved.key);
                         }
                     }
                     default -> throw new IllegalArgumentException("Tauschaktion");
@@ -175,7 +177,9 @@ final class Exchange {
             }
             if (deal==null) return receipt(hero);
             var view=new Merchandise(repo.reconcile(null),hero,0);
+            var previous=deal.offers.get(hero);
             var items=view.pieces.values().stream().filter(view::transferable)
+                    .filter(p->available(p.id(),previous))
                     .map(p->data("id",p.id(),"label",label(p)+" × "+p.units())).toList();
             var lines=deal.actors.stream().map(id->names.apply(id)).toList();
             String description="Revision "+deal.revision;
@@ -201,7 +205,7 @@ final class Exchange {
                     String status="Kein offener Tausch";
                     if (row.next()) {
                         var r=CatalogStore.decode(row.getString(1),Party.Receipt.class);
-                        if (r.order().item().equals("exchange")) status=r.message();
+                        if (r.order().action().equals("manage") && r.order().item().equals("exchange")) status="Letzter abgeschlossener Tausch · "+r.message();
                     }
                     return data("key","","revision",0,"message",status,"items",List.of());
                 }
@@ -259,5 +263,25 @@ final class Exchange {
                     repo.events,repo.limits(next,id.toString()));
             old=old.advance(next);
         }
+    }
+
+    /** @param item piece in the visitor's inventory
+     * @param previous current side of the agreement
+     * @return unreserved or already owned by this exact offer */
+    private boolean available(String item,Offer previous) {
+        return !repo.events.reserved.contains(item) || previous.lines.stream().anyMatch(line->line.piece.id().equals(item));
+    }
+
+    /** @param hero verified participant
+     * @param key exact requested agreement
+     * @return its result without conflating a cancellation with earlier history
+     * @throws SQLException on unavailable storage */
+    private Struct result(UUID hero,UUID key) throws SQLException {
+        return db.transaction(c->{
+            var match=ItemActions.find(c,hero,"swap-"+key);
+            String message=match!=null && match.order().action().equals("manage") && match.order().item().equals("exchange")
+                    ? match.message() : "Tausch nicht gebucht";
+            return data("key","","revision",0,"message",message,"items",List.of());
+        });
     }
 }

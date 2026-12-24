@@ -3,7 +3,6 @@ package org.jadv.server;
 import de.jadventure.world.Party;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.jadv.server.Justice.*;
 
@@ -43,12 +42,12 @@ final class JusticeProbe {
             return another;
         });
         var gate=new CountDownLatch(1);
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             var f=pool.submit(()->{ gate.await(); return db.transaction(c->settle(c,a,last,"coins",time+PERIOD-1)); });
             var g=pool.submit(()->{ gate.await(); return db.transaction(c->settle(c,a,last,"coins",time+PERIOD)); });
             gate.countDown();
-            assertEquals("Fahndung beendet. Ruf bleibt unverändert.",f.get(10,java.util.concurrent.TimeUnit.SECONDS));
-            assertTrue(java.util.Set.of("Bereits ausgeglichen","Abgelaufen").contains(g.get(10,java.util.concurrent.TimeUnit.SECONDS)));
+            assertEquals("Fahndung beendet. Ruf bleibt unverändert.",pool.read(f));
+            assertTrue(java.util.Set.of("Bereits ausgeglichen","Abgelaufen").contains(pool.read(g)));
         }
         db.transaction(c->{
             assertEquals(balance-FEE,Rewards.money(c,a,0));

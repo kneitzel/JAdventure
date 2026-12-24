@@ -26,6 +26,10 @@ final class MarketTools {
     private boolean waiting;
     /** Current opaque key. */
     private String key="";
+    /** Uncertain booking, retained only for a receipt lookup. */
+    private final BookingChecks checks;
+    /** Query the ledger without repeating a purchase. */
+    private final Button receipt=new Button("Buchung prüfen");
     /** Final approval. */
     private final Button confirm=new Button("Verbindlich buchen");
     /** Public product labels and personal sale offers. */
@@ -37,8 +41,10 @@ final class MarketTools {
     /** Price, balance or error. */
     private final Label status=new Label("Beim Dorfschmied Angebote laden.");
 
-    /** @param workspace personal dock */
-    MarketTools(GameWorkspace workspace) {
+    /** @param workspace personal dock
+     * @param checks character-owned receipt queries */
+    MarketTools(GameWorkspace workspace,BookingChecks checks) {
+        this.checks=checks;
         var menu=new Button("Angebote laden und leeren");
         var add=new Button("Hinzufügen");
         var preview=new Button("Warenkorb prüfen");
@@ -47,16 +53,20 @@ final class MarketTools {
         choices.setId("marketOffers");
         preview.setId("marketCheck");
         confirm.setId("marketPay");
+        receipt.setId("marketReceipt");
+        receipt.setDisable(checks.cart==null);
+        receipt.setOnAction(e->send(checks.cart));
+        if (checks.cart!=null) status.setText("Buchung unklar. Bitte Beleg prüfen.");
         status.setId("marketState");
         status.setWrapText(true);
         status.setMaxWidth(320);
         choices.setPrefHeight(170);
         basket.setPrefHeight(100);
         confirm.setDisable(true);
-        menu.setOnAction(e->{ if (!waiting) { clear(); send(data("action","market","mode","menu")); } });
+        menu.setOnAction(e->{ if (!waiting && checks.cart==null) { clear(); send(data("action","market","mode","menu")); } });
         add.setOnAction(e->{
             int i=choices.getSelectionModel().getSelectedIndex();
-            if (waiting || i<0 || i>=rows.size()) return;
+            if (waiting || checks.cart!=null || i<0 || i>=rows.size()) return;
             try {
                 int n=Integer.parseInt(count.getText());
                 String id=text(rows.get(i),"id");
@@ -72,7 +82,7 @@ final class MarketTools {
         preview.setOnAction(e->{ if (!cart.isEmpty()) send(data("action","market","mode","preview","cart",cart)); });
         confirm.setOnAction(e->send(data("action","market","mode","confirm","key",key)));
         workspace.tool("market","Handel",new ScrollPane(new VBox(6,menu,choices,new Label("Menge"),count,add,
-                basket,preview,status,confirm)),"right",false);
+                basket,preview,status,confirm,receipt)),"right",false);
     }
 
     /** Discard all stale product references. */
@@ -87,7 +97,11 @@ final class MarketTools {
     /** @param request private intent */
     private void send(Struct request) {
         if (waiting || channel==null) return;
-        if (text(request,"mode").equals("preview")) key="";
+        String mode=text(request,"mode");
+        if (checks.cart!=null && !mode.equals("receipt")) return;
+        checks.track(request);
+        key="";
+        receipt.setDisable(true);
         waiting=true;
         confirm.setDisable(true);
         channel.accept(request);
@@ -98,9 +112,13 @@ final class MarketTools {
         waiting=false;
         if (reply==null || reply.special()==null) {
             status.setText("Nicht bestätigt. Nähe, Vorrat und Geld prüfen.");
-            confirm.setDisable(key.isEmpty());
+            if (checks.cart!=null) {
+                status.setText("Buchung unklar. Bitte Beleg prüfen.");
+                receipt.setDisable(false);
+            }
             return;
         }
+        checks.cart=null;
         var body=reply.special();
         status.setText(text(body,"message"));
         switch (text(body,"state")) {

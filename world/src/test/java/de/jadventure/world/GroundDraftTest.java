@@ -82,8 +82,13 @@ final class GroundDraftTest {
         var reverse=map.prepare(Target.INSTANCE,1,java.util.List.of(),1,author,2,"Erben");
         assertTrue(reverse.changes().getFirst().clear());
         map.publish(reverse);
+        var redo=map.prepare(Target.INSTANCE,2,java.util.List.of(),2,author,3,"Wiederherstellen");
+        assertFalse(redo.changes().getFirst().clear());
+        map.publish(redo);
         symbol[0]='g';
         base.invalidate();
+        assertEquals('w',map.cell(0,1));
+        map.publish(map.prepare(Target.INSTANCE,3,java.util.List.of(),3,author,4,"Erben"));
         assertEquals('g',map.cell(0,1));
     }
 }

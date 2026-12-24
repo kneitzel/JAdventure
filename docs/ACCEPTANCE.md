@@ -258,7 +258,7 @@ JADV-37 to JADV-43, A-17 to A-19. Use the combined check at the end of the devel
 
 ### P21 Docking
 
-JADV-44. Run `scripts/check-play` after packaging. Check the game menu and all three permitted edges. Reject floating the map, docking above it or placing a tool in its centre. Leave and rejoin to verify a new manager can attach.
+JADV-44. Run `scripts/check-play` after packaging. Check the game menu and all three permitted edges. Reject floating the map, docking above it or placing a tool in its centre. Leave and rejoin to verify a new manager can attach. Check that the map rejects each edge. At the end of the game assertions the first player signals the second before either process exits. Both must return to profile selection and hide their windows. Compare monotonic times in robin.log and mira.log. The runner requests thread dumps from surviving clients at timeout. Repeat with JADV_TEST_NO_SIGNAL=1 and expect failure and port release. Keep this single-screen probe separate from P24.
 
 Require a successful command exit and `OK: second client closed normally`. Inspect `mira.log` and `robin.log` in the printed directory if either client fails.
 
@@ -320,7 +320,7 @@ JADV-50, JADV-51, A-26. Run scripts/check-accounts.py after packaging. Falk2 and
 
 ### P35 Shared meadow
 
-JADV-40, JADV-41, JADV-43, JADV-48–51. In embeddedLifetime expect a zero write delay and only the committed row after reopening. Run P31–P34, then python3 scripts/check-accounts.py --crowd. Expect 10, 50 and 100 participants to share one start and reach separate points and return. With 98 test characters still present, two desktop windows each select the other from 100 names. After separation both click the same shield. Only one inventory may contain it. After 61 seconds without players expect exactly one new shield, stable on the next poll. Record preparation and travel times separately.
+JADV-40, JADV-41, JADV-43, JADV-48–51. In embeddedLifetime expect a zero write delay and only the committed row after reopening. Run P31–P34, then python3 scripts/check-accounts.py --crowd. Expect 10, 50 and 100 participants to share one start and reach separate points and return. With 98 test characters still present, two desktop windows each select the other from 100 names. After separation both click the same shield. Only one inventory may contain it. After 61 seconds without players expect exactly one new shield, stable on the next poll. Record preparation and travel times separately. Check the returning observer, dragon, smith and farmer at the start. At the shield, both villagers are out of sight. Check the replacement ID twice there.
 
 ### P36 Reference grid
 
@@ -600,7 +600,7 @@ JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres,
 
 ### P105 Class comparison
 
-JADV-109, A-79. Run BalanceTest twice. Compare 320 BAL rows on levels 1, 10, 25 and 50 with equipment, healer loss, range and bow variants. Confirm a single transfer before absorption and three targets within a cone. Check level 50 medians for warrior damage with equipment, rogue damage with a bow, remaining life after healer loss and redirected damage at range.
+JADV-109, A-79. Run BalanceTest twice. Compare 320 BAL rows on levels 1, 10, 25 and 50 with equipment, healer loss, range and bow variants. Confirm a single transfer before absorption and three targets within a cone. Check level 50 medians for warrior damage with equipment, rogue damage with a bow, remaining life after healer loss and redirected damage at range. Check all five additional cost columns and compare same-step charges and gains with AbilitiesTest.physicalPools.
 
 ### P106 Prices and purse
 
@@ -608,7 +608,7 @@ JADV-110, A-80. Run scripts/check-database --economy PricesTest,ConditionsTest w
 
 ### P107 Merchant cart
 
-JADV-111, A-81. Run scripts/check-database --economy and scripts/check-accounts.py --market after packaging. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once.
+JADV-111, A-81. Run scripts/check-database --economy and scripts/check-accounts.py --market after packaging. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking.
 
 ### P108 Personal buyback
 
@@ -624,7 +624,7 @@ JADV-114, A-84. Run scripts/check-database --economy. Teach the same recipe twic
 
 ### P111 Work at the forge
 
-JADV-115, A-85. Run scripts/check-database --economy and scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately.
+JADV-115, A-85. Run scripts/check-database --economy and scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials.
 
 ### P112 Continuity across ownership changes
 

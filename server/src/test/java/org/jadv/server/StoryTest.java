@@ -56,4 +56,17 @@ final class StoryTest {
             db.release();
         }
     }
+
+    /** Empty phases advance in one revision and task names cannot escape their phase. */
+    @Test void transition() {
+        var story=new Quests.Definition("farm",1,"Hof","a",Map.of(
+                "a",new Quests.Phase("A",Map.of("b/c",1),1,Map.of("next","empty")),
+                "empty",new Quests.Phase("B",Map.of(),0,Map.of("next","a/b")),
+                "a/b",new Quests.Phase("C",Map.of("c",1),1,Map.of())),0,false);
+        var run=new Quests.Run(java.util.UUID.randomUUID(),java.util.UUID.randomUUID(),story,"a",
+                Quests.Status.ACTIVE,1,0,Map.of("a/b/c",1),Map.of()).ready();
+        org.junit.jupiter.api.Assertions.assertEquals("a/b",run.phase());
+        org.junit.jupiter.api.Assertions.assertEquals(0,run.count("c"));
+        org.junit.jupiter.api.Assertions.assertEquals(Quests.Status.ACTIVE,run.status());
+    }
 }

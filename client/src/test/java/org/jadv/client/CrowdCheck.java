@@ -152,7 +152,7 @@ public final class CrowdCheck {
                 var group=players.subList(0,count);
                 for (var player : group) {
                     var all=player.view().actors();
-                    if (all.size()!=count+3 || all.stream().anyMatch(a -> !a.name().equals(Game.ACCOUNT_DRAGON) && !a.name().equals(Game.SMITH) && !a.name().equals("Bauer")
+                    if (all.size()!=count+3 || all.stream().anyMatch(a -> !a.name().equals(Game.ACCOUNT_DRAGON) && !a.name().equals(Game.SMITH) && !a.name().equals(Game.FARMER)
                             && (a.x()!=17.5 || a.y()!=15))) throw new AssertionError("start position");
                 }
                 wave(group,true);
@@ -174,11 +174,14 @@ public final class CrowdCheck {
             start=System.nanoTime();
             Thread.sleep(61_000);
             observer.enter();
+            // The start has line of sight to both villagers. The shield clearing does not.
+            var names=observer.view().actors().stream().map(org.jadv.protocol.Actor::name).toList();
+            if (names.size()!=4 || !names.containsAll(List.of(observer.name(),Game.ACCOUNT_DRAGON,Game.SMITH,Game.FARMER)))
+                throw new AssertionError("unexpected population on re-entry: "+names);
             observer.travel(new Point(13,9.5));
-            var after=observer.view();
-            if (after.actors().size()!=4 || original.equals(shield(after)) || !shield(after).equals(shield(observer.view()))) {
-                throw new AssertionError("vacant world");
-            }
+            String replacement=shield(observer.view());
+            if (original.equals(replacement)) throw new AssertionError("old shield after vacancy");
+            if (!replacement.equals(shield(observer.view()))) throw new AssertionError("unstable shield identity");
             System.out.println("new shield after vacancy ms="+(System.nanoTime()-start)/1_000_000);
             observer.connection().send("logout");
         } finally {

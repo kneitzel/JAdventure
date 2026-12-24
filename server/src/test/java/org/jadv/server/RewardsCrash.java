@@ -17,12 +17,24 @@ public final class RewardsCrash {
      * @throws Exception on unexpected storage failure */
     public static void main(String[] args) throws Exception {
         if (!"isolated".equals(System.getenv("JADV_TEST_CRASH"))) throw new IllegalStateException();
+        if (args.length!=3 || !java.util.Set.of("before","after").contains(args[0]))
+            throw new IllegalArgumentException("Invalid crash phase");
+        var hero=UUID.fromString(args[1]);
+        var victory=UUID.fromString(args[2]);
         if ("postgresql".equals(System.getenv("JADV_DB_PROFILE"))) LoadSeed.disposable(System.getenv(),false);
+        else {
+            var root=Path.of(System.getenv("JADV_TEST_DIR")).toRealPath();
+            var base=Path.of(System.getenv("JADV_DB_PATH")).toAbsolutePath().normalize();
+            var file=Path.of(base+".mv.db");
+            if (!"h2".equals(System.getenv("JADV_DB_PROFILE"))
+                    || !java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || !file.toRealPath().equals(root.resolve("inventory.mv.db")))
+                throw new IllegalStateException("Temporary reward store required");
+        }
         var db=new Database(System.getenv());
         db.initialize();
         db.retain();
-        var hero=UUID.fromString(args[1]);
-        var trial=new Participation(UUID.fromString(args[2]),false);
+        var trial=new Participation(victory,false);
         trial.credit(10,hero,null,"damage",1,true);
         db.transaction(c->{
             Progress.store(c,hero,Progress.initial(Profession.MAGE));

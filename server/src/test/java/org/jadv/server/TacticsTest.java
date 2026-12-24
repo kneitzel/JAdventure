@@ -79,6 +79,13 @@ final class TacticsTest {
             var effects=repo.effects(a,0);
             effects.apply(rule("group.sight"),a,b);
             assertNotEquals('?',tactics.terrain(a,patch).cells().charAt(index));
+            var remote=world.view(a);
+            var withoutFarmer=new org.jadv.protocol.Frame(remote.revision(),remote.actors().stream()
+                    .filter(actor->!actor.name().equals(org.jadv.protocol.Game.FARMER)).toList(),
+                    remote.ground(),remote.types(),remote.inventory(),remote.gait(),remote.notice(),remote.replyId());
+            var shared=tactics.observation(a,withoutFarmer);
+            assertEquals(0,shared.actors().stream().filter(actor->actor.name().equals(org.jadv.protocol.Game.FARMER))
+                    .findFirst().orElseThrow().reference());
             assertEquals("2",text(tactics.act(a,read),"symbol"));
             effects.lost(b);
             assertEquals('?',knowledge.known(23,15));

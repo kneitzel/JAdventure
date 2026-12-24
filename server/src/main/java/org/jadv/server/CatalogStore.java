@@ -120,6 +120,10 @@ final class CatalogStore {
      * @return published edition
      * @throws SQLException on stale or incompatible input */
     static long publish(Connection connection, long expected, Catalog next) throws SQLException {
+        try (var sql=connection.createStatement();
+             var rows=sql.executeQuery("SELECT edition FROM game_world.catalog_head WHERE id=1 FOR UPDATE")) {
+            if (!rows.next() || rows.getLong(1)!=expected) throw new SQLException("Veraltete Freigabe","JA004");
+        }
         var old = load(connection, expected);
         for (var entry : old.properties.entrySet()) {
             var replacement = next.properties.get(entry.getKey());

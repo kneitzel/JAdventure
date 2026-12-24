@@ -148,7 +148,7 @@ final class Warrior {
         var book=school.owner.book;
         int taken=Math.min(cost,book.available("Ausdauer"));
         if (taken==0) return 0;
-        book.adjust("Ausdauer",-taken,now);
+        book.charge("Ausdauer",taken,now);
         if (timed || trained("Verteidiger",35)) school.begin("Konter",tick,40);
         return prevented*taken/cost;
     }

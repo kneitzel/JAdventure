@@ -4,7 +4,6 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.jadv.server.Quests.*;
 
@@ -35,7 +34,7 @@ record QuestProbe(UUID robin,UUID mira) {
         assertThrows(IllegalArgumentException.class,()->new Phase("Fehler",Map.of("a",1),2,Map.of()));
         db.transaction(c->{ publish(c,story(1)); return null; });
         var gate=new CountDownLatch(1);
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             java.util.concurrent.Callable<Boolean> attempt=()->{
                 gate.await();
                 try {
@@ -46,7 +45,7 @@ record QuestProbe(UUID robin,UUID mira) {
             var f=pool.submit(attempt);
             var g=pool.submit(attempt);
             gate.countDown();
-            assertNotEquals(f.get(),g.get());
+            assertNotEquals(pool.read(f),pool.read(g));
         }
         db.transaction(c->{
             var active=open(c,one,"branches");

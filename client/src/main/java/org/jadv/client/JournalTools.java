@@ -25,7 +25,7 @@ final class JournalTools {
     /** Last receipt. */
     private final Label status=label("Bei der Mühle und beim Bauern nachfragen.");
     /** Only one outstanding operation. */
-    private boolean waiting;
+    private final javafx.beans.property.BooleanProperty waiting=new javafx.beans.property.SimpleBooleanProperty();
 
     /** @param workspace personal layout */
     JournalTools(GameWorkspace workspace) {
@@ -43,6 +43,7 @@ final class JournalTools {
         button.setId(id);
         button.setOnAction(e->send(data("action","journal")));
         var box=new VBox(7,button);
+        box.disableProperty().bind(waiting);
         if (view==chapters) box.getChildren().add(status);
         else {
             var copy=label("");
@@ -64,8 +65,8 @@ final class JournalTools {
 
     /** @param request one operation */
     private void send(Struct request) {
-        if (waiting) return;
-        waiting=true;
+        if (waiting.get()) return;
+        waiting.set(true);
         channel.accept(request);
     }
 
@@ -82,7 +83,7 @@ final class JournalTools {
 
     /** @param packet personal result */
     void answer(AccountPacket packet) {
-        waiting=false;
+        waiting.set(false);
         if (packet==null || packet.special()==null) {
             status.setText("Nicht bestätigt. Standort, Auftrag und Guthaben prüfen.");
             return;

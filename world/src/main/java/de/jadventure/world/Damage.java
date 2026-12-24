@@ -11,7 +11,16 @@ final class Damage {
     /** One whole unit of health or probability. */
     static final int ONE=10000;
     /** Reaction is chosen once per contact. */
-    enum Reaction { DODGE, PARRY, BLOCK, HIT }
+    enum Reaction {
+        /** Evade the blow. */
+        DODGE,
+        /** Deflect the attack. */
+        PARRY,
+        /** Absorb damage by blocking. */
+        BLOCK,
+        /** Direct hit. */
+        HIT
+    }
     /** @param dodge first interval
      * @param parry second interval
      * @param block third interval */

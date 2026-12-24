@@ -10,7 +10,12 @@ import org.jadv.protocol.Point;
 /** Individual participations and one uninterrupted group lock across concurrent encounters. */
 final class Combat {
     /** Default and optional retaliation behaviour. */
-    enum Stance { PASSIVE, DEFENSIVE }
+    enum Stance {
+        /** Avoid initiating a fight. */
+        PASSIVE,
+        /** Respond to attack. */
+        DEFENSIVE
+    }
 
     /** @param protectedArea no harmful actions in either direction
      * @param allies current group relation

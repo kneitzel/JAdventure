@@ -143,7 +143,7 @@ final class Tactics {
         for (var member:team.members()) if (member.connected() && world.present(member.actor().id()) && !member.actor().id().equals(id)) {
             for (var npc:world.view(member.actor().id()).actors()) {
                 if (!npc.name().equals(Game.ACCOUNT_DRAGON) && !npc.name().startsWith("Wache · ")
-                        && !npc.name().equals(Game.SMITH)) continue;
+                        && !npc.name().equals(Game.SMITH) && !npc.name().equals(Game.FARMER)) continue;
                 if (actors.stream().noneMatch(a->a.name().equals(npc.name()) || a.x()==npc.x() && a.y()==npc.y()))
                     actors.add(new Actor(npc.name(),npc.x(),npc.y(),npc.heading(),npc.action(),npc.elapsed(),Set.of(),null));
             }

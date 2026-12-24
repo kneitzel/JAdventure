@@ -249,6 +249,16 @@ with tempfile.TemporaryDirectory(prefix='jadv-ui-', dir='/tmp') as tmp:
         sys.exit(0)
     if '--postgres' in sys.argv:
         pg_port = int(os.environ['JADV_TEST_PG_PORT'])
+        marker = os.environ['JADV_TEST_PG_CLUSTER']
+        if not marker.isdecimal() or not 1 <= pg_port <= 65535:
+            raise ValueError('Temporary cluster required')
+        actual = subprocess.check_output(
+            ['psql', '-XAtw', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'jadv', '-d', 'jadv_test',
+             '-c', 'SELECT system_identifier FROM pg_control_system()'],
+            env=dict(PATH=os.environ['PATH'], PGPASSWORD=os.environ['JADV_TEST_PG_PASSWORD']),
+            timeout=10, text=True).strip()
+        if actual != marker:
+            raise ValueError('Temporary cluster differs')
         settings = dict(base, JADV_DB_PROFILE='postgresql', JADV_WEB_PORT=web,
                         JADV_DB_URL=f'jdbc:postgresql://127.0.0.1:{pg_port}/jadv_test',
                         JADV_DB_USER='jadv', JADV_DB_PASSWORD=os.environ['JADV_TEST_PG_PASSWORD'])

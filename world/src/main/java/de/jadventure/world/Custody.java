@@ -38,7 +38,14 @@ public final class Custody {
     }
 
     /** Confirmation strength. */
-    public enum Consent { NONE, CONFIRMED, VALUABLE }
+    public enum Consent {
+        /** No confirmation. */
+        NONE,
+        /** Ordinary confirmation. */
+        CONFIRMED,
+        /** Confirmation for valuable goods. */
+        VALUABLE
+    }
 
     /** Pure proposals. */
     private Custody() {}

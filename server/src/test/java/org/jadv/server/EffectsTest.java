@@ -139,6 +139,7 @@ final class EffectsTest {
         effects.apply(new Rule("rapid",1,"rapid","heal",Basis.PLAY,300,1,1,Repeat.IGNORE,
                 Scope.GLOBAL,1,true,true,true),a,a);
         assertEquals(256,points(effects.advance(300,300,true,true)));
+        assertTrue(effects.visible().isEmpty());
         assertEquals(44,points(effects.advance(300,0,true,true)));
         assertTrue(effects.empty());
     }
@@ -195,6 +196,27 @@ final class EffectsTest {
         assertFalse(effects.empty());
         effects.lost(a);
         assertEquals(1,effects.advance(0,0,false,false).size());
+        assertTrue(effects.empty());
+    }
+
+    /** The last due or skipped pulse needs no representable successor. */
+    @Test void finalInstant() {
+        for (boolean present:new boolean[]{false,true}) {
+            var timers=new Effects(a,0);
+            timers.apply(new Rule("last",1,"last","heal",Basis.INSTANCE,Long.MAX_VALUE,Long.MAX_VALUE,1,
+                    Repeat.IGNORE,Scope.GLOBAL,1,true,true,true),a,b);
+            assertEquals(present?1:0,points(timers.advance(0,Long.MAX_VALUE,present,true)));
+            assertTrue(timers.empty());
+        }
+    }
+
+    /** Already earned pulses cannot be erased by cleansing a finished disease. */
+    @Test void overdueDisease() {
+        effects.apply(new Rule("rapid",1,"rapid","disease",Basis.PLAY,300,1,-1,Repeat.IGNORE,
+                Scope.GLOBAL,1,true,true,true),a,b);
+        assertEquals(-256,points(effects.advance(300,300,true,true)));
+        assertFalse(effects.dispel(false,true));
+        assertEquals(-44,points(effects.advance(300,0,true,true)));
         assertTrue(effects.empty());
     }
 }

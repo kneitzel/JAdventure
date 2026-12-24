@@ -10,7 +10,8 @@ import java.util.Map;
 import org.jadv.protocol.Vocation;
 import static org.jadv.protocol.Wizard.*;
 
-/** Connected, declarative village scenario. Field names are stable across package versions. */
+/** Connected, declarative village scenario. Field names are stable across package versions.
+ * @param values merged scenario settings by field name */
 record Scenarios(Map<String,String> values) {
     /** First approved family for each class. */
     static final Map<String,String> DEFAULTS=Map.ofEntries(
@@ -38,7 +39,7 @@ record Scenarios(Map<String,String> values) {
         range(values,"faction.dorf",0,3);
         check(values,"trade.special",List.of("mana","poison"));
         int price=range(values,"trade.price",1,10000);
-        if (price*95<1200) throw new IllegalArgumentException("trade.price · Gewinn");
+        if (Math.ceilDiv(price*95,100)<12) throw new IllegalArgumentException("trade.price · Gewinn");
         int cost=range(values,"recipe.material",1,100000);
         int resale=range(values,"recipe.resale",0,100000);
         int recovery=range(values,"recipe.recovery",0,100000);

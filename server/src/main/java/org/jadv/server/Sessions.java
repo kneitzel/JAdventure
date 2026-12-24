@@ -179,6 +179,7 @@ final class Sessions {
                 if (!hero.name().equals(command.name())) throw new IllegalArgumentException("Figur nicht verfügbar.");
                 worlds.load(accounts.level()).party().delete(owner,pending);
                 groups.exit(pending);
+                chat.forget(pending);
                 if (pending.equals(binding.selected)) binding.selected=null;
             }
             case "roster" -> { /* read only */ }
@@ -217,12 +218,14 @@ final class Sessions {
                 if (!binding.playing || !binding.selected.equals(command.selected()) || failedSince>=0 || binding.inspecting) throw new IllegalArgumentException("Reise nicht möglich.");
                 var hero=heroes.require(owner,binding.selected);
                 var race=heroes.races().stream().filter(r->r.id().equals(hero.race())).findFirst().orElseThrow();
+                var source=worlds.area(binding.selected);
+                worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
+                if (worlds.area(binding.selected)==source) break;
                 accounts.academy.trials.remove(binding.selected);
                 accounts.talks.menus.remove(binding.selected);
                 accounts.workshop.cancel(binding.selected);
                 accounts.trades.tasks.remove(binding.selected);
                 accounts.exchange.cancel(binding.selected);
-                worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
                 binding.menu=null;
             }
             case "leave" -> {
@@ -308,6 +311,10 @@ final class Sessions {
                 if (!binding.playing || failedSince>=0 || paused()) throw new IllegalStateException("Besitz gesperrt.");
                 String action=text(body,"action");
                 var current=worlds.party(binding.selected);
+                if (action.equals("market") && text(body,"mode").equals("receipt"))
+                    return accounts.market.respond(binding.selected,"smith",body,clock.millis());
+                if ((action.equals("workshop") || action.equals("occupation")) && text(body,"mode").equals("receipt"))
+                    return accounts.workshop.receipt(binding.selected,body);
                 if (action.equals("exchange")) {
                     accounts.exchange.sweep(clock.millis(),worlds::partners);
                     UUID other=null;
@@ -399,9 +406,10 @@ final class Sessions {
                     else worlds.revive(binding.selected,key);
                 }
                 if (java.util.Set.of("battle","revive","decline").contains(action)) {
-                    var view=worlds.party(binding.selected).battle(binding.selected,text(body,"reference"));
+                    var after=worlds.party(binding.selected);
+                    var view=after.battle(binding.selected,text(body,"reference"));
                     var lines=view.events().stream().map(row->org.jadv.protocol.Wizard.data("sequence",""+row.sequence(),"line",row.message())).toList();
-                    var offers=current.choices(binding.selected).stream().map(o->data("key",o.id().toString(),
+                    var offers=after.choices(binding.selected).stream().map(o->data("key",o.id().toString(),
                             "label",o.title()+" · "+o.point().x()+" / "+o.point().y()+" · "+o.terms())).toList();
                     return org.jadv.protocol.Wizard.data("offers",offers,"status",view.status(),"target",view.target(),"reference",view.reference(),"lines",lines);
                 }
@@ -425,8 +433,9 @@ final class Sessions {
         var prior=binding.menu;
         binding.menu=null;
         if (!binding.playing || failedSince>=0 || paused()) throw new IllegalStateException("Gespräch nicht möglich.");
-        worlds.party(binding.selected).reveal(binding.selected);
-        if (!worlds.party(binding.selected).canSpeak(binding.selected)) throw new IllegalArgumentException("Näher zum Dorfschmied gehen.");
+        var current=worlds.party(binding.selected);
+        if (!current.canSpeak(binding.selected)) throw new IllegalArgumentException("Näher zum Dorfschmied gehen.");
+        current.reveal(binding.selected);
         var result=accounts.dialogue.interact(binding.selected,prior,body,clock.millis());
         binding.menu=result.menu();
         return result.body();
@@ -706,6 +715,7 @@ final class Sessions {
         if (!web) {
             for (var current : bindings.values()) {
                 if (!current.web && current.user.equals(user.id())) {
+                    if (current.until==0) throw expired();
                     offers.put(token,new Offer(current.id,clock.millis()+30_000));
                     return new Access(token,true);
                 }
@@ -726,14 +736,15 @@ final class Sessions {
         var request = offers.remove(offer);
         if (request == null) throw expired();
         var previous = bindings.entrySet().stream()
-                .filter(e -> e.getValue().id.equals(request.session())).findFirst().orElseThrow(Sessions::expired);
+                .filter(e -> e.getValue().until!=0 && e.getValue().id.equals(request.session())).findFirst().orElseThrow(Sessions::expired);
         var binding = previous.getValue();
-        bindings.remove(previous.getKey());
+        var actor=binding.playing?accounts.heroes.require(binding.user,binding.selected):null;
         binding.stop.run();
+        if (actor!=null) groups.enter(actor);
+        bindings.remove(previous.getKey());
         binding.until = Long.MAX_VALUE;
         var replacement = new Binding(binding.user,false);
         replacement.selected = binding.selected;
-        if (binding.playing) groups.resume(binding.selected);
         replacement.playing = binding.playing;
         replacement.wizard=binding.wizard;
         replacement.stop = binding.stop;
@@ -902,8 +913,8 @@ final class Sessions {
         UUID id = current(token,web).id();
         accounts.password(id,Objects.requireNonNull(old),next);
         var keep = bindings.get(token);
-        revoke(b -> b.user.equals(id) && b != keep);
         offers.values().removeIf(o -> o.session().equals(keep.id));
+        revoke(b -> b.user.equals(id) && b != keep);
     }
 
     /** @param token web administrator credential */

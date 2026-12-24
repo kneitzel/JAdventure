@@ -6,7 +6,16 @@ import org.jadv.protocol.Terrain;
 /** Integer optical attributes and continuous squared distances in metres. */
 public final class Sight {
     /** Ordered public detail levels. */
-    public enum Detail { HIDDEN, OUTLINE, APPEARANCE, IDENTITY }
+    public enum Detail {
+        /** No information. */
+        HIDDEN,
+        /** Shape only. */
+        OUTLINE,
+        /** Visible appearance. */
+        APPEARANCE,
+        /** Identified actor. */
+        IDENTITY
+    }
 
     /** Optical dimensions, independent of collision footprints. */
     public static final class Target {

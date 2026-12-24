@@ -21,7 +21,16 @@ final class Factions {
               PRIMARY KEY(hero_id,cause))
             """);
     /** Membership never grants technical permissions. */
-    enum Rank { ANWÄRTER, MITGLIED, VETERAN, VERTRETER }
+    enum Rank {
+        /** Candidate for admission. */
+        ANWÄRTER,
+        /** Regular member. */
+        MITGLIED,
+        /** Senior member. */
+        VETERAN,
+        /** Faction representative. */
+        VERTRETER
+    }
     /** @param target other organisation
      * @param priority higher first
      * @param grade diplomatic contribution */

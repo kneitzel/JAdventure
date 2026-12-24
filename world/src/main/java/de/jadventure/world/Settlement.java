@@ -144,7 +144,13 @@ final class Settlement {
      * @param target living recipient
      * @param points fixed offered amount */
     void heal(Body source,Body target,long points) {
-        points=scale(points,source.power);
+        offer(source,target,scale(points,source.power));
+    }
+
+    /** @param source credited healer
+     * @param target intended recipient
+     * @param points amount after all power adjustments */
+    private void offer(Body source,Body target,long points) {
         if (points>0 && target.alive()) accounts.computeIfAbsent(target,k->new Account()).offers.add(new Offer(source,points));
     }
 
@@ -201,11 +207,11 @@ final class Settlement {
                     && policy.allies().test(strike.source.hero,holy.bridge.hero)
                     && Navigation.distance(strike.source.position,holy.bridge.position)<=15
                     && strike.source.actions.reaches(holy.bridge,new Actions.Weapon("",15,0,1,1,0))) {
-                heal(strike.source,holy.bridge,scale(loss,school.level>=50?3500:2500));
+                offer(strike.source,holy.bridge,scale(loss,school.level>=50?3500:2500));
                 holy.transfer=step+20;
             }
             applied|=loss>0;
-            if (loss>0 && strike.drain>0) heal(strike.source,strike.beneficiary,scale(loss,strike.drain));
+            if (loss>0 && strike.drain>0) offer(strike.source,strike.beneficiary,scale(loss,strike.drain));
         }
         if (applied && strike.contact!=null) strike.contact.run();
     }

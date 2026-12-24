@@ -34,6 +34,8 @@ final class TradesProbe {
             var training=job("train","",UUID.randomUUID());
             work.respond(id,training,100);
             work.respond(id,training,110);
+            var lookup=data("action","occupation","mode","receipt","key",org.jadv.protocol.Wizard.text(training,"key"));
+            assertEquals("absent",org.jadv.protocol.Wizard.text(accounts.workshop.receipt(id,lookup),"state"));
             work.respond(id,job("study","shortsword",UUID.randomUUID()),120);
             db.transaction(c->{
                 var old=ItemLedger.load(c);
@@ -61,6 +63,8 @@ final class TradesProbe {
             winner=first?a:b;
         }
         work.respond(winner,job("gather","ore",winner),3100);
+        var query=data("action","occupation","mode","receipt","key",winner.toString());
+        assertEquals("paid",org.jadv.protocol.Wizard.text(accounts.workshop.receipt(winner,query),"state"));
         var stock=new Possessions(db).load();
         for (var id:List.of(a,b)) {
             var goods=new Merchandise(stock,id,1);

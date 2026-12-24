@@ -294,12 +294,13 @@ final class Field extends Pane {
     }
 
     /**
+     * @param projection displayed drop instance or null for actors
      * @param actor selected observation or null for items
      * @param key actor name or instance UUID
      * @param item whether to collect the target
      * @param group current representative or empty for a drop
      */
-    private record Hit(String key,boolean item,String group,Actor actor) {}
+    private record Hit(String key,boolean item,String group,Actor actor,Drop projection) {}
 
     /**
      * @param local clicked position on the play surface
@@ -310,7 +311,7 @@ final class Field extends Pane {
         drops.forEach((id,drop) -> {
             if (!id.startsWith("view-") && drop.node.isVisible() && (drop.label.getBoundsInParent().contains(local) ||
                     project(drop.point.x(),drop.point.y(),.48).distance(local)<max(19,unit()*.54))) {
-                result.add(new Hit(id,true,"",null));
+                result.add(new Hit(id,true,"",null,drop));
             }
         });
         if (!legacy) groups.forEach((name,leader) -> {
@@ -318,7 +319,7 @@ final class Field extends Pane {
             if (!puppet.base.isVisible()) return;
             var centre=project(puppet.base.getTranslateX(),puppet.base.getTranslateZ(),.85);
             if (puppet.label.getBoundsInParent().contains(local) || centre.distance(local)<max(12,unit()*.55)) {
-                if (targets.actor(name)!=null) result.add(new Hit(name,false,leader,targets.actor(name)));
+                if (targets.actor(name)!=null) result.add(new Hit(name,false,leader,targets.actor(name),null));
             }
         });
         return result;
@@ -358,7 +359,7 @@ final class Field extends Pane {
      * @return whether the same instance or group is still present
      */
     private boolean valid(Hit hit) {
-        return hit.item() ? drops.containsKey(hit.key()) : targets.refresh(hit.actor())!=null && hit.group().equals(groups.get(hit.key()));
+        return hit.item() ? drops.get(hit.key())==hit.projection() : targets.refresh(hit.actor())!=null && hit.group().equals(groups.get(hit.key()));
     }
 
     /** @param hit chosen current target */
@@ -720,7 +721,7 @@ final class Field extends Pane {
 
         /** Loads the corresponding miniature.
          * @param id instance key
-         * @param item visual definition
+         * @param type visual definition key
          * @param point world position
          */
         Drop(String id, String type, Point point) {

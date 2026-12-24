@@ -258,7 +258,7 @@ JADV-37 bis JADV-43, A-17 bis A-19. Gesamtprüfung am Ende des Entwicklungshandb
 
 ### P21 Docking
 
-JADV-44. Nach dem Paketbau `scripts/check-play` ausführen. Spielmenü und drei erlaubte Ränder prüfen. Karte darf nicht frei verschiebbar sein. Oben und in der Kartenmitte kein Werkzeug zulassen. Verlassen und wieder eintreten, damit eine neue Verwaltung angebunden wird.
+JADV-44. Nach dem Paketbau `scripts/check-play` ausführen. Spielmenü und drei erlaubte Ränder prüfen. Karte darf nicht frei verschiebbar sein. Oben und in der Kartenmitte kein Werkzeug zulassen. Verlassen und wieder eintreten, damit eine neue Verwaltung angebunden wird. Prüfen, dass die Karte jeden Rand ablehnt. Nach den Spielprüfungen signalisiert der erste Spieler dem zweiten den Abschluss vor dem Prozessende. Beide müssen zur Profilauswahl zurückkehren und ihre Fenster schließen. Monotone Zeiten in robin.log und mira.log vergleichen. Bei Fristablauf fordert das Skript Threadzustände der noch laufenden Clients an. Mit JADV_TEST_NO_SIGNAL=1 einen Fehlschlag und die Freigabe des Ports prüfen. Diese Einzelbildschirmprobe getrennt von P24 werten.
 
 Erfolgreiches Befehlsende und `OK: second client closed normally` verlangen. Bei Fehlern beider Clients `mira.log` und `robin.log` im ausgegebenen Verzeichnis prüfen.
 
@@ -320,7 +320,7 @@ JADV-50, JADV-51, A-26. Nach dem Paketbau scripts/check-accounts.py ausführen. 
 
 ### P35 Gemeinsame Wiese
 
-JADV-40, JADV-41, JADV-43, JADV-48–51. In embeddedLifetime keine Schreibverzögerung und nach Wiederöffnen nur den bestätigten Datensatz erwarten. P31–P34 und danach python3 scripts/check-accounts.py --crowd ausführen. 10, 50 und 100 Teilnehmer müssen vom gemeinsamen Start getrennte Punkte erreichen und zurückkehren. Bei 98 verbliebenen Testfiguren wählen sich zwei Spielfenster gegenseitig aus 100 Namen aus. Nach der Trennung klicken beide denselben Schild an. Nur ein Inventar darf ihn enthalten. Nach 61 Sekunden ohne Spieler genau einen neuen, auch beim nächsten Abruf unveränderten Schild erwarten. Vorbereitungszeit und Reisezeiten getrennt festhalten.
+JADV-40, JADV-41, JADV-43, JADV-48–51. In embeddedLifetime keine Schreibverzögerung und nach Wiederöffnen nur den bestätigten Datensatz erwarten. P31–P34 und danach python3 scripts/check-accounts.py --crowd ausführen. 10, 50 und 100 Teilnehmer müssen vom gemeinsamen Start getrennte Punkte erreichen und zurückkehren. Bei 98 verbliebenen Testfiguren wählen sich zwei Spielfenster gegenseitig aus 100 Namen aus. Nach der Trennung klicken beide denselben Schild an. Nur ein Inventar darf ihn enthalten. Nach 61 Sekunden ohne Spieler genau einen neuen, auch beim nächsten Abruf unveränderten Schild erwarten. Vorbereitungszeit und Reisezeiten getrennt festhalten. Prüfe am Start den Rückkehrer, Drachen, Schmied und Bauern. Am Schild sind die beiden Dorfbewohner außer Sicht. Prüfe dort zweimal die neue Schildkennung.
 
 ### P36 Referenzraster
 
@@ -600,7 +600,7 @@ JADV-108, A-78. PaladinTest und SettlementTest ausführen. 15 und 15,01 Meter, z
 
 ### P105 Klassenvergleich
 
-JADV-109, A-79. BalanceTest zweimal ausführen. 320 BAL-Zeilen auf Stufe 1, 10, 25 und 50 mit Ausrüstung, Heilerausfall, Reichweite und Bogen vergleichen. Eine Übernahme vor Absorption und drei Ziele im Kegel bestätigen. Auf Stufe 50 die Mediane für Kriegerschaden mit Ausrüstung, Schurkenschaden mit Bogen, Restleben bei Heilerausfall und umgeleiteten Schaden auf Distanz prüfen.
+JADV-109, A-79. BalanceTest zweimal ausführen. 320 BAL-Zeilen auf Stufe 1, 10, 25 und 50 mit Ausrüstung, Heilerausfall, Reichweite und Bogen vergleichen. Eine Übernahme vor Absorption und drei Ziele im Kegel bestätigen. Auf Stufe 50 die Mediane für Kriegerschaden mit Ausrüstung, Schurkenschaden mit Bogen, Restleben bei Heilerausfall und umgeleiteten Schaden auf Distanz prüfen. Fünf zusätzliche Kostenspalten prüfen und gleichzeitige Ausgaben und Zugänge mit AbilitiesTest.physicalPools vergleichen.
 
 ### P106 Preise und Geldbörse
 
@@ -608,7 +608,7 @@ JADV-110, A-80. Mit PostgreSQL-Werkzeugen scripts/check-database --economy Price
 
 ### P107 Warenkorb beim Händler
 
-JADV-111, A-81. Nach Paketbau scripts/check-database --economy und scripts/check-accounts.py --market starten. Zwei Schalter um ein Schwert konkurrieren lassen, Rabatt ändern, persönliches Limit ausschöpfen, neu starten und vor sowie bei Nachschub prüfen. Volles Inventar und fehlendes Erz testen. Beide App-Profile müssen ihr eigenes Brot einmal bestätigen.
+JADV-111, A-81. Nach Paketbau scripts/check-database --economy und scripts/check-accounts.py --market starten. Zwei Schalter um ein Schwert konkurrieren lassen, Rabatt ändern, persönliches Limit ausschöpfen, neu starten und vor sowie bei Nachschub prüfen. Volles Inventar und fehlendes Erz testen. Beide App-Profile müssen ihr eigenes Brot einmal bestätigen. In MarketProbe.run den Beleg vor und nach Bestätigung lesen. Zuerst absent, danach die ursprüngliche Buchung erwarten.
 
 ### P108 Persönlicher Rückkauf
 
@@ -624,7 +624,7 @@ JADV-114, A-84. scripts/check-database --economy ausführen. Gleiches Rezept zwe
 
 ### P111 Arbeit an der Schmiede
 
-JADV-115, A-85. scripts/check-database --economy und scripts/check-accounts.py --market ausführen. Zwei weiße Schwerter aus sechs Erz und drei Holz mit zwei Werkzeugpunkten prüfen. Zweiten Beleg bei dritter Vorbereitung wiederholen, abbrechen, getrennt verzaubern und grün herstellen.
+JADV-115, A-85. scripts/check-database --economy und scripts/check-accounts.py --market ausführen. Zwei weiße Schwerter aus sechs Erz und drei Holz mit zwei Werkzeugpunkten prüfen. Zweiten Beleg bei dritter Vorbereitung wiederholen, abbrechen, getrennt verzaubern und grün herstellen. Bei verlorener Abschlussantwort den Beleg derselben Einheit abrufen und das Restmaterial vergleichen.
 
 ### P112 Durchgängigkeit beim Besitzerwechsel
 

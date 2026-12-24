@@ -112,7 +112,7 @@ final class Market {
     Struct respond(UUID hero,String shop,Struct input,long now) {
         try {
             var result=db.transaction(c->trade(c,hero,shop,input,now));
-            if (text(result,"state").equals("paid")) {
+            if (text(input,"mode").equals("confirm") && text(result,"state").equals("paid")) {
                 pending.computeIfPresent(hero,(id,p)->p.key.toString().equals(text(input,"key"))?null:p);
                 repo.invalidate();
             }
@@ -133,9 +133,14 @@ final class Market {
     private Struct trade(Connection c,UUID hero,String shop,Struct input,long now) throws SQLException {
         var old=ItemLedger.load(c);
         String op=text(input,"mode");
-        UUID key=op.equals("confirm")?UUID.fromString(text(input,"key")):UUID.randomUUID();
+        UUID key=(op.equals("confirm") || op.equals("receipt"))?UUID.fromString(text(input,"key")):UUID.randomUUID();
         var prior=ItemActions.find(c,hero,"cart-"+key);
-        if (prior!=null) return paid(prior.message());
+        if (prior!=null) {
+            if (!prior.order().action().equals("manage") || !prior.order().item().equals(shop))
+                throw new IllegalArgumentException("Fremder Handelsbeleg");
+            return paid(prior.message());
+        }
+        if (op.equals("receipt")) return data("state","absent","message","Keine Buchung. Angebote erneut laden.");
         var context=dialogue.visitor(c,hero,now);
         if (!new Smith(Map.of()).permits("talk",context)) throw new IllegalArgumentException("Handel gesperrt");
         var grade=context.relationship(Role.SELF,Role.ACTOR);

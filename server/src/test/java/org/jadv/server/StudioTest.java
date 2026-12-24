@@ -51,6 +51,10 @@ final class StudioTest {
             assertTrue(assertThrows(IllegalArgumentException.class,()->new Scenarios(fields)).getMessage().contains(key));
         });
         var changed=new java.util.HashMap<>(preset.values());
+        changed.put("trade.price","11");
+        assertThrows(IllegalArgumentException.class,()->new Scenarios(changed));
+        changed.put("trade.price","12");
+        assertEquals("12",new Scenarios(changed).values().get("trade.price"));
         changed.put("trade.special","poison");
         assertEquals("poison",new Scenarios(changed).values().get("trade.special"));
     }

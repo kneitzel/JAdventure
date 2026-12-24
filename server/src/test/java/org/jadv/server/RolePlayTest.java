@@ -15,7 +15,7 @@ final class RolePlayTest {
     /** @param directory isolated file storage
      * @throws Exception on database failure */
     @Test void storage(@TempDir Path directory) throws Exception {
-        run(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("inventory").toString()));
+        run(Map.of("JADV_DB_PROFILE","h2","JADV_TEST_DIR",directory.toString(),"JADV_DB_PATH",directory.resolve("inventory").toString()));
         String port=System.getenv("JADV_TEST_ROLEPLAY_PORT");
         if (port!=null) {
             run(Map.of("JADV_DB_PROFILE","postgresql","JADV_DB_USER","jadv",

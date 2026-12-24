@@ -75,8 +75,8 @@ final class Merchandise {
     void consume(String type,int amount,long version) {
         for (String id:new java.util.TreeSet<>(pieces.keySet())) {
             var item=pieces.get(id);
-            if (!type.equals(item.typeId()) || !transferable(item) || item.lot()==null
-                    || version!=0 && item.lot().edition()!=version || !item.lot().properties().equals("standard")) continue;
+            if (!type.equals(item.typeId()) || !transferable(item) || !material(item)
+                    || version!=0 && item.lot().edition()!=version) continue;
             int n=Math.min(amount,item.units());
             remove(id,n);
             amount-=n;
@@ -96,5 +96,12 @@ final class Merchandise {
     void give(String type,int amount,String traits) {
         add(new ItemInstance(UUID.randomUUID().toString(),type,null,null,owner.toString(),false,
                 type.equals("sword")?null:new Packing.Lot(edition,amount,traits)));
+    }
+
+    /** @param piece inventory piece
+     * @return ordinary material, including early victory ore issued without a lot tag */
+    static boolean material(ItemInstance piece) {
+        return piece.lot()!=null && (piece.lot().properties().equals("standard")
+                || piece.typeId().equals("ore") && piece.lot().properties().isEmpty());
     }
 }

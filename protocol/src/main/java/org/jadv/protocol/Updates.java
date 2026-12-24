@@ -102,7 +102,11 @@ public final class Updates {
                 || data.revision()<last.revision())) return null;
         var next=full ? new LinkedHashMap<String,Actor>() : actors(change.tick()-tick);
         for (String key : change.removed()) if (next.remove(key)==null) return null;
-        for (var actor : data.actors()) next.put(actor.name(),actor);
+        var changed=new java.util.HashSet<>(change.removed());
+        for (var actor : data.actors()) {
+            if (!changed.add(actor.name())) return null;
+            next.put(actor.name(),actor);
+        }
         last=new Frame(data.revision(),List.copyOf(next.values()),change.items()?data.ground():last.ground(),
                 change.items()?data.types():last.types(),change.bag()?data.inventory():last.inventory(),
                 data.gait(),data.notice(),data.replyId());

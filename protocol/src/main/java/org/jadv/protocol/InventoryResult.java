@@ -36,11 +36,12 @@ public record InventoryResult(String request, String action, String item, long r
         owned = Map.copyOf(owned);
         amounts=Map.copyOf(amounts);
         for (var entry:amounts.entrySet())
-            if (!Boolean.FALSE.equals(owned.get(entry.getKey())) || entry.getValue()<1 || entry.getValue()>200)
+            if (!owned.containsKey(entry.getKey()) || entry.getValue()<1 || entry.getValue()>200)
                 throw new IllegalArgumentException("Ungültige Menge.");
         boolean merged=action.equals("take") && !amounts.isEmpty() && !owned.containsKey(item);
         if (request.isBlank() || request.length() > 120 || revision < 1 || at < 0
                 || !Set.of("take","equip","unequip").contains(action) || (!merged && !owned.containsKey(item))
+                || !merged && owned.get(item)!=action.equals("equip")
                 || !UUID.fromString(item).toString().equals(item)
                 || owned.size() > 256 || message.length() > 256)
             throw new IllegalArgumentException("Ungültiger Beleg.");

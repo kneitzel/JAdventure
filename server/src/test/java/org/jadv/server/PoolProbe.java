@@ -7,7 +7,6 @@ import java.sql.SQLTransientConnectionException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -83,7 +82,7 @@ final class PoolProbe {
             });
             var ready=new CountDownLatch(2);
             var release=new CountDownLatch(1);
-            try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+            try (var workers=new ProbeTasks()) {
                 java.util.concurrent.Callable<Integer> occupy=()->db.transaction(c->{
                     try (var sql=c.createStatement();var rows=sql.executeQuery(identity)) {
                         assertTrue(rows.next());
@@ -103,7 +102,7 @@ final class PoolProbe {
                     long elapsed=System.nanoTime()-start;
                     assertTrue(elapsed>=1_500_000_000L && elapsed<6_000_000_000L);
                 } finally { release.countDown(); }
-                assertNotEquals(one.get(),two.get());
+                assertNotEquals(workers.read(one),workers.read(two));
             }
             assertEquals(1,scalar(db,"SELECT 1"));
             db.transaction(c->{

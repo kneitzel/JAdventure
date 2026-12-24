@@ -82,6 +82,11 @@ final class SettlementTest {
         step.hit(c,a,hit(30),0);
         step.finish(1,50);
         assertEquals(20000,a.book.amount("Leben"));
+        a.book.adjust("Leben",-10000,50);
+        step.hit(c,a,hit(30),0);
+        step.heal(b,a,40*ONE);
+        step.finish(2,100);
+        assertEquals(20000,a.book.amount("Leben"));
         assertEquals(80*ONE,Settlement.healing(50,40,7500,12500,8000,false));
         assertEquals(120*ONE,Settlement.healing(50,40,7500,12500,8000,true));
         assertTrue(step.finish(1,50).isEmpty());
@@ -132,7 +137,10 @@ final class SettlementTest {
         a.book.adjust("Leben",-1000,100);
         step.heal(b,a,ONE);
         step.heal(c,a,ONE);
-        assertEquals(ONE,step.finish(3,150).getFirst().amount());
+        var tie=step.finish(3,150);
+        assertSame(b,tie.getFirst().source());
+        assertEquals(ONE,tie.getFirst().amount());
+        assertEquals(ONE,tie.stream().mapToLong(Settlement.Credit::amount).sum());
     }
 
     /** Actual damage caps leech. Reflections do not recurse. */
@@ -175,5 +183,15 @@ final class SettlementTest {
         step.finish(1,50);
         assertFalse(a.rescue);
         assertEquals(1000,a.book.amount("Leben"));
+    }
+
+    /** Weakness applies once to damage and once to direct healing. */
+    @Test void weakenedDrain() {
+        a.book.adjust("Leben",-40000,0);
+        a.power=5000;
+        step.hit(a,c,hit(40),5000);
+        step.heal(a,a,10*ONE);
+        step.finish(1,50);
+        assertEquals(125000,a.book.amount("Leben"));
     }
 }

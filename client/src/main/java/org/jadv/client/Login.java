@@ -81,6 +81,8 @@ public final class Login extends Application {
     private String outstandingItem;
     /** Monotonic deadline for reading a blocked item receipt. */
     private long receiptDue;
+    /** Only the original session and hero may recover the pending receipts on a new screen. */
+    private final java.util.Map<java.util.UUID,BookingChecks> checks=new java.util.HashMap<>();
     /** Outstanding local gate intent. */
     private Roster trip;
     /** Query this receipt once after automatic resume. */
@@ -91,7 +93,7 @@ public final class Login extends Application {
 
     @Override public void start(Stage stage) {
         try {
-            if (Files.exists(history)) servers.getItems().addAll(Files.readAllLines(history).stream().limit(10).toList());
+            if (Files.exists(history)) servers.getItems().addAll(recent(Files.readAllLines(history)));
         } catch (IOException ignored) { /* Optional local history. */ }
         String last = servers.getItems().isEmpty() ? "ws://127.0.0.1:8787" : servers.getItems().getFirst();
         servers.setEditable(true);
@@ -386,7 +388,7 @@ public final class Login extends Application {
         },() -> {
             if (expected!=generation) return;
             if (trip==null) trip=Roster.EMPTY;
-        },hero.id());
+        },hero.id(),checks.computeIfAbsent(hero.id(),ignored->new BookingChecks()));
         game.toast("Ziel anklicken · Dorfschmied ansprechen · Inventar und Klasse im Ansichtsmenü");
         game.journey=()->{
             if (trip==null && wizard==null)
@@ -548,7 +550,7 @@ public final class Login extends Application {
         var active=connection;
         var head=pending.peekFirst();
         boolean item=head!=null && java.util.Set.of("take","equip","unequip").contains(head.op());
-        if (item && outstandingItem!=null && System.nanoTime()-receiptDue>=0) receiptQuery=outstandingItem;
+        if (outstandingItem!=null && System.nanoTime()-receiptDue>=0) receiptQuery=outstandingItem;
         String query=receiptQuery;
         var intent=query==null && (!item || outstandingItem==null)?pending.pollFirst():null;
         if (intent!=null && item) {
@@ -777,7 +779,7 @@ public final class Login extends Application {
         var list = new ArrayList<>(servers.getItems());
         list.remove(address.toString());
         list.addFirst(address.toString());
-        List<String> recent = list.stream().limit(10).toList();
+        List<String> recent = recent(list);
         servers.getItems().setAll(recent);
         servers.setValue(recent.getFirst());
         try {
@@ -791,6 +793,7 @@ public final class Login extends Application {
     /** Drops the transport without reusing credentials for a different endpoint. */
     private void disconnect() {
         closeGame();
+        checks.clear();
         generation++;
         pulse.stop();
         deadline.stop();
@@ -802,5 +805,20 @@ public final class Login extends Application {
     @Override public void stop() {
         closed = true;
         disconnect();
+    }
+
+    /** @param entries untrusted server history
+     * @return the first ten distinct validated addresses in visit order */
+    static List<String> recent(List<String> entries) {
+        var addresses=new java.util.LinkedHashSet<String>();
+        for (String entry:entries) {
+            try {
+                addresses.add(AccountConnection.endpoint(entry).toString());
+                if (addresses.size()==10) break;
+            } catch (IllegalArgumentException ignored) {
+                // Never display, log or persist an invalid address.
+            }
+        }
+        return List.copyOf(addresses);
     }
 }

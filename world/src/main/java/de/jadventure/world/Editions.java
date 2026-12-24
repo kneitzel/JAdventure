@@ -207,8 +207,10 @@ public final class Editions implements Terrain {
             for (int i=base;i<version();i++) if (overlaps(target,c,history.get(i)))
                 throw new IllegalArgumentException("Konflikt bei "+c.x()+"/"+c.y()+" seit Version "+base);
             char before=read(target,c.x(),c.y());
-            if (before!=c.value() || clear.contains(c.key()) && layers.get(target).containsKey(c.y()*width()+c.x())) result.add(new Delta(c.x(),c.y(),before,c.value(),
-                    !layers.get(target).containsKey(c.y()*width()+c.x()),clear.contains(c.key())));
+            boolean inherited=!layers.get(target).containsKey(c.y()*width()+c.x());
+            boolean remove=clear.contains(c.key());
+            if (before!=c.value() || restore!=0 && inherited!=remove)
+                result.add(new Delta(c.x(),c.y(),before,c.value(),inherited,remove));
         }
         if (result.isEmpty()) throw new IllegalArgumentException("Keine Änderung.");
         return new Revision(version()+1,target,author,time,description.strip(),result);
