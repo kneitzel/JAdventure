@@ -208,15 +208,25 @@ class WorkflowTest(unittest.TestCase):
         self.assertTrue(all(len(body.encode()) <= 60000 for body in bodies))
         self.assertEqual(sum(body.count("RIGHT ") for body in bodies), 15)
 
+    def test_fallback_deduplication(self):
+        notes = review.comments(self.part, {}, self.files)
+        body = next(review.fallback_bodies(notes))
+        other = dict(notes[0], path="other.java")
+        other_body = next(review.fallback_bodies([other]))
+        page = [dict(body=other_body, user=dict(login="contributor"))] * 100
+        last = [dict(body=body, user=dict(login="github-actions[bot]"))]
+        with patch.object(review, "api", side_effect=[page, last]):
+            self.assertEqual(review.unpublished(notes + [other]), [other])
+
     def test_publish_unavailable_inline(self):
         self.files[0]["filename"] = self.finding["path"] = "Dörfer/a `` b.java"
         self.report["digest"] = plan.digest(self.files)
         with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
              patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
              patch.object(review, "changes", return_value=self.files), \
-             patch.object(review, "api", side_effect=[urllib.error.HTTPError("",422,"",{},None), {}, {}]) as api:
+             patch.object(review, "api", side_effect=[[], urllib.error.HTTPError("",422,"",{},None), {}, {}]) as api:
             review.publish()
-            self.assertIn('```"Dörfer/a `` b.java":3```', api.call_args_list[1].args[1]["body"])
+            self.assertIn('```"Dörfer/a `` b.java":3```', api.call_args_list[2].args[1]["body"])
             self.assertIn("2 parts", api.call_args.args[1]["body"])
 
 

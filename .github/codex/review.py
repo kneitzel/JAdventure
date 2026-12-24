@@ -282,6 +282,30 @@ def comments(report, previous, files):
     return result
 
 
+def fallback_id(note):
+    """Match the inline deduplication key without injecting raw paths into HTML."""
+    marker = note["body"].split("\n", 1)[0]
+    return plan.digest([note["path"], marker])
+
+
+def unpublished(notes):
+    """Fallback reviews have no threads. Include only markers from our bot's review bodies."""
+    if not notes:
+        return []
+    previous = set()
+    page = 1
+    while True:
+        reviews = api(f"{PULL}/reviews?per_page=100&page={page}")
+        for item in reviews:
+            body = item.get("body") or ""
+            if ((item.get("user") or {}).get("login") == "github-actions[bot]"
+                    and body.startswith("[Sol findings](")):
+                previous.update(re.findall(r"^<!-- sol-fallback:v1 ([0-9a-f]{64}) -->$", body, re.M))
+        if len(reviews) < 100:
+            return [note for note in notes if fallback_id(note) not in previous]
+        page += 1
+
+
 def fallback_bodies(group):
     """Bound the final escaped UTF-8 body, including all paths and the run link."""
     title = f"[Sol findings]({RUN}) · `{HEAD}`"
@@ -290,7 +314,8 @@ def fallback_bodies(group):
         path = json.dumps(item["path"], ensure_ascii=False)
         fence = "`" * (1 + max(map(len, re.findall(r"`+", path)), default=0))
         location = f"{fence}{path}:{item['line']}{fence}"
-        detail = "\n\n" + item["side"] + " " + location + " " + item["body"].split("\n", 1)[1]
+        marker = f"\n\n<!-- sol-fallback:v1 {fallback_id(item)} -->\n"
+        detail = marker + item["side"] + " " + location + " " + item["body"].split("\n", 1)[1]
         if len((body + detail).encode()) > 60000:
             require(len((title + detail).encode()) <= 60000, "Single review fallback exceeds body budget")
             yield body
@@ -305,7 +330,7 @@ def publish():
     files = changes(base)
     report = unpack(files, base["base"]["sha"])
     previous = threads()
-    notes = comments(report, previous, files)
+    notes = unpublished(comments(report, previous, files))
     candidates = {key: old for key, old in previous.items()
                   if key in report["fixed"] and not old["resolved"] and old["outdated"]
                   and old["commit"] not in (None, HEAD)}
