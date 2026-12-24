@@ -195,6 +195,11 @@ class WorkflowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.comments(self.part, {}, [file])
 
+    def test_invalid_duplicate_location(self):
+        for invalid in (dict(self.finding, line=77), dict(self.finding, side="LEFT")):
+            with self.assertRaises(ValueError):
+                review.comments(dict(findings=[self.finding, invalid]), {}, self.files)
+
     def test_wrong_line(self):
         self.finding["line"] = 8
         with self.assertRaises(ValueError):

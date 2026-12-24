@@ -271,9 +271,9 @@ def comments(report, previous, files):
     result = []
     for item in report["findings"]:
         path, key = item["path"], item["key"]
+        require((item["side"], item["line"]) in allowed.get(path, set()), "Invalid inline finding location")
         if (path, key) in existing:
             continue
-        require((item["side"], item["line"]) in allowed.get(path, set()), "Invalid inline finding location")
         message = " ".join(item["message"].split()).replace("@", "＠")
         message = re.sub(r"([^\w\s])", r"\\\1", message)
         result.append(dict(path=path, line=item["line"], side=item["side"],
