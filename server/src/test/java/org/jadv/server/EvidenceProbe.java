@@ -1,0 +1,71 @@
+package org.jadv.server;
+
+import de.jadventure.world.Participation;
+import java.util.Map;
+import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.jadv.protocol.Wizard.*;
+
+/** Bound corrections and timed deletion against a real wallet. */
+final class EvidenceProbe {
+    /** Test functions. */
+    private EvidenceProbe() {}
+
+    /** @param db server
+     * @throws Exception on persistence failure */
+    static void run(Database db) throws Exception {
+        var a=new Accounts(db);
+        var admin=a.create("recorder","evidence-test-only",false,true,false);
+        var wizard=a.create("painter","evidence-test-only",false,false,true);
+        var id=a.heroes.create(wizard.id(),"Stefan","human","paladin").id();
+        var service=new Evidence(db,Map.of("JADV_OPERATION_DAYS","2","JADV_DIAGNOSTIC_DAYS","1"));
+        assertThrows(IllegalArgumentException.class,()->new Evidence(db,Map.of("JADV_OPERATION_DAYS","0")));
+        var game=new Sessions(a);
+        var token=game.login(wizard.login(),"evidence-test-only",true).token();
+        assertThrows(SecurityException.class,()->game.reviewReward(token,Map.of()));
+        assertThrows(SecurityException.class,()->game.chatRecords(token,"Fall 5",0,10));
+        var form=new java.util.HashMap<String,String>();
+        form.put("hero",id.toString());
+        for (int i=0;i<2;i++) {
+            var trial=new Participation(UUID.randomUUID(),false);
+            trial.credit(1,id,null,"damage",1,true);
+            var outcome=trial.finish("dragon");
+            a.rewards.book(outcome,1000);
+            form.put("attempt",outcome.attempt().toString());
+            form.remove("approval");
+            form.remove("reason");
+            assertThrows(IllegalArgumentException.class,()->service.review(admin.id(),form,1100));
+            form.put("reason","Fall 5");
+            assertThrows(SecurityException.class,()->service.review(wizard.id(),form,1200));
+            String preview=service.review(admin.id(),form,1300);
+            assertTrue(preview.contains("101 → 0"),preview);
+            form.put("approval",preview.substring(preview.length()-36));
+            assertTrue(service.review(admin.id(),form,121300).startsWith("Veraltete"));
+            db.transaction(c->{ Rewards.money(c,id,1); return Rewards.money(c,id,-1); });
+            assertTrue(service.review(admin.id(),form,1400).startsWith("Veraltete"));
+            form.remove("approval");
+            preview=service.review(admin.id(),form,1500);
+            form.put("approval",preview.substring(preview.length()-36));
+            if (i==1) {
+                a.rewards.respond(id,data("action","collect","item","all"),1550);
+                assertTrue(service.review(admin.id(),form,1600).contains("Besitz"));
+                assertEquals(101L,(long)db.transaction(c->Rewards.money(c,id,0)));
+                break;
+            }
+            assertTrue(service.review(admin.id(),form,1600).startsWith("Gegengebucht"));
+            service.purge(2000);
+            service.purge(122000+2*Delivery.DAY);
+            db.transaction(c->{
+                try (var sql=c.createStatement();var row=sql.executeQuery("SELECT COUNT(*) FROM accounts.operation_log WHERE recorded<300000000")) {
+                    assertTrue(row.next());
+                    assertEquals(1,row.getInt(1));
+                }
+                return null;
+            });
+            assertFalse(a.rewards.book(outcome,2000+2*Delivery.DAY).fresh());
+            assertTrue(service.review(admin.id(),form,123000+2*Delivery.DAY).startsWith("Bereits"));
+            assertEquals(0L,(long)db.transaction(c->Rewards.money(c,id,0)));
+        }
+        ChatProbe.exercise(db);
+    }
+}

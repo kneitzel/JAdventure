@@ -1,0 +1,70 @@
+package de.jadventure.world;
+
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static de.jadventure.world.Craft.*;
+import static de.jadventure.world.Craft.Quality.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Item quality, modification and identity constraints. */
+@Tag("JADV-81")
+final class CraftTest {
+    /** Created by JUnit. */
+    CraftTest() {}
+
+    /** Unbound initially. */
+    private final Binding binding=new Binding(Trigger.EQUIP,Target.CHARACTER,null);
+
+    /** Class and variant eligibility precede generation. */
+    @Test void generation() {
+        var variants=Map.of(COMMON,"Schwert",RARE,"Nachtklinge");
+        assertThrows(IllegalArgumentException.class,()->create("sword",Gear.Profession.MAGE,variants,COMMON,1,binding));
+        assertThrows(IllegalArgumentException.class,()->create("sword",Gear.Profession.WARRIOR,variants,EPIC,1,binding));
+        int last=0;
+        for (var tier:Quality.values()) {
+            var state=create("wand",Gear.Profession.MAGE,Map.of(tier,"Stab"),tier,10,binding);
+            assertTrue(state.rating()>last);
+            assertEquals(tier.ordinal()>=2,state.innate()>0);
+            last=state.rating();
+        }
+        assertEquals(6,Quality.values().length);
+    }
+
+    /** Charges, durability, expiry and enchantments have distinct lifetimes. */
+    @Test void use() {
+        var id=UUID.randomUUID();
+        var state=new State("Schwert",COMMON,20,0,10,9,3,Clock.PLAY,100,binding,Extraction.SMITH,Map.of())
+                .enchant(id,new Enchantment("Kraft",1,5,50));
+        assertEquals(COMMON,state.quality());
+        assertEquals(5,state.strength(49,20,0));
+        assertEquals(0,state.strength(50,20,0));
+        assertFalse(state.active(0,100,0));
+        var broken=state.spend(9,1);
+        assertEquals(0,broken.strength(0,10,0));
+        assertEquals(2,broken.repair().charges());
+        assertEquals(5,broken.repair().strength(0,10,0));
+        assertTrue(state.enchant(id,null).enhancements().isEmpty());
+        assertThrows(IllegalArgumentException.class,()->state.spend(0,4));
+        var bound=state.bind(Trigger.EQUIP,id,null);
+        assertThrows(IllegalArgumentException.class,()->bound.bind(Trigger.USE,UUID.randomUUID(),null));
+    }
+
+    /** An inlaid accessory cannot also occupy a direct place or be removed without authority. */
+    @Test void sockets() {
+        var sword=UUID.randomUUID().toString();
+        var ring=UUID.randomUUID().toString();
+        var variant=create("sword",Gear.Profession.WARRIOR,Map.of(COMMON,"Schwert"),COMMON,10,binding);
+        var parent=new ItemInstance(sword,"sword",null,null,"hero",false).crafted(variant);
+        var gem=new ItemInstance(ring,"ring",null,null,"hero",false);
+        var original=new ItemStock(Map.of(),Map.of(sword,parent,ring,gem),Map.of());
+        var stock=socket(original,"hero",sword,ring,false,false);
+        assertEquals(1,Packing.occupied(stock,"hero"));
+        assertTrue(inserted(stock.pieces().get(ring)));
+        assertThrows(IllegalArgumentException.class,()->socket(stock,"hero",sword,ring,true,false));
+        assertThrows(IllegalArgumentException.class,()->Gear.move(stock,"hero",ring,null,Packing.DEFAULT));
+        assertEquals(original,socket(stock,"hero",sword,ring,true,true));
+    }
+}

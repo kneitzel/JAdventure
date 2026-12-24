@@ -1,0 +1,384 @@
+package org.jadv.server;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Cross-channel authorisation and ownership with no network timing dependency. */
+@Tag("JADV-40")
+final class SessionsTest {
+    /** Test clock in milliseconds. */
+    private long time;
+    /** Store for observing independent checkpoints. */
+    private Database db;
+    /** Test directory. */
+    @TempDir Path temp;
+
+    /** Created by JUnit. */
+    SessionsTest() {}
+
+    /**
+     * @return sessions with a disposable operator and player
+     */
+    private Sessions setup() {
+        db = new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",temp.resolve("test").toString()));
+        db.initialize();
+        var accounts = new Accounts(db);
+        accounts.create("root","root-test-password",false,true,false);
+        accounts.create("player","user-test-password",false,false,true);
+        return new Sessions(accounts,new Clock() {
+            @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(),zone); }
+            @Override public Instant instant() { return Instant.ofEpochMilli(time); }
+        });
+    }
+
+    /** Creation validates the class before reserving the name. */
+    @Test @Tag("JADV-103") void classChoice() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var blank=org.jadv.protocol.Roster.command("Magda","human",null);
+        assertThrows(IllegalArgumentException.class,()->s.roster(token,"create",blank));
+        assertThrows(IllegalArgumentException.class,()->s.roster(token,"create",blank.choose("wizard")));
+        var created=s.roster(token,"create",blank.choose("mage"));
+        assertEquals(1,created.heroes().size());
+        assertEquals("mage",created.heroes().getFirst().vocation());
+        db.release();
+    }
+
+    /** A travelling account cannot bypass the lock. A lost session retains its attempt. */
+    @Test @Tag("JADV-96") void boss() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        var world=s.worlds.party(hero.id());
+        world.boss(true);
+        world.intervene("relocate","dragon",new org.jadv.protocol.Point(21,15),"",change->{});
+        world.intervene("teleport",hero.id().toString(),new org.jadv.protocol.Point(19.5,15),"",change->{});
+        var target=world.view(hero.id()).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        world.command(hero.id(),new org.jadv.protocol.Command("once","start",Long.toString(target.reference()),0,0));
+        assertFalse(world.sealed());
+        for (int i=0;i<8;i++) s.tick();
+        var attempt=world.attempt();
+        assertNotNull(attempt);
+        assertTrue(world.sealed());
+        assertThrows(IllegalArgumentException.class,()->s.roster(token,"leave",org.jadv.protocol.Roster.EMPTY));
+        var other=s.login("root","root-test-password",false).token();
+        var guest=s.roster(other,"create",org.jadv.protocol.Roster.command("Miro","human",null).choose("paladin")).heroes().getFirst();
+        var entry=org.jadv.protocol.Roster.command("","",guest.id()).choose("paladin");
+        assertThrows(IllegalArgumentException.class,()->s.roster(other,"enter",entry));
+        s.lost(token);
+        var resumed=s.resume(token);
+        assertEquals(attempt,s.worlds.party(hero.id()).attempt());
+        s.lost(resumed);
+        time+=31000;
+        s.expire();
+        assertThrows(SecurityException.class,()->s.resume(resumed));
+        var takeover=s.take(s.login("player","user-test-password",false).token());
+        assertEquals(hero.id(),s.active(takeover).selected());
+        assertEquals(attempt,world.attempt());
+        assertThrows(SecurityException.class,()->s.abort(takeover,world.level(),attempt));
+        var admin=s.login("root","root-test-password",true).token();
+        assertThrows(IllegalArgumentException.class,()->s.abort(admin,world.level(),java.util.UUID.randomUUID()));
+        s.abort(admin,world.level(),attempt);
+        assertFalse(world.sealed());
+        s.roster(other,"enter",entry);
+        assertTrue(world.present(guest.id()));
+    }
+
+    /**
+     * One winner for two simultaneous offers. Disconnect stops, resume rotates, expiry removes.
+     * @throws Exception for unexpected worker errors
+     */
+    @Test
+    void control() throws Exception {
+        var service = setup();
+        var original = service.login("player","user-test-password",false).token();
+        var web = service.login("player","user-test-password",true).token();
+        assertThrows(SecurityException.class, () -> service.users(web));
+        assertThrows(SecurityException.class, () -> service.overview(web));
+        var cancel = service.login("player","user-test-password",false);
+        assertTrue(cancel.offer());
+        service.logout(cancel.token());
+        assertThrows(SecurityException.class, () -> service.take(cancel.token()));
+        var stops = new AtomicInteger();
+        var removals = new AtomicInteger();
+        service.attach(original,stops::incrementAndGet,removals::incrementAndGet);
+        var a = service.login("player","user-test-password",false);
+        var b = service.login("player","user-test-password",false);
+        var winner = new AtomicReference<String>();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var results = java.util.stream.Stream.of(a,b).map(offer -> pool.submit(() -> {
+                try {
+                    winner.set(service.take(offer.token()));
+                    return 1;
+                } catch (SecurityException stale) { return 0; }
+            })).toList();
+            assertEquals(1,results.getFirst().get()+results.getLast().get());
+        }
+        assertThrows(SecurityException.class, () -> service.user(original,false));
+        service.lost(original);
+        service.lost(winner.get());
+        assertEquals(2,stops.get());
+        time = 29_999;
+        String next = service.resume(winner.get());
+        assertThrows(SecurityException.class, () -> service.resume(winner.get()));
+        assertEquals(service.user(web,true),service.user(next,false));
+        assertEquals(0,removals.get());
+        service.lost(next);
+        time += 30_000;
+        service.expire();
+        assertThrows(SecurityException.class, () -> service.resume(next));
+        assertEquals(1,removals.get());
+        String last = service.login("player","user-test-password",false).token();
+        service.attach(last,stops::incrementAndGet,removals::incrementAndGet);
+        service.logout(last);
+        assertEquals(2,removals.get());
+    }
+
+    /** Password changes, registration switch, account disabling and revocation cross channels. */
+    @Test @Tag("JADV-37") @Tag("JADV-38") @Tag("JADV-39")
+    void administration() {
+        var s = setup();
+        String root = s.login("root","root-test-password",true).token();
+        s.registrations(root,false);
+        assertThrows(IllegalArgumentException.class, () -> s.register("new","password-test"));
+        String secret = s.create(root,"new");
+        String token = s.login("new",secret,false).token();
+        assertThrows(SecurityException.class, () -> s.user(token,false));
+        assertThrows(SecurityException.class, () -> s.roster(token,"roster",org.jadv.protocol.Roster.EMPTY));
+        s.password(token,false,secret,"password-test");
+        var id = s.user(token,false).id();
+        var session = s.list(root).stream().filter(v -> v.user().equals(id)).findFirst().orElseThrow();
+        s.end(root,session.id());
+        assertThrows(SecurityException.class, () -> s.user(token,false));
+        String game = s.login("new","password-test",false).token();
+        String reset = s.reset(root,id);
+        assertThrows(SecurityException.class, () -> s.user(game,false));
+        String web = s.login("new",reset,true).token();
+        assertThrows(SecurityException.class, () -> s.user(web,true));
+        s.password(web,true,reset,"changed-test-password");
+        s.flags(root,id,false,false,false);
+        assertThrows(SecurityException.class, () -> s.user(web,true));
+        s.registrations(root,true);
+        s.register("second","password-test");
+    }
+
+    /** JADV-84 · A dropped session and an explicit world exit have different effects. */
+    @Test @Tag("JADV-84")
+    void membership() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
+        var enter=org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin");
+        s.roster(token,"enter",enter);
+        var other=s.login("root","root-test-password",false).token();
+        var guest=s.roster(other,"create",org.jadv.protocol.Roster.command("Miro","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(other,"enter",org.jadv.protocol.Roster.command("","",guest.id()).choose("paladin"));
+        var invite=s.groups.propose(hero.id(),guest.id(),false);
+        s.groups.decide(guest.id(),invite.id(),true);
+        var id=s.groups.view(hero.id()).id();
+        token=s.take(s.login("player","user-test-password",false).token());
+        assertEquals(id,s.groups.view(hero.id()).id());
+        s.lost(token);
+        time=12_000;
+        token=s.resume(token);
+        assertEquals(id,s.groups.view(hero.id()).id());
+        s.lost(token);
+        time+=30_000;
+        s.expire();
+        assertEquals(guest.id(),s.groups.view(guest.id()).leader());
+        token=s.login("player","user-test-password",false).token();
+        s.roster(token,"enter",enter);
+        assertEquals(id,s.groups.view(hero.id()).id());
+        s.roster(token,"leave",org.jadv.protocol.Roster.EMPTY);
+        assertNull(s.groups.view(guest.id()));
+    }
+
+    /** Audit access requires the web administrator. */
+    @Test @Tag("JADV-86")
+    void privateChat() throws Exception {
+        var service=setup();
+        var web=service.login("player","user-test-password",true).token();
+        var admin=service.login("root","root-test-password",true).token();
+        assertThrows(SecurityException.class,()->service.chatRecords(web,"Test",0,1));
+        assertTrue(service.chatRecords(admin,"Test",0,1).isEmpty());
+    }
+
+    /** Local travel isolates proximity, preserves the group and rejects a locked return. */
+    @Test @Tag("JADV-87")
+    void gate() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        var other=s.login("root","root-test-password",false).token();
+        var guest=s.roster(other,"create",org.jadv.protocol.Roster.command("Miro","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(other,"enter",org.jadv.protocol.Roster.command("","",guest.id()).choose("paladin"));
+        var invite=s.groups.propose(hero.id(),guest.id(),false);
+        s.groups.decide(guest.id(),invite.id(),true);
+        var command=org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),"drachenwiese",hero.id());
+        assertEquals(Frontier.ID,s.roster(token,"journey",command).level());
+        s.tick();
+        var read=org.jadv.protocol.Wizard.data("action","read");
+        for (String channel:java.util.List.of("SAY","GROUP")) {
+            s.social(token,org.jadv.protocol.Wizard.data("action","chat","channel",channel,"name","","body","Hallo"));
+            var messages=org.jadv.protocol.Wizard.rows(s.social(other,read),"messages");
+            assertEquals(channel.equals("SAY")?0:1,messages.size());
+        }
+        s.worlds.lock("drachenwiese",true);
+        assertThrows(IllegalArgumentException.class,()->s.roster(token,"journey",
+                org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),Frontier.ID,hero.id())));
+        s.save();
+        assertEquals(Frontier.ID,new Positions(db).load(hero.id()).level());
+        s.logout(token);
+        s.logout(other);
+    }
+
+    /** Walking out of reach invalidates the previously valid introduction. */
+    @Test @Tag("JADV-76")
+    void leaveSmith() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var query=org.jadv.protocol.Wizard.data("action","menu");
+        assertThrows(IllegalStateException.class,()->s.dialogue(token,query));
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Reisende","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        var offers=s.dialogue(token,query);
+        var move=org.jadv.protocol.AccountPacket.command(1,"play","","","","")
+                .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("move","go","",19,15),0));
+        s.play(token,move,new org.jadv.protocol.Updates());
+        for (int i=0;i<20;i++) s.tick();
+        var action=org.jadv.protocol.Wizard.data("action","talk","ticket",org.jadv.protocol.Wizard.text(offers,"ticket"));
+        assertThrows(IllegalArgumentException.class,()->s.dialogue(token,action));
+        assertThrows(IllegalArgumentException.class,()->s.dialogue(token,query));
+    }
+
+    /** A disconnect cancels travel. Resume does not duplicate or restart it. */
+    @Test @Tag("JADV-43") @Tag("JADV-48")
+    void checkpoint() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Reisende","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        var move=org.jadv.protocol.AccountPacket.command(1,"play","","","","")
+                .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("move","go","",19,15),0));
+        s.play(token,move,new org.jadv.protocol.Updates());
+        var store=new Positions(db);
+        time=9999;
+        s.tick();
+        assertNull(store.load(hero.id()));
+        assertTrue(store.memory(hero.id(),"drachenwiese").isEmpty());
+        time=10000;
+        s.tick();
+        var checkpoint=store.load(hero.id());
+        assertTrue(checkpoint.point().x()>17.5);
+        assertFalse(store.memory(hero.id(),"drachenwiese").isEmpty());
+        s.tick();
+        s.lost(token);
+        for (int i=0;i<20;i++) s.tick();
+        var next=s.resume(token);
+        var snapshot=s.play(next,org.jadv.protocol.AccountPacket.command(2,"frame","","","",""),new org.jadv.protocol.Updates()).frame();
+        assertEquals(java.util.List.of("Bauer",org.jadv.protocol.Game.ACCOUNT_DRAGON,org.jadv.protocol.Game.SMITH,hero.name()).stream().sorted().toList(),
+                snapshot.actors().stream().map(a->a.name()).sorted().toList());
+        assertEquals(org.jadv.protocol.Game.ACCOUNT_DRAGON,snapshot.actors().getLast().name());
+        var actual=snapshot.actors().getFirst();
+        assertNull(actual.target());
+        assertEquals(checkpoint.point().x()+.125,actual.x());
+        s.logout(next);
+        assertEquals(actual.x(),store.load(hero.id()).point().x());
+    }
+
+    /** Stale confirmations are discarded even if the same name is still shown. */
+    @Test @Tag("JADV-46")
+    void staleDelete() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Dora","human",null).choose("paladin")).heroes().getFirst();
+        var request=org.jadv.protocol.Roster.command(hero.name(),"",hero.id());
+        s.roster(token,"prepareDelete",request);
+        time=60000;
+        assertThrows(IllegalArgumentException.class, () -> s.roster(token,"delete",request));
+        assertEquals(hero,s.roster(token,"roster",request).heroes().getFirst());
+    }
+
+    /** @throws Exception on unbounded delay, lost checkpoint or continued transfer during an outage */
+    @Test @Tag("JADV-72")
+    void outageBudget() throws Exception {
+        var s = setup();
+        var admin = s.login("root", "root-test-password", true).token();
+        var token = s.login("player", "user-test-password", false).token();
+        var hero = s.roster(token, "create", org.jadv.protocol.Roster.command("Reisende","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        var poll = org.jadv.protocol.AccountPacket.command(1, "frame", "", "", "", "");
+        var command = org.jadv.protocol.AccountPacket.command(2,"play","","","","")
+                .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("take", "id", "item", 0, 0), 0));
+        db.transaction(c -> {
+            try (var sql = c.createStatement()) {
+                sql.execute("ALTER TABLE game_world.location ADD CONSTRAINT stop_save CHECK (x<0)");
+            }
+            return null;
+        });
+        time = 10_000;
+        s.tick();
+        assertNull(new Positions(db).load(hero.id()));
+        assertThrows(IllegalStateException.class, () -> s.play(token, command, new org.jadv.protocol.Updates()));
+        assertThrows(IllegalStateException.class, () -> s.login("player", "user-test-password", false));
+        time = 39_999;
+        s.tick();
+        assertEquals("Speicherung unterbrochen.", s.play(token,poll,new org.jadv.protocol.Updates()).frame().notice());
+        time = 40_000;
+        s.tick();
+        assertTrue(s.report(admin).contains("Speicherrückstand ms 30000 Pause true"));
+        var frozen = s.play(token,poll,new org.jadv.protocol.Updates());
+        assertEquals("Simulation pausiert.", frozen.frame().notice());
+        time = 40_998;
+        s.tick();
+        assertEquals(frozen.tick(), s.play(token,poll,new org.jadv.protocol.Updates()).tick());
+        db.transaction(c -> {
+            try (var sql = c.createStatement()) {
+                sql.execute("ALTER TABLE game_world.location DROP CONSTRAINT stop_save");
+            }
+            return null;
+        });
+        time = 40_999;
+        s.tick();
+        assertNotNull(new Positions(db).load(hero.id()));
+        assertTrue(s.play(token,poll,new org.jadv.protocol.Updates()).tick() > frozen.tick());
+        assertTrue(s.report(admin).contains("Speicherrückstand ms 0 Pause false"));
+    }
+
+    /** @throws Exception on missing admission limit or leaked capacity */
+    @Test @Tag("JADV-72")
+    void boundedTransfers() throws Exception {
+        var s = setup();
+        var command = org.jadv.protocol.AccountPacket.command(1,"play","","","","")
+                .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("equip","a","b",0,0),0));
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            synchronized (s) {
+                for (int i=0; i<32; i++) pending.add(workers.submit(() -> {
+                    assertThrows(SecurityException.class, () -> s.play("invalid", command, new org.jadv.protocol.Updates()));
+                }));
+                long until = System.nanoTime() + 5_000_000_000L;
+                while (s.pendingTransfers() < 32 && System.nanoTime() < until) Thread.sleep(5);
+                assertEquals(32, s.pendingTransfers());
+                assertThrows(IllegalStateException.class, () -> s.play("invalid", command, new org.jadv.protocol.Updates()));
+            }
+            for (var task : pending) task.get();
+        }
+        assertEquals(0, s.pendingTransfers());
+    }
+}

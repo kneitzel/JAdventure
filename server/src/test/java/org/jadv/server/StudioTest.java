@@ -1,0 +1,66 @@
+package org.jadv.server;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.jadv.protocol.Wizard.*;
+
+/** Typed edits and explicit server behaviour contracts. */
+@Tag("JADV-127") @Tag("JADV-126") @Tag("JADV-125")
+final class StudioTest {
+    /** Created by JUnit. */
+    StudioTest() {}
+
+    /** @throws Exception on malformed output */
+    @Test void isolation() throws Exception {
+        var editor=new Studio(UUID.randomUUID());
+        var json=CatalogStore.encode(Sandbox.bundle(editor));
+        assertFalse(json.contains(editor.owner.toString()));
+        var first=Sandbox.preview(Sandbox.parse(json),4000,19);
+        assertEquals(first,Sandbox.preview(Sandbox.parse(json),4000,19));
+        assertTrue(first.contains("WARRIOR") && first.contains("MAGE") && first.contains("PRIEST"));
+        assertThrows(java.sql.SQLException.class,()->Sandbox.parse(json.replace(Sandbox.SOURCE,"remote")));
+        assertThrows(java.sql.SQLException.class,()->Sandbox.parse("{\"account\":123,"+json.substring(1)));
+        assertThrows(java.sql.SQLException.class,()->Sandbox.parse("{\"script\":true,"+json.substring(1)));
+        assertThrows(java.sql.SQLException.class,()->Sandbox.parse(json+"{}"));
+    }
+
+    /** Full coverage and field-level errors. */
+    @Test void linkedRules() {
+        var preset=new Scenarios(Scenarios.DEFAULTS);
+        assertEquals(75,preset.farm(2).copper());
+        assertTrue(Boolean.parseBoolean(preset.values().get("quest.shared")));
+        var table=Scenarios.table(preset.values());
+        for (var job:de.jadventure.world.Gear.Profession.values())
+            for (var q:de.jadventure.world.Craft.Quality.values())
+                assertTrue(table.options().stream().anyMatch(o->o.matches(job,q)));
+        java.util.Map.of("dialogue.letter","farmer","dialogue.help","missing","quest.threshold","2",
+                "recipe.resale","61","recipe.recovery","60","class.mage","sword","loot.chances","1,2").forEach((key,value)->{
+            var fields=new java.util.HashMap<>(preset.values());
+            fields.put(key,value);
+            assertTrue(assertThrows(IllegalArgumentException.class,()->new Scenarios(fields)).getMessage().contains(key));
+        });
+        var changed=new java.util.HashMap<>(preset.values());
+        changed.put("trade.special","poison");
+        assertEquals("poison",new Scenarios(changed).values().get("trade.special"));
+    }
+
+    /** Verify that rejected edits leave the preceding proposal unchanged. */
+    @Test void inheritance() {
+        var studio=new Studio(UUID.randomUUID());
+        for (String id:java.util.List.of("sword","smith","child")) {
+            var result=studio.respond(data("mode","put","id",id,"kind",id.equals("sword")?"ITEM":"NPC",
+                    "base",id.equals("child")?"smith":"","field","power","operation",id.equals("child")?"INHERIT":"SET",
+                    "type","INTEGER","value","5","implementation",id.equals("child")?Studio.SMITH:"",
+                    "parameter","","reference",id.equals("smith")?"sword":""));
+            assertTrue(text(result,"message").contains("geprüft"));
+        }
+        var child=studio.entries.get("child");
+        assertTrue(child.behavior().contains("Vorgabe"));
+        assertTrue(Studio.resolve(child,studio.entries).contains("smith"));
+        assertThrows(IllegalArgumentException.class,()->new Studio.Entry("x","NPC","","name","SET","INTEGER","x","","",""));
+        assertThrows(IllegalArgumentException.class,()->new Studio.Entry("x","NPC","","name","SET","INTEGER","5","Unknown","",""));
+        assertEquals(3,studio.entries.size());
+    }
+}

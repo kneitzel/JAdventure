@@ -71,7 +71,7 @@ public record LevelDefinition(String id, String title, String mapId, MapData map
     public static LevelDefinition meadow(Map<String,ItemSpawn> sites) {
         try (var in = LevelDefinition.class.getResourceAsStream("/meadow-starts.json")) {
             Map<String,Point> starts = Game.JSON.readValue(in, new TypeReference<>() {});
-            return new LevelDefinition("drachenwiese","Drachenwiese","meadow",Game.MEADOW,starts,sites,Map.of());
+            return new LevelDefinition("drachenwiese","Drachenwiese","meadow",Game.meadow(),starts,sites,Map.of());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

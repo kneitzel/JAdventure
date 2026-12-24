@@ -1,0 +1,795 @@
+package org.jadv.client;
+
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import org.jadv.protocol.AccountConnection;
+import org.jadv.protocol.AccountPacket;
+import org.jadv.protocol.Roster;
+import org.jadv.protocol.Race;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.Welcome;
+import org.jadv.protocol.Command;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.jadv.client.Controls.text;
+
+/** Desktop account flow. All controls and state transitions run on the JavaFX thread. */
+public final class Login extends Application {
+    /** Server history contains validated base addresses only. */
+    private final Path history = Path.of(System.getProperty("user.home"),".jadventure","servers.txt");
+    /** Editable endpoint picker. */
+    private final ComboBox<String> servers = new ComboBox<>();
+    /** Private account identifier, never persisted. */
+    private final TextField name = new TextField();
+    /** Current or initial password. */
+    private final PasswordField password = new PasswordField();
+    /** Password replacement. */
+    private final PasswordField replacement = new PasswordField();
+    /** Status or actionable failure. */
+    private final Label status = text("","muted");
+    /** Current form. */
+    private final VBox form = new VBox(10);
+    /** Active transport, read by the shutdown path during a request. */
+    private volatile AccountConnection connection;
+    /** Stops any pending callbacks after closing the application. */
+    private volatile boolean closed;
+    /** Active server address, independent of form edits. */
+    private URI address;
+    /** Active game credential, retained in memory only. */
+    private String token = "";
+
+    /** One outstanding status check or recovery attempt at a time. */
+    private final PauseTransition pulse = new PauseTransition(Duration.seconds(2));
+    /** Upper bound on recovery, independent of a blocked network request. */
+    private final PauseTransition deadline = new PauseTransition(Duration.seconds(30));
+    /** Invalidates old callbacks when the account changes. */
+    private long generation;
+
+    /** Reused main stage. */
+    private Stage window;
+    /** Login and selection container. */
+    private StackPane entrance;
+    /** Present only after server admission. */
+    private PlayScreen game;
+    /** Separate privileged display, never reused on a new login. */
+    private WizardWindow wizard;
+    /** Serialises transitions even across rapid window changes. */
+    private final java.util.concurrent.Executor wizardQueue=java.util.concurrent.Executors
+            .newSingleThreadExecutor(Thread.ofVirtual().factory());
+    /** Bounded input for the current transport only. */
+    private final java.util.ArrayDeque<Command> pending = new java.util.ArrayDeque<>();
+    /** Unconfirmed action retained across transport recovery only. */
+    private String outstandingItem;
+    /** Outstanding local gate intent. */
+    private Roster trip;
+    /** Query this receipt once after automatic resume. */
+    private String receiptQuery;
+
+    /** Created by the JavaFX launcher. */
+    public Login() {}
+
+    @Override public void start(Stage stage) {
+        try {
+            if (Files.exists(history)) servers.getItems().addAll(Files.readAllLines(history).stream().limit(10).toList());
+        } catch (IOException ignored) { /* Optional local history. */ }
+        String last = servers.getItems().isEmpty() ? "ws://127.0.0.1:8787" : servers.getItems().getFirst();
+        servers.setEditable(true);
+        servers.setValue(getParameters().getNamed().getOrDefault("server",last));
+        servers.setMaxWidth(Double.MAX_VALUE);
+        servers.setId("accountServer");
+        name.setId("accountName");
+        password.setId("accountPassword");
+        replacement.setId("accountReplacement");
+        status.setId("accountStatus");
+        status.setWrapText(true);
+        form.getStyleClass().add("entrance");
+        form.setMaxSize(440,Region.USE_PREF_SIZE);
+        form.setAlignment(Pos.CENTER_LEFT);
+        window = stage;
+        entrance = new StackPane(form);
+        var scene = new Scene(entrance,900,720);
+        scene.getStylesheets().add(Login.class.getResource("/game.css").toExternalForm());
+        stage.setTitle("JAdventure · Konto");
+        stage.setMinWidth(480);
+        stage.setMinHeight(650);
+        stage.setScene(scene);
+        entry("");
+        stage.show();
+    }
+
+    /**
+     * @param title form purpose
+     * @param message initial status
+     */
+    private void heading(String title,String message) {
+        form.getChildren().setAll(text("JAdventure","title"),text(title,"gold"));
+        password.clear();
+        replacement.clear();
+        status.setText(message);
+    }
+
+    /**
+     * @param id stable control key
+     * @param label visible action
+     * @param op protocol operation
+     * @param primary whether Enter should invoke the button
+     */
+    private void action(String id,String label,String op,boolean primary) {
+        Button button = new Button(label);
+        button.setId(id);
+        button.setMaxWidth(Double.MAX_VALUE);
+        if (primary) button.getStyleClass().add("primary");
+        button.setDefaultButton(primary);
+        button.setOnAction(event -> submit(op));
+        form.getChildren().add(button);
+    }
+
+    /** @param message reason for returning to sign-in */
+    private void entry(String message) {
+        outstandingItem = receiptQuery = null;
+        disconnect();
+        form.setDisable(false);
+        heading("Anmelden oder registrieren",message);
+        form.getChildren().addAll(text("Serveradresse","muted"),servers,text("Benutzername","muted"),name,
+                text("Passwort · mindestens 12 Zeichen bei Registrierung","muted"),password);
+        action("accountLogin","Anmelden","login",true);
+        action("accountRegister","Neues Konto erstellen","register",false);
+        form.getChildren().add(status);
+    }
+
+    /** Offers explicit takeover before replacing an existing session. */
+    private void offer() {
+        heading("Bereits angemeldet","Eine Übernahme beendet die Steuerung im anderen Fenster.");
+        form.getChildren().add(status);
+        action("accountTake","Sitzung übernehmen","take",false);
+        action("accountCancel","Abbrechen","logout",false);
+    }
+
+    /**
+     * @param reply current server account
+     * @param changed whether a password change just succeeded
+     */
+    private void account(AccountPacket reply,boolean changed) {
+        if (!reply.token().isEmpty()) token = reply.token();
+        if (reply.roster().selected()!=null) { enter(reply.roster()); return; }
+        heading(reply.login(),changed ? "Passwort geändert." : "");
+        var state = text(reply.change() ? "Bitte zuerst das Einmalpasswort ändern." :
+                "Angemeldet","online");
+        state.setId("accountState");
+        state.setWrapText(true);
+        form.getChildren().add(state);
+        if (!reply.change()) command("Figures","Spielfiguren",() -> characters("roster",Roster.EMPTY));
+        form.getChildren().addAll(text("Aktuelles Passwort","muted"),password,
+                text("Neues Passwort · 12 bis 256 Zeichen","muted"),replacement);
+        action("accountChange","Passwort ändern","password",true);
+        action("accountLogout","Abmelden","logout",false);
+        form.getChildren().add(status);
+        watch();
+    }
+
+    /**
+     * @param key control name
+     * @param label visible caption
+     * @param work action on the current form
+     */
+    private void command(String key,String label,Runnable work) {
+        var button = new Button(label);
+        button.setId("account"+key);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(event -> work.run());
+        form.getChildren().add(button);
+    }
+
+    /**
+     * @param op character operation, never automatically repeated
+     * @param request public fields
+     */
+    private void characters(String op,Roster request) {
+        if (form.isDisabled()) return;
+        pulse.stop();
+        long expected = ++generation;
+        form.setDisable(true);
+        var active = connection;
+        Thread.startVirtualThread(() -> {
+            try {
+                var response = active.send(op,request);
+                Platform.runLater(() -> {
+                    if (generation != expected) return;
+                    form.setDisable(false);
+                    switch (response.operation()) {
+                        case "roster" -> {
+                            if ("enter".equals(op)) { enter(response.roster()); return; }
+                            if ("create".equals(op)) {
+                                var created=response.roster().heroes().stream().filter(h->h.name().equals(
+                                        java.text.Normalizer.normalize(request.name().strip(),java.text.Normalizer.Form.NFC))).findFirst();
+                                if (created.isPresent()) {
+                                    characters("enter",Roster.command("","",created.get().id()));
+                                    return;
+                                }
+                            }
+                            if ("prepareDelete".equals(op)) confirmation(response.roster());
+                            else figures(response.roster());
+                        }
+                        case "error" -> status.setText(response.message());
+                        default -> { entry("Sitzung beendet. Bitte erneut anmelden."); return; }
+                    }
+                    watch();
+                });
+            } catch (IOException | RuntimeException failure) {
+                Platform.runLater(() -> {
+                    if (generation == expected) recover("Figurenliste erneut prüfen. ");
+                });
+            }
+        });
+    }
+
+    /** @param roster last confirmed character list */
+    private void figures(Roster roster) {
+        outstandingItem = receiptQuery = null;
+        var heroes = roster.heroes();
+        heading("Spielfiguren · "+heroes.size()+" / "+roster.limit(),heroes.isEmpty() ? "Noch keine Spielfigur." : "");
+        if (!heroes.isEmpty()) {
+            var choices = new ComboBox<String>();
+            choices.setId("accountHeroes");
+            choices.setMaxWidth(Double.MAX_VALUE);
+            for (var hero : heroes) {
+                String race = roster.races().stream().filter(r -> r.id().equals(hero.race()))
+                        .map(Race::label).findFirst().orElse(hero.race());
+                choices.getItems().add(hero.name()+" · "+race);
+                if (hero.id().equals(roster.selected())) {
+                    choices.getSelectionModel().selectLast();
+                    status.setText("Ausgewählt · "+hero.name());
+                }
+            }
+            if (choices.getValue()==null) choices.getSelectionModel().selectFirst();
+            form.getChildren().add(choices);
+            command("Select","Welt betreten",() -> {
+                var hero=heroes.get(choices.getSelectionModel().getSelectedIndex());
+                var enter=Roster.command("","",hero.id());
+                if (hero.vocation().isBlank()) {
+                    heading("Klasse für "+hero.name(),"Dein Besitz bleibt erhalten. Startgaben findest du unter Beute.");
+                    var job=classes();
+                    command("Adopt","Dauerhaft wählen und eintreten",()->characters("enter",enter.choose(job.getValue().key())));
+                    command("Discard","Abbrechen",()->figures(roster));
+                    form.getChildren().add(status);
+                } else characters("enter",enter);
+            });
+            command("Delete","Figur löschen …",() -> characters("prepareDelete",Roster.command("","",
+                    heroes.get(choices.getSelectionModel().getSelectedIndex()).id())));
+        }
+        if (heroes.size()<roster.limit()) command("New","Neue Figur",() -> creation(roster));
+        else status.setText("Alle Plätze belegt.");
+        action("accountBack","Zum Konto","state",false);
+        form.getChildren().add(status);
+    }
+
+    /** @param roster validated identity for the pending deletion */
+    private void confirmation(Roster roster) {
+        var hero=roster.heroes().stream().filter(h -> h.id().equals(roster.selected())).findFirst().orElseThrow();
+        heading("Figur löschen","Die Figur verliert alle Gegenstände und ihre Ausrüstung. Das lässt sich nicht rückgängig machen.");
+        var title=text(hero.name(),"name");
+        title.setWrapText(true);
+        title.setId("accountDeleteName");
+        form.getChildren().addAll(title,status);
+        command("Keep","Abbrechen",() -> characters("roster",Roster.EMPTY));
+        command("Confirm","Endgültig löschen",() -> characters("delete",Roster.command(hero.name(),"",hero.id())));
+    }
+
+    /** @return permanent class selector with a live resource preview */
+    private ComboBox<org.jadv.protocol.Vocation> classes() {
+        var job=new ComboBox<org.jadv.protocol.Vocation>();
+        job.setId("accountClass");
+        job.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(org.jadv.protocol.Vocation v) { return v==null?"":v.name(); }
+            @Override public org.jadv.protocol.Vocation fromString(String value) { throw new UnsupportedOperationException(); }
+        });
+        job.getItems().addAll(org.jadv.protocol.Vocation.HUMAN);
+        var summary=new javafx.scene.control.Label();
+        summary.setId("accountStart");
+        summary.setWrapText(true);
+        job.valueProperty().addListener((o,old,v)->summary.setText(v.summary()+" · "+String.join(" / ",v.paths())));
+        job.getSelectionModel().selectFirst();
+        form.getChildren().addAll(job,summary);
+        return job;
+    }
+
+    /** @param roster current catalogue, restored on cancellation */
+    private void creation(Roster roster) {
+        var races = roster.races().stream().filter(Race::playable).filter(r -> "human".equals(r.model())).toList();
+        heading("Neue Figur",races.isEmpty() ? "Keine spielbare Rasse verfügbar." : "");
+        if (!races.isEmpty()) {
+            var race = new ComboBox<String>();
+            race.setMaxWidth(Double.MAX_VALUE);
+            race.setId("accountRace");
+            races.forEach(r -> race.getItems().add(r.label()));
+            var preview = Controls.portrait("Mensch",java.util.Set.of(),96);
+            preview.setId("accountPreview");
+            var description = text("","muted");
+            description.setWrapText(true);
+            race.setOnAction(event -> description.setText(races.get(race.getSelectionModel().getSelectedIndex()).description()));
+            race.getSelectionModel().selectFirst();
+            description.setText(races.getFirst().description());
+            var field = new TextField();
+            field.setId("accountHeroName");
+            field.setPromptText("Öffentlicher Name · 1 bis 32 Zeichen");
+            var display=new StackPane(preview);
+            form.getChildren().addAll(display,race,description);
+            var job=classes();
+            Runnable dress=()->{
+                var models=new java.util.HashSet<>(java.util.Set.of("chest","legs"));
+                String weapons=switch (job.getValue().key()) {
+                    case "warrior" -> { models.addAll(java.util.Set.of("sword","shield")); yield "Kurzschwert und Schild"; }
+                    case "paladin" -> { models.add("shield"); yield "Streitkolben und Schild"; }
+                    case "mage" -> "Zauberstab";
+                    case "priest" -> "Stab";
+                    default -> "Zwei Dolche";
+                };
+                var figure=Controls.portrait("Mensch",models,96);
+                figure.setId("accountPreview");
+                display.getChildren().setAll(figure);
+                description.setText(races.get(race.getSelectionModel().getSelectedIndex()).description()+" · "+weapons);
+            };
+            job.setOnAction(e->dress.run());
+            race.setOnAction(e->dress.run());
+            dress.run();
+            form.getChildren().add(field);
+            command("Create","Figur erstellen",() -> characters("create",Roster.command(field.getText(),
+                    races.get(race.getSelectionModel().getSelectedIndex()).id(),null).choose(job.getValue().key())));
+        }
+        command("Discard","Abbrechen",() -> figures(roster));
+        form.getChildren().add(status);
+    }
+
+    /** @param roster authoritative selection after entry, takeover or resume */
+    private void enter(Roster roster) {
+        pulse.stop();
+        var hero = roster.heroes().stream().filter(h -> h.id().equals(roster.selected())).findFirst().orElseThrow();
+        var race = roster.races().stream().filter(r -> r.id().equals(hero.race())).findFirst().orElseThrow();
+        boolean large="grenzland".equals(roster.level());
+        String level=large?"grenzland":"drachenwiese";
+        var welcome = new Welcome(Game.VERSION,Game.CONTENT,hero.name(),large?level:"meadow",level,
+                large?"Grenzland":"Drachenwiese",
+                java.util.UUID.nameUUIDFromBytes(level.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                null,Game.ACCOUNT_TYPES);
+        window.setMinWidth(980);
+        window.setMinHeight(690);
+        window.setWidth(Math.max(window.getWidth(),1250));
+        window.setHeight(Math.max(window.getHeight(),780));
+        long expected=++generation;
+        game=new PlayScreen(window,welcome,race,cmd -> {
+            if (cmd.op().equals("move") && !pending.isEmpty() && pending.getLast().op().equals("move")) {
+                pending.removeLast();
+            }
+            if (pending.size()<32) pending.addLast(cmd);
+        },() -> {
+            if (expected!=generation) return;
+            if (trip==null) trip=Roster.EMPTY;
+        },hero.id());
+        game.toast("Ziel anklicken · Dorfschmied ansprechen · Inventar und Klasse im Ansichtsmenü");
+        game.journey=()->{
+            if (trip==null && wizard==null)
+                trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
+            else game.toast("Reise läuft oder Magiermodus aktiv.");
+        };
+        game.group.connect(request -> {
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.social(request);
+                    Platform.runLater(()->{ if (generation==expected) game.group.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.group.answer(null); });
+                }
+            });
+        });
+        game.career.select(hero.vocation());
+        game.career.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.career.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.career.answer(null); });
+                }
+            });
+        };
+        game.loot.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.loot.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.loot.answer(null); });
+                }
+            });
+        };
+        game.market.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.market.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.market.answer(null); });
+                }
+            });
+        };
+        game.trade.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.trade.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.trade.answer(null); });
+                }
+            });
+        };
+        game.workshop.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.workshop.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.workshop.answer(null); });
+                }
+            });
+        };
+        game.story.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.story.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.story.answer(null); });
+                }
+            });
+        };
+        game.journal.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.journal.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.journal.answer(null); });
+                }
+            });
+        };
+        game.fight.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.fight.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.fight.answer(null); });
+                }
+            });
+        };
+        game.skills.channel=request->{
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.skills.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.skills.answer(null); });
+                }
+            });
+        };
+        game.possessions.connect(hero.id(),request -> {
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.belongings(request);
+                    Platform.runLater(()->{ if (generation==expected) game.possessions.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.possessions.answer(null); });
+                }
+            });
+        });
+        game.dialogue=request -> {
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                try {
+                    var reply=active.dialogue(request);
+                    Platform.runLater(()->{ if (generation==expected) game.answer(reply); });
+                } catch (java.io.IOException failure) {
+                    Platform.runLater(()->{ if (generation==expected) game.answer(null); });
+                }
+            });
+        };
+        game.wizard().setOnAction(event -> {
+            if (wizard!=null) wizard.close();
+            else if (expected==generation && game.wizard().isVisible()) {
+                game.wizard().setText("Magiermodus beenden");
+                wizard=new WizardWindow(window,connection,wizardQueue,()->{
+                    wizard=null;
+                    if (game!=null) game.wizard().setText("Magiermodus");
+                });
+            }
+        });
+        poll(expected,new Materials());
+    }
+
+    /**
+     * @param expected current game generation, invalidated on exit or transport loss
+     * @param materials only the current ordinary view's surfaces
+     */
+    private void poll(long expected,Materials materials) {
+        if (expected!=generation) return;
+        var active=connection;
+        String query = receiptQuery;
+        var intent = query == null ? pending.pollFirst() : null;
+        if (intent != null && java.util.Set.of("take","equip","unequip").contains(intent.op()))
+            outstandingItem = intent.requestId();
+        var travel=intent==null && query==null && outstandingItem==null ? trip:null;
+        var camera=game.camera();
+        Thread.startVirtualThread(() -> {
+            try {
+                active.look(camera);
+                var response = travel!=null ? active.send(travel==Roster.EMPTY?"leave":"journey",travel)
+                        : query != null ? active.receipt(query)
+                        : intent == null ? active.send("frame") : active.play(intent);
+                var additions=materials.fetch(active,response.play()==null?null:response.play().patch());
+                Platform.runLater(() -> {
+                    if (expected!=generation) return;
+                    if (travel!=null) {
+                        trip=null;
+                        if (response.operation().equals("roster")) {
+                            if (travel==Roster.EMPTY) {
+                                closeGame();
+                                figures(response.roster());
+                                watch();
+                                return;
+                            }
+                            var lines=game.group.chat.displayed();
+                            closeGame();
+                            enter(response.roster());
+                            if (travel.selected().equals(response.roster().selected())) lines.forEach(game.group.chat::append);
+                            return;
+                        }
+                        game.toast(response.message());
+                        poll(expected,materials);
+                        return;
+                    }
+                    if (response.play()==null) {
+                        entry(response.message().isEmpty() ? "Sitzung beendet." : response.message());
+                        return;
+                    }
+                    game.wizard().setVisible(response.wizard());
+                    if (!response.wizard() && wizard!=null) wizard.close();
+                    additions.forEach(game::material);
+                    game.terrain(response.play().patch());
+                    game.update(response.play().frame());
+                    if (query != null) {
+                        var result = response.play().result();
+                        game.toast(result == null ? "Kein Beleg. Inventar prüfen."
+                                : "Bestätigt · " + result.message() + " · Stand " + result.revision());
+                        receiptQuery = outstandingItem = null;
+                    } else if (outstandingItem != null && outstandingItem.equals(response.play().frame().replyId())) {
+                        outstandingItem = null;
+                    }
+                    pulse.setDuration(Duration.millis(50));
+                    pulse.setOnFinished(event -> poll(expected,materials));
+                    pulse.playFromStart();
+                });
+            } catch (IOException | RuntimeException failure) {
+                Platform.runLater(() -> { if (expected==generation) recover(""); });
+            }
+        });
+    }
+
+    /** Detaches floating windows and drops input before replacing a connection. */
+    private void closeGame() {
+        if (game==null) return;
+        generation++;
+        pulse.stop();
+        pulse.setDuration(Duration.seconds(2));
+        pending.clear();
+        trip=null;
+        if (wizard!=null) wizard.close();
+        game.close();
+        game=null;
+        window.setMinWidth(480);
+        window.setMinHeight(650);
+        window.setTitle("JAdventure · Konto");
+        window.getScene().setRoot(entrance);
+    }
+
+    /** Refreshes authority without resetting a password the player is typing. */
+    private void watch() {
+        pulse.setOnFinished(event -> {
+            AccountConnection active = connection;
+            long expected = generation;
+            Thread.startVirtualThread(() -> {
+                try {
+                    var reply = active.send("state");
+                    Platform.runLater(() -> {
+                        if (expected != generation) return;
+                        if ("account".equals(reply.operation())) watch();
+                        else entry("Sitzung beendet. Bitte erneut anmelden.");
+                    });
+                } catch (IOException | RuntimeException failure) {
+                    Platform.runLater(() -> {
+                        if (expected == generation) recover("");
+                    });
+                }
+            });
+        });
+        pulse.playFromStart();
+    }
+
+    /** @param warning uncertain outcome of a pending action */
+    private void recover(String warning) {
+        receiptQuery = outstandingItem;
+        closeGame();
+        generation++;
+        pulse.stop();
+        connection.close();
+        connection = null;
+        password.clear();
+        replacement.clear();
+        form.setDisable(true);
+        status.setText(warning+"Verbindung unterbrochen. Wiederanschluss für bis zu 30 Sekunden …");
+        deadline.setOnFinished(event -> entry(warning+"Frist abgelaufen. Bitte erneut anmelden."));
+        deadline.playFromStart();
+        retry(warning);
+    }
+
+    /** @param warning message to retain after reconnecting */
+    private void retry(String warning) {
+        pulse.setOnFinished(event -> {
+            long expected = generation;
+            String previous = token;
+            URI endpoint = address;
+            Thread.startVirtualThread(() -> {
+                AccountConnection candidate = null;
+                try {
+                    candidate = new AccountConnection(endpoint);
+                    if (!"ready".equals(candidate.send("hello").operation())) throw new IOException();
+                    var reply = candidate.send("resume","","","",previous);
+                    AccountConnection resumed = candidate;
+                    Platform.runLater(() -> {
+                        if (generation != expected) { resumed.close(); return; }
+                        deadline.stop();
+                        connection = resumed;
+                        if ("account".equals(reply.operation()) && !reply.token().isEmpty()) {
+                            account(reply,false);
+                            form.setDisable(false);
+                            status.setText(warning+"Verbindung wiederhergestellt.");
+                        } else entry(warning+"Sitzung beendet. Bitte erneut anmelden.");
+                    });
+                } catch (IOException | RuntimeException unavailable) {
+                    if (candidate != null) candidate.close();
+                    Platform.runLater(() -> {
+                        if (generation == expected) retry(warning);
+                    });
+                }
+            });
+        });
+        pulse.playFromStart();
+    }
+
+    /** @param op requested action */
+    private void submit(String op) {
+        if (form.isDisabled()) return;
+        pulse.stop();
+        generation++;
+        String login = name.getText();
+        String current = password.getText();
+        String next = replacement.getText();
+        String endpoint = servers.getEditor().getText().strip();
+        password.clear();
+        replacement.clear();
+        status.setText("Verbindung wird geprüft …");
+        form.setDisable(true);
+        Thread.startVirtualThread(() -> {
+            try {
+                boolean entering = op.equals("login") || op.equals("register");
+                if (entering) {
+                    try {
+                        address = AccountConnection.endpoint(endpoint);
+                    } catch (IllegalArgumentException invalid) {
+                        throw new IOException(invalid.getMessage());
+                    }
+                    connection = new AccountConnection(address);
+                    if (closed) { connection.close(); return; }
+                    var hello = connection.send("hello");
+                    if (!"ready".equals(hello.operation())) {
+                        throw new IOException("Protokollversion nicht unterstützt.");
+                    }
+                    if (op.equals("register") && !hello.registration()) {
+                        throw new IOException("Registrierung geschlossen.");
+                    }
+                }
+                var answer = connection.send(op,entering?login:"",current,next,"");
+                Platform.runLater(() -> result(op,answer));
+            } catch (IOException | RuntimeException failure) {
+                String message = failure instanceof IOException ? failure.getMessage()
+                        : "Server nicht erreichbar. Adresse und Zertifikat prüfen.";
+                Platform.runLater(() -> {
+                    if (closed) return;
+                    if (op.equals("password")) recover("Passwortwechsel unbestätigt. ");
+                    else entry(message);
+                });
+            }
+        });
+    }
+
+    /**
+     * @param op original action
+     * @param reply correlated server response
+     */
+    private void result(String op,AccountPacket reply) {
+        if (closed) return;
+        form.setDisable(false);
+        switch (reply.operation()) {
+            case "registered" -> { remember(); entry("Konto erstellt. Bitte anmelden."); }
+            case "offer" -> offer();
+            case "account" -> { account(reply,op.equals("password")); remember(); }
+            case "signedOut" -> entry("Abgemeldet.");
+            case "error" -> {
+                if (token.isEmpty()) entry(reply.message());
+                else { status.setText(reply.message()); watch(); }
+            }
+            default -> entry("Bitte erneut anmelden.");
+        }
+    }
+
+    /** Maintains a bounded, most recently used list without user or credential data. */
+    private void remember() {
+        var list = new ArrayList<>(servers.getItems());
+        list.remove(address.toString());
+        list.addFirst(address.toString());
+        List<String> recent = list.stream().limit(10).toList();
+        servers.getItems().setAll(recent);
+        servers.setValue(recent.getFirst());
+        try {
+            Files.createDirectories(history.getParent());
+            Files.write(history,recent);
+        } catch (IOException failure) {
+            status.setText("Serverliste konnte nicht gespeichert werden.");
+        }
+    }
+
+    /** Drops the transport without reusing credentials for a different endpoint. */
+    private void disconnect() {
+        closeGame();
+        generation++;
+        pulse.stop();
+        deadline.stop();
+        token = "";
+        if (connection != null) connection.close();
+        connection = null;
+    }
+
+    @Override public void stop() {
+        closed = true;
+        disconnect();
+    }
+}

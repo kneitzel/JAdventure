@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory() as tmp:
             shutil.copyfile(p,dest)
     check = (sys.executable,'scripts/check-rights.py')
     run('git','init','-q')
+    # Compare the reviewed wrapper bytes even when the host normalises CRLF on add.
+    run('git','config','--local','core.autocrlf','false')
     run(*check,'inputs')
     if sys.platform == 'darwin':
         wrong = work/'other-jdk'

@@ -1,0 +1,177 @@
+package de.jadventure.world;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.jadv.protocol.Command;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.Hero;
+import org.jadv.protocol.Point;
+import org.jadv.protocol.Race;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Per-observer stealth, ammunition and release boundaries. */
+@Tag("JADV-107")
+final class RogueTest {
+    /** Test owner. */
+    private final UUID id=UUID.randomUUID();
+    /** Full simulation geometry. */
+    private final ChunkMap map=new ChunkMap(256,20,(x,y)->'g');
+    /** In-memory durable state. */
+    private ItemStock stock;
+    /** Number of physical consumption commits. */
+    private int writes;
+    /** Simulate refused storage. */
+    private boolean reject;
+    /** Human starting profile. */
+    private final List<Integer> stats=List.of(10,16,10,10,7,7);
+    /** Test map with an identified standing target. */
+    private final Party party=new Party(Clock.systemUTC(),new Party.Store() {
+        @Override public ItemStock load() { return stock; }
+        @Override public boolean commit(ItemStock value,UUID key,String request) {
+            if (reject) throw new IllegalStateException("write");
+            stock=value;
+            writes++;
+            return true;
+        }
+        @Override public boolean smith() { return true; }
+        @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+    },"grenzland",map,new Point(16.2,15),new Point(90,15));
+
+    /** Created by JUnit. */
+    RogueTest() {}
+
+    /** @param type template
+     * @param count stack count, zero for single equipment
+     * @param slot optional hand
+     * @return equipped item */
+    private ItemInstance item(String type,int count,String slot) {
+        return new ItemInstance(UUID.randomUUID().toString(),type,null,null,id.toString(),true,
+                count==0?null:new Packing.Lot(1,count,"standard"),slot);
+    }
+
+    /** @param path trained path
+     * @param pieces initial equipment
+     * @return private target */
+    private String enter(String path,ItemInstance... pieces) {
+        var all=new java.util.HashMap<String,ItemInstance>();
+        for (var item:pieces) all.put(item.id(),item);
+        stock=new ItemStock(Map.of(),all,Map.of());
+        party.enter(new Hero(id,"Alva","human","rogue"),new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        party.train(id,"ROGUE",50,path,stats);
+        party.abilities(id).physical(false);
+        party.rolls=new java.util.Random(23);
+        return Long.toString(party.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow().reference());
+    }
+
+    /** @param count ticks */
+    private void run(int count) { for (int i=0;i<count;i++) party.tick(); }
+
+    /** Reserved last arrow stays until confirmed release, even if a defence stops damage. */
+    @Test void arrows() {
+        var ammo=item("arrow",2,null);
+        var ref=enter("Waldläufer",item("bow",0,null),ammo);
+        var book=party.abilities(id);
+        party.technique(id,UUID.randomUUID(),"Gezielter Schuss",ref,"",false);
+        run(19);
+        assertEquals(75000,book.available("Energie"));
+        assertEquals(100000,book.amount("Energie"));
+        assertEquals(0,writes);
+        party.command(id,new Command("cancel","stop","",0,0));
+        run(1);
+        assertEquals(100000,book.available("Energie"));
+        party.technique(id,UUID.randomUUID(),"Gezielter Schuss",ref,"",false);
+        run(20);
+        assertEquals(1,stock.pieces().get(ammo.id()).units());
+        var enemy=party.credits.getFirst().target();
+        enemy.defence=new Damage.Defence(new Damage.Chances(0,0,0),0,0,0,java.util.Set.of("slash"),List.of(),0,0);
+        var key=UUID.randomUUID();
+        party.technique(id,key,"Gezielter Schuss",ref,"",false);
+        run(20);
+        assertEquals(2,writes);
+        assertEquals(50000,book.amount("Energie"));
+        assertEquals(1000,book.amount("Kombopunkte"));
+        assertFalse(stock.pieces().containsKey(ammo.id()));
+        assertEquals("Bereits ausgeführt",party.technique(id,key,"Gezielter Schuss",ref,"",false));
+        assertThrows(IllegalArgumentException.class,()->party.technique(id,UUID.randomUUID(),"Gezielter Schuss",ref,"",false));
+    }
+
+    /** A storage refusal yields no shot and no cost. */
+    @Test void failure() {
+        var ammo=item("arrow",1,null);
+        var ref=enter("Waldläufer",item("bow",0,null),ammo);
+        reject=true;
+        party.technique(id,UUID.randomUUID(),"Gezielter Schuss",ref,"",false);
+        run(20);
+        assertEquals(100000,party.abilities(id).available("Energie"));
+        assertTrue(party.credits.isEmpty());
+        assertTrue(stock.pieces().containsKey(ammo.id()));
+    }
+
+    /** A finishing reservation belongs to the actor. No positional bonus when overlapping. */
+    @Test void combo() {
+        var ref=enter("Duellant",item("dagger",0,"main"),item("dagger",0,"off"));
+        var book=party.abilities(id);
+        party.technique(id,UUID.randomUUID(),"Schneller Schnitt",ref,"",false);
+        run(1);
+        assertEquals(1000,book.amount("Kombopunkte"));
+        book.adjust("Kombopunkte",5000,0);
+        party.intervene("relocate","dragon",new Point(19,15),"",change->{});
+        var dragon=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        party.command(id,new Command("once","live",Long.toString(dragon.reference()),0,0));
+        assertEquals(5000,book.available("Kombopunkte"));
+        party.command(id,new Command("cancel","stop2","",0,0));
+        party.technique(id,UUID.randomUUID(),"Abschlussstoß",ref,"",false);
+        assertEquals(0,book.available("Kombopunkte"));
+        party.command(id,new Command("cancel","stop","",0,0));
+        assertEquals(5000,book.available("Kombopunkte"));
+        assertEquals(0,new Abilities(book.save(0,false),1000).amount("Kombopunkte"));
+        book.step(1000,true);
+        assertEquals(5000,book.amount("Kombopunkte"));
+        book.step(1050,false);
+        assertEquals(0,book.amount("Kombopunkte"));
+        var a=new Body(map,"Alpha",new Point(1,1),.3);
+        var b=new Body(map,"Beta",a.position,.3);
+        assertFalse(Rogue.rear(a,b));
+        a.heading=0;
+        b.position=new Point(1,2);
+        assertTrue(Rogue.rear(a,b));
+    }
+
+    /** A periodic wound never spends a second coating charge. */
+    @Test void poison() {
+        var craft=new Craft.State("Messer",Craft.Quality.POOR,1,0,100,100,-1,Craft.Clock.REAL,0,
+                new Craft.Binding(Craft.Trigger.ACQUIRE,Craft.Target.CHARACTER,id),Craft.Extraction.SMITH,Map.of());
+        var blade=item("dagger",0,"main").crafted(craft.coat(new Craft.Coating(20,Long.MAX_VALUE)));
+        String ref=enter("Assassine",blade);
+        party.technique(id,UUID.randomUUID(),"Schneller Schnitt",ref,"",false);
+        run(41);
+        assertEquals(19,stock.pieces().get(blade.id()).craft().coating().charges());
+        assertEquals(1,writes);
+    }
+
+    /** Two observers receive different data without publishing a detection list. */
+    @Test void stealth() {
+        var ref=enter("Assassine",item("dagger",0,"main"));
+        var near=new Hero(UUID.randomUUID(),"Ida","human");
+        var far=new Hero(UUID.randomUUID(),"Beta","human");
+        var race=new Race("human","Mensch","",180,43,100,100,"human",true);
+        party.enter(near,race,new Party.Location("grenzland",new Point(17,15)));
+        party.enter(far,race,new Party.Location("grenzland",new Point(35,15)));
+        party.technique(id,UUID.randomUUID(),"Schleichen","","",false);
+        run(1);
+        assertTrue(party.view(near.id()).actors().stream().anyMatch(a->a.name().equals("Alva")));
+        assertFalse(party.view(far.id()).actors().stream().anyMatch(a->a.name().equals("Alva")));
+        assertTrue(party.detects(new Npc(map,"Tor",new Point(17,15),.3),id));
+        assertFalse(party.detects(new Npc(map,"Turm",new Point(35,15),.3),id));
+        assertFalse(party.posture(id).contains("Beta"));
+        party.technique(id,UUID.randomUUID(),"Hinterhalt",ref,"",false);
+        run(1);
+        assertEquals(100000,party.abilities(id).available("Energie"));
+        assertTrue(party.credits.isEmpty());
+    }
+}

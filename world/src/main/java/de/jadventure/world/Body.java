@@ -1,7 +1,7 @@
 package de.jadventure.world;
 
 import org.jadv.protocol.Actor;
-import org.jadv.protocol.MapData;
+import org.jadv.protocol.Terrain;
 import org.jadv.protocol.Obstacle;
 import org.jadv.protocol.Point;
 
@@ -17,7 +17,7 @@ class Body {
     /** Server steps per second. */
     static final int HZ = 20;
     /** Current level collision geometry, including hidden barriers. */
-    final MapData geometry;
+    final Terrain geometry;
     /** Profile or dragon name. */
     final String name;
     /** Collision radius, unchanged in flight or combat. */
@@ -31,7 +31,58 @@ class Body {
     /** Remaining waypoints. */
     Deque<Point> path = new ArrayDeque<>();
     /** Heading in degrees, clockwise from north. */
-    private double heading = 20;
+    double heading = 20;
+    /** Elevation of the lower boundary. */
+    double altitude;
+    /** Height of the target volume. */
+    double height=1.8;
+    /** Resources are shared by NPCs and player characters. */
+    /** Runtime class state of this incarnation. */
+    final Training training=new Training(this);
+    /** Current balances. */
+    Abilities book=new Abilities(10,10,10,10);
+    /** Active absorption effects. */
+    final java.util.List<Settlement.Ward> wards=new java.util.ArrayList<>();
+    /** Active personal guards. */
+    final java.util.List<Settlement.Link> links=new java.util.ArrayList<>();
+    /** Reflection fraction in basis points. */
+    int reflect;
+    /** Drain fraction in basis points. */
+    int drain;
+    /** Single-use prevention. */
+    boolean rescue;
+
+    /** @return single participant responsible for rewards */
+    Body responsible() { return this instanceof Spells.Spirit spirit?spirit.owner:this; }
+
+    /** @return whether ordinary actions are permitted */
+    boolean alive() { return book.amount("Leben")>0; }
+
+    /** Temporary protection refreshed by the instance. */
+    boolean shielded;
+    /** Outgoing multiplier, basis points. */
+    int power=10000;
+
+    /** Personal mitigation before any external protection. */
+    Damage.Defence defence=new Damage.Defence(new Damage.Chances(0,0,0),0,0,0,Set.of(),java.util.List.of(),0,0);
+
+    /** @param attacker source of an incoming strike
+     * @return whether the source is strictly behind this body */
+    boolean behind(Body attacker) {
+        double headingRadians=Math.toRadians(heading);
+        return (attacker.position.x()-position.x())*Math.sin(headingRadians)
+                -(attacker.position.y()-position.y())*Math.cos(headingRadians)<-1e-10;
+    }
+
+    /** Authenticated identity for a player body only. */
+    java.util.UUID hero;
+    /** Opponents and stance. */
+    final Combat combat=new Combat();
+
+    /** Independent spell preparation. */
+    final Spells spells=new Spells(this);
+    /** Weapon channel independent of locomotion. */
+    final Actions actions=new Actions(this);
     /** Current animation identifier. */
     private String action = "idle";
     /** Tick on which this animation started. */
@@ -44,7 +95,7 @@ class Body {
      * @param position valid initial location
      * @param radius ground footprint radius
      */
-    Body(MapData terrain, String name, Point position, double radius) {
+    Body(Terrain terrain, String name, Point position, double radius) {
         this.geometry = terrain;
         this.name = name;
         this.radius = radius;
@@ -71,7 +122,7 @@ class Body {
      * @return detached network snapshot
      */
     Actor view(long tick, Set<String> equipped) {
-        return new Actor(name, position.x(), position.y(), heading, action,
+        return new Actor(name, position.x(), position.y(), heading, alive()?action:"dead",
                 (tick - started) / (double) HZ, Set.copyOf(equipped), target);
     }
 
@@ -96,6 +147,8 @@ class Body {
         Point next = path.getFirst();
         double dx = next.x() - position.x();
         double dy = next.y() - position.y();
+        var surface=geometry.type(geometry.cell(position.x(),position.y()));
+        if (surface!=null) speed*=surface.speed()/100.0;
         double fraction = Math.min(1, speed / HZ / distance(position, next));
         Point end = fraction == 1 ? next : new Point(position.x() + dx * fraction, position.y() + dy * fraction);
         if (!navigation(actors).canMove(position, end)) return false;

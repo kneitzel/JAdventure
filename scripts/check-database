@@ -1,0 +1,58 @@
+#!/bin/bash
+# Run from the checkout. Never use an existing cluster or exported game credentials.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for tool in initdb pg_ctl createdb; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
+umask 077
+dir=$(mktemp -d /tmp/jadv-db.XXXXXXXX)
+cleanup() {
+    if [[ -f "$dir/data/postmaster.pid" ]]; then
+        pg_ctl -D "$dir/data" -m fast -w stop || return 1
+    fi
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+export JADV_TEST_PG_PORT=$(python3 -c 'import socket
+with socket.socket() as s:
+    s.bind(("127.0.0.1",0))
+    print(s.getsockname()[1])')
+export JADV_TEST_PG_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
+printf '%s\n' "$JADV_TEST_PG_PASSWORD" > "$dir/password"
+initdb -D "$dir/data" -U jadv --auth-local=trust --auth-host=scram-sha-256 \
+    --pwfile="$dir/password" --locale=C -E UTF8 >/dev/null
+pg_ctl -D "$dir/data" -l "$dir/log" -o "-h 127.0.0.1 -k $dir -p $JADV_TEST_PG_PORT" -w start
+createdb -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv jadv_test
+if [[ "${1:-}" = --stories ]]; then
+    export JADV_TEST_STORY_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest="StoryTest,${2:-ConditionsTest}" -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --economy ]]; then
+    export JADV_TEST_ECONOMY_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest="EconomyTest,${2:-PricesTest}" -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --roleplay ]]; then
+    export JADV_TEST_ROLEPLAY_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest="RolePlayTest,${2:-GearTest,PackingTest}" -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --rpg-load || "${1:-}" = --exchange || "${1:-}" = --recovery || "${1:-}" = --logins ]]; then
+    . .mvn/temurin.sh
+    python3 -B scripts/check-accounts.py --postgres "$1"
+    exit 0
+fi
+if [[ "${1:-}" = --frontier ]]; then
+    . .mvn/temurin.sh
+    python3 scripts/check-accounts.py --postgres --frontier --wizard
+    exit 0
+fi
+if [[ "${1:-}" = --accounts ]]; then
+    . .mvn/temurin.sh
+    python3 scripts/check-accounts.py --postgres --sessions
+    exit 0
+fi
+./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am -Dit.test=DatabaseIT verify

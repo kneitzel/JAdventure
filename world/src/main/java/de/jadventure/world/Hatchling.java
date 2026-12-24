@@ -65,8 +65,9 @@ final class Hatchling extends Body {
     private void chooseGoal(Collection<Body> actors) {
         Navigation navigation = navigation(actors);
         target = null;
-        double marginX = geometry.rows().isEmpty() ? 7 : Game.DRAGON_RADIUS;
-        double marginY = geometry.rows().isEmpty() ? 5 : Game.DRAGON_RADIUS;
+        boolean original=geometry instanceof org.jadv.protocol.MapData map && map.rows().isEmpty();
+        double marginX = original ? 7 : Game.DRAGON_RADIUS;
+        double marginY = original ? 5 : Game.DRAGON_RADIUS;
         for (int attempt = 0; attempt < 36; attempt++) {
             double angle = random.nextDouble() * Math.TAU;
             double length = random.nextDouble(2, 9);

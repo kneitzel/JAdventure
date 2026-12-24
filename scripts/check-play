@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 . .mvn/temurin.sh
 dest=$(mktemp -d "$PWD/client/target/play-XXXXXX")
 echo "Nachweise in $dest"
+mkdir "$dest/home"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Duser.home=\"$dest/home\""
 port=${JADV_TEST_PORT:-18787}
 url="ws://127.0.0.1:$port"
 host=""
@@ -30,7 +32,30 @@ for i in {1..100}; do
 done
 grep -q 'Listening on:' "$dest/server.log" || { cat "$dest/server.log"; exit 1; }
 app=${JADV_TEST_APP:-client/target/app/JAdventure.app}
-"$app/Contents/MacOS/JAdventure" --server="$url" --player=Mira > "$dest/mira.log" 2>&1 &
+# Only the disposable copy contains the test wrapper. It invokes Launcher with the original arguments.
+copy="$dest/Mira.app"
+ditto "$app" "$copy"
+mkdir -p "$copy/Contents/app/peer/org/jadv/client"
+cp client/target/test-classes/org/jadv/client/{PeerCheck,FxFailure}.class "$copy/Contents/app/peer/org/jadv/client/"
+sed -i '' 's/^app.mainclass=org.jadv.client.Launcher$/app.mainclass=org.jadv.client.PeerCheck\napp.classpath=$APPDIR\/peer/' "$copy/Contents/app/JAdventure.cfg"
+JADV_TEST_FINISH="$dest/finish" "$copy/Contents/MacOS/JAdventure" --server="$url" --player=Mira > "$dest/mira.log" 2>&1 &
 peer=$!
-java --module-path client/target/fx-modules --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics \
-    -cp 'client/target/test-classes:client/target/classes:client/target/image-input/*' org.jadv.client.PlayCheck "$dest" "$url"
+java --module-path client/target/fx-modules --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics,ALL-UNNAMED \
+    -cp 'client/target/test-classes:client/target/classes:client/target/image-input/*' org.jadv.client.PlayCheck "$dest" "$url" 2>&1 | tee "$dest/robin.log"
+
+# Never count a native failure or premature exit as a successful two-window check.
+touch "$dest/finish"
+for i in {1..150}; do
+    if ! kill -0 "$peer" 2>/dev/null; then break; fi
+    sleep .1
+done
+if kill -0 "$peer" 2>/dev/null; then echo 'Peer did not exit'; exit 1; fi
+result=0
+wait "$peer" || result=$?
+peer=""
+if [[ "$result" != 0 ]] || ! grep -q '^OK: peer returned to profile selection' "$dest/mira.log"; then
+    tail -25 "$dest/mira.log"
+    exit 1
+fi
+if grep -E 'Exception in thread|fatal error has been detected' "$dest/robin.log" "$dest/mira.log"; then exit 1; fi
+echo 'OK: second client closed normally'

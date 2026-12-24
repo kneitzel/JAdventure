@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JAdventure · Konto</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><a href="/">JAdventure</a><span>Kontoverwaltung</span></header>
+<main>
+{#if message}<p role="status">{message}</p>{/if}
+{#if panel}
+<section class="wide">
+<a href="/">Mein Konto</a>
+<h1>Benutzerverwaltung</h1>
+<h2>Serverbetrieb</h2>
+<pre id="metrics">{metrics}</pre>
+<p>Summen seit dem Start. Zeiten für die letzten 6000 Messungen in Millisekunden.</p>
+<details><summary>Belege und Korrekturen</summary>
+<p>Nur mit Anlass. Zugriffe werden protokolliert. Keine Kontodaten oder Chattexte als Grund eingeben.</p>
+<form action="/admin/evidence" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<label>Figur (UUID)<input name="hero" required></label>
+<label>Sieg (UUID)<input name="attempt" required></label>
+<label>Anlass<input name="reason" minlength="5" maxlength="160" required></label>
+<label>Bestätigung aus Vorschau (für Vorschau leer lassen)<input name="approval"></label>
+<button>Vorschau oder bestätigte Kupferkorrektur</button></form>
+<form action="/admin/chat" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<label>Anlass<input name="reason" required maxlength="240"></label>
+<label>Von (UTC-Millisekunden)<input type="number" name="from" required></label>
+<label>Bis exklusiv (höchstens 24 Stunden)<input type="number" name="until" required></label>
+<button>Chatbelege prüfen</button></form></details>
+<form action="/admin/stop" method="post" class="row">
+<input type="hidden" name="csrf" value="{csrf}">
+<label><input name="confirm" type="checkbox" value="stop" required> Alle Spieler trennen</label>
+<button>Speichern und Server beenden</button></form>
+<form action="/admin/registration" method="post" class="row">
+<input type="hidden" name="csrf" value="{csrf}">
+<strong>Registrierung {#if registration}offen{#else}geschlossen{/if}</strong>
+<button name="enabled" value="{#if registration}false{#else}true{/if}">{#if registration}Registrierung schließen{#else}Registrierung öffnen{/if}</button>
+</form>
+<form action="/admin/create" method="post" class="row">
+<input type="hidden" name="csrf" value="{csrf}">
+<label>Neuer Benutzername<input name="login" maxlength="128" required></label>
+<button>Konto anlegen</button></form>
+<form action="/admin" method="get" class="row">
+<label>Konten durchsuchen<input name="q" value="{query}" type="search"></label>
+<button>Suchen</button><a href="/admin">Alle anzeigen</a></form>
+{#for account in users}
+<article>
+<h2>{account.name}</h2>
+<form action="/admin/flags" method="post" class="row">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="id" value="{account.id}">
+<label><input name="active" type="checkbox" {#if account.active}checked{/if}> Aktiv</label>
+<label><input name="admin" type="checkbox" {#if account.operator}checked{/if}> Admin</label>
+<label><input name="wizard" type="checkbox" {#if account.wizard}checked{/if}> Magier</label>
+<button>Speichern</button>
+</form>
+<details><summary>Passwort zurücksetzen</summary>
+<form action="/admin/reset" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="id" value="{account.id}">
+<button class="secondary">Sitzungen beenden und Einmalpasswort erzeugen</button></form>
+</details>
+<h3>Figuren</h3>
+{#for hero in account.heroes}<p>{hero}</p>{#else}<p>Keine Figuren</p>{/for}
+<h3>Sitzungen</h3>
+{#for session in account.sessions}
+<form action="/admin/end" method="post" class="row">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="id" value="{session.id}">
+<span>{session.channel}</span><button class="secondary">Sitzung beenden</button>
+</form>
+{#else}<p>Keine aktiven Sitzungen</p>{/for}
+</article>
+{#else}<p>Keine passenden Konten</p>{/for}
+</section>
+{#else}
+{#if signed}
+<section>
+<h1>{login}</h1>
+{#if operator}<a href="/admin">Benutzerverwaltung</a>{/if}
+{#if change}<p>Bitte zuerst das Einmalpasswort ersetzen.</p>{/if}
+<form action="/password" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<label>Aktuelles Passwort<input type="password" name="old" autocomplete="current-password" required></label>
+<label>Neues Passwort<input type="password" name="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+<button>Passwort ändern</button>
+</form>
+<form action="/logout" method="post"><input type="hidden" name="csrf" value="{csrf}"><button class="secondary">Abmelden</button></form>
+</section>
+{#else}
+<section>
+<h1>{#if signup}Konto erstellen{#else}Anmelden{/if}</h1>
+<form action="{#if signup}/register{#else}/login{/if}" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<label>Benutzername<input name="login" maxlength="128" autocomplete="username" required></label>
+<label>Passwort<input type="password" name="password" maxlength="256" autocomplete="{#if signup}new-password{#else}current-password{/if}" required></label>
+{#if signup}<small>12 bis 256 Zeichen. Eine E-Mail-Adresse ist nicht erforderlich.</small>{/if}
+<button>{#if signup}Registrieren{#else}Anmelden{/if}</button>
+</form>
+{#if signup}<a href="/">Zur Anmeldung</a>{#else}
+{#if registration}<a href="/register">Neues Konto erstellen</a>{#else}<p>Registrierung geschlossen.</p>{/if}
+{/if}
+</section>
+{/if}
+{/if}
+</main>
+</body></html>

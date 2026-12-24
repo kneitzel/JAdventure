@@ -2,9 +2,23 @@
 
 # JAdventure · Drachenwiese
 
-Zwei Spieler, fünf gemeinsame Fundstücke und ein Drache, der dir sogar im Flug den Weg versperrt. Ein lokaler Java-Server entscheidet, wem der Schild gehört. Jedes JavaFX-Fenster zeichnet seine eigene 3D-Ansicht.
+**Dein erstes Abenteuer.** Wähle eine feste Klasse, triff den Bauern und entscheide dich für deinen Weg durch die gemeinsame Wiese. [Dorfweg](docs/USER_GUIDE_de.md#erste-schritte-im-dorf) · [Nachweise und Grenzen](docs/VERIFICATION_de.md#grenzen) · [Lokale Gesamtabnahme](docs/ACCEPTANCE_de.md#p129-lokale-gesamtabnahme)
 
-**Du möchtest das Spiel prüfen?** Beginne mit den [elf Prüffällen](docs/ACCEPTANCE_de.md). Für den Zweihänder springe direkt zu [P5](docs/ACCEPTANCE_de.md#p5-ausrüstung-und-wiedereintritt) und vergleiche die beiden Fenster. Die [Entscheidungen und Annahmen](docs/ASSUMPTIONS_de.md) trennen vereinbarte Regeln von technischen Festlegungen.
+Im Kontospiel bestimmt der Server die Sicht, merkt sich Erkundungen und erlaubt gemeinsame Starts. Öffne mit Magierrecht den [Magiermodus](docs/USER_GUIDE_de.md#magiermodus) für den Online-Editor, Geländeversionen und die [Bildvorgaben](docs/RIGHTS_de.md).
+
+In der Wiese lassen sich über **Ansicht** die [Werkzeugfenster anordnen](docs/USER_GUIDE_de.md#werkzeuge-anordnen). Die bisherigen Bilder zeigen die ältere feste Leiste.
+
+Für einen privaten Test den [Kontoserver](docs/OPERATIONS_de.md#datenbankprofile) im Terminal starten und auf `http://127.0.0.1:8788/` das Einmalpasswort ändern. [Gesamtabnahme](docs/ACCEPTANCE_de.md#p31-kontowelt).
+
+Für den Serverbetrieb siehe [Überwachung und Wiederherstellung](docs/OPERATIONS_de.md#überwachung-und-wiederherstellung), [lokale Grenzen](docs/VERIFICATION_de.md#grenzen) und [Gesamtabnahme](docs/ACCEPTANCE_de.md#p61-lokaler-betrieb).
+
+App direkt für die [Kontoanmeldung](docs/USER_GUIDE_de.md#konto-im-spielclient) öffnen. Für die lokale Wiese `Spielen.command` verwenden.
+
+Betreiber können [Datenbankspeicher vorbereiten](docs/OPERATIONS_de.md#datenbankprofile). Wähle **Spielfiguren → Neue Figur**, danach **Welt betreten**. Figur, Position und Ausrüstung gehören zu diesem Server. Die beiden lokalen Testprofile nutzen getrennte Dateien.
+
+**Lokale Wiese.** Zwei Spieler, fünf gemeinsame Fundstücke und ein Drache, der dir sogar im Flug den Weg versperrt. Ein lokaler Java-Server entscheidet, wem der Schild gehört. Jedes JavaFX-Fenster zeichnet seine eigene 3D-Ansicht.
+
+**Du möchtest das Spiel prüfen?** Beginne mit den [Spiel- und Kontoprüfungen](docs/ACCEPTANCE_de.md). Für den Zweihänder springe direkt zu [P5](docs/ACCEPTANCE_de.md#p5-ausrüstung-und-wiedereintritt) und vergleiche die beiden Fenster. Die [Entscheidungen und Annahmen](docs/ASSUMPTIONS_de.md) trennen vereinbarte Regeln von technischen Festlegungen.
 
 ![Robin und Mira mit den fünf Fundstücken und dem Drachen](docs/images/drachenwiese.png)
 

@@ -1,0 +1,92 @@
+package org.jadv.client;
+
+import de.neitzel.fx.docking.*;
+import javafx.application.Application;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuBar;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+/** JADV-44. Runs each layout scenario in a fresh JavaFX process with a shared disposable home. */
+public final class LayoutCheck extends Application {
+    /** Created by the JavaFX launcher. */
+    public LayoutCheck() {}
+
+    /** @param args one of save, restore, reset or corrupt */
+    public static void main(String[] args) { launch(args); }
+
+    /**
+     * @param stage disposable game window
+     * @throws Exception if a snapshot or window is incorrect
+     */
+    @Override public void start(Stage stage) throws Exception {
+        var mode = getParameters().getRaw().getFirst();
+        stage.setScene(new Scene(new StackPane(),1200,750));
+        stage.show();
+        var messages = new ArrayList<String>();
+        var workspace = new GameWorkspace(stage,new Label("Map"),stage::close,messages::add);
+        workspace.tool("character","Character",new Label("Character"),"gear",true);
+        workspace.tool("equipment","Equipment",new Label("Equipment"),"gear",true);
+        workspace.tool("inventory","Inventory",new Label("Inventory"),"bag",true);
+        workspace.tool("events","Events",new Label("Events"),"bottom",false);
+        workspace.start();
+        var manager = (DockingManager)stage.getScene().lookup("#gameDocks").getUserData();
+        var bag = new DockableId("inventory");
+        var gear = new DockableId("equipment");
+        var character = new DockableId("character");
+        var events = new DockableId("events");
+        var view = ((MenuBar)stage.getScene().lookup("#gameMenu")).getMenus().getLast();
+        if (mode.equals("corrupt") == messages.isEmpty()) throw new AssertionError(messages);
+        if (mode.equals("save")) {
+            view.getItems().stream().filter(i -> "view-events".equals(i.getId())).findFirst().orElseThrow().fire();
+            manager.requestTabClose(character);
+            if (!(manager.move(events,DockTarget.group(new DockGroupId("gear"))) instanceof ActionResult.Applied)
+                    || !(manager.move(bag,DockTarget.floating()) instanceof ActionResult.Applied)) {
+                throw new AssertionError("arrangement");
+            }
+        } else if (mode.equals("restore")) {
+            if (manager.findDockable(character).isPresent() || manager.layout().windows().size()!=2
+                    || manager.layout().windows().stream().filter(DockLayoutView.Window::main)
+                    .flatMap(w -> w.areas().stream()).flatMap(a -> a.groups().stream())
+                    .noneMatch(g -> g.dockableIds().containsAll(List.of(gear,events)))) {
+                throw new AssertionError("lost tab state");
+            }
+            var window = manager.findDockable(bag).orElseThrow().getContent().getScene().getWindow();
+            if (window==stage || !window.isShowing()
+                    || Screen.getScreensForRectangle(window.getX(),window.getY(),40,30).isEmpty()) {
+                throw new AssertionError("unreachable inventory");
+            }
+            window.setX(90000);
+            window.setY(90000);
+            workspace.recoverWindows(List.of(Screen.getPrimary().getVisualBounds()));
+            if (Screen.getScreensForRectangle(window.getX(),window.getY(),40,30).isEmpty()) {
+                throw new AssertionError("live recovery");
+            }
+            view.getItems().getLast().fire();
+        }
+        if (!mode.equals("save") && (manager.layout().windows().size()!=1 || manager.findDockable(bag).isEmpty()
+                || manager.findDockable(character).isEmpty() || manager.findDockable(events).isPresent())) {
+            throw new AssertionError("default visibility");
+        }
+        workspace.close();
+        var saved = ToolLayout.GAME.read();
+        if (saved==null || Files.exists(ToolLayout.WIZARD.file())) throw new AssertionError("layout storage");
+        if (mode.equals("save")) {
+            var windows = saved.windows().stream().map(window -> window.main() ? window :
+                    new LayoutSnapshot.Window(window.id(),false,new Rectangle2D(90000,90000,440,280),window.roots())).toList();
+            ToolLayout.GAME.save(new LayoutSnapshot(saved.version(),windows,saved.activeDockableId(),
+                    saved.returnPositions(),saved.initialIntents()));
+        }
+        System.out.println("OK: "+mode+" on "+Screen.getScreens().size()+" display(s)");
+        var settle=new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
+        settle.setOnFinished(event -> stage.close());
+        settle.play();
+    }
+}

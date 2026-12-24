@@ -1,5 +1,6 @@
 package org.jadv.client;
 
+import de.neitzel.fx.docking.*;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
@@ -8,6 +9,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuBar;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -28,6 +30,7 @@ public final class PlayCheck {
      * @param args output directory and test server address
      */
     public static void main(String[] args) {
+        var outcome=new FxFailure();
         Thread.ofPlatform().daemon().start(()->{
             try {
                 for (int i=0;i<100;i++) {
@@ -37,16 +40,18 @@ public final class PlayCheck {
                     } catch (IllegalStateException starting) { continue; }
                 }
                 check(Path.of(args[0]),args[1]);
-                press("leave");
+                leave();
                 await(() -> root().lookup("#join") != null, "signed out");
+                // Let the new scene finish its layout and native focus callbacks before the last window closes.
+                Thread.sleep(600);
                 Platform.runLater(() -> Window.getWindows().getFirst().hide());
             } catch (Throwable failure) {
-                failure.printStackTrace();
                 try { capture(Path.of(args[0]),"failure"); } catch (Exception ignored) { }
-                System.exit(1);
+                outcome.stop(failure);
             }
         });
         Application.launch(Adventure.class);
+        outcome.finish();
     }
 
     /** Runs one operation on the JavaFX thread.
@@ -186,6 +191,82 @@ public final class PlayCheck {
         return Math.hypot(center.x()-x,center.y()-12.5)<.1;
     }
 
+    /** @throws Exception when the game cannot leave through the main menu */
+    private static void leave() throws Exception {
+        fx(() -> {
+            ((MenuBar)root().lookup("#gameMenu")).getMenus().getFirst().getItems().getFirst().fire();
+            return null;
+        });
+    }
+
+    /** Checks JADV-44 against the manager attached to the live game. */
+    private static void checkWorkspace() {
+        var manager = (DockingManager)root().lookup("#gameDocks").getUserData();
+        var game = new DockableId("game");
+        var tool = new DockableId("inventory");
+        if (root().lookup("#gameMenu")==null || !(manager.checkMove(game,DockTarget.floating()) instanceof MoveCheck.Rejected)
+                || !(manager.checkMove(tool,DockTarget.area("centre")) instanceof MoveCheck.Rejected)
+                || !(manager.checkMove(tool,DockTarget.area("top")) instanceof MoveCheck.Rejected)) {
+            throw new AssertionError("game must remain fixed");
+        }
+        for (String edge : List.of("left","bottom","right")) {
+            if (!(manager.checkMove(tool,DockTarget.area(edge)) instanceof MoveCheck.Rejected)) continue;
+            throw new AssertionError(edge);
+        }
+    }
+
+    /**
+     * Exercises JADV-44 and JADV-45 with the actual menu and tab contents.
+     * @throws Exception on a lost window, duplicate control or rejected placement
+     */
+    private static void tools() throws Exception {
+        var manager = fx(() -> (DockingManager)root().lookup("#gameDocks").getUserData());
+        var bag = new DockableId("inventory");
+        var gear = new DockableId("equipment");
+        fx(() -> {
+            view("surroundings");
+            if (!(root().lookup("#surroundings") instanceof javafx.scene.control.ListView<?> visible)
+                    || !visible.getItems().contains("Mira")) throw new AssertionError("surroundings");
+            view("events");
+            if (root().lookup("#events")==null) throw new AssertionError("events");
+            view("events");
+            return null;
+        });
+        await(() -> manager.findDockable(new DockableId("events")).isEmpty(),"hide events");
+        fx(() -> {
+            manager.requestTabClose(new DockableId("surroundings"));
+            return null;
+        });
+        await(() -> manager.findDockable(new DockableId("surroundings")).isEmpty(),"hide surroundings");
+        fx(() -> {
+            moved(manager.move(bag,DockTarget.floating()));
+            if (manager.layout().windows().size()!=2) throw new AssertionError("floating");
+            moved(manager.move(bag,DockTarget.group(new DockGroupId("gear"))));
+            moved(manager.move(gear,DockTarget.split(new DockGroupId("gear"),javafx.geometry.Side.BOTTOM)));
+            return null;
+        });
+        fx(() -> { manager.requestTabClose(bag); return null; });
+        await(() -> manager.findDockable(bag).isEmpty(),"close inventory");
+        fx(() -> { view("inventory"); return null; });
+        await(() -> manager.findDockable(bag).isPresent(),"reopen inventory");
+        fx(() -> {
+            if (manager.resetLayout() instanceof ActionResult.Rejected rejection) throw new AssertionError(rejection);
+            return null;
+        });
+        await(() -> manager.layout().windows().size()==1 && root().lookup("#inventory")!=null,"reset");
+    }
+
+    /** @param result placement expected to change the workspace */
+    private static void moved(ActionResult result) {
+        if (!(result instanceof ActionResult.Applied)) throw new AssertionError(result);
+    }
+
+    /** @param key menu action for one tool */
+    private static void view(String key) {
+        ((MenuBar)root().lookup("#gameMenu")).getMenus().getLast().getItems().stream()
+                .filter(item -> ("view-"+key).equals(item.getId())).findFirst().orElseThrow().fire();
+    }
+
     /** Tests P1, P2, P5 and P6 using the production controls.
      * @param out screenshot directory
      * @param server independent save and port
@@ -200,6 +281,11 @@ public final class PlayCheck {
         await(()->root().lookupAll(".actor").stream().anyMatch(n->n instanceof Label l && l.getText().equals("Mira")),"Mira");
         Thread.sleep(400);
         capture(out,"meadow");
+        fx(() -> {
+            checkWorkspace();
+            return null;
+        });
+        tools();
         if (System.getenv("JADV_TEST_LEVEL")!=null) {
             mill(out);
             return;
@@ -217,6 +303,17 @@ public final class PlayCheck {
             return null;
         });
         await(()->((Label)root().lookup(".feedback")).getText().contains("nicht erreichbar"),"pond");
+        fx(() -> {
+            view("events");
+            var log = (javafx.scene.control.ListView<?>)root().lookup("#events");
+            if (!log.getItems().getFirst().toString().contains("nicht erreichbar")) {
+                throw new AssertionError("event history");
+            }
+            view("events");
+            return null;
+        });
+        await(() -> root().lookup("#events")==null,"hide history");
+        Thread.sleep(250);
         fx(()->{
             Field f=(Field)root().lookup("#field");
             click(f.project(17.5,18,0),f);
@@ -257,7 +354,7 @@ public final class PlayCheck {
         capture(out,"greatsword");
         press("slot-off");
         await(()->root().lookup("#equip-"+ids.get("greatsword"))!=null,"free both hands");
-        press("leave");
+        leave();
         Thread.sleep(400);
         press("join");
         await(()->root().lookup("#equip-"+ids.get("greatsword"))!=null && root().lookup("#slot-legs")!=null,"reconnect");

@@ -38,7 +38,7 @@ final class NavigationTest {
 
     /** The map supports each item from both spawns without crossing obstacles. */
     @Test @Tag("JADV-08") void allFivePickupsHaveSafeApproaches() {
-        var path = new Navigation(Game.MEADOW, Game.PLAYER_RADIUS, List.of());
+        var path = new Navigation(Game.meadow(), Game.PLAYER_RADIUS, List.of());
         for (String name : List.of("Robin", "Mira")) {
             for (Point item : ItemSpawn.defaults().values().stream().map(ItemSpawn::position).toList()) {
                 Point current = LevelDefinition.meadow(ItemSpawn.defaults()).starts().get(name);

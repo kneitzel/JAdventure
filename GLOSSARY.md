@@ -8,19 +8,31 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 
 | English · Deutsch | Meaning in this game |
 | --- | --- |
+| Database profile · Datenbankprofil | Server storage selection, separate from a playable profile. Schema history records the applied structure versions. |
+| Account · Konto | A private login and stable ID. Admin and wizard are independent permissions. |
+| Wizard · Magier | A separate game permission for full inspection and direct interventions in the current level while playing. It grants no administration rights. |
+| Draft · Entwurf | A private preview in the coordinates of a part, map, future level or running instance. Its base revision is fixed until applied or discarded. |
+| Terrain version · Geländeversion | One immutable set of properties for a terrain family. Painting a field binds it to this exact version. |
+| Account world · Kontowelt | Shared game instance entered through sign-in and character selection. Its database holds character progress separately from the local test profiles. |
 | Part · Bauteil | Reusable rectangle with ground cells, solid scenery and optional local item sites. Each map occurrence creates its own sites. |
+| Chunk · Chunk | A technical page of 32 × 32 square-metre cells. One part may cross multiple pages. |
 | Anchor · Kartenpunkt | Named world coordinate. Multiple level entries can refer to it. Moving a marker in the editor keeps other references in place. |
 | Map · Karte | Assembled terrain and named points for level authors. |
 | Level · Level | A map with actor starts, item sites and fixed objects. Visibility and collision are independent. |
 | Zone · Zone | Server simulation of one active instance. |
 | Instance · Instanz | One playthrough of a level with a persistent UUID, positions, items and deadlines. |
 | Profile · Profil | Persistent local name, Robin or Mira. There is no password or account verification. |
-| Session · Sitzung | Temporary connection controlling one profile. A reconnect creates a new session. |
+| Session · Sitzung | A local profile connection or an authenticated account binding. A disconnected account player can resume within 30 seconds. |
+| Checkpoint · Sicherungspunkt | The server commits positions and dirty exploration pages together every ten seconds and on departure or controlled stop. A failed periodic save remains due. A backup is a separate copy of the complete database. |
+| Connection pool · Verbindungspool | A server-owned set of reusable JDBC connections. One transaction borrows one slot exclusively. The H2 connection keeping the file open is counted separately. |
 | Actor · Figur | Visible human or dragon. The server owns position, facing and action. The local model draws them. |
+| Perception · Wahrnehmung | What one character can recognise now. A silhouette is an anonymous shape. Appearance adds species or item type. Identity permits the public name and equipment or the interaction key of a loose object. |
 | Tick · Simulationsschritt | One 50 ms simulation interval while occupied. A rendering frame is independent. |
 | Revision · Revision | Ordering value for world updates. Commands and session changes can also advance it. |
-| Frame · Zustandsbild | Full, recipient-specific network message for one revision. A save persists only selected data. |
-| Footprint · Grundfläche | Collision disc around an actor’s centre. Flight height and wings have no effect on it. |
+| Frame · Zustandsbild | Complete view for one recipient and revision. The account client also reconstructs it from changes. |
+| Sequence · Folge | Per-connection number of the latest view. A change names the previous confirmed number as its base. |
+| NPC · Nichtspielerfigur | Server-controlled actor with separate blocking flags for approaching players and NPCs. |
+| Footprint · Grundfläche | Collision disc around the centre of an actor. A flying account dragon disables both blocking flags. |
 
 ## Ownership and appearance
 
@@ -36,10 +48,76 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Ground → inventory → equipment → inventory. There is no drop or trade operation. |
 | Rig / socket · Skelett / Ansatzpunkt | Joint structure and a named local position where geometry or a grip is attached. Clothing layers are independent of weapon slots. |
 | Request ID · Vorgangs-ID | Client-generated key for one intent. The server remembers completed item results per profile. |
+| Tool · Werkzeug | Local panel that can be grouped, split, detached or hidden. Closing it retains game state. |
+| Character · Spielfigur | Permanent public identity with a unique name and one owner. A race defines base attributes and model. The private login never serves as a character key. |
+| Reference path · Referenzweg | An ordered set of scenarios across the account client, web administration, content editor and original local demo. |
+| Load series · Lastreihe | A sequence of repeatable player counts in independent copies of one synthetic frontier database. |
+| Recovery set · Wiederherstellungssatz | A database backup, matching published resources, software and approved implementation versions for a separate restore. |
+| Counterentry · Gegenbuchung | A new ledger debit linked to a confirmed coin award and its justification. |
+| Dragon watch · Drachenwache | A personal assignment to make a shortsword and help defeat the dragon after the farmer story. |
+| Release history · Versionsverlauf | Immutable snapshots of approved scenario data with author, time and linked story edition. |
+| Content package · Inhaltspaket | A local versioned data file containing only approved definitions, scenario parameters and their origin. |
+| Scenario · Szenario | A set of mutually validated village rules for a story, services, practice and boss rewards. |
+| Catalogue draft · Katalogentwurf | A private typed working copy held by one active privileged session. |
+| Solo trial · Einzelprüfung | A server-controlled practice encounter that teaches one path without consuming equipment or changing ordinary combat rewards. |
+| Pinned objective · Angeheftete Aufgabe | A selected objective mirrored in a compact dock during this character session. |
+| Warrant · Fahndung | Temporary restriction tied to one personal incident and distinct from permanent reputation. |
+| Delivery deadline · Lieferfrist | Exclusive instant by which the required pieces must have been handed over. |
+| Task credit · Aufgabennachweis | Durable credit for one verified event in a particular quest run. |
+| Dialogue offer · Gesprächsangebot | A short-lived selection scoped to one visitor, incarnation and story revision. |
+| Quest run · Questdurchlauf | One acceptance by a specific character using a frozen edition and independent answers. |
+| Reputation · Ruf | Personal score from −1000 to +1000 independent of membership rank. |
+| Economic circuit · Wirtschaftskreislauf | A single piece followed from production through transfer, storage and recovery to destruction. |
+| Production unit · Werkstatteinheit | One confirmed recipe execution in a series, identified by series UUID and ordinal. |
+| Occupation · Beruf | Permanent skills and learned recipe keys independent of the current combat path. |
+| Trade approval · Tauschzustimmung | One character’s approval of the exact visible revision of a bilateral proposal. |
+| Buyback · Rückkauf | One reserved original owned exclusively by the selling character at a permanent merchant assignment. |
+| Cart · Warenkorb | A proposed exchange of specific pieces, quantities, material and money for one visitor at a known counter. |
+| Unit price · Einzelpreis | The confirmed copper amount per unit, including condition and eligible multipliers. |
+| Matched trial · Paarvergleich | A reproducible party run in which only one member changes specialisation under identical scheduled conditions. |
+| Bond · Schutzbund | A temporary share of another group member’s incoming damage taken before either recipient uses shields. |
+| Coating · Giftauftrag | A timed supply of charges on one particular blade, spent by damaging contacts. |
+| Recall allowance · Rückrufkontingent | One successful combat recall per team and boss attempt, independent of the number of submitted offers. |
+| School lock · Schulsperre | Interruption of an active spell and temporary exclusion of further casts in its school. Damage type remains a separate property. |
+| Perfect block · Perfekter Block | First six simulation steps after deliberately raising a shield when the one-second window lock has expired. |
+| Character class · Charakterklasse | Permanent training family of one character. A specialisation is an independently learned, reversible choice within that family. |
+| Collection claim · Abholanspruch | A reserved item assigned to one character at victory, unavailable to inventory actions until successfully collected. |
+| Personal quality roll · Persönlicher Qualitätswurf | A private choice of the lowest desired equipment grade in one eligible circle. |
+| Ability credit · Fähigkeitspunkt | Post-cap credit for one character, separate from free attributes and skill practice. |
+| Reward circle · Beutekreis | An admitted group identity or solo hero within one enemy attempt. |
+| Death transition · Todesübergang | A settled zero balance with one death identity shared by every competing offer. |
+| Combat log · Kampfprotokoll | Personal results and public gestures observed by this character. |
+| Encounter attempt · Begegnungsversuch | One runtime identity for the active encounter, its phase decisions and participating bodies. |
+| Threat list · Kampfliste | Current opponents and their threat for one NPC, cleared when pursuit ends. |
+| Combat link · Kampfbeteiligung | One active opponent relationship within a possibly longer combat status. |
+| Spell pulse · Zauberschritt | One application of a channel, funded immediately before its effect. |
+| Effective healing · Wirksame Heilung | Healing that fills missing health after simultaneous damage, excluding overhealing. |
+| Damage component · Schadensanteil | Typed contribution to one hit, sharing its reaction and critical result. |
+| Ability grant · Fähigkeitsquelle | One specific way of using an ability at a given rank with its own costs and a declared cooldown scope. |
+| Weapon interval · Waffenintervall | Minimum separation between starts, retained across interruptions and weapon changes. |
+| Target focus · Fokusziel | Separately pinned observation that expires when its personal visibility ends. |
+| Local journey · Lokale Reise | An explicit character transition with one confirmed arrival and its original receipt on the same server. |
+| Live chat · Livechat | Private delivery to connected recipients. Optional operator records are isolated from the player channel. |
+| Group signal · Gruppensignal | Time-limited group pin or priority symbol. Neither confers sight. |
+| Adventure group · Abenteuergruppe | Temporary server association with one leader and a stable numbered seat for each member. |
+| Personal shortcut · Persönlicher Schnellzugriff | A local character reference to an exact equipment piece or an eligible piece of a type. Missing exact references stay unresolved. |
+| Voluntary drop · Freiwillige Ablage | Individual property placed on the ground with a temporary pickup priority and a deadline independent of spawns. |
+| Item quality · Gegenstandsstufe | Generated base grade. Independent enhancements belong to the same piece and never change that grade. |
+| Suppression · Unterdrückung | An application remains present and ages while its contribution is inactive. A suspended application is missing a prerequisite. |
+| Effective value · Wirksamer Wert | A derived property of a player or NPC. Rebuild it from the underlying causes, including the actual placement of carried items. |
+| Preset · Ausrüstungssatz | An ordered personal list of instance UUIDs and preferred equipment slots. Missing pieces invalidate its application. |
+| Material stack · Mengenstapel | One located UUID with a positive count of interchangeable units of one edition. Individual equipment always counts as one unit. |
+| Smith contact · Schmiedekontakt | Personal introduction to the meadow smith. Only the visitor sees the offers. |
+| Directed relationship · Gerichtete Beziehung | One character’s attitude to a specific other character. The reverse direction is independent. |
+| Behavior assignment · Verhaltenszuordnung | One actor instance, one assignment key and its own implementation state. |
+| Inventory revision · Inventarrevision | A character’s committed inventory counter. The separate socket sequence identifies a projection. |
+| Receipt · Beleg | Original committed result for a character and request key. It may describe earlier ownership. |
+| Item location · Gegenstandsort | Exactly one ground position or one owner with an equipment flag per live UUID. |
+| Binding · Versionsbindung | An instance keeps its template and edition, including inherited values. A missing override restores the default. |
 
 ## Planned vocabulary
 
-A **transfer** moves control between instances. A **dungeon** can have private instances per person or group. A **reset** ends a run, while unloading should preserve it. A **wizard** is a player allowed to submit content subject to permissions and review. None of these roles or operations is active in version 0.1. See [future scope](docs/ARCHITECTURE.md#future-scope).
+A **transfer** moves control between instances. A **dungeon** can have private instances per person or group. A **reset** ends a run, while unloading should preserve it. These three operations are future work. See [future scope](docs/ARCHITECTURE.md#future-scope).
 
 ---
 

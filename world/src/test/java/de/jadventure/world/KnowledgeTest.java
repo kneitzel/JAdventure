@@ -1,0 +1,66 @@
+package de.jadventure.world;
+
+import java.util.Map;
+import org.jadv.protocol.Point;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Personal exploration independent of any camera. */
+@Tag("JADV-57")
+final class KnowledgeTest {
+    /** Created by JUnit. */
+    KnowledgeTest() {}
+
+    /** A distant change cannot rewrite the remembered bridge even on another device. */
+    @Test void bridge() {
+        var bridge=new char[]{'='};
+        var terrain=new ChunkMap(256,16,(x,y)->x==64?(y==15?bridge[0]:'~'):'g');
+        var sight=new Sight(100);
+        var knowledge=new Knowledge(Map.of());
+        var bank=new Point(62.5,15.5);
+        var village=new Point(15.5,15.5);
+        int index=15*96+64;
+        knowledge.observe(terrain,village,sight);
+        assertEquals('?',knowledge.window(0,0).cells().charAt(index));
+        knowledge.observe(terrain,bank,sight);
+        assertEquals('=',knowledge.window(0,0).cells().charAt(index));
+        assertFalse(knowledge.window(0,0).remembered(index));
+        knowledge.observe(terrain,village,sight);
+        var pages=knowledge.changes();
+        knowledge.saved();
+        assertTrue(knowledge.changes().isEmpty());
+        bridge[0]='~';
+        terrain.invalidate();
+        knowledge.observe(terrain,village,sight);
+        assertTrue(knowledge.changes().isEmpty());
+        var fresh=new Knowledge(pages);
+        fresh.observe(terrain,village,sight);
+        var view=fresh.window(0,0);
+        assertEquals('=',view.cells().charAt(index));
+        assertTrue(view.remembered(index));
+        assertSame(view,fresh.window(0,0));
+        assertEquals("?".repeat(9216),fresh.window(160,160).cells());
+        assertTrue(fresh.changes().isEmpty());
+        var sibling=new Knowledge(Map.of());
+        sibling.observe(terrain,village,sight);
+        assertEquals('?',sibling.known(64,15));
+        fresh.observe(terrain,bank,sight);
+        assertEquals('~',fresh.known(64,15));
+        assertTrue(fresh.current(64,15));
+        assertFalse(fresh.window(0,0).remembered(index));
+        assertEquals('=',knowledge.known(64,15));
+    }
+
+    /** The wall may be learned, the cell behind it cannot. */
+    @Test void cover() {
+        var terrain=new ChunkMap(128,4,(x,y)->x==31?'#':x==32?'d':'g');
+        var map=new Knowledge(Map.of());
+        map.observe(terrain,new Point(30.5,30.5),new Sight(100));
+        assertEquals('#',map.known(31,30));
+        assertEquals('?',map.known(32,30));
+        assertFalse(map.window(0,0).cells().contains("d"));
+        assertThrows(IllegalArgumentException.class,()->new Knowledge(Map.of(0,"#")));
+    }
+}

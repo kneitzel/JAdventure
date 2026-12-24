@@ -15,9 +15,13 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
 
+        <h2.version>2.5.252</h2.version>
+        <hikaricp.version>7.1.0</hikaricp.version>
         <jackson.version>2.21.8</jackson.version>
         <javafx.version>27.0.1.1</javafx.version>
         <junit.version>6.1.3</junit.version>
+        <postgresql.version>42.7.14</postgresql.version>
+        <protobuf.version>4.35.0</protobuf.version>
         <quarkus.version>3.40.2.1</quarkus.version>
 
         <antrun.version>3.2.0</antrun.version>

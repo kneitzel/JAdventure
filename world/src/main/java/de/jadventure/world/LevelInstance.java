@@ -25,6 +25,9 @@ record LevelInstance(int schema, String content, UUID id, LevelDefinition level,
     /** Reject invalid persistent or proposed state before publishing any part of it. */
     LevelInstance {
         Objects.requireNonNull(id);
+        if (stock.spawns().size()+stock.pieces().values().stream()
+                .filter(item->item.position()!=null && item.spawnId()==null).count()>ItemStock.MAX_GROUND)
+            throw new IllegalArgumentException("Zu viele Bodenstücke");
         if (schema != 3 || !Game.CONTENT.equals(content) || revision < 0
                 || !stock.spawns().equals(level.spawns())) {
             throw new IllegalArgumentException("Unpassende Version oder Fundstellen");

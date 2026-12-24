@@ -128,13 +128,29 @@ def check_rules():
         check(len(cases) == len(set(cases)), matrix, "duplicate outcome IDs")
         check({key for key, _ in cases} == set(expected), matrix, "missing or extra assessment")
 
+        chapters = [DOCS / (name + suffix) for name in
+                    ("ARCHITECTURE", "DEVELOPMENT", "OPERATIONS")]
+        acceptance = DOCS / ("ACCEPTANCE" + suffix)
+        assumptions = DOCS / ("ASSUMPTIONS" + suffix)
+        for number in range(70, 134):
+            key = f"JADV-{number}"
+            step = f"P{number - 4}"
+            check(key in expected, spec, f"missing role-playing rule {key}")
+            check(f"| A-{number - 30} |" in PAGES[assumptions], assumptions, f"missing assumption for {key}")
+            check(f"### {step} " in PAGES[acceptance], acceptance, f"missing check {step}")
+            evidence = [line for line in PAGES[matrix].splitlines() if line.startswith(f"| {key}/")]
+            check(any(".java)" in line and f"| {step} |" in line for line in evidence),
+                  matrix, f"missing test evidence for {key}")
+            for chapter in chapters:
+                check(re.search(rf"\b{key}\b", body(PAGES[chapter])), chapter, f"missing {key}")
+
 
 def check_examples():
     """Detect stale map and item payloads and duplicate item locations."""
     resources = ROOT / "protocol/src/main/resources"
     path = DOCS / "examples/welcome.json"
     hello = read_json(path)["welcome"]
-    meadow = read_json(resources / "meadow.json")
+    meadow = read_json(ROOT / "server/src/main/resources/meadow.json")
     check(hello["map"] == meadow, path, "map differs from game")
     items = {key: read_json(resources / "items" / f"{key}.json") for key in read_json(resources / "types.json")}
     check(hello["itemTypes"] == items, path, "catalog differs from game")
@@ -148,7 +164,7 @@ def check_examples():
     for actor in frame["actors"]:
         places.extend(actor["equipped"])
     check(Counter(places) == Counter(frame["types"].keys()), path, "duplicate or missing instance")
-    expected = [site["typeId"] for site in read_json(resources / "spawns.json").values()]
+    expected = [site["typeId"] for site in read_json(ROOT / "server/src/main/resources/spawns.json").values()]
     check(Counter(frame["types"].values()) == Counter(expected), path, "wrong solo item types")
 
 

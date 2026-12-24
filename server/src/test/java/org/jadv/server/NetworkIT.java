@@ -314,6 +314,7 @@ final class NetworkIT {
                     .redirectErrorStream(true).redirectOutput(log.toFile());
             if (level != null) builder.command().addAll(1,List.of("-Djadv.world=" + config, "-Djadv.level=" + level));
             else if (config != null) builder.command().add(1, "-Djadv.spawns=" + config);
+            builder.environment().keySet().removeIf(key -> key.startsWith("JADV_DB_"));
             process = builder.start();
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
             try {
@@ -347,7 +348,7 @@ final class NetworkIT {
                 assertEquals(name,peer.welcome.player());
                 assertNotNull(peer.welcome.instanceId());
                 assertEquals(Game.ITEM_TYPES,peer.welcome.itemTypes());
-                if (peer.welcome.levelId().equals("drachenwiese")) assertEquals(Game.MEADOW,peer.welcome.map());
+                if (peer.welcome.levelId().equals("drachenwiese")) assertEquals(Game.meadow(),peer.welcome.map());
                 return peer;
             } catch (Throwable failure) {
                 peer.close();

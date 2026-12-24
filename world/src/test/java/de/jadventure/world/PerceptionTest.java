@@ -1,0 +1,268 @@
+package de.jadventure.world;
+
+import java.io.IOException;
+import java.time.Clock;
+import java.util.Map;
+import java.util.UUID;
+import org.jadv.protocol.*;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The same world observed through distinct protobuf streams. */
+@Tag("JADV-55")
+@Tag("JADV-56")
+final class PerceptionTest {
+    /** Created by JUnit. */
+    PerceptionTest() {}
+
+    /** Wall inserted between two successive observations in one step. */
+    private int wall=-1;
+    /** Test map has a long, initially open road. */
+    private final ChunkMap map=new ChunkMap(256,20,(x,y)->x==wall?'#':'g');
+    /** Origin shared by both observers. */
+    private final Point start=new Point(15.5,15.5);
+    /** Loose piece at outline distance. */
+    private final ItemStock stock=ItemStock.fresh(Map.of("secret",new ItemSpawn("sword",new Point(25,15.5),null)));
+    /** Do not allow this test to write any piece. */
+    private final Party party=new Party(Clock.systemUTC(),new Party.Store() {
+        @Override public ItemStock load() { return stock; }
+        @Override public boolean commit(ItemStock value,UUID id,String request) { fail(); return false; }
+        @Override public void delete(UUID owner,UUID id,ItemStock value) { fail(); }
+    },"grenzland",map,start,new Point(85.5,15.5),new Point(160.5,15.5));
+
+    /**
+     * @param name test character
+     * @param strength observer attribute
+     * @param x initial position along road
+     * @return public test character
+     */
+    private Hero enter(String name,int strength,double x) {
+        var hero=new Hero(UUID.randomUUID(),name,"human");
+        party.enter(hero,new Race("human","Mensch","",180,43,strength,100,"human",true),
+                new Party.Location("grenzland",new Point(x,15.5)));
+        return hero;
+    }
+
+    /** One receiver with its own sequence and independent reconstructed state. */
+    private final class Stream {
+        /** Sending side. */
+        final Updates tx=new Updates();
+        /** Receiving side. */
+        final Updates rx=new Updates();
+
+        /** Start without a baseline. */
+        Stream() {}
+
+        /**
+         * @param hero observer
+         * @param full request a fresh projection
+         * @return decoded and merged frame
+         * @throws IOException on invalid response
+         */
+        Frame read(Hero hero,boolean full) throws IOException {
+            var play=tx.send(party.view(hero.id()),party.step(),full?0:rx.sequence());
+            var raw=AccountPacket.command(1,"frame","","","","").withPlay(play).encode();
+            return rx.apply(AccountPacket.decode(raw,true).play());
+        }
+    }
+
+    /** Remote objects never unlock a ground key or an interaction. */
+    @Test void observers() throws IOException {
+        var near=enter("Asta",100,start.x());
+        var weak=enter("Bert",50,start.x());
+        var a=new Stream();
+        var b=new Stream();
+        var clear=a.read(near,true);
+        var shortRange=b.read(weak,true);
+        assertTrue(clear.types().containsValue("light"));
+        assertTrue(clear.types().containsValue("outline"));
+        assertFalse(clear.types().containsValue("sword"));
+        assertTrue(clear.actors().stream().anyMatch(x->x.x()==85.5 && x.name().startsWith("Gestalt")));
+        assertTrue(shortRange.ground().isEmpty());
+        assertEquals(2,shortRange.actors().size());
+        String key=stock.pieces().keySet().iterator().next();
+        assertFalse(clear.types().containsKey(key));
+        party.command(weak.id(),new Command("take","guess",key,0,0));
+        var after=b.read(weak,false);
+        assertTrue(after.actors().stream().allMatch(x->x.target()==null));
+        assertTrue(after.inventory().isEmpty());
+        wall=20;
+        map.invalidate();
+        assertTrue(a.read(near,false).ground().isEmpty());
+        assertEquals(2,a.read(near,true).actors().size());
+    }
+
+    /** Each complete sprint step costs a quarter point. Stationary ticks are free. */
+    @Test @Tag("JADV-89") void sprint() {
+        var id=enter("Asta",100,start.x()).id();
+        party.command(id,new Command("sprint","fast","",0,0));
+        int before=party.stamina(id);
+        party.tick();
+        assertEquals(before,party.stamina(id));
+        party.command(id,new Command("move","go","",24.5,15.5));
+        for (int i=0;i<4;i++) party.tick();
+        assertEquals(before-1000,party.stamina(id));
+        assertEquals(17,party.point(id).x(),.00001);
+    }
+
+    /** The current body releases one server roll on the eighth step. */
+    @Test @Tag("JADV-91") void liveStrike() {
+        var eye=enter("Asta",100,84);
+        party.rolls=new java.util.Random(23);
+        var target=party.view(eye.id()).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        party.command(eye.id(),new Command("once","live",Long.toString(target.reference()),0,0));
+        for (int i=0;i<7;i++) party.tick();
+        assertFalse(party.view(eye.id()).notice().startsWith("Trefferwert"));
+        party.tick();
+        assertTrue(party.view(eye.id()).notice().startsWith("Trefferwert"));
+        var credit=party.credits.getFirst();
+        assertEquals("damage",credit.kind());
+        assertTrue(credit.amount()>0);
+        assertEquals(150000-credit.amount()/10,credit.target().book.amount("Leben"));
+    }
+
+    /** Original target receives one confirmed spell after eight ticks. */
+    @Test @Tag("JADV-93") void fireball() {
+        var id=enter("Asta",100,80).id();
+        var target=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        var command=new Command("fireball",UUID.randomUUID().toString(),Long.toString(target.reference()),0,0);
+        assertThrows(IllegalArgumentException.class,()->party.command(id,command));
+        party.abilities(id).learn(new Abilities.Grant("Erlernt","Feuerball",1,false,Map.of("Mana",10000),"fire",5000,false));
+        party.command(id,command);
+        for (int i=0;i<8;i++) party.tick();
+        assertEquals(110000,party.abilities(id).amount("Mana"));
+        assertEquals(1,party.credits.size());
+        party.tick();
+        assertTrue(party.credits.isEmpty());
+    }
+
+    /** A summoned creature is an ordinary temporary NPC removed with its owner. */
+    @Test @Tag("JADV-93") void summon() {
+        var id=enter("Asta",100,80).id();
+        var witness=enter("Bert",100,80).id();
+        party.abilities(id).learn(new Abilities.Grant("Erlernt","Geist",1,false,Map.of("Mana",10000),"arcane",5000,false));
+        party.command(id,new Command("summon",UUID.randomUUID().toString(),"",0,0));
+        party.tick();
+        assertTrue(party.view(witness).actors().stream().anyMatch(a->a.name().startsWith("Geist · ")));
+        party.leave(id);
+        assertFalse(party.view(witness).actors().stream().anyMatch(a->a.name().startsWith("Geist · ")));
+    }
+
+    /** A second group can join an open fight outside the normal one-second window. */
+    @Test @Tag("JADV-129") void openDragon() {
+        party.participation(id->null,true);
+        var first=enter("Asta",100,84).id();
+        var late=enter("Mira",100,84).id();
+        for (var id:java.util.List.of(first,late)) {
+            var enemy=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+            var ref=Long.toString(enemy.reference());
+            assertFalse(party.battle(id,ref).target().contains("gesperrt"));
+            party.command(id,new Command("once","start",ref,0,0));
+            for (int i=0;i<32;i++) party.tick();
+        }
+        assertFalse(party.sealed());
+        for (int i=0;i<55;i++) {
+            var id=enter("Gast"+i,100,84).id();
+            var enemy=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+            party.command(id,new Command("once","hit",Long.toString(enemy.reference()),0,0));
+        }
+        for (int i=0;i<9;i++) party.tick();
+        assertTrue(party.victory().records().get(first).eligible());
+        assertTrue(party.victory().records().get(late).eligible());
+    }
+
+    /** Effective hits survive the lethal step. The observer never inherits an attacker's right. */
+    @Test @Tag("JADV-99") void entitlement() {
+        var witness=enter("Mira",100,80);
+        var a=enter("Asta",100,84);
+        var dragon=party.view(a.id()).actors().stream().filter(x->x.attitude()<0).findFirst().orElseThrow();
+        String key=Long.toString(dragon.reference());
+        var other=party.view(witness.id()).actors().stream().filter(x->x.attitude()<0).findFirst().orElseThrow();
+        String watcher=Long.toString(other.reference());
+        party.command(a.id(),new Command("once","start",key,0,0));
+        for (int i=0;i<27;i++) party.tick();
+        assertFalse(party.battle(witness.id(),watcher).target().contains("gesperrt"));
+        party.tick();
+        assertTrue(party.battle(witness.id(),watcher).target().contains("Beute gesperrt"));
+        assertFalse(party.battle(a.id(),key).target().contains("gesperrt"));
+        var prior=party.attempt();
+        party.abortEncounter();
+        for (int i=0;i<55;i++) {
+            var hitter=enter("Test"+i,100,84);
+            var view=party.view(hitter.id()).actors().stream().filter(x->x.attitude()<0).findFirst().orElseThrow();
+            party.command(hitter.id(),new Command("once","hit",Long.toString(view.reference()),0,0));
+        }
+        for (int i=0;i<9;i++) party.tick();
+        var result=party.victory();
+        assertNotNull(result);
+        assertNotEquals(prior,result.attempt());
+        assertFalse(result.records().get(witness.id()).eligible());
+        assertFalse(result.records().get(a.id()).eligible());
+        assertTrue(result.records().values().stream().anyMatch(Participation.Record::eligible));
+        party.delivered(prior);
+        assertSame(result,party.victory());
+        party.delivered(result.attempt());
+        assertNull(party.victory());
+    }
+
+    /** A released strike causes a visible opponent to answer through its own timeline. */
+    @Test @Tag("JADV-95") void answerAttack() {
+        var eye=enter("Asta",100,84);
+        var target=party.view(eye.id()).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        party.command(eye.id(),new Command("once","live",Long.toString(target.reference()),0,0));
+        for (int i=0;i<16;i++) party.tick();
+        assertEquals(150000,party.abilities(eye.id()).amount("Leben"));
+        party.tick();
+        assertTrue(party.abilities(eye.id()).amount("Leben")<150000);
+        assertEquals(eye.id(),party.credits.getFirst().target().hero);
+    }
+
+    /** Dropping the observation revokes even a previously accepted key.
+     * @throws IOException on protocol failure */
+    @Test @Tag("JADV-97") @Tag("JADV-88") void staleAttack() throws IOException {
+        var eye=enter("Asta",100,84);
+        var stream=new Stream();
+        var dragon=stream.read(eye,true).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        String key=Long.toString(dragon.reference());
+        assertTrue(party.battle(eye.id(),key).target().contains("Bedrohung"));
+        party.command(eye.id(),new Command("attack","visible",key,0,0));
+        assertTrue(party.view(eye.id()).actors().stream().anyMatch(a->a.action().equals("attack")));
+        wall=85;
+        map.invalidate();
+        assertEquals(1,stream.read(eye,false).actors().size());
+        wall=-1;
+        map.invalidate();
+        var again=stream.read(eye,false).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        assertNotEquals(dragon.reference(),again.reference());
+        var stale=party.battle(eye.id(),key);
+        assertEquals("",stale.reference());
+        assertEquals("",stale.target());
+        for (int i=0;i<100;i++) assertEquals(stale,party.battle(eye.id(),key));
+        party.command(eye.id(),new Command("attack","stale",key,0,0));
+        assertEquals("Ziel nicht freigegeben",party.view(eye.id()).notice());
+    }
+
+    /** The receiver must forget the name immediately and never learn the route. */
+    @Test void downgrade() throws IOException {
+        var near=enter("Asta",100,start.x());
+        var other=enter("Secret",100,25.5);
+        var a=new Stream();
+        var b=new Stream();
+        party.command(other.id(),new Command("move","trip","",45.5,15.5));
+        assertTrue(b.read(other,true).actors().stream().anyMatch(x->x.target()!=null));
+        var first=a.read(near,true);
+        assertTrue(first.actors().stream().anyMatch(x->x.name().equals("Secret")));
+        assertTrue(first.actors().stream().allMatch(x->x.target()==null));
+        for (int step=1;step<=129;step++) {
+            party.tick();
+            var state=a.read(near,step==80);
+            assertFalse(state.actors().stream().anyMatch(x->x.name().equals("Secret") || x.target()!=null));
+            var actor=state.actors().stream().filter(x->x.x()>16 && x.x()<60).findFirst();
+            if (step<=128) {
+                assertTrue(actor.orElseThrow().name().startsWith(step<=70?"Mensch":"Gestalt"));
+            } else assertTrue(actor.isEmpty());
+        }
+    }
+}

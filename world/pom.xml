@@ -13,4 +13,16 @@
             <artifactId>protocol</artifactId>
         </dependency>
     </dependencies>
+    <build>
+        <testResources>
+            <testResource>
+                <directory>../server/src/main/resources</directory>
+                <includes>
+                    <include>meadow.json</include>
+                    <include>meadow-starts.json</include>
+                    <include>spawns.json</include>
+                </includes>
+            </testResource>
+        </testResources>
+    </build>
 </project>

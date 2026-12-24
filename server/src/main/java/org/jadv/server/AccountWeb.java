@@ -1,0 +1,372 @@
+package org.jadv.server;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+import io.quarkus.qute.Engine;
+import io.quarkus.qute.HtmlEscaper;
+import io.quarkus.qute.Template;
+import io.quarkus.qute.Variant;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import org.jboss.logging.Logger;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/** Independent browser listener. Sensitive operations use same-site cookies and a per-browser form token. */
+final class AccountWeb implements AutoCloseable {
+    /** Web and game share access control. */
+    private final Sessions sessions;
+    /** Listener owned by this service. */
+    private final HttpServer server;
+    /** Escaped HTML template. */
+    private final Template page;
+    /** Static stylesheet. */
+    private final String css;
+    /** Request handlers block on JDBC. */
+    private final java.util.concurrent.ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+
+    /**
+     * @param sessions shared authority
+     * @param settings process environment
+     */
+    AccountWeb(Sessions sessions, Map<String,String> settings) {
+        this(sessions,settings,()->{});
+    }
+
+    /** Shutdown hook supplied by the owning runtime. */
+    private final Runnable stop;
+
+    /**
+     * @param sessions shared authority
+     * @param settings process environment
+     * @param stop nonblocking shutdown after checkpoint
+     */
+    AccountWeb(Sessions sessions, Map<String,String> settings,Runnable stop) {
+        this.stop=stop;
+        this.sessions = sessions;
+        try {
+            var engine = Engine.builder().addDefaults().addResultMapper(new HtmlEscaper(List.of("text/html"))).build();
+            page = engine.parse(resource("account.html"), Variant.forContentType("text/html"));
+            css = resource("style.css");
+            var address = new InetSocketAddress(settings.getOrDefault("JADV_WEB_HOST","127.0.0.1"),
+                    Integer.parseInt(settings.getOrDefault("JADV_WEB_PORT","8788")));
+            if (settings.containsKey("JADV_WEB_KEYSTORE")) {
+                var tls = new HttpsConfigurator(context(settings));
+                var https = HttpsServer.create(address,32);
+                https.setHttpsConfigurator(tls);
+                server = https;
+            } else {
+                if (address.isUnresolved() || !address.getAddress().isLoopbackAddress()) {
+                    throw new IllegalArgumentException("Externer Webzugriff erfordert TLS.");
+                }
+                server = HttpServer.create(address,32);
+            }
+            server.setExecutor(workers);
+            server.createContext("/",this::handle);
+        } catch (IOException | GeneralSecurityException failure) {
+            throw new IllegalStateException("Webzugang prüfen: Port, Zertifikat und Schlüssel.");
+        }
+    }
+
+    /**
+     * @param name embedded resource
+     * @return UTF-8 content
+     * @throws IOException if missing or unreadable
+     */
+    private static String resource(String name) throws IOException {
+        try (var input = AccountWeb.class.getResourceAsStream("/"+name)) {
+            if (input == null) throw new IOException("Missing " + name);
+            return new String(input.readAllBytes(),UTF_8);
+        }
+    }
+
+    /**
+     * @param settings deployment variables
+     * @return HTTPS configuration
+     * @throws IOException on invalid keystore
+     * @throws GeneralSecurityException on invalid key material
+     */
+    private static SSLContext context(Map<String,String> settings) throws IOException, GeneralSecurityException {
+        var password = settings.getOrDefault("JADV_WEB_KEYSTORE_PASSWORD","").toCharArray();
+        if (password.length == 0) throw new IllegalArgumentException("JADV_WEB_KEYSTORE_PASSWORD fehlt.");
+        try (var input = Files.newInputStream(Path.of(settings.get("JADV_WEB_KEYSTORE")))) {
+            var store = KeyStore.getInstance("PKCS12");
+            store.load(input,password);
+            var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            keys.init(store,password);
+            var context = SSLContext.getInstance("TLS");
+            context.init(keys.getKeyManagers(),null,null);
+            return context;
+        } finally {
+            Arrays.fill(password,'\0');
+        }
+    }
+
+    /** Starts the listener once the store is ready. */
+    void start() {
+        server.start();
+        Logger.getLogger(AccountWeb.class).infof("JAdventure Web · %s://%s:%d",
+                server instanceof HttpsServer ? "https" : "http",server.getAddress().getHostString(),port());
+    }
+
+    /** @return actual port including an OS-assigned test port */
+    int port() { return server.getAddress().getPort(); }
+
+    @Override public void close() {
+        server.stop(0);
+        workers.shutdownNow();
+    }
+
+    /**
+     * @param exchange browser request
+     * @param name expected cookie
+     * @return opaque credential, or empty
+     */
+    private static String cookie(HttpExchange exchange, String name) {
+        for (String line : exchange.getRequestHeaders().getOrDefault("Cookie",List.of())) {
+            for (String part : line.split(";")) {
+                String value = part.trim();
+                if (value.startsWith(name+"=")) return value.substring(name.length()+1).replace("\"","");
+            }
+        }
+        return "";
+    }
+
+    /**
+     * @param exchange response
+     * @param name cookie key
+     * @param value opaque credential or empty to clear
+     */
+    private void set(HttpExchange exchange, String name, String value) {
+        exchange.getResponseHeaders().add("Set-Cookie",name+"="+value+"; Path=/; HttpOnly; SameSite=Strict"
+                +(server instanceof HttpsServer ? "; Secure" : "")+(value.isEmpty() ? "; Max-Age=0" : ""));
+    }
+
+    /**
+     * @param exchange URL-encoded POST
+     * @return bounded unique form fields
+     * @throws IOException on network failure
+     */
+    private static Map<String,String> fields(HttpExchange exchange) throws IOException {
+        var type = exchange.getRequestHeaders().getFirst("Content-Type");
+        if (type == null || !type.split(";",2)[0].equalsIgnoreCase("application/x-www-form-urlencoded")) {
+            throw new IllegalArgumentException("Formulardaten erwartet.");
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(8193);
+        if (body.length > 8192) throw new IllegalArgumentException("Formular zu groß.");
+        var values = new HashMap<String,String>();
+        for (var pair : new String(body,UTF_8).split("&")) {
+            int at = pair.indexOf('=');
+            if (at < 1 || values.put(pair.substring(0,at),URLDecoder.decode(pair.substring(at+1),UTF_8)) != null) {
+                throw new IllegalArgumentException("Ungültiges Formular.");
+            }
+        }
+        return values;
+    }
+
+    /**
+     * @param token current web session
+     * @param path action path
+     * @param form submitted fields
+     * @return one-time credential for creation or reset only
+     */
+    private String manage(String token, String path, Map<String,String> form) {
+        String id = form.getOrDefault("id","");
+        switch (path) {
+            case "/admin/create" -> { return sessions.create(token,form.get("login")); }
+            case "/admin/reset" -> { return sessions.reset(token,UUID.fromString(id)); }
+            case "/admin/registration" -> sessions.registrations(token,"true".equals(form.get("enabled")));
+            case "/admin/flags" -> sessions.flags(token,UUID.fromString(id),form.containsKey("active"),
+                    form.containsKey("admin"),form.containsKey("wizard"));
+            case "/admin/end" -> sessions.end(token,UUID.fromString(id));
+            default -> throw new SecurityException("Zugriff verweigert.");
+        }
+        return null;
+    }
+
+    /**
+     * @param token administrator session
+     * @param query case-insensitive name filter
+     * @return user and session summaries free of access credentials
+     */
+    private List<Map<String,Object>> users(String token, String query) {
+        var active = sessions.list(token);
+        var characters = sessions.overview(token);
+        return sessions.users(token).stream()
+                .filter(u -> u.login().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))
+                .map(u -> Map.<String,Object>of("id",u.id(), "name",u.login(), "operator",u.admin(),
+                        "heroes",characters.getOrDefault(u.id(),List.of()),
+                        "active",u.active(), "wizard",u.wizard(), "sessions",active.stream()
+                        .filter(v -> v.user().equals(u.id()))
+                        .map(v -> Map.of("id",v.id(), "channel",v.web() ? "Browser" :
+                                v.paused() ? "Spiel · Verbindung unterbrochen" : "Spiel")).toList()))
+                .toList();
+    }
+
+    /**
+     * @param exchange incoming request with response channel
+     * @throws IOException on client disconnect
+     */
+    private void handle(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            var headers = exchange.getResponseHeaders();
+            headers.set("Cache-Control","no-store");
+            headers.set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'");
+            headers.set("X-Content-Type-Options","nosniff");
+            headers.set("Referrer-Policy","no-referrer");
+            try {
+                serve(exchange);
+            } catch (IllegalStateException unavailable) {
+                if (exchange.getResponseCode()!=-1) throw unavailable;
+                send(exchange,503,"text/plain","Dienst nicht verfügbar. Bitte später erneut versuchen.");
+            }
+        }
+    }
+
+    /**
+     * @param exchange form request with security headers already set
+     * @throws IOException on transport failure
+     */
+    private void serve(HttpExchange exchange) throws IOException {
+        var headers=exchange.getResponseHeaders();
+        String path = exchange.getRequestURI().getPath();
+        if ("/style.css".equals(path)) {
+            send(exchange,200,"text/css",css);
+            return;
+        }
+        String csrf = cookie(exchange,"jadv-form");
+        if (!csrf.matches("[A-Za-z0-9_-]{43}")) {
+            csrf = Passwords.token();
+            set(exchange,"jadv-form",csrf);
+        }
+        String token = cookie(exchange,"jadv-session");
+        boolean panel = "/admin".equals(path) || path.startsWith("/admin/");
+        String query = "";
+        boolean signup = "/register".equals(path);
+        int status = 200;
+        String message = "";
+        try {
+            if ("POST".equals(exchange.getRequestMethod())) {
+                Map<String,String> form = fields(exchange);
+                if (!csrf.equals(form.get("csrf"))) throw new SecurityException("Formular neu laden.");
+                String login = form.getOrDefault("login","");
+                String password = form.getOrDefault("password","");
+                if (panel) {
+                    if ("/admin/stop".equals(path)) {
+                        sessions.drain(token,"stop".equals(form.get("confirm")));
+                        try {
+                            send(exchange,200,"text/plain","Spielstand gesichert. Server wird beendet.");
+                            exchange.getResponseBody().close();
+                        } finally {
+                            stop.run();
+                        }
+                        return;
+                    }
+                    if (path.equals("/admin/evidence")) {
+                        send(exchange,200,"text/plain",sessions.reviewReward(token,form));
+                        return;
+                    }
+                    if (path.equals("/admin/chat")) {
+                        try {
+                            var entries=sessions.chatRecords(token,form.getOrDefault("reason",""),
+                                    Long.parseLong(form.getOrDefault("from","")),Long.parseLong(form.getOrDefault("until","")));
+                            var result=new StringBuilder("Chatbelege · ").append(entries.size());
+                            for (var entry:entries) result.append("\n").append(entry.at()).append(" · ").append(entry.channel())
+                                    .append(" · ").append(entry.sender()).append(" · ").append(entry.count())
+                                    .append(" · ").append(entry.body()==null?"":entry.body().replaceAll("\\p{Cntrl}"," "));
+                            send(exchange,200,"text/plain",result.toString());
+                            return;
+                        } catch (java.sql.SQLException failure) { throw new IllegalStateException("Zugriff nicht bestätigt",failure); }
+                    }
+                    String secret = manage(token,path,form);
+                    if (secret == null) {
+                        headers.set("Location","/admin");
+                        exchange.sendResponseHeaders(303,-1);
+                        return;
+                    }
+                    message = "Einmalpasswort · " + secret;
+                } else {
+                    switch (path) {
+                    case "/login" -> {
+                        String next = sessions.login(login,password,true).token();
+                        sessions.logout(token);
+                        token = next;
+                        set(exchange,"jadv-session",token);
+                        set(exchange,"jadv-form",Passwords.token());
+                    }
+                    case "/logout" -> {
+                        sessions.logout(token);
+                        set(exchange,"jadv-session","");
+                        set(exchange,"jadv-form","");
+                    }
+                    case "/register" -> sessions.register(login,password);
+                    case "/password" -> sessions.password(token,true,form.getOrDefault("old",""),password);
+                    default -> throw new SecurityException("Zugriff verweigert.");
+                }
+                    headers.set("Location","/");
+                    exchange.sendResponseHeaders(303,-1);
+                    return;
+                }
+            } else if ("/admin".equals(path) && "GET".equals(exchange.getRequestMethod())) {
+                String raw = exchange.getRequestURI().getRawQuery();
+                if (raw != null && raw.startsWith("q=")) query = URLDecoder.decode(raw.substring(2),UTF_8);
+            } else if (!"GET".equals(exchange.getRequestMethod()) || (!"/".equals(path) && !signup)) {
+                send(exchange,404,"text/plain","Nicht gefunden");
+                return;
+            }
+        } catch (SecurityException denied) {
+            status = 403;
+            message = denied.getMessage();
+        } catch (IllegalArgumentException invalid) {
+            status = 400;
+            message = invalid.getMessage();
+        }
+        Accounts.User user = null;
+        if (!token.isEmpty()) {
+            try { user = sessions.current(token,true); }
+            catch (SecurityException expired) { set(exchange,"jadv-session",""); }
+        }
+        boolean operator = user != null && user.admin() && !user.change();
+        if (panel && !operator && message.isEmpty()) {
+            status = 403;
+            message = "Administrator erforderlich.";
+        }
+        send(exchange,status,"text/html",page.data("csrf",csrf).data("signed",user!=null)
+                .data("login",user == null ? "" : user.login()).data("message",message)
+                .data("panel",panel && operator).data("operator",operator).data("query",query)
+                .data("metrics",panel && operator ? sessions.report(token) : "")
+                .data("users",panel && operator ? users(token,query) : List.of())
+                .data("signup",signup).data("registration",sessions.registrations())
+                .data("change",user!=null && user.change()).render());
+    }
+
+    /**
+     * @param exchange response
+     * @param status HTTP status
+     * @param type media type
+     * @param content text response
+     * @throws IOException on connection failure
+     */
+    private static void send(HttpExchange exchange,int status,String type,String content) throws IOException {
+        byte[] bytes = content.getBytes(UTF_8);
+        exchange.getResponseHeaders().set("Content-Type",type+"; charset=utf-8");
+        exchange.sendResponseHeaders(status,bytes.length);
+        exchange.getResponseBody().write(bytes);
+    }
+}

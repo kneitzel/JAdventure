@@ -1,0 +1,116 @@
+package org.jadv.client;
+
+import com.google.protobuf.Struct;
+import java.util.List;
+import java.util.function.Consumer;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
+import javafx.util.Duration;
+import org.jadv.protocol.AccountPacket;
+
+import static org.jadv.protocol.Wizard.*;
+
+/** Only server-confirmed terms can be signed. An empty side is an explicit gift. */
+final class TradeTools {
+    /** Server transport. */
+    Consumer<Struct> channel;
+    /** Complete visible terms. */
+    private final Label status=new Label();
+    /** Full recipient name. */
+    private final TextField name=new TextField();
+    /** Decimal copper. */
+    private final TextField coins=new TextField("0");
+    /** Individual amount. */
+    private final TextField quantity=new TextField("1");
+    /** Own eligible pieces only. */
+    private final ListView<String> goods=new ListView<>();
+    /** Sign exactly the rendered revision. */
+    private final Button sign=new Button("Angezeigte Revision bestätigen");
+    /** Current rows. */
+    private List<Struct> pieces=List.of();
+    /** Exchange identity. */
+    private String key="";
+    /** Shared revision. */
+    private int revision;
+    /** Single in-flight request. */
+    private boolean waiting;
+    /** Refresh while docked. */
+    private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->{
+        if (status.getScene()!=null && !waiting) send("view");
+    }));
+
+    /** @param workspace personal dock */
+    TradeTools(GameWorkspace workspace) {
+        name.setPromptText("Figurenname");
+        name.setId("swapName");
+        goods.setId("swapGoods");
+        goods.setPrefHeight(145);
+        status.setId("swapStatus");
+        status.setMaxWidth(325);
+        status.setWrapText(true);
+        var invite=new Button("Einladen");
+        invite.setId("swapInvite");
+        var edit=new Button("Mein Angebot ersetzen");
+        edit.setId("swapEdit");
+        sign.setId("swapSign");
+        sign.setDisable(true);
+        var cancel=new Button("Abbrechen");
+        var clear=new Button("Ohne Stück anbieten");
+        clear.setOnAction(e->goods.getSelectionModel().clearSelection());
+        invite.setOnAction(e->send("invite"));
+        edit.setOnAction(e->send("edit"));
+        sign.setOnAction(e->send("sign"));
+        cancel.setOnAction(e->send("cancel"));
+        workspace.tool("exchange","Spielertausch",new ScrollPane(new VBox(6,name,invite,goods,clear,
+                new Label("Menge"),quantity,new Label("Kupfer"),coins,edit,status,
+                new Label("Eine leere Seite ist ein Geschenk."),sign,cancel)),"right",false);
+        timer.setCycleCount(Timeline.INDEFINITE);
+        timer.play();
+    }
+
+    /** @param mode intent bound to exact displayed revision */
+    private void send(String mode) {
+        if (waiting || channel==null) return;
+        var lines=new java.util.ArrayList<Struct>();
+        int selected=goods.getSelectionModel().getSelectedIndex();
+        if (mode.equals("edit") && selected>=0) {
+            try { lines.add(data("id",text(pieces.get(selected),"id"),"count",Integer.parseInt(quantity.getText()))); }
+            catch (NumberFormatException invalid) { status.setText("Menge prüfen"); sign.setDisable(true); return; }
+        }
+        waiting=true;
+        sign.setDisable(true);
+        channel.accept(data("action","exchange","mode",mode,"key",key,"revision",revision,
+                "name",name.getText(),"copper",coins.getText(),"pieces",lines));
+    }
+
+    /** @param packet personal result */
+    void answer(AccountPacket packet) {
+        waiting=false;
+        if (packet==null || packet.special()==null) {
+            status.setText("Nicht bestätigt. Nähe, Vorrat und Revision prüfen.");
+            return;
+        }
+        var body=packet.special();
+        String next=text(body,"key");
+        int version=index(body,"revision");
+        var list=rows(body,"items");
+        if (!key.equals(next) || !list.equals(pieces)) {
+            pieces=list;
+            goods.getItems().setAll(pieces.stream().map(p->text(p,"label")).toList());
+            goods.getSelectionModel().clearSelection();
+        }
+        key=next;
+        revision=version;
+        status.setText(text(body,"message"));
+        sign.setDisable(key.isEmpty() || revision<2);
+    }
+
+    /** Release the timer on departure. */
+    void stop() { timer.stop(); channel=null; }
+}

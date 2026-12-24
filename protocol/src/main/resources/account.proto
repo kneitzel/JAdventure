@@ -1,0 +1,128 @@
+syntax = "proto3";
+package org.jadv.protocol;
+import "google/protobuf/struct.proto";
+
+// One envelope per binary WebSocket message. Never log credentials.
+message Account {
+  uint64 request = 1;
+  uint32 version = 2;
+  string operation = 3;
+  string login = 4;
+  string password = 5;
+  string replacement = 6;
+  string token = 7;
+  string message = 8;
+  bool change = 9;
+  bool wizard = 10;
+  bool registration = 11;
+  Roster roster = 16;
+  Play play = 17;
+  // Operations wizard, dialogue and resource preserve their own discriminator in replies.
+  // dialogue accepts action menu or a selected action with its single-use ticket.
+  // The private answer contains message, ticket and offers with action and label.
+  // resource accepts definition or image plus the observed symbol.
+  // Wizard actions include enable, disable, inspect and region.
+  // editScope, editHistory, editCheck and editApply manage target versions.
+  // upload, define and palette manage declared PNG contents and terrain symbols.
+  // inspect takes offset. region takes x and y as the lower corner.
+  // teleport, relocate and moveItem take key, x, y. createItem takes type, x, y.
+  // changeItem takes key and type. removeItem and refill take key.
+  // A direct intervention returns the affected or generated key on success.
+  google.protobuf.Struct special = 18;
+}
+
+message Roster {
+  string name = 1;
+  string race = 2;
+  string selected = 3;
+  repeated Hero heroes = 4;
+  repeated Race races = 5;
+  string level = 6;
+  string vocation = 7;
+  uint32 limit = 8;
+}
+message Hero {
+  string id = 1;
+  string name = 2;
+  string race = 3;
+  string vocation = 4;
+}
+message Race {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+  uint32 height_cm = 4;
+  uint32 radius_cm = 5;
+  uint32 vision = 6;
+  uint32 visibility = 7;
+  string model = 8;
+  bool playable = 9;
+}
+
+// Clients send intention fields 1 to 5 and their confirmed base and optional camera coordinates. Coordinates are metres.
+message Play {
+  string action = 1;
+  string action_id = 2;
+  string item = 3;
+  double x = 4;
+  double y = 5;
+  uint64 revision = 6;
+  string gait = 7;
+  string notice = 8;
+  string reply_id = 9;
+  repeated VisibleActor actors = 10;
+  repeated VisibleItem items = 11;
+  repeated string inventory = 12;
+  uint64 sequence = 13;
+  uint64 base = 14;
+  repeated string removed = 15;
+  bool replace_items = 16;
+  bool replace_inventory = 17;
+  uint64 tick = 18;
+  optional double camera_x = 19;
+  optional double camera_y = 20;
+  TerrainWindow terrain = 21;
+  optional uint64 inventory_revision = 22; // expected on input, current on output
+  optional string receipt_query = 23; // frame request only
+  InventoryResult receipt = 24; // response only
+}
+message InventoryResult {
+  string request = 1;
+  string action = 2;
+  string item = 3;
+  uint64 revision = 4;
+  uint64 at_ms = 5;
+  string message = 6;
+  repeated string carried = 7; // at most 256 UUIDs across both lists
+  repeated string equipped = 8;
+  map<string,uint32> amounts = 9; // carried materials only
+}
+message TerrainWindow {
+  uint32 left = 1;
+  uint32 top = 2;
+  string cells = 3; // ? carries no terrain information
+  bytes memory = 4; // little-endian bit per remembered cell
+}
+// Accounts receive only their own target. An anonymous appearance replaces
+// the previous actor key on detail loss. Equipment keys of others are visual only.
+message VisibleActor {
+  string name = 1;
+  double x = 2;
+  double y = 3;
+  double heading = 4;
+  string animation = 5;
+  double elapsed = 6;
+  optional double target_x = 7;
+  optional double target_y = 8;
+  repeated string equipment = 9;
+  uint64 reference = 10;
+  sint32 attitude = 11;
+}
+
+// view- handles are non-interactive. light and outline are display types.
+message VisibleItem {
+  string id = 1;
+  string type = 2;
+  optional double x = 3;
+  optional double y = 4;
+}

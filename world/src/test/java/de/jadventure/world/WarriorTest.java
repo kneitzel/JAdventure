@@ -1,0 +1,186 @@
+package de.jadventure.world;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.Hero;
+import org.jadv.protocol.Point;
+import org.jadv.protocol.Race;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Boundary and live path checks with a real world and a single deterministic target. */
+@Tag("JADV-104")
+final class WarriorTest {
+    /** Test geometry. */
+    private final ChunkMap map=new ChunkMap(256,20,(x,y)->'g');
+    /** Human starting profile. */
+    private final List<Integer> stats=List.of(14,10,14,6,8,8);
+    /** Test combatant. */
+    private final Body unit=new Body(map,"Ida",new Point(15,15),.43);
+    /** Equipment-independent defence. */
+    private final Warrior fighter=unit.training.warrior;
+
+    /** Full stamina and no rage. */
+    WarriorTest() {
+        unit.training.load("WARRIOR",1,"",stats);
+        unit.book=new Abilities(14,6,8,14);
+        unit.book.physical(true);
+    }
+
+    /** Half the ordinary cost, perfect boundary, repeated raising and quarter recovery. */
+    @Test void block() {
+        unit.book.adjust("Ausdauer",11000-unit.book.amount("Ausdauer"),0);
+        fighter.guard(1,true);
+        assertEquals(500000,fighter.block(7,1000000,0));
+        assertEquals(0,unit.book.amount("Ausdauer"));
+        for (int i=0;i<20;i++) unit.book.step(1000+i*50,true,2500);
+        assertEquals(1850,unit.book.amount("Ausdauer"));
+        unit.book.adjust("Ausdauer",9150,2000);
+        fighter.guard(10,false);
+        fighter.guard(11,true);
+        assertEquals(500000,fighter.block(12,1000000,2000));
+        fighter.guard(19,false);
+        fighter.guard(21,true);
+        unit.book.adjust("Ausdauer",11000,3000);
+        assertEquals(1000000,fighter.block(26,1000000,3000));
+        assertTrue(unit.training.has("Konter",65));
+        assertFalse(unit.training.has("Konter",66));
+    }
+
+    /** Sliding cap, weighted defence, recovery during absence and death. */
+    @Test void anger() {
+        for (int interval:List.of(20,28,36,56,64)) {
+            fighter.gain(250*interval,0,false);
+            assertEquals(250*interval,unit.book.amount("Wut"));
+            unit.book.adjust("Wut",-100000,0);
+        }
+        fighter.taken(1,190000,100);
+        assertEquals(5000,unit.book.amount("Wut"));
+        fighter.taken(1,190000,75);
+        fighter.taken(1,190000,50);
+        assertEquals(11250,unit.book.amount("Wut"));
+        for (int i=0;i<100;i++) fighter.taken(19,190000,100);
+        fighter.taken(20,190000,100);
+        assertEquals(25000,unit.book.amount("Wut"));
+        fighter.taken(21,190000,100);
+        assertEquals(30000,unit.book.amount("Wut"));
+        for (int i=0;i<20;i++) unit.book.step(50*i,false);
+        assertEquals(25000,unit.book.amount("Wut"));
+        var next=new Abilities(unit.book.save(1000,true),3000);
+        assertEquals(15000,next.amount("Wut"));
+        next.adjust("Leben",-200000,3000);
+        next.step(3050,true);
+        assertEquals(0,next.amount("Wut"));
+    }
+
+    /** Every profession milestone directly before and at the training level. */
+    @Test void curriculum() {
+        var list=List.of("Verteidiger","Waffenmeister","Berserker");
+        var unlocks=List.of(List.of("Schildwall","Herausforderungsruf","","","","Unüberwindbar"),
+                List.of("Präzisionsschlag","Rüstungsspalter","","Meisterparade","Klingenwirbel","Schwachstelle erkennen"),
+                List.of("Raserei","Doppelschlag","Schmerz ignorieren","Verwüstung","Unaufhaltsam","Kampfrausch"));
+        for (int i=0;i<3;i++) {
+            for (int gate=10;gate<=50;gate+=5) for (int level:List.of(gate-1,gate)) {
+                unit.training.load("WARRIOR",level,list.get(i),stats);
+                var names=unit.training.arts().stream().map(Training.Art::title).toList();
+                assertEquals(names.size(),names.stream().distinct().count());
+                assertEquals(level>=10,fighter.trained(list.get(i),10));
+                for (int j=0;j<6;j++) {
+                    var name=unlocks.get(i).get(j);
+                    if (!name.isEmpty()) assertEquals(level>=15+5*j,names.contains(name));
+                }
+                assertFalse(names.contains("Konzentrationsübung") || names.contains("Erholung"));
+                assertFalse(names.stream().anyMatch(x->x.contains(" · ")));
+                assertEquals(level>=25 && i==0?.5:1,fighter.push());
+                assertEquals(level>=25 && i==1?15:20,fighter.switchSteps());
+                assertEquals(level>=45?95:100,fighter.deadline());
+                assertEquals(level>=50?8:6,fighter.wallSeconds());
+                assertEquals(level>=50?10:8,fighter.frenzySeconds());
+                assertEquals(level>=50?2000:1500,fighter.precision());
+            }
+        }
+        unit.training.load("WARRIOR",50,"Verteidiger",stats);
+        assertEquals(12500,fighter.threat());
+        unit.training.load("WARRIOR",50,"Waffenmeister",stats);
+        assertEquals(11000,fighter.offence(0,unit));
+        unit.training.load("WARRIOR",50,"Berserker",stats);
+        fighter.gain(10000,0,false);
+        assertEquals(12000,unit.book.amount("Wut"));
+    }
+
+    /** Real targeting, payment, replay and stance lock including loss of target. */
+    @Test void live() {
+        var id=UUID.randomUUID();
+        var hero=new Hero(id,"Alva","human","warrior");
+        var shield=new ItemInstance(UUID.randomUUID().toString(),"shield",null,null,id.toString(),true);
+        var stock=new ItemStock(Map.of(),Map.of(shield.id(),shield),Map.of());
+        var world=new Party(Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return stock; }
+            @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+            @Override public boolean smith() { return true; }
+        },"drachenwiese",map,new Point(16.2,15),new Point(90,15));
+        world.enter(hero,new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        world.train(id,"WARRIOR",50,"Verteidiger",stats);
+        world.abilities(id,unit.book);
+        var key=UUID.randomUUID();
+        world.technique(id,key,"Kampfschrei","","",false);
+        assertEquals("Bereits ausgeführt",world.technique(id,key,"Kampfschrei","","",false));
+        assertEquals(20000,unit.book.amount("Wut"));
+        assertEquals(138000,unit.book.amount("Ausdauer"));
+        world.tick();
+        world.technique(id,UUID.randomUUID(),"Deckung","","",false);
+        world.tick();
+        world.technique(id,UUID.randomUUID(),"Defensiv","","",false);
+        assertEquals("Defensiv · Deckung",world.posture(id));
+        world.tick();
+        assertThrows(IllegalArgumentException.class,()->world.technique(id,UUID.randomUUID(),"Offensiv","","",false));
+        world.technique(id,UUID.randomUUID(),"Deckung","","",false);
+        world.tick();
+        assertThrows(IllegalArgumentException.class,()->world.technique(id,UUID.randomUUID(),"Schwerer Schlag","0","",false));
+        assertEquals(138000,world.stamina(id));
+        var target=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+        world.technique(id,UUID.randomUUID(),"Schwerer Schlag",Long.toString(target.reference()),"",false);
+        world.tick();
+        assertEquals(123000,world.stamina(id));
+        assertTrue(world.credits.stream().anyMatch(c->c.kind().equals("damage") && c.amount()>0));
+    }
+
+    /** Watch and interception on the same actor produce one 40 percent transfer. */
+    @Test void links() {
+        var id=UUID.randomUUID();
+        var victim=UUID.randomUUID();
+        var party=new Party(Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return new ItemStock(Map.of(),Map.of(),Map.of()); }
+            @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+        },"grenzland",map,new Point(84,15.5),new Point(85.5,15.5));
+        party.rolls=new java.util.Random(23);
+        var race=new Race("human","Mensch","",180,43,100,100,"human",true);
+        party.enter(new Hero(id,"Alva","human","warrior"),race,null);
+        party.enter(new Hero(victim,"Berta","human"),race,null);
+        party.train(id,"WARRIOR",15,"Verteidiger",stats);
+        party.abilities(id,unit.book);
+        unit.book.adjust("Wut",20000,0);
+        assertThrows(IllegalArgumentException.class,()->party.technique(id,UUID.randomUUID(),"Abfangen","","Berta",false));
+        party.rules(p->false,(a,b)->true,false,(a,b)->{});
+        party.technique(id,UUID.randomUUID(),"Bewachen","","Berta",false);
+        party.tick();
+        party.technique(id,UUID.randomUUID(),"Abfangen","","Berta",false);
+        var dragon=party.view(victim).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        party.command(victim,new org.jadv.protocol.Command("once","live",Long.toString(dragon.reference()),0,0));
+        for (int i=0;i<17;i++) party.tick();
+        var links=party.credits.stream().filter(c->c.kind().equals("redirect")).toList();
+        assertEquals(1,links.size());
+        var link=links.getFirst();
+        assertEquals(id,link.source().hero);
+        assertEquals(victim,link.target().hero);
+        long total=party.credits.stream().filter(c->c.kind().equals("damage")).mapToLong(Settlement.Credit::amount).sum();
+        assertEquals(total*4/10,link.amount());
+    }
+}

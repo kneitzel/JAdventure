@@ -1,0 +1,169 @@
+package org.jadv.server;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.jadv.protocol.Hero;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Admission, short disconnect and longer reservation without sleeping. */
+@Tag("JADV-84")
+final class GroupsTest {
+    /** UTC reference. */
+    private long now;
+    /** Controlled authority. */
+    private final Clock clock=new Clock() {
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(),zone); }
+        @Override public Instant instant() { return Instant.ofEpochMilli(now); }
+    };
+    /** One process. */
+    private final Groups groups=new Groups(clock,6);
+    /** Test members and candidates. */
+    private final UUID[] ids=new UUID[10];
+
+    /** Register distinct eligible identities. */
+    GroupsTest() {
+        for (int i=0;i<ids.length;i++) {
+            ids[i]=UUID.randomUUID();
+            groups.enter(new Hero(ids[i],"Spieler"+i,"human"));
+        }
+    }
+
+    /** @param index candidate */
+    private void join(int index) {
+        var invite=groups.propose(ids[0],ids[index],false);
+        groups.decide(ids[index],invite.id(),true);
+    }
+
+    /** @param member selected member
+     * @return stable place */
+    private int seat(int member) {
+        return groups.view(ids[member]).members().stream().filter(m->m.actor().id().equals(ids[member]))
+                .findFirst().orElseThrow().seat();
+    }
+
+    /** @throws Exception on blocked writer */
+    @Test void compete() throws Exception {
+        for (int i=1;i<5;i++) join(i);
+        var gate=new CyclicBarrier(2);
+        try (var pool=Executors.newFixedThreadPool(2)) {
+            var decisions=java.util.stream.IntStream.of(5,6).mapToObj(index->{
+                var offer=groups.propose(ids[0],ids[index],false);
+                return pool.submit(()->{
+                    gate.await(3,TimeUnit.SECONDS);
+                    try {
+                        groups.decide(ids[index],offer.id(),true);
+                        return 1;
+                    } catch (IllegalArgumentException denied) { return 0; }
+                });
+            }).toList();
+            assertEquals(1,decisions.getFirst().get(5,TimeUnit.SECONDS)+decisions.getLast().get(5,TimeUnit.SECONDS));
+        }
+        assertEquals(6,groups.view(ids[0]).members().size());
+    }
+
+    /** Additional invitations belong only to the same newly founded group. */
+    @Test void simultaneousFounding() {
+        var first=groups.propose(ids[0],ids[1],false);
+        var second=groups.propose(ids[0],ids[2],false);
+        groups.decide(ids[1],first.id(),true);
+        groups.decide(ids[2],second.id(),true);
+        assertEquals(3,groups.view(ids[0]).members().size());
+        assertThrows(IllegalArgumentException.class,()->new Groups(clock,7));
+    }
+
+    /** A leader change does not transfer an existing combat lock. */
+    @Test @org.junit.jupiter.api.Tag("JADV-94") void originalCaptain() {
+        for (int i=1;i<5;i++) join(i);
+        var fight=UUID.randomUUID();
+        groups.combat(ids[0],fight);
+        groups.combat(ids[1],fight);
+        groups.leave(ids[2]);
+        join(5);
+        assertEquals(6,seat(5));
+        groups.lead(ids[0],"delegate",ids[1]);
+        groups.combat(ids[1],null);
+        assertThrows(IllegalArgumentException.class,()->join(6));
+        join(2);
+        assertEquals(3,seat(2));
+        groups.lead(ids[1],"delegate",ids[0]);
+        groups.lost(ids[2]);
+        now=30_000;
+        groups.expire();
+        groups.lead(ids[0],"delegate",ids[1]);
+        now=330_000;
+        assertNull(groups.view(ids[2]));
+        assertThrows(IllegalArgumentException.class,()->join(6));
+        groups.combat(ids[0],null);
+        join(6);
+        assertEquals(3,seat(6));
+    }
+
+    /** Recheck permissions, uniqueness, expiry and the original identity. */
+    @Test void offers() {
+        var declined=groups.propose(ids[0],ids[1],false);
+        assertNull(groups.view(ids[0]));
+        groups.decide(ids[1],declined.id(),false);
+        assertThrows(IllegalArgumentException.class,()->join(1));
+        now=30_000;
+        var old=groups.propose(ids[0],ids[1],false);
+        now+=60_000;
+        assertThrows(IllegalArgumentException.class,()->groups.decide(ids[1],old.id(),true));
+        join(1);
+        var second=groups.propose(ids[1],ids[2],false);
+        groups.lead(ids[0],"restrict",null);
+        assertThrows(IllegalArgumentException.class,()->groups.decide(ids[2],second.id(),true));
+        var request=groups.propose(ids[2],ids[1],true);
+        groups.decide(ids[0],request.id(),true);
+        assertThrows(IllegalArgumentException.class,()->groups.propose(ids[4],ids[2],false));
+        var pending=groups.propose(ids[0],ids[3],false);
+        groups.lead(ids[0],"dissolve",null);
+        join(1);
+        assertThrows(IllegalArgumentException.class,()->groups.decide(ids[3],pending.id(),true));
+        assertNull(new Groups(clock,6).view(ids[1]));
+        groups.leave(ids[0]);
+        assertNull(groups.view(ids[1]));
+    }
+
+    /** Timing boundaries and automatic return without a new invitation. */
+    @Test void reconnect() {
+        join(1);
+        join(2);
+        groups.lost(ids[0]);
+        now=29_999;
+        assertEquals(ids[0],groups.view(ids[1]).leader());
+        now++;
+        assertEquals(ids[1],groups.view(ids[1]).leader());
+        assertTrue(groups.view(ids[1]).members().getFirst().reserved());
+        now=329_999;
+        groups.enter(new Hero(ids[0],"Spieler0","human"));
+        assertEquals(1,seat(0));
+        assertEquals(ids[1],groups.view(ids[1]).leader());
+        groups.lost(ids[0]);
+        now+=330_000;
+        assertNull(groups.view(ids[0]));
+        groups.enter(new Hero(ids[0],"Spieler0","human"));
+        assertNull(groups.view(ids[0]));
+    }
+
+    /** Addressing is exact and the recipient can stop invitations. */
+    @Test void privacy() {
+        assertThrows(IllegalArgumentException.class,()->groups.named("Spieler"));
+        assertEquals(ids[0],groups.named("spieler0").id());
+        groups.suppress(ids[0],true);
+        assertThrows(IllegalArgumentException.class,()->groups.propose(ids[1],ids[0],false));
+        groups.suppress(ids[0],false);
+        for (int i=1;i<=5;i++) groups.propose(ids[i],ids[0],false);
+        assertEquals(5,groups.inbox(ids[0]).size());
+        assertThrows(IllegalArgumentException.class,()->groups.propose(ids[6],ids[0],false));
+    }
+}

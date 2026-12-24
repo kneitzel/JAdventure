@@ -1,6 +1,5 @@
 package org.jadv.client;
 
-import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.ConditionalFeature;
 import javafx.application.Platform;
@@ -11,7 +10,6 @@ import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
 import javafx.stage.Screen;
-import javafx.util.Duration;
 import org.jadv.protocol.*;
 import java.util.Set;
 
@@ -31,18 +29,8 @@ public final class Adventure extends Application {
     private Scene scene;
     /** Network owner for this login. */
     private Link link;
-    /** Current map. */
-    private Field field;
-    /** Character sheet mounted to the right of the meadow. */
-    private Sheet inventory;
-    /** Action keys. */
-    private Bar bar;
-    /** Response shown above the command bar. */
-    private final Label feedback=text("","feedback");
-    /** Automatic dismissal of the response. */
-    private final PauseTransition fade=new PauseTransition(Duration.seconds(2.6));
-    /** Most recent frame accepted for this session. */
-    private Frame current;
+    /** Visible after admission. */
+    private PlayScreen game;
     /** Join control. */
     private final Button join=button("join","Welt betreten",this::connect);
 
@@ -57,7 +45,6 @@ public final class Adventure extends Application {
         stage.setMinWidth(980);
         stage.setMinHeight(690);
         stage.setScene(scene);
-        fade.setOnFinished(e->feedback.setVisible(false));
         var args=getParameters().getNamed();
         address.setText(args.getOrDefault("server",address.getText()));
         profile="Mira".equals(args.get("player"))?"Mira":"Robin";
@@ -80,7 +67,6 @@ public final class Adventure extends Application {
         stop();
         scene.setOnKeyPressed(null);
         window.setTitle("JAdventure  ·  Anmeldung");
-        current=null;
         join.setDisable(!Platform.isSupported(ConditionalFeature.SCENE3D));
         status.setText(join.isDisabled()?"Diese Grafikumgebung unterstützt kein JavaFX 3D.":message);
         address.setDisable(false);
@@ -136,77 +122,16 @@ public final class Adventure extends Application {
                 entry("Die Spielversionen passen nicht zusammen.");
                 return;
             }
-            showWorld(hello);
+            game=new PlayScreen(window,hello,null,link::send,() -> entry(""));
             return;
         }
-        Frame next=response.frame();
-        if (current!=null && next.revision()<=current.revision()) return;
-        boolean changed=current==null || !next.replyId().equals(current.replyId())
-                || !next.notice().equals(current.notice());
-        current=next;
-        var local=next.actors().stream().filter(a->a.name().equals(profile)).findFirst().orElseThrow();
-        field.update(next);
-        inventory.show(next,local);
-        bar.select(next.gait(),local.action());
-        if (changed && !next.notice().isBlank()) toast(next.notice());
+        if (game!=null) game.update(response.frame());
     }
 
-    /** Displays personal messages without delaying input.
-     * @param value localized feedback
-     */
-    private void toast(String value) {
-        feedback.setText(value);
-        feedback.setVisible(true);
-        fade.playFromStart();
-    }
-
-    /** Lays out the world once admission has succeeded.
-     * @param welcome server-provided map
-     */
-    private void showWorld(Welcome welcome) {
-        profile=welcome.player();
-        window.setTitle(profile+"  ·  "+welcome.title()+"  ·  JAdventure");
-        field=new Field(welcome,link::send);
-        inventory=new Sheet(welcome,link::send,()->entry(""));
-        bar=new Bar(link::send);
-        var title=new HBox(10,icon("map"),text(welcome.title(),"zone"));
-        title.getStyleClass().add("badge");
-        title.setAlignment(Pos.CENTER_LEFT);
-        title.setMaxSize(Region.USE_PREF_SIZE,Region.USE_PREF_SIZE);
-        title.setMouseTransparent(true);
-        var zoom=new HBox(3,button("minus","−",()->field.zoom(-.16)),button("plus","+",()->field.zoom(.16)));
-        zoom.setMaxSize(Region.USE_PREF_SIZE,Region.USE_PREF_SIZE);
-        zoom.getStyleClass().add("zoom");
-        var bottom=new VBox(12,feedback,bar);
-        bottom.setAlignment(Pos.CENTER);
-        bottom.setMaxSize(Region.USE_PREF_SIZE,Region.USE_PREF_SIZE);
-        bottom.setPickOnBounds(false);
-        feedback.setMouseTransparent(true);
-        var map=new StackPane(field,title,zoom,bottom);
-        map.setMinSize(0,0);
-        var clip=new javafx.scene.shape.Rectangle();
-        clip.widthProperty().bind(map.widthProperty());
-        clip.heightProperty().bind(map.heightProperty());
-        map.setClip(clip);
-        StackPane.setAlignment(title,Pos.TOP_LEFT);
-        StackPane.setAlignment(zoom,Pos.TOP_RIGHT);
-        StackPane.setAlignment(bottom,Pos.BOTTOM_CENTER);
-        for (var node:new javafx.scene.Node[]{title,zoom,bottom}) StackPane.setMargin(node,new Insets(18));
-        var pane=new BorderPane(map);
-        pane.setRight(inventory);
-        scene.setRoot(pane);
-        scene.setOnKeyPressed(e->{
-            if (e.getText().matches("[1-4]")) bar.actions.get(Integer.parseInt(e.getText())-1).fire();
-        });
-        feedback.setVisible(false);
-    }
-
-    /** {@inheritDoc} */
     @Override public void stop() {
-        fade.stop();
+        if (game!=null) game.close();
+        game=null;
         if (link!=null) link.close();
-        if (field!=null) field.stop();
         link=null;
-        field=null;
     }
 }

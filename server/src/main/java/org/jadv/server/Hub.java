@@ -12,6 +12,7 @@ import io.quarkus.websockets.next.*;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
+import jakarta.inject.Inject;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
@@ -44,6 +45,17 @@ public class Hub {
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
     /** Simulation hosted by this process. */
     private Zone zone;
+    /** Selected storage profile, independent of the legacy JSON world. */
+    @Inject
+    Database database;
+    /** Initialises accounts only for a configured store. */
+    @Inject
+    Accounts accounts;
+    /** Server-wide session authority. */
+    @Inject
+    Sessions sessions;
+    /** Independent browser listener in database mode. */
+    private AccountWeb web;
     /** Directory containing the snapshot and exclusive lock. */
     @ConfigProperty(name="jadv.save", defaultValue="saves")
     String directory;
@@ -69,6 +81,25 @@ public class Hub {
     /** Loads the world before connections are accepted. */
     @PostConstruct
     void start() {
+        if (database.initialize()) {
+            database.retain();
+            try {
+                accounts.start();
+                web = new AccountWeb(sessions, System.getenv(),() -> io.quarkus.runtime.Quarkus.asyncExit());
+                web.start();
+            } catch (RuntimeException | Error failure) {
+                database.release();
+                throw failure;
+            }
+            clock.scheduleAtFixedRate(() -> {
+                try {
+                    sessions.update();
+                } catch (RuntimeException failure) {
+                    LOG.error("Weltaktualisierung fehlgeschlagen",failure);
+                }
+            },50,50,TimeUnit.MILLISECONDS);
+            return;
+        }
         var path = Path.of(directory).toAbsolutePath().normalize();
         if (world.isPresent() != level.isPresent() || (world.isPresent() && spawns.isPresent())) {
             throw new IllegalArgumentException("jadv.world und jadv.level zusammen ohne jadv.spawns angeben");
@@ -85,6 +116,14 @@ public class Hub {
     @PreDestroy
     synchronized void stop() {
         clock.shutdownNow();
+        if (web != null) {
+            try {
+                web.close();
+                sessions.save();
+            } finally {
+                database.release();
+            }
+        }
         peers.clear();
         if (zone != null) zone.close();
     }
@@ -95,6 +134,10 @@ public class Hub {
     @OnOpen
     public synchronized void enter(WebSocketConnection connection) {
         String name = connection.pathParam("name");
+        if (zone == null) {
+            decline(connection, "Kein lokales Spiel im Datenbankbetrieb.");
+            return;
+        }
         if (!PROFILES.contains(name) || connection.handshakeRequest().header("Origin") != null) {
             decline(connection,"Nur die Testprofile Robin und Mira sind zugelassen.");
             return;

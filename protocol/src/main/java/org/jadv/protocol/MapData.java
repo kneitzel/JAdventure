@@ -9,7 +9,7 @@ import java.util.List;
  * @param obstacles circular scenery
  * @param rows ground cells in increasing Y order, empty for the original procedural meadow
  */
-public record MapData(int width, int height, List<Obstacle> obstacles, List<String> rows) {
+public record MapData(int width, int height, List<Obstacle> obstacles, List<String> rows) implements Terrain {
     /** Bound client texture allocation and check the whole raster before use. */
     public MapData {
         obstacles = List.copyOf(obstacles);

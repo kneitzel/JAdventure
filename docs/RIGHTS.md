@@ -2,7 +2,9 @@
 
 # Third-party notices and rights review
 
-**Local testing only. Distribution of the current app and server is on hold.** The Temurin image passed a local test with access to Homebrew denied. Review the exact Metal build, independent target test and full delivery decision separately. The [MIT terms](../legal/shared/JAdventure-MIT.txt) for JAdventure do not replace third-party terms.
+**Terrain images.** Only use your own material after reviewing all inputs. Record origin, creator and permission for use in the game, transfer to players and local caching. The recorded declaration is evidence of a statement. It cannot establish ownership on its own. Exclude third-party images and uncertain rights. Server operators should retain the original evidence with the content digest. Testing uses generated geometric pixel values in temporary directories only. Package distribution remains a separate decision.
+
+**Private testing. Distribution of the current app and server is on hold.** The Temurin image passed the Homebrew isolation test locally and after an independent rebuild on another Apple Silicon Mac. Linux testing covers the protocol, world and server. Before delivery, verify the final files, notices, corresponding sources, permitted uses and destination. The [MIT terms](../legal/shared/JAdventure-MIT.txt) for JAdventure do not replace third-party terms.
 
 ## Acknowledgements
 
@@ -11,14 +13,20 @@
 | Source build | Apache Software Foundation, Maven Wrapper 3.2.0 and Maven 3.9.11. The wrapper is included. Maven itself is downloaded. | [Apache 2.0](../legal/shared/Apache-2.0.txt), [wrapper notice](../legal/wrapper/NOTICE.txt), JAR and script headers. The [wrapper change](../legal/wrapper/README.txt) selects Temurin on macOS. |
 | Desktop | Oracle and contributors, [Eclipse Temurin](../legal/client/Temurin-NOTICE.txt) 25.0.5.1+2 and OpenJFX 27.0.1.1. GPL v2 with the Classpath Exception where designated. This software is based in part on the work of the Independent JPEG Group. | [Client credits](../legal/client/credits.tsv), [acknowledgements](../legal/client/ACKNOWLEDGEMENTS.txt), [JavaFX license](../legal/client/javafx/LICENSE), accompanying exceptions, third-party notices, runtime legal tree and matching sources. |
 | Both processes | FasterXML and contributors, Jackson 2.21.8 with annotations 2.21, Apache 2.0. Embedded parser and number conversion code has additional MIT and Boost notices. | Preserve all original JARs with their META-INF files. |
-| Server | Quarkus 3.40.2.1, Netty, Vert.x, SmallRye, Jakarta, MicroProfile, JBoss and contributors. See the [server catalogue](../legal/server/credits.tsv) for versions and declared terms, including alternative licenses. | [Acknowledgements](../legal/server/ACKNOWLEDGEMENTS.txt), [changes](../legal/server/changes.txt), [Netty notices](../legal/server/netty/NOTICE.txt), [source access](../legal/server/SOURCES.txt), [CRaC](../legal/server/crac.txt), all original notices and required source access. |
+| Client and server | Protocol Buffers Java 4.35.0, Google Inc., BSD-3-Clause | Preserve [original notice](../legal/shared/Protobuf-LICENSE.txt) and unchanged archives. |
+| Docking | NeitzelLib fx 1.0.13, Konrad Neitzel, and SLF4J API 2.0.18, QOS.ch. Both MIT. | Keep the [NeitzelLib notice](../legal/client/NeitzelLib-MIT.txt) and the SLF4J notice in the unchanged archive. |
+| Server | Quarkus 3.40.2.1, Qute Core 3.40.2.1 (Apache 2.0), Netty, Vert.x, SmallRye, Jakarta, MicroProfile, JBoss and contributors. See the [server catalogue](../legal/server/credits.tsv) for versions and declared terms, including alternative licenses. | [Acknowledgements](../legal/server/ACKNOWLEDGEMENTS.txt), [changes](../legal/server/changes.txt), [Netty notices](../legal/server/netty/NOTICE.txt), [source access](../legal/server/SOURCES.txt), [CRaC](../legal/server/crac.txt), all original notices and required source access. |
+| Connection pool | HikariCP 7.1.0, Brett Wooldridge, [Apache 2.0](../legal/shared/Apache-2.0.txt). | Retain the original JAR, source notices and license. |
+| Database | H2 Group 2.5.252, [MPL 2.0](../legal/server/MPL-2.0.txt). PostgreSQL JDBC 42.7.14 and embedded OnGres code, BSD-2-Clause. | Keep driver notices, [corresponding sources](../legal/server/SOURCES.txt) and source access. PostgreSQL itself runs externally. |
 | Build and tests | Maven plugins, Quarkus augmentation and JUnit Jupiter 6.1.3. JUnit uses EPL 2.0. Build dependencies may carry different file-level licenses. | Exclude tool caches, tests and reports from binary deliveries. Review generated content separately. |
 
 In each catalogue, the last column identifies the reviewed archive by SHA-256. A vertical bar separates declarations from the POM. Check file headers and actual alternatives before choosing terms. JavaFX entries identify the inputs to the linked runtime. Other entries identify unchanged library JARs. The client contains notices in `Contents/app/legal/` and `Contents/runtime/Contents/Home/legal/`. The server JAR under `quarkus-app/app/` carries the supplements in `META-INF/jadventure/`.
 
 The desktop editor also contains the project's own `world` module. The package check compares it byte for byte with the server module. Review the rights to each imported world separately before sharing it.
 
-The server uses 100 external JARs. HTTP compression is disabled and Brotli4j is excluded. Review the native codec before enabling it. Include the original sources in `sources/libraries/` and the mapping in `sources/libraries.tsv`. Use the [EPL 2.0 option](../legal/server/EPL-2.0-and-alternative.txt) for the applicable Jakarta and Parsson portions and the [32 listed Vert.x files](../legal/server/vertx-epl.tsv). Use Apache 2.0 for Vert.x where expressly offered. Keep all original notices.
+The server uses 105 external JARs. HTTP compression is disabled and Brotli4j is excluded. Review the native codec before enabling it. Include the original sources in `sources/libraries/` and the mapping in `sources/libraries.tsv`. Use the [EPL 2.0 option](../legal/server/EPL-2.0-and-alternative.txt) for the applicable Jakarta and Parsson portions and the [32 listed Vert.x files](../legal/server/vertx-epl.tsv). Use Apache 2.0 for Vert.x where expressly offered. Keep all original notices.
+
+For the current library supplement, compare all 105 server entries and all 10 desktop entries. Excluding four linked JavaFX inputs, five desktop archives are also on the server. Include the 106 distinct source sets with matching hashes, including NeitzelLib fx at tag v1.0.13. Check the runtime, native JavaFX inputs and complete project sources separately. A verified source list does not authorise delivery.
 
 ## Every change
 
@@ -50,6 +58,20 @@ python3 scripts/check-rights.py check DIRECTORY DESTINATION DECISION.json
 ```
 
 The decision requires `project` set to `JAdventure`, explicit `approved` set to true, a matching `destination`, the complete reviewed inventory in `files`, an empty `open` list and written `owner`, `date`, `version`, `rights`, `notices` and `sources` evidence. Missing evidence, changed bytes or a failed check block delivery. Verify identity and authorization separately. This local comparison cannot authenticate the decision. Recheck the delivered bytes. Publication requires explicit authorization.
+
+## Private package verification
+
+For a private rebuild retain the exact Temurin archive, its metadata and SBOM, the corresponding OpenJDK sources, Temurin build scripts and OpenJFX source tree. Check every original digest before extraction. Verify the JDK bundle signature and compare its Home directory with JAVA_HOME. A match for the Java sources does not establish a native rebuild.
+
+For a private rebuild, match the application sources and legal files to the build. Map each server and client dependency to its binary digest and source archive. Check the unpacked paths, modes, hashes and application signature. Keep local accounts, caches and saved games outside the package.
+
+Rebuild from the extracted sources in a new directory without target folders. Record the toolchain and dependency cache. Compare third-party files byte for byte. For generated JARs also compare every entry by path and digest. Exercise the received application and server with a fresh profile and confirm that a missing delivery decision blocks transfer.
+
+Inspect nested source archives without executing their contents. Review embedded tools, test archives, certificates, fonts and sample media separately. Record unreadable files and unresolved attribution. A successful inventory cannot grant redistribution rights.
+
+**Metal on macOS.** OpenJFX 27.0.1.1 supplies `jfxshaders.metallib` in the platform-specific `javafx-graphics` JAR. JavaFX can still use Metal. Building, running and packaging JAdventure and checking the package require no shader rebuild or Metal compiler.
+
+Check the JAR against the [client catalogue](../legal/client/credits.tsv) and run `python3 scripts/check-rights.py packages` from the project root after building. The macOS check compares the embedded library byte for byte with the JAR entry. Stop on any mismatch. Review the origin, version, digests, corresponding sources, licences and notices again when changing the graphics dependency or platform. Verify the source access and permissions for each actual delivery.
 
 ---
 

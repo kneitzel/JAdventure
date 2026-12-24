@@ -1,0 +1,175 @@
+package org.jadv.server;
+
+import de.jadventure.world.Party;
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import org.jadv.protocol.Hero;
+import org.jadv.protocol.Point;
+import org.jadv.protocol.Race;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.jadv.server.Effects.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Simulated time only. Tests have no dependency on machine timing. */
+@Tag("JADV-80")
+final class EffectsTest {
+    /** First source. */
+    private final UUID a=UUID.randomUUID();
+    /** Second source. */
+    private final UUID b=UUID.randomUUID();
+    /** Isolated target. */
+    private final Effects effects=new Effects(UUID.randomUUID(),0);
+
+    /** Created by JUnit. */
+    EffectsTest() {}
+
+    /** @param basis time source
+     * @return ordinary healing definition */
+    private static Rule heal(Basis basis) {
+        return new Rule("renew",1,"renew","heal",basis,3000,1000,7,Repeat.REFRESH,
+                Scope.PER_CASTER,1,false,true,false);
+    }
+
+    /** @param value bonus
+     * @return continuous local aura */
+    private static Rule aura(int value) {
+        return new Rule("light"+value,1,"light","vision",Basis.INSTANCE,100,0,value,Repeat.STRONGEST,
+                Scope.GLOBAL,1,true,false,true);
+    }
+
+    /** @param events individual pulse stream
+     * @return total healing */
+    private static int points(List<GameEvents.Signal> events) {
+        return events.stream().filter(Pulse.class::isInstance).map(Pulse.class::cast).mapToInt(Pulse::amount).sum();
+    }
+
+    /** Inspecting a removable category cannot consume it or remove a beneficial effect. */
+    @Test @Tag("JADV-106") void cleanse() {
+        effects.apply(heal(Basis.PLAY),a,a);
+        effects.apply(new Rule("toxin",1,"toxin","poison",Basis.PLAY,3000,1000,-4,Repeat.REFRESH,
+                Scope.PER_CASTER,1,false,true,false),b,b);
+        assertFalse(effects.dispel(true,true));
+        assertTrue(effects.dispel(false,false));
+        assertTrue(effects.dispel(false,true));
+        assertFalse(effects.dispel(false,true));
+        assertEquals(7,points(effects.advance(1000,1000,true,true)));
+    }
+
+    /** Preserve each healer's schedule and expire only after the last tick. */
+    @Test void refresh() {
+        var rule=heal(Basis.PLAY);
+        var first=effects.apply(rule,a,a);
+        var second=effects.apply(rule,b,b);
+        assertNotEquals(first,second);
+        assertEquals(0,points(effects.advance(999,999,true,true)));
+        assertEquals(first,effects.apply(rule,a,a));
+        assertEquals(14,points(effects.advance(1000,1,true,true)));
+        assertEquals(first,effects.apply(rule,a,a));
+        assertEquals(second,effects.apply(rule,b,b));
+        var last=effects.advance(4000,3000,true,true);
+        assertEquals(42,points(last));
+        assertEquals(List.of(2000L,2000L,3000L,3000L,4000L,4000L),last.stream()
+                .filter(Pulse.class::isInstance).map(Pulse.class::cast).map(Pulse::due).toList());
+        assertInstanceOf(Ended.class,last.getLast());
+        assertTrue(effects.empty());
+    }
+
+    /** Distinguish real-time pause, active participation and missed deadlines on restore.
+     * @throws Exception on snapshot round trip failure */
+    @Test void clocks() throws Exception {
+        effects.apply(heal(Basis.REAL),a,a);
+        effects.apply(heal(Basis.PLAY),b,b);
+        effects.advance(900,900,true,true);
+        var json=CatalogStore.encode(effects.snapshot());
+        var restored=Effects.restore(CatalogStore.decode(json,Snapshot.class),2600);
+        assertEquals(7,points(restored.advance(2700,100,true,true)));
+        assertEquals(0,points(restored.advance(6000,3300,false,false)));
+        assertEquals(7,points(restored.advance(7000,1000,true,true)));
+        restored.death();
+        assertEquals(0,points(restored.advance(9000,2000,true,true)));
+        assertTrue(restored.empty());
+    }
+
+    /** Strongest remains exclusive. Source loss reactivates the weaker cause. */
+    @Test void protection() {
+        var low=effects.apply(aura(10),a,a);
+        var high=effects.apply(aura(70),b,b);
+        assertEquals(State.SUPPRESSED,effects.state(low));
+        effects.suspend(high,true);
+        assertEquals(10,effects.bonus("vision"));
+        effects.suspend(high,false);
+        assertEquals(70,effects.bonus("vision"));
+        effects.lost(b);
+        assertEquals(10,effects.bonus("vision"));
+        effects.protect("vision",Immunity.PREVENT_NEW);
+        assertNull(effects.apply(aura(70),b,b));
+        assertEquals(10,effects.bonus("vision"));
+        effects.protect("vision",Immunity.SUPPRESS_EXISTING);
+        assertEquals(0,effects.bonus("vision"));
+        effects.protect("vision",null);
+        assertEquals(10,effects.bonus("vision"));
+        effects.leave();
+        assertEquals(0,effects.bonus("vision"));
+        effects.apply(heal(Basis.PLAY),a,a);
+        effects.protect("heal",Immunity.REMOVE_EXISTING);
+        assertEquals(0,points(effects.advance(3000,3000,true,true)));
+    }
+
+    /** Explicit extinction and suspension never accumulate missed pulses. */
+    @Test void noBacklog() {
+        var id=effects.apply(heal(Basis.PLAY),a,a);
+        effects.suspend(id,true);
+        assertEquals(0,points(effects.advance(2000,2000,true,true)));
+        effects.suspend(id,false);
+        assertEquals(7,points(effects.advance(3000,1000,true,true)));
+        effects.apply(new Rule("channel",1,"channel","heal",Basis.PLAY,3000,1000,7,Repeat.REFRESH,
+                Scope.PER_SOURCE,1,true,true,true),a,b);
+        effects.lost(b);
+        assertEquals(0,points(effects.advance(7000,4000,true,true)));
+        effects.apply(heal(Basis.REAL),a,a);
+        assertEquals(0,points(effects.advance(9500,0,false,false)));
+        assertEquals(7,points(effects.advance(10000,500,true,true)));
+    }
+
+    /** Cap work and keep pending active-time pulses for the next turn. */
+    @Test void bounded() {
+        effects.apply(new Rule("rapid",1,"rapid","heal",Basis.PLAY,300,1,1,Repeat.IGNORE,
+                Scope.GLOBAL,1,true,true,true),a,a);
+        assertEquals(256,points(effects.advance(300,300,true,true)));
+        assertEquals(44,points(effects.advance(300,0,true,true)));
+        assertTrue(effects.empty());
+    }
+
+    /** @param db disposable account store used by the real simulation adapter */
+    static void visibility(Database db) {
+        var store=new Possessions(db);
+        var party=new Party(Clock.systemUTC(),store);
+        var id=UUID.randomUUID();
+        var other=UUID.randomUUID();
+        var race=new Race("human","Mensch","",180,43,1,100,"human",true);
+        party.enter(new Hero(id,"Anna","human"),race,null);
+        party.enter(new Hero(other,"Ben","human"),race,
+                new Party.Location("drachenwiese",new Point(21,15)));
+        assertFalse(party.knowledge(id).current(20,15));
+        var location=party.locations().get(id);
+        var source=UUID.randomUUID();
+        store.aura(party,location.point(),1,source,aura(99),target->true,0);
+        party.tick();
+        assertTrue(party.knowledge(id).current(20,15));
+        assertTrue(party.view(id).actors().stream().anyMatch(actor->actor.name().equals("Ben")));
+        assertFalse(party.knowledge(other).current(17,15));
+        party.tick();
+        assertEquals(location,party.locations().get(id));
+        assertFalse(party.knowledge(id).current(20,15));
+        assertNotEquals('?',party.knowledge(id).known(20,15));
+        assertFalse(party.view(id).actors().stream().anyMatch(actor->actor.name().equals("Ben")));
+        var blind=new Rule("dark",1,"dark","blind",Basis.PLAY,100,0,1,Repeat.IGNORE,Scope.GLOBAL,1,true,true,true);
+        store.effects(id,0).apply(blind,id,source);
+        party.tick();
+        assertEquals(1,party.view(id).actors().size());
+        assertFalse(party.canSpeak(id));
+    }
+}

@@ -1,0 +1,59 @@
+// JADV-65 · P59
+package org.jadv.server;
+
+import de.jadventure.world.ItemInstance;
+import de.jadventure.world.ItemStock;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.UUID;
+import org.jadv.protocol.Point;
+
+/** Creates only fresh disposable frontier stores under the test runner's temporary directory. */
+public final class LoadSeed {
+    /** Test launcher only. */
+    private LoadSeed() {}
+
+    /**
+     * @param args unused
+     * @throws Exception on test setup failure
+     */
+    public static void main(String[] args) throws Exception {
+        var temp=Path.of(System.getenv("JADV_TEST_SYNC")).toRealPath();
+        if (!temp.getFileName().toString().startsWith("jadv-ui-")
+                || !temp.getParent().equals(Path.of("/tmp").toRealPath()) || Files.exists(temp.resolve("seed.mv.db")))
+            throw new IllegalArgumentException("Fresh test directory required");
+        var env=System.getenv();
+        String port=env.get("JADV_TEST_PG_PORT");
+        boolean pg="postgresql".equals(env.get("JADV_DB_PROFILE"));
+        if (pg && (port==null || !port.matches("[0-9]+") ||
+                !("jdbc:postgresql://127.0.0.1:"+port+"/jadv_test").equals(env.get("JADV_DB_URL"))))
+            throw new IllegalArgumentException("Dedicated cluster required");
+        var db=new Database(pg?env:java.util.Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",temp.resolve("seed").toString(),
+                "JADV_ACCOUNT_LEVEL","grenzland"));
+        db.initialize();
+        db.retain();
+        try {
+            var accounts=new Accounts(db);
+            String secret=System.getenv("JADV_TEST_SECRET");
+            accounts.create("LoadAdmin",secret,false,true,false);
+            for (int i=0;i<100;i++) {
+                String name="Guest"+i;
+                var account=accounts.create(name,secret,false,false,i==1 || i==2);
+                accounts.heroes.create(account.id(),name,"human","paladin");
+            }
+            var store=accounts.possessions;
+            var initial=store.load();
+            var items=new LinkedHashMap<>(initial.pieces());
+            for (int i=0;items.size()<10_000;i++) {
+                String id=new UUID(1,i).toString();
+                var point=i<8?new Point(10+i*2,16):new Point(100.5+39*(i%100),100.5+39*(i/100));
+                items.put(id,new ItemInstance(id,"legs",point,null,null,false));
+            }
+            if (!store.commit(new ItemStock(initial.spawns(),items,initial.vacant()),null,null))
+                throw new AssertionError("Could not initialise items");
+        } finally {
+            db.release();
+        }
+    }
+}

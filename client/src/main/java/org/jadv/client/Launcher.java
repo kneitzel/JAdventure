@@ -13,6 +13,9 @@ public final class Launcher {
      * @param args optional named server and profile arguments
      */
     public static void main(String[] args) {
-        Application.launch(Arrays.asList(args).contains("--editor") ? WorldEditor.class : Adventure.class, args);
+        var flags = Arrays.asList(args);
+        boolean meadow = flags.contains("--meadow") || flags.stream().anyMatch(a -> a.startsWith("--player="));
+        Application.launch(flags.contains("--editor") ? WorldEditor.class :
+                meadow ? Adventure.class : Login.class, args);
     }
 }

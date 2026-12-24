@@ -1,0 +1,99 @@
+package org.jadv.protocol;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Per-recipient change stream, including missed and repeated packets. */
+@Tag("JADV-51")
+final class UpdatesTest {
+    /** @throws IOException if a retired target cannot be represented */
+    @Test @Tag("JADV-77")
+    void mergedReceipt() throws IOException {
+        var old=java.util.UUID.randomUUID().toString();
+        var target=java.util.UUID.randomUUID().toString();
+        var result=new InventoryResult("fill","take",old,1,1000,"Aufgenommen",Map.of(target,false),Map.of(target,20));
+        assertEquals(result,InventoryResult.decode(result.encode()));
+        assertThrows(IllegalArgumentException.class,()->new InventoryResult("fill","take",old,1,1000,"",
+                Map.of(target,false),Map.of(old,20)));
+        assertThrows(IllegalArgumentException.class,()->new InventoryResult("fill","take",old,1,1000,"",
+                Map.of(target,true),Map.of(target,0)));
+    }
+
+    /** Created by JUnit. */
+    UpdatesTest() {}
+
+    /**
+     * @param tick animation time
+     * @param carrying whether the bag holds the single sword
+     * @return projected fixture
+     */
+    private Frame sample(int tick,boolean carrying) {
+        var actor=new Actor("Arno",17,15,0,"idle",tick/20.0,Set.of(),null,17,-2);
+        return new Frame(tick,List.of(actor),Map.of(),carrying ? Map.of("a","sword"):Map.of(),
+                carrying ? Set.of("a"):Set.of(),"walk","","");
+    }
+
+    /** @throws IOException if a valid update cannot be decoded */
+    @Test
+    void gap() throws IOException {
+        var sender=new Updates();
+        var receiver=new Updates();
+        var start=sender.send(sample(3,true),3,0);
+        assertEquals(sample(3,true),receiver.apply(Play.decode(start.encode(),true)));
+        var delta=sender.send(sample(5,true),5,receiver.sequence());
+        assertTrue(delta.frame().actors().isEmpty());
+        assertFalse(delta.items());
+        assertFalse(delta.bag());
+        assertTrue(delta.encode().length<start.encode().length);
+        assertEquals(sample(5,true),receiver.apply(Play.decode(delta.encode(),true)));
+        assertNull(receiver.apply(delta));
+        assertNull(receiver.apply(start));
+        var skipped=sender.send(sample(7,false),7,receiver.sequence());
+        var invalid=sender.send(sample(8,false),8,skipped.sequence());
+        assertNull(receiver.apply(invalid));
+        assertEquals(2,receiver.sequence());
+        var repair=sender.send(sample(9,false),9,receiver.sequence());
+        assertEquals(0,repair.base());
+        assertEquals(sample(9,false),receiver.apply(Play.decode(repair.encode(),true)));
+        assertThrows(IOException.class,() -> Play.decode(delta.encode(),false));
+        var added=sender.send(sample(10,true),10,receiver.sequence());
+        assertEquals(sample(10,true),receiver.apply(added));
+        var empty=sender.send(sample(11,false),11,receiver.sequence());
+        assertTrue(empty.bag());
+        assertEquals(sample(11,false),receiver.apply(Play.decode(empty.encode(),true)));
+    }
+
+    /** @throws IOException if a compatible optional inventory extension fails */
+    @Test @Tag("JADV-73")
+    void inventoryWire() throws IOException {
+        String id = java.util.UUID.randomUUID().toString();
+        var result = new InventoryResult("key","equip",id,6,12345,"Angelegt",Map.of(id,true));
+        var input = Play.request(new Command("equip","key",id,0,0),3);
+        assertNull(Play.decode(input.encode(), false).inventoryRevision());
+        var expected = input.inventory(5L, null, null);
+        assertEquals(expected, Play.decode(expected.encode(), false));
+        var response = new Updates().send(sample(7,false),7,0).inventory(8L, null, result);
+        assertEquals(response, Play.decode(response.encode(),true));
+        var extended = new java.io.ByteArrayOutputStream();
+        extended.write(response.encode());
+        var out = com.google.protobuf.CodedOutputStream.newInstance(extended);
+        out.writeString(25,"future");
+        out.flush();
+        assertEquals(response, Play.decode(extended.toByteArray(),true));
+        out.writeUInt64(22,9);
+        out.flush();
+        assertThrows(IOException.class, () -> Play.decode(extended.toByteArray(),true));
+        assertThrows(IOException.class, () -> Play.decode(input.inventory(null,"key",null).encode(),false));
+        assertThrows(IOException.class, () -> Play.decode(input.inventory(null,null,result).encode(),false));
+        assertThrows(IOException.class, () -> Play.decode(input.inventory(-1L,null,null).encode(),false));
+        var many = new java.util.HashMap<>(result.owned());
+        for (int i=0; i<256; i++) many.put(new java.util.UUID(0, i).toString(), false);
+        assertThrows(IllegalArgumentException.class, () -> new InventoryResult("key","equip",id,6,1,"",many));
+    }
+}

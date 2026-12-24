@@ -1,0 +1,222 @@
+package org.jadv.server;
+
+import com.google.protobuf.Struct;
+import de.jadventure.world.Craft;
+import de.jadventure.world.Custody;
+import de.jadventure.world.Gear;
+import de.jadventure.world.ItemInstance;
+import de.jadventure.world.Packing;
+import de.jadventure.world.Party;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.jadv.protocol.Wizard.*;
+
+/** One verified two-second unit per character. Unfinished work has no durable effects. */
+final class Workshop {
+    /** @param key series
+     * @param unit one-based number
+     * @param recipe operation
+     * @param item optional exact target
+     * @param revision inventory snapshot
+     * @param ids reserved material and tool identities
+     * @param due earliest completion */
+    record Work(UUID key,int unit,String recipe,String item,long revision,List<String> ids,long due) {}
+
+    /** One temporary preparation per visitor. */
+    final Map<UUID,Work> active=new HashMap<>();
+    /** Shared training and inventory. */
+    private final Trades trades;
+
+    /** @param trades training authority */
+    Workshop(Trades trades) { this.trades=trades; }
+
+    /** @param material cost for repeatable purchases
+     * @param result highest resale
+     * @param recovered usable salvage value
+     * @param scarce requires a limited input */
+    static void cycle(long material,long result,long recovered,boolean scarce) {
+        if (material<0 || result<0 || recovered<0 || !scarce && (result>material || recovered>=material))
+            throw new IllegalArgumentException("Unbegrenzter Gewinn");
+    }
+
+    /** @param hero leaving visitor */
+    void cancel(UUID hero) {
+        var old=active.remove(hero);
+        if (old!=null) trades.repo.events.reserved.removeAll(old.ids);
+    }
+
+    /** @param hero actor at the forge
+     * @param input private intent
+     * @param now real milliseconds
+     * @return private menu or receipt */
+    Struct respond(UUID hero,Struct input,long now) {
+        String mode=text(input,"mode");
+        if (mode.equals("cancel")) { cancel(hero); return data("message","Abgebrochen"); }
+        try {
+            return trades.db.transaction(c->{
+                var old=ItemLedger.load(c);
+                var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
+                var book=Trades.read(c,hero);
+                if (mode.equals("menu")) {
+                    String last="";
+                    try (var sql=c.prepareStatement("""
+                            SELECT result FROM game_world.item_receipt WHERE hero_id=? AND request_id LIKE 'forge-%'
+                            ORDER BY revision DESC FETCH FIRST 1 ROW ONLY
+                            """)) {
+                        sql.setObject(1,hero);
+                        try (var row=sql.executeQuery()) {
+                            if (row.next()) last=CatalogStore.decode(row.getString(1),Party.Receipt.class).message();
+                        }
+                    }
+                    return menu(goods,book,last);
+                }
+                var key=UUID.fromString(text(input,"key"));
+                int unit=index(input,"unit");
+                if (unit<1 || unit>100) throw new IllegalArgumentException("Seriennummer");
+                var recipe=text(input,"recipe");
+                String item=text(input,"item");
+                var intent=recipe+"/"+item;
+                var order=new Party.Order(hero,"forge-"+key+"-"+unit,"manage",intent,-1);
+                var prior=ItemActions.find(c,hero,order.request());
+                if (prior!=null) return data("message",prior.match(order).message());
+                if (unit>1) {
+                    var previous=ItemActions.find(c,hero,"forge-"+key+"-"+(unit-1));
+                    if (previous==null || !previous.order().item().equals(intent)) throw new IllegalArgumentException("Serienlücke");
+                }
+                boolean release=mode.equals("finish");
+                long revision=ItemActions.revision(c,hero);
+                var original=active.get(hero);
+                if (release && (original==null || !key.equals(original.key) || original.unit!=unit
+                        || !recipe.equals(original.recipe) || !item.equals(original.item) || revision!=original.revision
+                        || now<original.due || now>=original.due+30000)) throw new IllegalArgumentException("Auftrag veraltet");
+                String result=produce(goods,book,recipe,item);
+                var next=goods.result();
+                var limits=trades.repo.limits(next,hero.toString());
+                Packing.verify(old.stock(),next,hero.toString(),limits);
+                var ids=old.stock().pieces().values().stream().filter(p->!p.equals(goods.pieces.get(p.id())))
+                        .map(ItemInstance::id).sorted().toList();
+                var terms="Einheit "+unit+" · "+result+" · "+ids;
+                if (mode.equals("preview")) return data("message",terms,"revision",Long.toString(revision));
+                if (mode.equals("start")) {
+                    if (original!=null || trades.tasks.containsKey(hero) || ids.stream().anyMatch(trades.repo.events.reserved::contains)
+                            || revision!=Long.parseLong(text(input,"revision"))) throw new IllegalArgumentException("Erneut prüfen");
+                    active.put(hero,new Work(key,unit,recipe,item,revision,ids,now+2000));
+                    trades.repo.events.reserved.addAll(ids);
+                    return data("message","In Arbeit · "+unit);
+                }
+                if (!release || !ids.equals(original.ids)) throw new IllegalArgumentException("Material geändert");
+                cancel(hero);
+                Trades.save(c,hero,book);
+                var evidence=UUID.nameUUIDFromBytes(order.request().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                Objectives.apply(c,java.util.Set.of(hero),new Objectives.Event(evidence,Objectives.Kind.ACTION,recipe,1,now));
+                ItemActions.apply(c,old,next,order,now,terms,trades.repo.events,limits);
+                return data("message",terms);
+            });
+        } catch (SQLException failure) { throw new IllegalStateException("Herstellung nicht bestätigt",failure); }
+        finally {
+            if (mode.equals("finish")) {
+                var current=active.get(hero);
+                if (current!=null && current.key.toString().equals(text(input,"key")) && current.unit==index(input,"unit"))
+                    cancel(hero);
+                trades.repo.invalidate();
+            }
+        }
+    }
+
+    /** @param goods working inventory
+     * @param book character practice
+     * @param last verified production
+     * @return ingredient counts and exact eligible targets */
+    private Struct menu(Merchandise goods,Trades.Book book,String last) {
+        var targets=new ArrayList<Struct>();
+        var units=new HashMap<String,Integer>();
+        int uses=0;
+        for (var item:goods.pieces.values()) if (goods.owner.toString().equals(item.owner()) && !item.equipped()
+                && !Custody.protectedItem(item) && !Custody.stored(item)) {
+            if (item.lot()!=null && item.lot().properties().equals("standard")) units.merge(item.typeId(),item.units(),Integer::sum);
+            if (item.craft()!=null) {
+                if (item.typeId().equals("hammer")) uses+=item.craft().durability();
+                targets.add(data("id",item.id(),"label",Exchange.label(item)));
+            }
+        }
+        int ore=units.getOrDefault("ore",0),wood=units.getOrDefault("wood",0),crystal=units.getOrDefault("crystal",0);
+        int limit=Math.min(Math.min(ore/2,wood),uses);
+        int skill=book.practice().getOrDefault("Schmiedekunst",0);
+        int maximum=0;
+        var copy=new Merchandise(goods.before,goods.owner,goods.edition);
+        var practice=new Trades.Book(book.practice(),book.recipes(),book.first());
+        for (;maximum<Math.min(100,limit);maximum++) {
+            try {
+                produce(copy,practice,"white","");
+                var next=copy.result();
+                Packing.verify(goods.before,next,goods.owner.toString(),trades.repo.limits(next,goods.owner.toString()));
+            } catch (IllegalArgumentException unavailable) { break; }
+        }
+        String label="Schmiede · 2 m · 2 s · Schmiedekunst "+skill/10+" ("+skill%10+"/10) · Lernlimit 30"
+                +"\nKurzschwert "+(book.recipes().contains("shortsword")?"gelernt":"Anleitung lesen")
+                +" · Weiß ab 10, Grün ab 25 mit 1 Kristall · frei"
+                +"\nJe 2 Erz, 1 Holz, 1 Hammerpunkt · verfügbar "+ore+", "+wood+", "+uses+" · Kristalle "+crystal
+                +"\nHerstellbar in Weiß "+maximum+" · letzte Buchung "+last;
+        return data("message",label,"targets",targets);
+    }
+
+    /** @param goods detached state
+     * @param book detached practice
+     * @param recipe action
+     * @param item selected exact gear
+     * @return visible result */
+    private String produce(Merchandise goods,Trades.Book book,String recipe,String item) {
+        if (recipe.equals("white") || recipe.equals("green")) {
+            boolean green=recipe.equals("green");
+            if (!book.recipes().contains("shortsword") || book.practice().getOrDefault("Schmiedekunst",0)<(green?250:100))
+                throw new IllegalArgumentException("Rezept oder Ausbildung fehlt");
+            var hammer=Trades.tool(goods,"hammer");
+            goods.consume("ore",2);
+            goods.consume("wood",1);
+            if (green) goods.consume("crystal",1);
+            goods.pieces.put(hammer.id(),hammer.crafted(hammer.craft().spend(1,0)));
+            var quality=green?Craft.Quality.UNCOMMON:Craft.Quality.COMMON;
+            var craft=Craft.create("sword",Gear.Profession.WARRIOR,Map.of(quality,"Kurzschwert"),quality,4,
+                    new Craft.Binding(Craft.Trigger.NEVER,Craft.Target.CHARACTER,null));
+            cycle(60,600,30,Market.OFFERS.stream().noneMatch(o->o.type().equals("wood") && o.maximum()<0));
+            goods.add(new ItemInstance(UUID.randomUUID().toString(),"sword",null,null,goods.owner.toString(),false).crafted(craft));
+            book.advance("Schmiedekunst",30);
+            book.first().add("shortsword");
+            return "Kurzschwert "+quality.label+" · ungebunden · 2 Erz, 1 Holz, 1 Hammerpunkt"+(green?", 1 Kristall":"");
+        }
+        var target=goods.pieces.get(item);
+        if (target==null || !goods.owner.toString().equals(target.owner()) || target.equipped() || target.craft()==null
+                || Custody.stored(target) || Custody.protectedItem(target) || Craft.inserted(target))
+            throw new IllegalArgumentException("Stück prüfen");
+        var state=target.craft();
+        switch (recipe) {
+            case "repair" -> {
+                if (state.durability()==state.maximum()) throw new IllegalArgumentException("Unbeschädigt");
+                goods.consume("ore",1);
+                goods.pieces.put(item,target.crafted(state.repair()));
+                return "Reparatur für 1 Erz";
+            }
+            case "enchant" -> {
+                if (!target.typeId().equals("sword") || book.practice().getOrDefault("Verzaubern",0)<100
+                        || !state.enhancements().isEmpty()) throw new IllegalArgumentException("Keine freie Verzauberung");
+                goods.consume("crystal",1);
+                goods.pieces.put(item,target.crafted(state.enchant(UUID.randomUUID(),new Craft.Enchantment("Kraft",1,5,0))));
+                book.advance("Verzaubern",30);
+                return state.quality().label+" · Kraft +5 für 1 Kristall";
+            }
+            case "salvage" -> {
+                if (!goods.transferable(target) || !target.typeId().equals("sword") || !state.name().equals("Kurzschwert"))
+                    throw new IllegalArgumentException("Nicht verwertbar");
+                goods.remove(item,1);
+                goods.give("ore",1,"standard");
+                return "Schwert und Verbesserungen verbrauchen für 1 Erz";
+            }
+            default -> throw new IllegalArgumentException("Unbekanntes Rezept");
+        }
+    }
+}

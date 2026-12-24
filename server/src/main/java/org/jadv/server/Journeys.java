@@ -1,0 +1,141 @@
+package org.jadv.server;
+
+import de.jadventure.world.Party.Location;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+import org.jadv.protocol.Point;
+
+/** Local portal transaction. One authoritative location and a receipt under the character lock. */
+final class Journeys {
+    /** First wallet in indivisible units. */
+    static final List<String> SCHEMA=List.of("""
+            CREATE TABLE IF NOT EXISTS game_world.wallet (
+              hero_id UUID PRIMARY KEY REFERENCES game_world.hero(id) ON DELETE CASCADE,
+              balance BIGINT NOT NULL CHECK(balance>=0))
+            ""","""
+            CREATE TABLE IF NOT EXISTS game_world.journey (
+              hero_id UUID NOT NULL REFERENCES game_world.hero(id) ON DELETE CASCADE,
+              request_id UUID NOT NULL, source_level VARCHAR(48) NOT NULL,
+              target_level VARCHAR(48) NOT NULL, x DOUBLE PRECISION NOT NULL, y DOUBLE PRECISION NOT NULL,
+              fare BIGINT NOT NULL, at_ms BIGINT NOT NULL, PRIMARY KEY(hero_id,request_id))
+            """);
+    /** @param from previous level key
+     * @param to confirmed arrival
+     * @param fare amount charged
+     * @param time original UTC confirmation */
+    record Result(String from,Location to,long fare,long time) {}
+    /** Storage authority. */
+    private final Database db;
+
+    /** @param db server database */
+    Journeys(Database db) { this.db=db; }
+
+    /** @param c transaction
+     * @param id verified hero
+     * @param key original journey key
+     * @return original result or null
+     * @throws SQLException on storage failure */
+    private static Result read(Connection c,UUID id,UUID key) throws SQLException {
+        try (var sql=c.prepareStatement("""
+                SELECT source_level,target_level,x,y,fare,at_ms FROM game_world.journey
+                WHERE hero_id=? AND request_id=?
+                """)) {
+            sql.setObject(1,id);
+            sql.setObject(2,key);
+            try (var row=sql.executeQuery()) {
+                return !row.next()?null:new Result(row.getString(1),new Location(row.getString(2),
+                        new Point(row.getDouble(3),row.getDouble(4))),row.getLong(5),row.getLong(6));
+            }
+        }
+    }
+
+    /** @param hero verified character
+     * @param level released secondary level
+     * @return whether the character actually travelled there after migration */
+    boolean visited(UUID hero,String level) {
+        try {
+            return db.transaction(c->{
+                try (var sql=c.prepareStatement("""
+                        SELECT 1 FROM game_world.journey WHERE hero_id=? AND target_level=? FETCH FIRST ROW ONLY
+                        """)) {
+                    sql.setObject(1,hero);
+                    sql.setString(2,level);
+                    try (var row=sql.executeQuery()) { return row.next(); }
+                }
+            });
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Zielnachweis nicht verfügbar.",failure);
+        }
+    }
+
+    /** @param id verified hero
+     * @param key original request
+     * @return recorded journey or null */
+    Result prior(UUID id,UUID key) {
+        try { return db.transaction(c->read(c,id,key)); }
+        catch (SQLException failure) { throw new IllegalStateException("Reisebeleg nicht verfügbar.",failure); }
+    }
+
+    /** @param id authenticated character
+     * @param key unique intention
+     * @param source last validated level
+     * @param arrival safe reserved spawn
+     * @param fare cost in smallest units
+     * @param now transaction instant
+     * @return original decision, including on retry */
+    Result book(UUID id,UUID key,String source,Location arrival,long fare,long now) {
+        if (fare<0 || source.equals(arrival.level())) throw new IllegalArgumentException("Ungültige Reise");
+        try {
+            return db.transaction(c->{
+                try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
+                    lock.setObject(1,id);
+                    try (var row=lock.executeQuery()) {
+                        if (!row.next()) throw new IllegalArgumentException("Unbekannte Figur");
+                    }
+                }
+                var existing=read(c,id,key);
+                if (existing!=null) {
+                    if (!existing.from.equals(source) || !existing.to.equals(arrival) || existing.fare!=fare)
+                        throw new IllegalArgumentException("Anderer Reiseauftrag");
+                    return existing;
+                }
+                if (fare>0) try (var pay=c.prepareStatement("""
+                        UPDATE game_world.wallet SET balance=balance-?, revision=revision+1 WHERE hero_id=? AND balance>=?
+                        """)) {
+                    pay.setLong(1,fare);
+                    pay.setObject(2,id);
+                    pay.setLong(3,fare);
+                    if (pay.executeUpdate()!=1) throw new IllegalArgumentException("Reisekosten nicht gedeckt");
+                }
+                try (var update=c.prepareStatement("""
+                        UPDATE game_world.location SET level_id=?,x=?,y=? WHERE hero_id=? AND level_id=?
+                        """)) {
+                    update.setString(1,arrival.level());
+                    update.setDouble(2,arrival.point().x());
+                    update.setDouble(3,arrival.point().y());
+                    update.setObject(4,id);
+                    update.setString(5,source);
+                    if (update.executeUpdate()!=1) throw new IllegalArgumentException("Abreiseort veraltet");
+                }
+                try (var receipt=c.prepareStatement("INSERT INTO game_world.journey VALUES(?,?,?,?,?,?,?,?)")) {
+                    receipt.setObject(1,id);
+                    receipt.setObject(2,key);
+                    receipt.setString(3,source);
+                    receipt.setString(4,arrival.level());
+                    receipt.setDouble(5,arrival.point().x());
+                    receipt.setDouble(6,arrival.point().y());
+                    receipt.setLong(7,fare);
+                    receipt.setLong(8,now);
+                    receipt.executeUpdate();
+                }
+                return new Result(source,arrival,fare,now);
+            });
+        } catch (SQLException failure) {
+            var result=prior(id,key);
+            if (result!=null && result.from.equals(source) && result.to.equals(arrival) && result.fare==fare) return result;
+            throw new IllegalStateException("Reise nicht bestätigt.",failure);
+        }
+    }
+}

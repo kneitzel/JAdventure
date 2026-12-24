@@ -1,0 +1,113 @@
+package de.jadventure.world;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.Hero;
+import org.jadv.protocol.Point;
+import org.jadv.protocol.Race;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Directional obstacle rules and account-world clock boundaries. */
+@Tag("JADV-49")
+final class PatrolTest {
+    /** Created by JUnit. */
+    PatrolTest() {}
+
+    /** Target flags apply even if the approaching NPC has opposite flags. */
+    @Test
+    void directions() {
+        var obstacle=new Npc(Game.meadow(),"gate",new Point(18,15),.6);
+        var player=new Body(Game.meadow(),"hero",new Point(16,15),.43);
+        var npc=new Npc(Game.meadow(),"walker",player.position,.43);
+        for (boolean p : List.of(false,true)) {
+            for (boolean n : List.of(false,true)) {
+                assertTrue(obstacle.change(p,n,List.of(player,npc)));
+                assertTrue(npc.change(!p,!n,List.of()));
+                assertEquals(p,obstacle.blocks(player));
+                assertEquals(n,obstacle.blocks(npc));
+                for (var body : List.of(player,npc)) {
+                    var path=body.navigation(obstacle.blocks(body)?List.of(obstacle):List.of());
+                    assertEquals(!obstacle.blocks(body),path.canMove(body.position,new Point(20,15)));
+                    assertFalse(path.canMove(body.position,new Point(0,0)));
+                }
+            }
+        }
+        player.path.add(new Point(20,15));
+        assertTrue(player.advance(2.5,List.of()));
+        var last=player.position;
+        assertFalse(player.advance(80,List.of(obstacle)));
+        assertEquals(last,player.position);
+        npc.position=obstacle.position;
+        assertTrue(obstacle.change(true,false,List.of(player,npc)));
+        assertFalse(obstacle.change(false,true,List.of(player,npc)));
+        assertTrue(obstacle.blocks(player));
+        assertFalse(obstacle.blocks(npc));
+    }
+
+    /** Flight allows overlap. Landing waits until the occupied point is clear. */
+    @Test
+    void landing() {
+        var patrol=new Patrol(Game.meadow(),new Point(18,9.8));
+        var player=new Body(Game.meadow(),"hero",new Point(18,15),.43);
+        var npc=new Npc(Game.meadow(),"walker",new Point(16,15),.43);
+        for (int tick=1;tick<=180;tick++) {
+            patrol.step(tick,List.of(player,npc));
+            assertEquals(tick<=120,patrol.blocks(player));
+            assertEquals(tick<=120,patrol.blocks(npc));
+        }
+        var point=patrol.position;
+        player.position=player.before=point;
+        patrol.step(181,List.of(player,npc));
+        assertEquals("fly",patrol.view(181,Set.of()).action());
+        assertFalse(patrol.blocks(player));
+        assertEquals(point,player.position);
+        assertEquals(point,patrol.position);
+        player.position=player.before=new Point(18,15);
+        patrol.step(182,List.of(player,npc));
+        assertEquals("walk",patrol.view(182,Set.of()).action());
+        assertTrue(patrol.blocks(player));
+        assertTrue(patrol.blocks(npc));
+    }
+
+    /** A world left empty beyond its deadline produces just one new item at entry. */
+    @Test @Tag("JADV-48")
+    void vacantWorld() {
+        var start=new Point(17.5,15);
+        var stock=ItemStock.fresh(Map.of("site",new ItemSpawn("sword",start,3L)));
+        var piece=stock.pieces().values().iterator().next();
+        var hero=new Hero(UUID.randomUUID(),"Arno","human");
+        var race=new Race("human","Mensch","",180,43,100,100,"human",true);
+        var store=new Party.Store() {
+            /** Persisted snapshot after a previous visit. */
+            ItemStock state=stock.take(piece,hero.id().toString(),1000);
+            /** Number of writes since wake-up. */
+            int changes;
+            @Override public ItemStock load() { return state; }
+            @Override public boolean commit(ItemStock value,UUID id,String request) {
+                changes++;
+                state=value;
+                return true;
+            }
+            @Override public void delete(UUID owner,UUID id,ItemStock value) { fail(); }
+        };
+        var world=new Party(Clock.fixed(Instant.ofEpochMilli(40_000),ZoneOffset.UTC),store);
+        world.enter(hero,race,null);
+        world.leave(hero.id());
+        world.tick();
+        world.enter(hero,race,null);
+        assertEquals(1,store.changes);
+        var frame=world.view(hero.id());
+        assertEquals(Set.of(piece.id()),frame.inventory());
+        assertEquals(1,frame.ground().size());
+        assertFalse(frame.ground().containsKey(piece.id()));
+    }
+}
