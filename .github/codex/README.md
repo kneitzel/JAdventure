@@ -22,6 +22,37 @@ needs attention. Builds, human reviews and rights checks remain independent.
 
 Maintainers restrict the **codex-review** environment to the default branch and
 set **OPENAI_API_KEY** there. Review changes to protected workflows carefully.
-The review covers text, excludes binary contents and stops on incomplete patches,
-inputs above 500 KB or invalid results. Split large changes when necessary.
+Sol reviews text changes. The final summary counts excluded binary files.
 A successful review is neither a release decision nor a rights clearance.
+
+## Complete text coverage (SOL-1)
+
+Review every changed text line for the same base and head. Recover omitted
+patches from Git blobs without checking out the proposed revision. Split by
+file and, when needed, by line with absolute diff offsets. Each request must
+fit within 500,000 UTF-8 bytes including guidance and relevant previous
+findings. Publish success only after every request completed and the combined
+result was checked against the current diff. Never use a partial review as a
+passing result.
+
+Both preparation and publication fetch the base commit and GitHub PR ref
+into a temporary bare repository. The Git client reads no worktree, submodules,
+external diff helpers or text conversion programs. The publisher checks the
+head, base and digest of the reconstructed changes. The GitHub files endpoint
+may omit a patch or report zero changes, so it is not the source of the text.
+
+Run `python3 -IB .github/codex/test_review.py` locally. In the run log check
+the file and part counts and one completion per part. The target is 200,000
+bytes. Up to three requests run in parallel. Each may return up to 15 findings.
+Transient failures and invalid responses have at most three retries. Review
+cost grows with input size and retries. The model sees only the files and
+previous findings in its request. Cross-file interactions across requests
+still need human review. A split file cannot automatically close a thread.
+
+Look for groups of up to 15 inline comments, followed by the completion
+summary on the exact head. If GitHub refuses inline positions, the findings
+appear in a review body with locations. Invalid UTF-8 text, an indivisible
+line or history above the request budget, or a compressed report above
+400,000 base64 characters stops the run. Reduce the change if it hits these
+limits. If either revision moved, rerun with the current head. Keep manual
+review separate from the automated completion status.

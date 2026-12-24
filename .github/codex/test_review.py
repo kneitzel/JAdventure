@@ -1,0 +1,141 @@
+"""Offline regression checks for the trusted Sol workflow. No secrets or model calls."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.error
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coverage_plan as plan
+import review
+
+
+def example(lines=4):
+    return dict(filename="A.java", status="A", binary=False, additions=lines, deletions=0,
+                patch=f"@@ -0,0 +1,{lines} @@\n" + "+Übung\n" * lines)
+
+
+class CoverageTest(unittest.TestCase):
+    def test_isolated_git(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            def run(*args):
+                return subprocess.check_output(["git", "-c", "user.email=check@example.invalid",
+                    "-c", "user.name=Check", "-c", "core.hooksPath=/dev/null", *args], cwd=root)
+            run("init", "-q")
+            (root / "old").write_text("one\ntwo\n")
+            (root / "old name").write_text("rename")
+            run("add", ".")
+            run("commit", "-qm", "base")
+            (root / "old").unlink()
+            (root / "old name").rename(root / "new name")
+            (root / "binary").write_bytes(b"\x00\x01\x02")
+            (root / "big").write_text("text\n" * 3274)
+            (root / "link").symlink_to("never-read")
+            run("add", ".")
+            run("commit", "-qm", "proposal")
+            files = {f["filename"]: f for f in plan.read_diff(work, "HEAD^", "HEAD")}
+            self.assertEqual(len(files), 5)
+            self.assertEqual(files["old"]["deletions"], 2)
+            self.assertEqual(files["new name"]["previous_filename"], "old name")
+            self.assertTrue(files["binary"]["binary"])
+            self.assertEqual(plan.added_lines(files["big"]), set(range(1, 3275)))
+            self.assertIn("+never-read", files["link"]["patch"])
+
+    def test_large_utf8_patch(self):
+        file = example(48000)
+        parts = list(plan.requests([file], {}, "guide"))
+        self.assertGreater(len(parts), 2)
+        self.assertTrue(all(len(p.encode()) <= plan.LIMIT for p in parts))
+        slices = [c for p in parts for c in json.loads(p)["changes"]]
+        self.assertEqual([r for f in slices for r in f["patch"].splitlines() if r.startswith("+")],
+                         [f"+{i}|Übung" for i in range(1, 48001)])
+        self.assertEqual(sum(f["additions"] for f in slices), 48000)
+
+    def test_offsets_and_history(self):
+        file = dict(example(2), deletions=1,
+                    patch="@@ -2,2 +2,2 @@\n context\n-old\n+new\n@@ -30,0 +31 @@\n+last\n")
+        old = {"yes": {"path": "A.java"}, "no": {"path": "B.java"}}
+        with patch.object(plan, "TARGET", 1):
+            # Directly exercise splitting at hunk boundaries with long preceding context.
+            large = dict(file, patch=file["patch"].replace(" context", " " + "x" * 350))
+            pieces = list(plan.fragments(large, 600))
+            self.assertEqual(set().union(*(plan.added_lines(f) for f in pieces)), {3, 31})
+            request = json.loads(next(plan.requests([file], old, "guide")))
+            self.assertEqual(set(request["previous"]), {"yes"})
+            self.assertIn("+31|last", request["changes"][0]["patch"])
+
+    def test_no_truncation(self):
+        with self.assertRaises(ValueError):
+            plan.added_lines(dict(example(), deletions=1))
+        with self.assertRaises(ValueError):
+            list(plan.requests([example()], {}, "g" * plan.LIMIT))
+        with self.assertRaises(ValueError):
+            list(plan.requests([dict(example(1), patch="@@ -0,0 +1 @@\n+" + "a" * plan.LIMIT + "\n")], {}, ""))
+
+
+class WorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.files = [example()]
+        self.finding = dict(path="A.java", line=3, key="leak", message="Avoid @mentions")
+        self.part = dict(complete=True, findings=[self.finding], fixed=[])
+        self.report = dict(head="a"*40, base="b"*40, digest=plan.digest(self.files),
+                           results=[self.part, self.part], count=2)
+        scope = patch.multiple(review, NUMBER=7, HEAD=self.report["head"])
+        scope.start()
+        self.addCleanup(scope.stop)
+
+    def values(self):
+        return {f"REPORT_{i}": value for i, value in enumerate(review.pack(self.report))}
+
+    def test_roundtrip(self):
+        with patch.dict(os.environ, self.values()):
+            report = review.unpack(self.files, self.report["base"])
+            notes = review.comments(report, {}, self.files)
+            self.assertEqual(len(notes), 1)
+            self.assertNotIn("@", notes[0]["body"])
+            with self.assertRaises(ValueError):
+                review.unpack([example(5)], self.report["base"])
+            with self.assertRaises(ValueError):
+                review.unpack(self.files, "c"*40)
+
+    def test_partial_and_outdated(self):
+        self.report["count"] = 3
+        with patch.dict(os.environ, self.values()), self.assertRaises(ValueError):
+            review.unpack(self.files, self.report["base"])
+        with patch.object(review, "api", return_value={"state":"open", "head":{"sha":"c"*40}}):
+            with self.assertRaises(ValueError):
+                review.current()
+
+    def test_failure_does_not_publish_success(self):
+        self.part["complete"] = False
+        with patch.dict(os.environ, {**self.values(), "OUTCOME":"success"}), \
+             patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
+             patch.object(review, "changes", return_value=self.files), \
+             patch.object(review, "status") as status, patch.object(review, "api") as api:
+            with self.assertRaises(ValueError):
+                review.main("publish")
+            status.assert_called_once_with("failure")
+            api.assert_not_called()
+
+    def test_wrong_line(self):
+        self.finding["line"] = 8
+        with self.assertRaises(ValueError):
+            review.comments(self.part, {}, self.files)
+
+    def test_publish_unavailable_inline(self):
+        with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
+             patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
+             patch.object(review, "changes", return_value=self.files), \
+             patch.object(review, "api", side_effect=[urllib.error.HTTPError("",422,"",{},None), {}, {}]) as api:
+            review.publish()
+            self.assertIn("A.java:3", api.call_args_list[1].args[1]["body"])
+            self.assertIn("2 parts", api.call_args.args[1]["body"])
+
+
+if __name__ == "__main__":
+    unittest.main()
