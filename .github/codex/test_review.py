@@ -61,6 +61,26 @@ class CoverageTest(unittest.TestCase):
             self.assertEqual(right_lines(files["big"]), set(range(1, 3275)))
             self.assertIn("+never-read", files["link"]["patch"])
 
+    def test_attributes_from_trusted_base(self):
+        with tempfile.TemporaryDirectory() as work:
+            def run(*args):
+                subprocess.run(["git", "-c", "user.email=check@example.invalid", "-c", "user.name=Check",
+                                "-c", "core.hooksPath=/dev/null", *args], cwd=work, check=True)
+            run("init", "-q")
+            attr = Path(work) / ".gitattributes"
+            attr.write_text("asset -diff\nsource diff\n")
+            run("add", ".")
+            run("commit", "-qm", "base")
+            attr.write_text("asset diff\nsource -diff\n")
+            (Path(work) / "asset").write_text("binary by declaration")
+            (Path(work) / "source").write_bytes(b"abc\0def")
+            run("add", ".")
+            run("commit", "-qm", "proposal")
+            run("clone", "--bare", "-q", ".", "test.git")
+            files = {f["filename"]: f for f in plan.read_diff(Path(work)/"test.git", "HEAD^", "HEAD")}
+            self.assertTrue(files["asset"]["binary"])
+            self.assertEqual(right_lines(files["source"]), {1})
+
     def test_large_utf8_patch(self):
         file = example(98000)
         parts = list(plan.requests([file], {}, "guide"))
@@ -200,6 +220,14 @@ class WorkflowTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.validate(json.dumps(dict(self.part, findings=[bad])))
         responses = iter([dict(self.part, findings=[dict(self.finding, key=1)]), self.part])
+        request = next(plan.requests(self.files, {}, ""))
+        with patch.object(review, "analyze_part", side_effect=lambda _: review.validate(json.dumps(next(responses)))), \
+             patch.object(review.time, "sleep") as sleep:
+            self.assertEqual(review.review_part((1, request)), self.part)
+            sleep.assert_called_once()
+
+    def test_retry_escaped_surrogate(self):
+        responses = iter([dict(self.part, findings=[dict(self.finding, message="\ud800")]), self.part])
         request = next(plan.requests(self.files, {}, ""))
         with patch.object(review, "analyze_part", side_effect=lambda _: review.validate(json.dumps(next(responses)))), \
              patch.object(review.time, "sleep") as sleep:

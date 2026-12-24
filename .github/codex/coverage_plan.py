@@ -53,7 +53,7 @@ def read_diff(directory, base, head):
     args = ("--no-ext-diff", "--no-textconv", "--no-color", "--find-renames",
             "--ignore-submodules=none", merge_base, head, "--")
     def diff(*options):
-        return git(directory, "diff", *options, *args).decode("utf-8")
+        return git(directory, f"--attr-source={base}", "diff", *options, *args).decode("utf-8")
     counts, statuses, patch_text = diff("--numstat", "-z"), diff("--name-status", "-z"), diff("--patch")
     if not (counts or statuses or patch_text):
         return []

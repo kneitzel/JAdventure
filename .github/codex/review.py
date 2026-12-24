@@ -197,6 +197,7 @@ def analyze_part(part):
 def validate(raw):
     require(isinstance(raw, str) and 0 < len(raw.encode()) <= 60000, "Missing or oversized review")
     report = json.loads(raw)
+    plan.encode(report).encode("utf-8")  # reject unpaired JSON surrogates while retries are possible
     require(isinstance(report, dict) and set(report) == {"complete", "findings", "fixed"} and report["complete"] is True,
             "Incomplete review")
     findings, fixed = report["findings"], report["fixed"]

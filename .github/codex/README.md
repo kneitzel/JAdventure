@@ -35,6 +35,8 @@ findings. Publish success only after every request completed and the combined
 result was checked against the current diff. Never use a partial review as a
 passing result.
 
+Git must support `--attr-source`. Text classification follows the trusted base
+commit, so a proposed attributes file cannot hide its own changes.
 Both preparation and publication fetch the base commit and GitHub PR ref
 into a temporary bare repository. The Git client reads no worktree, submodules,
 external diff helpers or text conversion programs. The publisher checks the
