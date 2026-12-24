@@ -142,7 +142,8 @@ final class BalanceTest {
             var id=heroes.get(i);
             var choice=world.training(id).stream().filter(a->a.name().equals(name)).findFirst().orElseThrow();
             var book=world.abilities(id);
-            if (book.pending()!=null || book.available(book.primary())<1000*Integer.parseInt(choice.cost().split(" ")[0])) return;
+            var price=choice.cost().split(" ",2);
+            if (book.pending()!=null || book.available(price[1])<1000*Integer.parseInt(price[0])) return;
             world.technique(id,new UUID(i+1,step),name,refs.get(i),ally,false);
         }
 

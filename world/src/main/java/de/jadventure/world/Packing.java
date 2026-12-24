@@ -177,7 +177,8 @@ public final class Packing {
     public static ItemStock transfer(ItemStock stock, String id, String owner, String recipient, int units, Limits limits) {
         var item=stock.pieces().get(id);
         if (item==null || !owner.equals(item.owner()) || item.equipped() || Craft.inserted(item) || Custody.stored(item)
-                || Custody.protectedItem(item) && !owner.equals(recipient) || units<1 || units>item.units()
+                || !owner.equals(recipient) && (Custody.protectedItem(item)
+                || item.craft()!=null && item.craft().binding().key()!=null) || units<1 || units>item.units()
                 || recipient==null || recipient.isBlank() || (owner.equals(recipient) && units==item.units()))
             throw new IllegalArgumentException("Ungültige Übergabe");
         var entries=new HashMap<>(stock.pieces());
@@ -202,6 +203,17 @@ public final class Packing {
      * @param units requested quantity
      * @return proposal retaining the destination UUID */
     public static ItemStock merge(ItemStock stock, String owner, String from, String to, int units) {
+        return merge(stock,owner,from,to,units,DEFAULT);
+    }
+
+    /** @param stock original holdings
+     * @param owner checked character
+     * @param from source stack
+     * @param to destination stack
+     * @param units quantity
+     * @param limits effective capacity
+     * @return validated holdings after changing both stacks */
+    public static ItemStock merge(ItemStock stock, String owner, String from, String to, int units,Limits limits) {
         var a=stock.pieces().get(from);
         var b=stock.pieces().get(to);
         if (a==null || b==null || a==b || !owner.equals(a.owner()) || !owner.equals(b.owner())
@@ -211,6 +223,8 @@ public final class Packing {
         entries.put(to,b.portion(to,owner,b.units()+units));
         if (units==a.units()) entries.remove(from);
         else entries.put(from,a.portion(from,owner,a.units()-units));
-        return new ItemStock(stock.spawns(),entries,stock.vacant());
+        var result=new ItemStock(stock.spawns(),entries,stock.vacant());
+        verify(stock,result,owner,limits);
+        return result;
     }
 }

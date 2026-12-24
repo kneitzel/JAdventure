@@ -109,4 +109,12 @@ final class SightTest {
             if (Math.abs(length-25)>.001) assertEquals(length<=25,x*x+y*y<=mmLimit);
         }
     }
+
+    /** Observation at one point still respects circular cover. */
+    @Test void pointRay() {
+        var map=new org.jadv.protocol.MapData(8,8,java.util.List.of(
+                new org.jadv.protocol.Obstacle("rock",.5,.5,.4)),java.util.List.of());
+        assertEquals(HIDDEN,EYES.detail(map,START,START,HUMAN,false));
+        assertEquals(IDENTITY,EYES.detail(plain,START,START,HUMAN,false));
+    }
 }

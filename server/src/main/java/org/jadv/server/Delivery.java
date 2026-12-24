@@ -73,6 +73,7 @@ final class Delivery {
                     message="Tagesauftrag angenommen";
                 } else {
                     if (run==null || !run.id().toString().equals(expected)) throw new IllegalArgumentException("Durchlauf geändert");
+                    // JADV-121 fixes entitlement at delivery. A later choice cannot expire it.
                     if (run.status()==Status.READY) message=complete(c,run,mode,now);
                     else if (run.deadline()>0 && now>=run.deadline()) {
                         expire(c,run,goods);

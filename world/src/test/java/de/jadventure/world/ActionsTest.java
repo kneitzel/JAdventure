@@ -119,4 +119,20 @@ final class ActionsTest {
         assertNull(tick(80));
         assertSame(front,tick(88));
     }
+
+    /** Replacing a waiting attack on the ready step cannot leave a hidden third strike. */
+    @Test void immediate() {
+        var order=new Actions.Order(front,4,false);
+        owner.actions.request(0,order);
+        tick(0);
+        tick(8);
+        tick(24);
+        assertTrue(owner.actions.request(30,order));
+        var last=at(9,10);
+        assertTrue(owner.actions.request(36,new Actions.Order(last,7,false)));
+        tick(36);
+        assertSame(last,tick(44));
+        tick(72);
+        assertFalse(owner.actions.busy());
+    }
 }

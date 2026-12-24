@@ -47,7 +47,7 @@ Die Taverne hat auch einen Westeingang bei 25 / 8. Das Zweihandschwert liegt dor
 | 3 | Angriff | Faustschlag oder Hieb mit dem angelegten Schwert |
 | 4 | Blocken | Mit Schild, Klinge oder Armen schützen |
 
-Ohne Ziel erscheint eine kurze Gangvorschau. Gesten pausieren den Weg kurz und verursachen keinen Schaden. Auch der fliegende Drache die Fläche unter seinem Körper. Das Feuer ist harmlos.
+Ohne Ziel erscheint eine kurze Gangvorschau. Gesten pausieren den Weg kurz und verursachen keinen Schaden. In der lokalen Demo belegt auch der fliegende Drache die Fläche unter seinem Körper. Sein Feuer ist dort harmlos.
 
 **Mühlenweg.** [Muehlenweg.command](../Muehlenweg.command) öffnet für beide Spieler eine frische Partie. Der Leveltitel nennt die Variante. Gehe nach rechts. Falls du auf dem leeren Weg ein Ziel nicht erreichst, klicke weiter hinten auf den Weg. Robin umgeht die Sperre. Überquere die Holzbrücke zum Schild. [Beide Varianten vergleichen](ACCEPTANCE_de.md#p9-mühlenweg).
 
@@ -140,7 +140,7 @@ Klicke auf das Schwert oder seinen Namen. Deine Figur geht in Reichweite. Kommt 
 
 Deine Kontospielfigur hat 40 Plätze im Hauptinventar. Ein Materialstapel braucht einen Platz. Ausrüstung zählt beim Gewicht mit. Bei Kraft 10 wirst du über 30 kg langsamer. Über 37,5 kg entfällt der Sprint, über 45 kg die normale Bewegung. Eine Aufnahme über 45 kg scheitert. Verdrängt ein Stück mehr Ausrüstung, als du unterbringen kannst, bleibt die Ausrüstung unverändert.
 
-**Persönliche Werkzeuge.** Öffne im Kontospiel **Ansicht → Besitz**. Filtere nach Ort oder Name und wähle Liste oder Raster. Farbe und ausgeschriebene Stufe beschreiben die Grundqualität des Stücks. Wähle eine Zeile per Eingabetaste oder Klick, um Details und angelegte Ausrüstung zu vergleichen. Mit Tab erreichst du die Knöpfe, mit der Leertaste löst du sie aus. Oben siehst du die belegten Inventarplätze und das getragene Gewicht in Gramm.
+**Persönliche Werkzeuge.** Öffne im Kontospiel **Ansicht → Besitz**. Filtere nach Ort oder Name und wähle Liste oder Raster. Farbe und ausgeschriebene Stufe beschreiben die Grundqualität des Stücks. Wähle eine Zeile per Eingabetaste oder Klick, um Details und angelegte Ausrüstung zu vergleichen. Mit Tab erreichst du die Knöpfe, mit der Leertaste löst du sie aus. Oben siehst du die belegten Inventarplätze und das getragene Gewicht in Gramm. Warte die Bestätigung laufender Änderungen ab. Bei voller Warteschlange vor erneutem Absenden den letzten Beleg prüfen. Scheitert der Abbruch in der Werkstatt, erneut auf Abbrechen drücken.
 
 Lege eine Tasche an und öffne **Tasche 1** bis **Tasche 4** einzeln. Ziehe ein nicht angelegtes Stück zwischen offenen Werkzeugen oder wähle das Ziel per Knopf. **Inventar** holt es zurück. Stelle vor dem Teilen oder Zusammenführen die Menge ein. **Schutz ändern** verhindert versehentlichen Verlust. **Weglegen** gibt dir 30 Sekunden Vorrang. Nach 15 Minuten verfällt das Stück. **Zerstören** ist endgültig. In der Nähe des Dorfschmieds kannst du Stücke einlagern und entnehmen. Bei vollem Inventar bleibt der bisherige Ort erhalten.
 

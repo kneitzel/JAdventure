@@ -223,6 +223,7 @@ final class Database {
 
     /** @return aggregate store health without credentials or addresses */
     String report() {
+        if (url==null) return "Datenbank nicht eingerichtet\n";
         var running=pool;
         var state=running==null ? null : running.getHikariPoolMXBean();
         String usage=state==null ? "" : "Pool "+state.getActiveConnections()+" frei "+state.getIdleConnections()

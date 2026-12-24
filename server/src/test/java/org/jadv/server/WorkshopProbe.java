@@ -114,6 +114,8 @@ final class WorkshopProbe {
         w.cancel(hero);
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,aborted,24000));
         var green=start(w,hero,UUID.randomUUID(),1,"green","",25000);
+        assertThrows(IllegalArgumentException.class,()->w.respond(hero,green,26999));
+        assertTrue(w.active.containsKey(hero));
         w.respond(hero,green,27000);
         var finalItems=new Possessions(db).load().pieces().values();
         assertEquals(1,finalItems.stream().filter(p->hero.toString().equals(p.owner()) && p.craft()!=null

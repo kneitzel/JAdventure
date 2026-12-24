@@ -80,7 +80,8 @@ final class Training {
      * @param path trained path
      * @param stats base attributes */
     void load(String job,int level,String path,List<Integer> stats) {
-        if (!this.path.equals(path)) {
+        if (level<10) path="";
+        if (!this.path.equals(path) || !this.job.equals(job)) {
             active.remove("Konzentrationsübung");
             active.remove("Schildwall");
             active.remove("Raserei");
@@ -92,7 +93,7 @@ final class Training {
         }
         this.job=job;
         this.level=level;
-        this.path=level>=10?path:"";
+        this.path=path;
         this.stats=List.copyOf(stats);
     }
 
@@ -133,19 +134,47 @@ final class Training {
 
     /** @param art authorised action
      * @return level fifteen technique or one of its variants */
-    boolean core(Art art) { return arts().stream().anyMatch(a->a.level==15 && a.scope.equals(art.scope)); }
+    boolean core(Art art) { return core(art.scope); }
+
+    /** @param scope shared payment key including discounted and faster variants
+     * @return whether the key belongs to the selected specialisation */
+    boolean core(String scope) {
+        return level>=15 && scope.equals(switch (path) {
+            case "Assassine" -> "Giftklinge";
+            case "Duellant" -> "Riposte";
+            case "Waldläufer" -> "Waldläufermarke";
+            case "Feuermagier" -> "Flammenstoß";
+            case "Frostmagier" -> "Eislanze";
+            case "Arkanist" -> "Arkane Welle";
+            case "Heiler" -> "Heilwelle";
+            case "Bewahrer" -> "Zuflucht";
+            case "Schattenpriester" -> "Seelenband";
+            case "Beschützer" -> "Schutzgelöbnis";
+            case "Lichtbringer" -> "Lichtbrücke";
+            default -> "";
+        });
+    }
 
     /** @param art validated action
      * @param key session receipt
      * @param tick current step
      * @param now real time */
     void pay(Art art,UUID key,long tick,long now) {
-        if (tick<ready || owner.book.pending()!=null || owner.spells.active() || !owner.alive())
-            throw new IllegalArgumentException("Technik gesperrt");
+        checkPayment(art,tick,now);
         owner.book.spend(art.scope,art.pool,cost(art,tick)*1000,art.delay,now);
         if (core(art)) active.remove("Konzentrationsübung");
         ready=tick+1;
         remember(key,art.title);
+    }
+
+    /** Check before a synchronous inventory commit under the same world lock.
+     * @param art chosen technique
+     * @param tick current step
+     * @param now transaction instant */
+    void checkPayment(Art art,long tick,long now) {
+        if (tick<ready || owner.book.pending()!=null || owner.spells.active() || !owner.alive())
+            throw new IllegalArgumentException("Technik gesperrt");
+        owner.book.checkSpend(art.scope,art.pool,cost(art,tick)*1000,now);
     }
 
     /** @param key invocation identifier

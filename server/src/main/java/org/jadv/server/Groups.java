@@ -153,7 +153,8 @@ final class Groups {
     /** @param name full display name
      * @return connected character for a direct action only */
     synchronized Hero named(String name) {
-        return actors.values().stream().filter(h->h.name().equalsIgnoreCase(name.strip()) && !absent.containsKey(h.id()))
+        String key=Heroes.nameKey(name);
+        return actors.values().stream().filter(h->Heroes.nameKey(h.name()).equals(key) && !absent.containsKey(h.id()))
                 .findFirst().orElseThrow(Groups::denied);
     }
 
@@ -292,7 +293,10 @@ final class Groups {
 
     /** @param team terminated identity */
     private void dissolve(Team team) {
-        team.seats.keySet().forEach(teams::remove);
+        team.seats.keySet().forEach(id->{
+            teams.remove(id);
+            admitted.accept(id,null);
+        });
         offers.values().removeIf(o->team.id.equals(o.group));
     }
 
@@ -301,6 +305,7 @@ final class Groups {
         cancel(id);
         var team=teams.remove(id);
         if (team==null) return;
+        admitted.accept(id,null);
         int seat=team.seats.remove(id);
         UUID fight=fighting.get(team.leader);
         if (!reservations.contains(id) && fight!=null) team.locks.put(seat,new Lock(id,team.leader,fight));

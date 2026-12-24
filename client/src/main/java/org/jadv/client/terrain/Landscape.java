@@ -26,6 +26,18 @@ public final class Landscape extends Group {
     public void material(org.jadv.protocol.Surface type,byte[] bytes) {
         custom.put(type.symbol(),Integer.parseInt(type.colour().substring(1),16));
         if (bytes.length>0) images.put(type.symbol(),new javafx.scene.image.Image(new java.io.ByteArrayInputStream(bytes)));
+        else images.remove(type.symbol());
+        if (patch!=null && patch.cells().indexOf(type.symbol())>=0) {
+            batches.replaceAll((key,mesh)->{
+                int left=key%Patch.SIZE*BLOCK,top=key/Patch.SIZE*BLOCK;
+                for (int y=top;y<top+BLOCK;y++) {
+                    int start=(y-patch.top())*Patch.SIDE+left-patch.left();
+                    if (patch.cells().substring(start,start+BLOCK).indexOf(type.symbol())>=0) return build(left,top);
+                }
+                return mesh;
+            });
+            ground.getChildren().setAll(batches.values());
+        }
     }
 
     /** @return how many observed symbols have a texture */

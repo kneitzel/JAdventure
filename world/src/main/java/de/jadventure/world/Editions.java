@@ -84,6 +84,7 @@ public final class Editions implements Terrain {
     @Override public List<Obstacle> obstacles() { return original.obstacles(); }
     @Override public long generation() { return generation+original.generation(); }
     @Override public char cell(double x,double y) {
+        if (!(x>=0 && y>=0 && x<width() && y<height())) throw new IndexOutOfBoundsException("Geländefeld");
         var live=layers.get(Target.INSTANCE);
         if (!live.isEmpty()) {
             var value=live.get((int)y*width()+(int)x);
@@ -199,7 +200,7 @@ public final class Editions implements Terrain {
             for (int i=base;i<version();i++) if (overlaps(target,c,history.get(i)))
                 throw new IllegalArgumentException("Konflikt bei "+c.x()+"/"+c.y()+" seit Version "+base);
             char before=read(target,c.x(),c.y());
-            if (before!=c.value()) result.add(new Delta(c.x(),c.y(),before,c.value(),
+            if (before!=c.value() || clear.contains(c.key()) && layers.get(target).containsKey(c.y()*width()+c.x())) result.add(new Delta(c.x(),c.y(),before,c.value(),
                     !layers.get(target).containsKey(c.y()*width()+c.x()),clear.contains(c.key())));
         }
         if (result.isEmpty()) throw new IllegalArgumentException("Keine Änderung.");

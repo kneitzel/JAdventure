@@ -2,7 +2,7 @@
 # Run from the checkout. Never use an existing cluster or exported game credentials.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for tool in initdb pg_ctl createdb; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
+for tool in initdb pg_ctl createdb psql; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
 umask 077
 dir=$(mktemp -d /tmp/jadv-db.XXXXXXXX)
 cleanup() {
@@ -22,6 +22,8 @@ initdb -D "$dir/data" -U jadv --auth-local=trust --auth-host=scram-sha-256 \
     --pwfile="$dir/password" --locale=C -E UTF8 >/dev/null
 pg_ctl -D "$dir/data" -l "$dir/log" -o "-h 127.0.0.1 -k $dir -p $JADV_TEST_PG_PORT" -w start
 createdb -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv jadv_test
+JADV_TEST_PG_CLUSTER=$(psql -XAt -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv -d jadv_test -c 'SELECT system_identifier FROM pg_control_system()')
+export JADV_TEST_PG_CLUSTER
 if [[ "${1:-}" = --stories ]]; then
     export JADV_TEST_STORY_PORT="$JADV_TEST_PG_PORT"
     ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \

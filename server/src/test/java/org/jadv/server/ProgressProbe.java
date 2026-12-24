@@ -32,6 +32,20 @@ final class ProgressProbe {
             assertEquals(36,initial.state().rest());
             var cap=new Progress.Grant(122500-36+12750,Progress.DEFAULT,"",0);
             var key=UUID.randomUUID();
+            var rollback=assertThrows(java.sql.SQLException.class,()->db.transaction(c->{
+                assertTrue(Progress.award(c,id,key,cap).state().level()>1);
+                throw new java.sql.SQLException("Rollback","JT001");
+            }));
+            assertEquals("JT001",rollback.getSQLState());
+            assertEquals(initial.state(),db.transaction(c->Progress.read(c,id)));
+            db.transaction(c->{
+                try (var sql=c.prepareStatement("SELECT 1 FROM game_world.advancement WHERE hero_id=? AND cause=?")) {
+                    sql.setObject(1,id);
+                    sql.setObject(2,key);
+                    try (var row=sql.executeQuery()) { assertFalse(row.next()); }
+                }
+                return null;
+            });
             var receipt=db.transaction(c->Progress.award(c,id,key,cap));
             assertEquals(receipt,db.transaction(c->Progress.award(c,id,key,cap)));
             assertThrows(IllegalArgumentException.class,()->db.transaction(c->Progress.award(c,id,key,grant)));

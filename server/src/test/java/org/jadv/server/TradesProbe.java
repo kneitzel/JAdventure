@@ -44,6 +44,11 @@ final class TradesProbe {
             });
             assertThrows(IllegalArgumentException.class,()->work.respond(id,job("study","shortsword",UUID.randomUUID()),130));
             work.respond(id,job("start","ore",id),1000);
+            assertThrows(IllegalArgumentException.class,()->work.respond(id,job("gather","ore",id),2999));
+            assertTrue(work.tasks.containsKey(id));
+            work.respond(id,job("cancel","ore",id),2999);
+            assertFalse(work.tasks.containsKey(id));
+            work.respond(id,job("start","ore",id),1000);
         }
         var signal=new CountDownLatch(1);
         UUID winner;

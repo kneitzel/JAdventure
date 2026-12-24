@@ -48,10 +48,14 @@ final class LootTest {
             int mark=Loot.ORDINARY.chances().subList(0,quality.ordinal()).stream().mapToInt(Integer::intValue).sum();
             var rng=new java.util.Random(1) {
                 @Override public int nextInt(int bound) { return mark; }
+                @Override public long nextLong(long bound) { return bound-1; }
             };
             var drop=Loot.ORDINARY.roll(me,job,Map.of(me,0),rng);
             assertEquals(quality,drop.craft().quality());
-            if (job==Profession.MAGE) assertEquals("chest",drop.type());
+            assertEquals(switch (job) {
+                case MAGE,PRIEST -> "chest";
+                case ROGUE,WARRIOR,PALADIN -> "sword";
+            },drop.type());
         }
         assertThrows(IllegalArgumentException.class,()->Loot.series("cloth","sword","Klinge"));
         var cloth=Loot.ORDINARY.options().getFirst();

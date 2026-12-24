@@ -25,6 +25,10 @@ final class GroupTools {
     private final Label status=new Label();
     /** One row per stable seat. */
     private final VBox seats=new VBox(5);
+    /** Reuse focused controls even when coordinates change. */
+    private final java.util.Map<Integer,Button> seatButtons=new java.util.HashMap<>();
+    /** Keep invitation controls by server ticket. */
+    private final java.util.Map<String,VBox> invitations=new java.util.HashMap<>();
     /** Incoming requests. */
     private final VBox offers=new VBox(4);
     /** Active navigation. */
@@ -138,25 +142,37 @@ final class GroupTools {
         var pin=pins.isEmpty()?null:pins.getFirst();
         field.signal(pin==null?null:new Point(number(pin,"x"),number(pin,"y")),
                 pin==null?"":text(pin,"name")+" · "+text(pin,"label"),text(body,"symbol"));
-        seats.getChildren().clear();
+        var occupied=new java.util.HashSet<Integer>();
         for (var member:rows(body,"members")) {
+            int number=index(member,"seat");
+            occupied.add(number);
             String who=text(member,"name");
             var location=member.containsFields("x")?String.format(" · %.1f / %.1f",number(member,"x"),number(member,"y")):"";
-            var seat=button("seat"+index(member,"seat"),index(member,"seat")+" · "+who+" · "+text(member,"role")+" · "+text(member,"race")
-                    +"\n"+text(member,"state")+location,()->{ name.setText(who); field.selectMember(who); });
-            seats.getChildren().add(seat);
+            var seat=seatButtons.computeIfAbsent(number,n->{
+                var control=button("seat"+n,"",()->{});
+                seats.getChildren().add(control);
+                return control;
+            });
+            seat.setText(number+" · "+who+" · "+text(member,"role")+" · "+text(member,"race")
+                    +"\n"+text(member,"state")+location);
+            seat.setOnAction(e->{ name.setText(who); field.selectMember(who); });
         }
-        offers.getChildren().clear();
+        seatButtons.entrySet().removeIf(e->!occupied.contains(e.getKey()) && seats.getChildren().remove(e.getValue()));
         var received=new java.util.HashSet<String>();
         for (var offer:rows(body,"offers")) {
             String key=text(offer,"key");
             String caption=text(offer,"kind")+" · "+text(offer,"name");
-            offers.getChildren().add(new VBox(4,new Label(caption),new HBox(4,
+            if (!invitations.containsKey(key)) {
+                var box=new VBox(4,new Label(caption),new HBox(4,
                     button("accept","Annehmen",()->send(data("action","accept","key",key))),
-                    button("decline","Ablehnen",()->send(data("action","decline","key",key))))));
+                    button("decline","Ablehnen",()->send(data("action","decline","key",key)))));
+                invitations.put(key,box);
+                offers.getChildren().add(box);
+            }
             if (!previous.contains(key)) toast.accept(caption+" · Ansicht → Gruppe");
             received.add(key);
         }
+        invitations.entrySet().removeIf(e->!received.contains(e.getKey()) && offers.getChildren().remove(e.getValue()));
         previous=received;
         if (!queue.isEmpty()) poll();
     }

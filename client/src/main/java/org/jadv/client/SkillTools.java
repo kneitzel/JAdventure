@@ -72,6 +72,7 @@ final class SkillTools {
             e.consume();
         });
         quick.setOnAction(e->cast(bound));
+        readiness();
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
     }
@@ -88,7 +89,7 @@ final class SkillTools {
     /** @param key exact source */
     private void cast(String key) {
         var point=field.groundAim;
-        if (!key.isEmpty()) send(data("action","cast","request",UUID.randomUUID().toString(),"selection",key,
+        if (!waiting && ready(key)) send(data("action","cast","request",UUID.randomUUID().toString(),"selection",key,
                 "target",Long.toString(targets.attack()),"ally",targets.selected(),"extra",extra.isSelected(),
                 "x",point==null?-1:point.x(),"y",point==null?-1:point.y()));
     }
@@ -97,12 +98,14 @@ final class SkillTools {
     private void send(Struct request) {
         if (waiting || channel==null) return;
         waiting=true;
+        readiness();
         channel.accept(request);
     }
 
     /** @param packet personal reply or null on disconnect */
     void answer(AccountPacket packet) {
         waiting=false;
+        readiness();
         if (packet==null || packet.special()==null) {
             status.setText(packet==null?"Verbindung prüfen":packet.message());
             return;
@@ -119,6 +122,7 @@ final class SkillTools {
 
     /** Build the buttons from current ranks and real-time deadlines. */
     private void render() {
+        readiness();
         choices.getChildren().clear();
         quick.setText(bound.isEmpty()?"Fähigkeit hier ablegen":"Rang nicht verfügbar");
         for (var grant:grants) {
@@ -140,5 +144,18 @@ final class SkillTools {
             });
             choices.getChildren().add(button);
         }
+    }
+
+    /** @param key exact grant identifier
+     * @return true for a current active technique off cooldown */
+    private boolean ready(String key) {
+        return !key.isEmpty() && grants.stream().anyMatch(g->text(g,"selection").equals(key)
+                && !g.getFieldsOrThrow("passive").getBoolValue() && number(g,"wait")<=0);
+    }
+
+    /** Apply the same readiness to list and bound shortcut. An empty target accepts drops. */
+    private void readiness() {
+        choices.setDisable(waiting);
+        quick.setDisable(waiting || !bound.isEmpty() && !ready(bound));
     }
 }

@@ -119,7 +119,7 @@ final class Effects {
                     || state.entries.putIfAbsent(entry.id,entry)!=null)
                 throw new IllegalArgumentException("Ungültige Effektquelle");
         }
-        state.advance(now,0,false,false);
+        state.pending.addAll(state.advance(now,0,false,false));
         return state;
     }
 
@@ -212,14 +212,21 @@ final class Effects {
         var entry=entries.get(id);
         if (entry.paused) return State.SUSPENDED;
         if (blocked(entry)) return State.SUPPRESSED;
+        return suppressedUntil(entry)>=time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
+    }
+
+    /** @param entry effect with a single clock shared by its competitors
+     * @return last inclusive suppression instant, or minus one */
+    private long suppressedUntil(Entry entry) {
+        long end=-1;
         if (entry.rule.repeat==Repeat.STRONGEST) {
             for (var other:entries.values()) {
                 if (other.paused || blocked(other) || !competes(other,entry.rule,entry.caster,entry.source)) continue;
                 if (other.magnitude()>entry.magnitude() || other.magnitude()==entry.magnitude()
-                        && other.id.compareTo(id)<0) return State.SUPPRESSED;
+                        && other.id.compareTo(entry.id)<0) end=Math.max(end,other.end);
             }
         }
-        return State.ACTIVE;
+        return end;
     }
 
     /** @param category continuous modifier group
@@ -253,8 +260,9 @@ final class Effects {
             long cursor=entry.next;
             long last=Math.min(now,entry.end);
             if (rule.interval>0 && cursor<=last) {
-                if (!running || !present || state(entry.id)!=State.ACTIVE) {
-                    long count=(last-cursor)/rule.interval+1;
+                long skip=!running || !present || entry.paused || blocked(entry)?last:Math.min(last,suppressedUntil(entry));
+                if (cursor<=skip) {
+                    long count=(skip-cursor)/rule.interval+1;
                     cursor=Math.addExact(cursor,Math.multiplyExact(count,rule.interval));
                 } else {
                     if (budget==0) continue;

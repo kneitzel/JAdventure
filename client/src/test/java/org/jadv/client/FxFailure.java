@@ -8,6 +8,11 @@ import javafx.stage.Window;
 public final class FxFailure {
     /** First error from the single driver thread in this test process. */
     private volatile Throwable cause;
+    /** A clean toolkit exit alone does not complete the driver. */
+    private volatile boolean complete;
+
+    /** Signal that all scenario assertions have run. */
+    public void passed() { complete=true; }
 
     /** One outcome per launched application. */
     public FxFailure() {}
@@ -35,7 +40,8 @@ public final class FxFailure {
 
     /** Called on the main thread after Application.launch, never on a JavaFX callback. */
     public void finish() {
-        if (cause==null) return;
+        if (cause==null && complete) return;
+        if (cause==null) cause=new AssertionError("JavaFX closed before scenario completion");
         cause.printStackTrace();
         System.err.println("JavaFX stopped after test failure");
         System.exit(1);

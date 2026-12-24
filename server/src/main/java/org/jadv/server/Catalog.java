@@ -156,6 +156,8 @@ final class Catalog {
     final Map<String,Property> properties;
     /** Computed once during validation. */
     private final Map<String,Map<String,Value>> resolved = new HashMap<>();
+    /** Inheritance length including the template itself. */
+    private final Map<String,Integer> heights=new HashMap<>();
 
     /** @param content graph to validate
      * @param properties contracts keyed by namespace.group.property */
@@ -203,6 +205,7 @@ final class Catalog {
      * @param path active ancestors
      * @return validated effective defaults */
     private Map<String,Value> resolve(String id, Set<String> path) {
+        if (path.size()+heights.getOrDefault(id,1)>64) throw new IllegalArgumentException("Vererbung zu tief");
         if (resolved.containsKey(id)) return resolved.get(id);
         if (!path.add(id)) throw new IllegalArgumentException("Vererbungszyklus");
         Template template = required(content.templates, id);
@@ -222,6 +225,7 @@ final class Catalog {
             validate(key, value);
         });
         path.remove(id);
+        heights.put(id,template.parent==null?1:1+heights.get(template.parent));
         resolved.put(id, Map.copyOf(values));
         return resolved.get(id);
     }

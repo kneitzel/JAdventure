@@ -85,7 +85,7 @@ final class PaladinTest {
         assertEquals(11500,party.manaRecovery(first));
         run(99);
         pray(first,"Aura der Standhaftigkeit","");
-        assertEquals(88000,mana.amount("Mana"));
+        assertEquals(88000,party.abilities(first).amount("Mana"));
     }
 
     /** Initial rank heals 32 and sacrifice must never kill the caster. */
@@ -140,5 +140,12 @@ final class PaladinTest {
         assertEquals(86000,party.abilities(victim).amount("Mana"));
         assertEquals(71000,party.abilities(fourth).amount("Mana"));
         assertEquals(65000,party.abilities(second).amount("Mana"));
+    }
+
+    /** Legacy spell commands cannot leave a prayer using stale state. */
+    @Test void legacy() {
+        assertThrows(IllegalArgumentException.class,()->party.command(first,
+                new org.jadv.protocol.Command("summon","test","",0,0)));
+        assertNull(party.abilities(first).pending());
     }
 }

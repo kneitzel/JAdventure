@@ -84,6 +84,8 @@ final class PerceptionTest {
         assertEquals(2,shortRange.actors().size());
         String key=stock.pieces().keySet().iterator().next();
         assertFalse(clear.types().containsKey(key));
+        assertTrue(clear.ground().keySet().stream().anyMatch(k->"outline".equals(clear.types().get(k))));
+        assertFalse(clear.ground().containsKey(key));
         party.command(weak.id(),new Command("take","guess",key,0,0));
         var after=b.read(weak,false);
         assertTrue(after.actors().stream().allMatch(x->x.target()==null));
@@ -264,5 +266,14 @@ final class PerceptionTest {
                 assertTrue(actor.orElseThrow().name().startsWith(step<=70?"Mensch":"Gestalt"));
             } else assertTrue(actor.isEmpty());
         }
+    }
+
+    /** New dimensions in the same step must bypass a cached observation. */
+    @Test
+    void dimensions() {
+        var eyes=new Perception(100);
+        var actor=new Body(map,"Probe",new Point(22,15.5),.3);
+        assertNotNull(eyes.actor(map,start,actor,new Sight.Target(1800,100),0,java.util.Set.of()));
+        assertNull(eyes.actor(map,start,actor,new Sight.Target(100,1),0,java.util.Set.of()));
     }
 }

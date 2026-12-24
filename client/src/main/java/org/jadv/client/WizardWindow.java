@@ -406,6 +406,7 @@ final class WizardWindow implements AutoCloseable {
                                 if (response.message().startsWith("Magier")) close();
                             }
                             case "region" -> { loading.clear(); next=-1; }
+                            case "palette" -> shelf.rejected();
                             case "enable" -> close();
                         }
                     }

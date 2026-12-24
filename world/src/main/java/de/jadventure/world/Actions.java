@@ -79,6 +79,7 @@ final class Actions {
             return true;
         }
         stopApproach();
+        queued=null;
         current=next;
         limit=tick+100;
         phase=Phase.APPROACH;

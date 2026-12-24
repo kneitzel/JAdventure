@@ -11,7 +11,7 @@ public final class Sight {
     /** Optical dimensions, independent of collision footprints. */
     public static final class Target {
         /** Size times squared visibility percentage. */
-        private final long weight;
+        final long weight;
 
         /**
          * @param size optical size in millimetres
@@ -107,7 +107,8 @@ public final class Sight {
             if (!o.kind().equals("rock") && !o.kind().equals("pine")) continue;
             if (surface && (int)o.x()==endX && (int)o.y()==endY) continue;
             double rx=o.x()-from.x(),ry=o.y()-from.y();
-            double t=Math.clamp((rx*dx+ry*dy)/(dx*dx+dy*dy),0,1);
+            double length=dx*dx+dy*dy;
+            double t=length==0?0:Math.clamp((rx*dx+ry*dy)/length,0,1);
             double a=rx-t*dx,b=ry-t*dy;
             if (a*a+b*b<=o.radius()*o.radius()) return false;
         }

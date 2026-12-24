@@ -40,6 +40,8 @@ final class TradeTools {
     private int revision;
     /** Single in-flight request. */
     private boolean waiting;
+    /** Mutations cannot be silently ignored during a pending poll. */
+    private final java.util.List<Button> actions=new java.util.ArrayList<>();
     /** Refresh while docked. */
     private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->{
         if (status.getScene()!=null && !waiting) send("view");
@@ -63,6 +65,7 @@ final class TradeTools {
         var cancel=new Button("Abbrechen");
         var clear=new Button("Ohne Stück anbieten");
         clear.setOnAction(e->goods.getSelectionModel().clearSelection());
+        actions.addAll(java.util.List.of(invite,edit,cancel));
         invite.setOnAction(e->send("invite"));
         edit.setOnAction(e->send("edit"));
         sign.setOnAction(e->send("sign"));
@@ -84,6 +87,7 @@ final class TradeTools {
             catch (NumberFormatException invalid) { status.setText("Menge prüfen"); sign.setDisable(true); return; }
         }
         waiting=true;
+        actions.forEach(b->b.setDisable(true));
         sign.setDisable(true);
         channel.accept(data("action","exchange","mode",mode,"key",key,"revision",revision,
                 "name",name.getText(),"copper",coins.getText(),"pieces",lines));
@@ -92,6 +96,7 @@ final class TradeTools {
     /** @param packet personal result */
     void answer(AccountPacket packet) {
         waiting=false;
+        actions.forEach(b->b.setDisable(false));
         if (packet==null || packet.special()==null) {
             status.setText("Nicht bestätigt. Nähe, Vorrat und Revision prüfen.");
             return;

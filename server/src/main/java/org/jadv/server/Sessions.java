@@ -108,6 +108,8 @@ final class Sessions {
         final UUID user;
         /** True for an independent browser session. */
         final boolean web;
+        /** Session-bound browser form proof. */
+        final String form;
         /** Deadline for web inactivity or game reconnect. */
         long until = Long.MAX_VALUE;
         /** Server-verified selection, retained across transfers. */
@@ -142,6 +144,7 @@ final class Sessions {
         Binding(UUID user, boolean web) {
             this.user = user;
             this.web = web;
+            form=web?Passwords.token():"";
         }
     }
 
@@ -352,9 +355,10 @@ final class Sessions {
                 if (action.equals("farmer"))
                     return accounts.talks.respond(binding.selected,current.farmer(binding.selected),body,clock.millis(),
                             ()->Objectives.witnesses(binding.selected,groups,worlds));
+                if (action.equals("occupation") && text(body,"mode").equals("cancel"))
+                    return accounts.trades.respond(binding.selected,body,clock.millis());
                 if (action.equals("workshop")) {
-                    if (!current.station(binding.selected)) throw new IllegalArgumentException("Schmiede aufsuchen");
-                    if (text(body,"mode").equals("cancel")) accounts.trades.tasks.remove(binding.selected);
+                    if (!text(body,"mode").equals("cancel") && !current.station(binding.selected)) throw new IllegalArgumentException("Schmiede aufsuchen");
                     return accounts.workshop.respond(binding.selected,body,clock.millis());
                 }
                 if (action.equals("occupation")) {
@@ -627,8 +631,7 @@ final class Sessions {
         locations.keySet().forEach(worlds::settle);
         var skills=new HashMap<UUID,de.jadventure.world.Abilities.State>();
         for (var id:locations.keySet()) skills.put(id,worlds.party(id).abilities(id).save(clock.millis(),false));
-        accounts.skills.checkpoint(skills);
-        accounts.positions.save(locations,terrain);
+        accounts.positions.save(locations,terrain,skills);
         for (var id:locations.keySet()) worlds.party(id).knowledge(id).saved();
     }
 
@@ -743,17 +746,24 @@ final class Sessions {
      */
     synchronized void logout(String token) {
         offers.remove(token);
-        var removed = bindings.get(token);
+        var removed = bindings.remove(token);
         if (removed != null) {
+            offers.values().removeIf(offer->offer.session().equals(removed.id));
+            // No client knows this internal key. A failed checkpoint remains retryable.
+            String pending=Passwords.token();
+            removed.until=0;
+            removed.disable();
+            bindings.put(pending,removed);
             if (removed.playing && !worlds.party(removed.selected).canLeave(removed.selected)) {
-                lost(token);
+                groups.lost(removed.selected);
+                removed.stop.run();
                 return;
             }
             removed.stop.run();
             removed.until=0;
             removed.release.run();
             if (removed.playing) groups.exit(removed.selected);
-            bindings.remove(token);
+            bindings.remove(pending);
         }
     }
 
@@ -789,6 +799,8 @@ final class Sessions {
         expire();
         var binding = bindings.get(token);
         if (binding == null || binding.web || binding.until == Long.MAX_VALUE || clock.millis()>=binding.until) throw expired();
+        var owner=accounts.get(binding.user);
+        if (!owner.active() || owner.change()) throw expired();
         bindings.remove(token);
         binding.until = Long.MAX_VALUE;
         if (binding.playing) groups.resume(binding.selected);
@@ -818,6 +830,7 @@ final class Sessions {
             if (binding.playing) {
                 binding.stop.run();
                 binding.release.run();
+                if (binding.until==0) groups.exit(binding.selected);
                 bindings.remove(entry.getKey());
             } else logout(entry.getKey());
         }
@@ -1072,5 +1085,12 @@ final class Sessions {
             try { close.run(); }
             catch (RuntimeException ignored) { /* Runtime shutdown also closes transports. */ }
         }
+    }
+
+    /** @param token browser credential
+     * @return own form token, or empty for a missing or expired session */
+    synchronized String form(String token) {
+        var binding=bindings.get(token);
+        return binding!=null && binding.web && binding.until>clock.millis()?binding.form:"";
     }
 }

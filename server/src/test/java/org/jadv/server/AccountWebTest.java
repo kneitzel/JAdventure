@@ -94,6 +94,11 @@ final class AccountWebTest {
         request("/register","login=test&password=password-test",303);
         request("/login","login=root&password=root-test-password",303);
         assertTrue(request("/",null,200).contains("Einmalpasswort"));
+        var cross=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+web.port()+"/logout"))
+                .header("Content-Type","application/x-www-form-urlencoded").header("Origin","https://other.invalid")
+                .POST(HttpRequest.BodyPublishers.ofString("csrf="+csrf)).build();
+        assertEquals(403,client.send(cross,HttpResponse.BodyHandlers.discarding()).statusCode());
+        assertTrue(request("/",null,200).contains("Abmelden"));
         request("/password","old=root-test-password&password=replacement-password",303);
         assertFalse(request("/",null,200).contains("Einmalpasswort"));
         request("/logout","",303);
@@ -178,5 +183,44 @@ final class AccountWebTest {
         request("/admin",null,403);
         database.release();
         assertFalse(request("/",null,503).contains(temp.toString()));
+    }
+
+    /** Replacing both client values cannot authorize a different web session.
+     * @throws Exception on transport failure */
+    @Test
+    void boundForm() throws Exception {
+        String token=sessions.login("root","root-test-password",true).token();
+        String fake=Passwords.token();
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+web.port()+"/logout"))
+                .header("Content-Type","application/x-www-form-urlencoded")
+                .header("Cookie","jadv-session="+token+"; jadv-form="+fake)
+                .POST(HttpRequest.BodyPublishers.ofString("csrf="+fake)).build();
+        try (var stranger=HttpClient.newHttpClient()) {
+            assertEquals(403,stranger.send(request,HttpResponse.BodyHandlers.discarding()).statusCode());
+        }
+        assertNotNull(sessions.current(token,true));
+    }
+
+    /** Bound a partial request on the actual JDK listener, including its timer resolution.
+     * @throws Exception on unexpected socket or form failures */
+    @Test
+    void incompleteForm() throws Exception {
+        request("/register",null,200);
+        try (var socket=new java.net.Socket("127.0.0.1",web.port())) {
+            socket.setSoTimeout(16_000);
+            String prefix="POST /register HTTP/1.1\r\nHost: 127.0.0.1:"+web.port()
+                    +"\r\nContent-Type: application/x-www-form-urlencoded\r\nCookie: jadv-form="+csrf
+                    +"\r\nContent-Length: 128\r\n\r\ncsrf="+csrf;
+            long start=System.nanoTime();
+            socket.getOutputStream().write(prefix.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            try {
+                assertEquals(-1,socket.getInputStream().read());
+            } catch (java.net.SocketException reset) {
+                // A reset is also a closed connection. Read timeouts must still fail.
+            }
+            assertTrue(System.nanoTime()-start>=8_000_000_000L);
+        }
+        request("/register",null,200);
+        assertEquals(1,accounts.list().size());
     }
 }

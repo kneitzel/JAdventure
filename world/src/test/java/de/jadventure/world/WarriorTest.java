@@ -183,4 +183,26 @@ final class WarriorTest {
         long total=party.credits.stream().filter(c->c.kind().equals("damage")).mapToLong(Settlement.Credit::amount).sum();
         assertEquals(total*4/10,link.amount());
     }
+
+    /** Death during the temporary increase restores the normal maximum before removing effects. */
+    @Test void lastStand() {
+        var id=UUID.randomUUID();
+        var world=new Party(Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return new ItemStock(Map.of(),Map.of(),Map.of()); }
+            @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+        },"grenzland",map,new Point(16.2,15),new Point(90,15));
+        world.enter(new Hero(id,"Alva","human","warrior"),
+                new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        world.train(id,"WARRIOR",50,"Verteidiger",stats);
+        world.abilities(id,unit.book);
+        unit.book.adjust("Wut",20000,0);
+        int normal=unit.book.maximum("Leben");
+        world.technique(id,UUID.randomUUID(),"Letztes Aufgebot","","",false);
+        assertTrue(unit.book.maximum("Leben")>normal);
+        unit.book.adjust("Leben",-unit.book.amount("Leben"),0);
+        world.tick();
+        assertEquals(normal,unit.book.maximum("Leben"));
+        assertEquals(0,unit.book.amount("Leben"));
+    }
 }

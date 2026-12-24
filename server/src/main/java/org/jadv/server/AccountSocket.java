@@ -117,7 +117,9 @@ public class AccountSocket {
     }
 
     /** Quarkus processes callbacks for one connection serially. */
-    private static final class State {
+    static final class State {
+        /** A new connection with no negotiated version. */
+        State() {}
         /** Recipient projection for the current visit. */
         final org.jadv.protocol.Updates updates=new org.jadv.protocol.Updates();
         /** Highest consumed request. */

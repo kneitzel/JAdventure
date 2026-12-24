@@ -44,6 +44,7 @@ public final class PlayCheck {
                 await(() -> root().lookup("#join") != null, "signed out");
                 // Let the new scene finish its layout and native focus callbacks before the last window closes.
                 Thread.sleep(600);
+                outcome.passed();
                 Platform.runLater(() -> Window.getWindows().getFirst().hide());
             } catch (Throwable failure) {
                 try { capture(Path.of(args[0]),"failure"); } catch (Exception ignored) { }

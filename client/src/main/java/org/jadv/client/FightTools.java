@@ -77,6 +77,7 @@ final class FightTools {
     private void poll() {
         if (waiting || channel==null || status.getScene()==null && lines.getScene()==null) return;
         waiting=true;
+        offers.setDisable(true);
         channel.accept(data("action","battle","reference",reference()));
     }
 
@@ -85,12 +86,14 @@ final class FightTools {
     private void choose(String action,String key) {
         if (channel==null || waiting) return;
         waiting=true;
+        offers.setDisable(true);
         channel.accept(data("action",action,"choice",key,"reference",reference()));
     }
 
     /** @param packet personal view or connection failure */
     void answer(AccountPacket packet) {
         waiting=false;
+        offers.setDisable(false);
         if (packet==null || packet.special()==null) {
             status.setText("Kampfstatus nicht verfügbar");
             target.setText("");

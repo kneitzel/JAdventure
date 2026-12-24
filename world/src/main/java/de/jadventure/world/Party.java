@@ -96,7 +96,13 @@ public final class Party {
         var seen=new java.util.HashSet<UUID>();
         for (var credit:credits) if (credit.amount()>0 && credit.source() instanceof Walker w && w.hero!=null) {
             var school=w.training;
-            int limit=Math.min(100,school.level*2+10);
+            int opponent=credit.kind().equals("damage") && credit.target() instanceof Npc npc
+                    ? Math.max(1,npc.training.level)
+                    : attempts.entrySet().stream().filter(e->e.getValue().involved(credit.target().responsible().hero)
+                            || e.getKey().threat.amount(credit.target())>0)
+                    .mapToInt(e->Math.max(1,e.getKey().training.level)).max().orElse(0);
+            if (opponent==0) continue;
+            int limit=Math.min(100,opponent*2+10);
             String skill;
             if (school.job.equals("MAGE") && credit.kind().equals("damage") && credit.type().equals("fire")
                     && school.mage.fire<limit) skill="Feuer";
@@ -109,7 +115,6 @@ public final class Party {
 
     /** Record successful hostile acts before simultaneous support. */
     private void participation() {
-        practiceCredits();
         for (var credit:credits) if (credit.amount()>0 && credit.kind().equals("damage")
                 && credit.target() instanceof Npc npc && (npc==patrol || npc==smith)) {
             var id=credit.source().responsible().hero;
@@ -133,6 +138,7 @@ public final class Party {
                     ledger.credit(ticks,actor,team.apply(actor),credit.kind(),credit.amount(),false);
             });
         }
+        practiceCredits();
         for (var w:walkers.values()) if (!w.alive()) attempts.values().forEach(p->p.death(w.hero));
         for (var npc:List.copyOf(attempts.keySet())) if (!npc.alive()) {
             victories.addLast(attempts.remove(npc).finish(npc==patrol?"dragon":"smith"));
@@ -290,6 +296,8 @@ public final class Party {
             w.training.rogue.reveal();
             w.training.rogue.trap=null;
             if (w.book.primary().equals("Energie")) w.book.adjust("Kombopunkte",-5000,clock.millis());
+            if (w.training.active.containsKey("Letztes Aufgebot"))
+                w.book.maximum("Leben",50+10*w.training.stats.get(2),true);
             w.training.active.clear();
             w.training.warrior.clear();
             if (w.book.primary().equals("Wut")) w.book.adjust("Wut",-w.book.amount("Wut"),clock.millis());
@@ -691,7 +699,7 @@ public final class Party {
         load();
         refill();
         double radius = race.radiusCm()/100.0;
-        var planner = new Navigation(geometry,radius,patrol.blocksPlayers() ? List.of(
+        var planner = new Navigation(geometry,radius,patrol.alive() && patrol.blocksPlayers() ? List.of(
                 new org.jadv.protocol.Obstacle("npc",patrol.position.x(),patrol.position.y(),patrol.radius)) : List.of());
         Point origin = saved==null || !level.equals(saved.level()) ? start : saved.point();
         if (!Double.isFinite(origin.x()) || !Double.isFinite(origin.y())) origin=start;
@@ -890,7 +898,7 @@ public final class Party {
             case "fireball","beam","circle","chain","summon" -> {
                 var body=command.op().equals("summon")?w:w.resolve(command.item());
                 if (body==null) throw new IllegalArgumentException("Ziel nicht freigegeben");
-                if (w.training.job.equals("MAGE") || w.training.job.equals("PRIEST")) throw new IllegalArgumentException("Rang auswählen");
+                if (w.training.job.equals("MAGE") || w.training.job.equals("PRIEST") || w.training.job.equals("PALADIN")) throw new IllegalArgumentException("Rang auswählen");
                 var spell=switch (command.op()) {
                     case "summon" -> new Spells.Definition("Erlernt/Geist/1","arcane",Spells.Shape.SPIRIT,0,1,200,1,0,0,1,true);
                     case "beam" -> new Spells.Definition("Erlernt/Strahl/1","arcane",Spells.Shape.BOLT,0,10,20,1,25,0,12,true);
@@ -1061,7 +1069,7 @@ public final class Party {
             }
             case "move" -> Gear.move(original,owner,id,target.isEmpty()?null:target,limits);
             case "split" -> Packing.transfer(original,id,owner,owner,amount,limits);
-            case "merge" -> Packing.merge(original,owner,id,target,amount);
+            case "merge" -> Packing.merge(original,owner,id,target,amount,limits);
             case "store","fetch" -> Custody.bank(original,hero,id,action.equals("store"),canSpeak(hero),
                     combat,Custody.PLACES,limits);
             case "drop" -> drop(hero,id,consent);
@@ -1238,6 +1246,12 @@ public final class Party {
             if (credit.source() instanceof Walker w) w.log(message+" · bewirkt");
             if (credit.target() instanceof Walker w) w.log(message+" · erhalten");
         }
+        if (smith!=null && alerted.contains(smith) && smith.alive() && !smith.threat.busy()) {
+            attempts.remove(smith);
+            smith.animate("idle",ticks,false);
+            smith.book.adjust("Leben",smith.book.maximum("Leben"),clock.millis());
+            alerted.remove(smith);
+        }
         for (var credit:credits) if (credit.amount()>0 && !credit.kind().equals("damage"))
             credit.source().combat.assist(ticks,credit.target().combat);
         for (var w:walkers.values()) {
@@ -1301,7 +1315,7 @@ public final class Party {
             if (npc.path.isEmpty()) npc.path=plan.route(npc.position,npc.threat.home(),0);
             if (npc.path.isEmpty()) {
                 npc.threat.returning=false;
-                if (npc==smith) attempts.remove(npc);
+                if (npc==smith) return;
                 npc.animate("idle",ticks,false);
                 npc.book.adjust("Leben",npc.book.maximum("Leben"),clock.millis());
                 alerted.remove(npc);
@@ -1439,6 +1453,7 @@ public final class Party {
                         && w.hero.toString().equals(i.owner()) && !Custody.stored(i)).findFirst().orElseThrow(
                                 ()->new IllegalArgumentException("Giftdosis fehlt"));
                 if (blade==null || w.book.available("Energie")<10000) throw new IllegalArgumentException("Klinge oder Energie fehlt");
+                state.checkPayment(art,ticks,now);
                 var next=Rogue.coat(stock,w.hero,blade,dose,now);
                 if (!use(w,request,dose.id(),next)) return "Bereits ausgeführt";
                 pay.run();
@@ -1916,7 +1931,7 @@ public final class Party {
     private void protect(Walker w,Body target,int group,int units,int duration) {
         target.wards.removeIf(a->a.end<=ticks || a.left==0);
         if (target.wards.stream().anyMatch(a->a.priority==group && (a.left>units*10000L ||
-                a.left==units*10000L && a.end<=ticks+duration))) return;
+                a.left==units*10000L && a.end>=ticks+duration))) return;
         target.wards.removeIf(a->a.priority==group);
         target.wards.add(new Settlement.Ward(w,group,ticks+duration,Set.of(),units));
     }
@@ -1958,7 +1973,7 @@ public final class Party {
         int wisdom=w.training.stats.get(4),intellect=w.training.stats.get(3);
         boolean master=w.training.level>=50;
         int shadow=w.training.path.equals("Schattenpriester")?11000:10000;
-        if (w.training.arts().stream().anyMatch(a->a.level()==15 && a.scope().equals(p.action)))
+        if (w.training.core(p.action))
             w.training.active.remove("Konzentrationsübung");
         switch (p.action) {
             case "Rückruf","Wiederbelebung" -> {
@@ -2111,7 +2126,7 @@ public final class Party {
         var mage=state.mage;
         var name=mage.action;
         mage.paid++;
-        if (state.arts().stream().anyMatch(a->a.level()==15 && a.scope().equals(name)))
+        if (state.core(name))
             state.active.remove("Konzentrationsübung");
         var target=recipient instanceof Npc n?n:null;
         switch (name) {
@@ -2156,7 +2171,7 @@ public final class Party {
     private boolean permitsMagic(Walker w,Body recipient) {
         var mage=w.training.mage;
         String name=mage.action;
-        if (recipient!=w && w.resolve(mage.key)!=recipient) return false;
+        if (recipient!=w && (w.resolve(mage.key)!=recipient || !near(w,recipient,mage.range(name)))) return false;
         return switch (name) {
             case "Blinzeln" -> ground(w,mage.ground,8) && w.navigation(obstacles(w)).canMove(w.position,mage.ground);
             case "Flammenfeld" -> ground(w,mage.ground,20);
@@ -3078,7 +3093,8 @@ public final class Party {
                 var blade=hand(this,"main");
                 if (blade!=null && blade.typeId().equals("dagger")) return new Actions.Weapon(blade.id(),1.5,6,12,20,0);
             }
-            if (stock!=null) for (var piece:stock.pieces().values()) if (piece.equipped() && id.toString().equals(piece.owner())) {
+            if (stock!=null) for (var piece:stock.pieces().values()) if (piece.equipped() && id.toString().equals(piece.owner())
+                    && (piece.craft()==null || piece.craft().durability()>0)) {
                 if ("sword".equals(piece.typeId())) return new Actions.Weapon(piece.id(),1.5,8,16,36,0);
                 if ("greatsword".equals(piece.typeId())) return new Actions.Weapon(piece.id(),2,12,16,46,60);
             }
@@ -3181,6 +3197,7 @@ public final class Party {
         void stop() {
             checked=null;
             stalled=null;
+            if (pickup!=null) reply=pickup.requestId();
             pickup=null;
             target=null;
             path.clear();

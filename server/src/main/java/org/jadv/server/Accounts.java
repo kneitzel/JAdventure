@@ -30,6 +30,8 @@ final class Accounts {
 
     /** Observation point without access to credentials or a checked-out connection. */
     private final Runnable beforeVerification;
+    /** A missing login incurs the same password derivation as an invalid password. */
+    private static final String UNKNOWN=Passwords.hash(Passwords.token());
 
     /** Characters sharing these accounts and transactions. */
     final Heroes heroes;
@@ -207,13 +209,13 @@ final class Accounts {
             try (var sql=connection.prepareStatement("SELECT id,password_hash FROM accounts.account WHERE login=?")) {
                 sql.setString(1,login);
                 try (var rows=sql.executeQuery()) {
-                    if (!rows.next()) throw rejected();
+                    if (!rows.next()) return new Proof(null,UNKNOWN);
                     return new Proof(rows.getObject(1,UUID.class),rows.getString(2));
                 }
             }
         });
         beforeVerification.run();
-        if (!Passwords.matches(password,proof.verifier)) throw rejected();
+        if (!Passwords.matches(password,proof.verifier) || proof.id==null) throw rejected();
         return proof;
     }
 

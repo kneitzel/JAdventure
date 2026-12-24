@@ -365,6 +365,7 @@ public final class GameEvents {
                     faults.put(listener.key, 3);
                 }
             }
+            if (faults.getOrDefault(listener.key,0)>=3) return false;
         }
         return true;
     }
@@ -433,6 +434,7 @@ public final class GameEvents {
                     throw new IllegalArgumentException("Ungültige Folge");
                 var requested = EnumSet.noneOf(Area.class);
                 for (var reaction : reactions) requested.addAll(reaction.proposal.areas);
+                if (timer.getAsLong()-start>50_000_000L) continue;
                 if (java.util.Collections.disjoint(requested, busy)) {
                     busy.addAll(requested);
                     for (var reaction : reactions) accepted.add(new Accepted(listener, reaction));

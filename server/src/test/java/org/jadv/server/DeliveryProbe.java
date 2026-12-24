@@ -68,13 +68,13 @@ final class DeliveryProbe {
                 gate.await();
                 var key=UUID.randomUUID();
                 var request=request(key,run,mode);
-                try {
-                    var answer=respond(a,hero,request,DAY+60000);
-                    assertEquals(answer,respond(a,hero,request,DAY+61000));
-                    assertThrows(IllegalArgumentException.class,()->respond(a,hero,
-                            request(key,run,mode.equals("coins")?"potion":"coins"),DAY+61000));
-                    return true;
-                } catch (IllegalArgumentException conflict) { return false; }
+                Struct answer;
+                try { answer=respond(a,hero,request,DAY+60000); }
+                catch (IllegalArgumentException conflict) { return false; }
+                assertEquals(answer,respond(a,hero,request,DAY+61000));
+                assertThrows(IllegalArgumentException.class,()->respond(a,hero,
+                        request(key,run,mode.equals("coins")?"potion":"coins"),DAY+61000));
+                return true;
             }));
             gate.countDown();
             assertNotEquals(results.getFirst().get(),results.getLast().get());

@@ -31,7 +31,7 @@ final class QuestBook {
         var active=Justice.active(c,hero,now);
         int grade=state.resolve("dorf",0).ordinal()-3;
         factions.append("\nDorfschmied · ").append(!active.isEmpty() || grade<0?"gesperrt":
-                grade>=3?"Handel, besondere Waren und 5 % Rabatt":grade>=2?"Handel und besondere Waren":"Handel");
+                grade>=3?"Handel, besondere Waren und 5 % Rabatt":grade>=Integer.parseInt(Releases.get(c,-1).scenario().values().get("faction.dorf"))?"Handel und besondere Waren":"Handel");
         for (var entry:active) {
             factions.append("\nFahndung bis ").append(Instant.ofEpochMilli(entry.until()))
                     .append(" · Beim Bauern für 50 Kupfer oder einen seither erledigten Tagesauftrag beenden. Rufverlust bleibt.");

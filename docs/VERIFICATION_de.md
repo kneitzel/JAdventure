@@ -2,7 +2,7 @@
 
 # Nachweise je Regel
 
-Jede Zeile nennt die zu prüfende Aussage. [P1–P65](ACCEPTANCE_de.md) beschreiben die sichtbaren Abläufe, die [Baubefehle](DEVELOPMENT_de.md#prüfen) erzeugen Testberichte. „Complete“ gilt nur für die genannte lokale Aussage. Weitergehende Grafik-, Sicherheits- und Plattformzusagen brauchen eigene Nachweise.
+Jede Zeile nennt die zu prüfende Aussage. [P1–P129](ACCEPTANCE_de.md) beschreiben die sichtbaren Abläufe, die [Baubefehle](DEVELOPMENT_de.md#prüfen) erzeugen Testberichte. „Complete“ gilt nur für die genannte lokale Aussage. Weitergehende Grafik-, Sicherheits- und Plattformzusagen brauchen eigene Nachweise.
 
 ## Inhalt
 
@@ -104,7 +104,7 @@ Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt 
 | JADV-113/A | Complete | Zwei dauerhafte Belege für einen Tausch, volle Inventare, erneuerte Zustimmung, Teilgeschenk und getrennte gleichzeitige Profile. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P109 |
 | JADV-114/A | Complete | Gleichzeitiger Abbau, doppelte Anleitung, Lernlimit und Neustart auf beiden Profilen. | [GearTest](../world/src/test/java/de/jadventure/world/GearTest.java) | P110 |
 | JADV-115/A | Complete | Werkzeuggrenze, Wiederholung, Stufenerhalt und Abbruch auf beiden Datenbanken. Eigene Ausbildung und Menü in zwei App-Profilen. | [CraftTest](../world/src/test/java/de/jadventure/world/CraftTest.java) | P111 |
-| JADV-116/A | Complete | Dauerhafte Identitäten, Salden, Werkzeugbindung, Vorrat und Konkurrenz im isolierten Durchlauf mit zwei Figuren. | [MarketProbe](../server/src/test/java/org/jadv/server/MarketProbe.java) | P112 |
+| JADV-116/A | Complete | Dauerhafte Identitäten, Salden, Werkzeugbindung, Vorrat und Konkurrenz im isolierten Durchlauf mit zwei Figuren. | [CircuitProbe](../server/src/test/java/org/jadv/server/CircuitProbe.java) | P112 |
 | JADV-117/A | Complete | Zwei Datenbankprofile mit gerichtetem Zugang, geändertem Preis, Begrenzung, Wiederholungsschutz, UTC-Wechsel und Neustart. | [MarketProbe](../server/src/test/java/org/jadv/server/MarketProbe.java) | P113 |
 | JADV-118/A | Complete | Gleichzeitige Annahme, Versionsbindung, Graphfehler, getrennte Wahl und bleibender Erfolg auf beiden Datenbanken. | [QuestProbe](../server/src/test/java/org/jadv/server/QuestProbe.java) | P114 |
 | JADV-119/A | Complete | Zwei persönliche Wege, abgelaufene und fremde Antworten, Fraktionswechsel und Wiederholung auf beiden Datenbanken. Eigene Annahme in zwei App-Profilen. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P115 |
@@ -120,7 +120,7 @@ Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt 
 | JADV-129/A | Complete | Zwei getrennte Clients erreichen die Schmiedeaufgabe. Beide Speicherprofile prüfen die Heimkehr. Getrennte Simulationen decken reguläre, offene und gesperrte Versuche ab. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P125 |
 | JADV-130/A | Complete | Webprüfungen und beide Datenbankprofile decken Anlass, Rolle, Zeit, Besitz, Fristen und Wiederholungsschutz ab. | [AccountWebTest](../server/src/test/java/org/jadv/server/AccountWebTest.java) | P126 |
 | JADV-131/A | Complete | Getrennte Kopien auf H2 und PostgreSQL mit gebundenem Auftrag, offenem Anspruch und ablaufendem Angebot wiederhergestellt. Abbruchgrenzen, Wiederbelebung und Zurückweisung fehlender oder veränderter Definitionen geprüft. | [AccountWebTest](../server/src/test/java/org/jadv/server/AccountWebTest.java) | P127 |
-| JADV-132/A | Complete | Auf macOS arm64 mit 100 Teilnehmern erreichte Schritt p95/p99 auf H2 84/167 ms und auf PostgreSQL 65/154 ms. Antwort p95 lag bei 151 bzw. 94 ms. Alle sechs lokalen Läufe ergaben einen eindeutigen Gewinner und gleiche Belege bei Wiederholung. Zeitgrenzen sind überschritten. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
+| JADV-132/A | Partial | Auf macOS arm64 mit 100 Teilnehmern erreichte Schritt p95/p99 auf H2 85,5/167,4 ms und auf PostgreSQL 68,3/148,5 ms. Antwort p95 lag bei 129,1 bzw. 99,6 ms. Alle sechs lokalen Läufe ergaben einen eindeutigen Gewinner und gleiche Belege bei Wiederholung. Zeitgrenzen sind überschritten. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
 | JADV-133/A | Complete | Mac-Durchlauf mit unabhängigen Spielern, allen Klassen, Verwaltung und Editor. Beide Speicherprofile und lokale Demos geprüft. Offene Geräte-, Balance- und Lastgrenzen stehen unten. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P129 |
 | JADV-68/B | Complete | Gleichzeitige HTTP-Formulare und Spielverbindungen bei laufendem Spiel auf beiden Profilen. | [LoginProbe](../server/src/test/java/org/jadv/server/LoginProbe.java) | P63 |
 | JADV-68/A | Complete | Begrenzte Prüfung und Warteschlange, freie JDBC-Plätze und Simulation, Entzug und Stopp während der Prüfung. | [LoginTest](../server/src/test/java/org/jadv/server/LoginTest.java) | P63 |

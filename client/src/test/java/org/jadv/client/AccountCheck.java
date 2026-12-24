@@ -38,6 +38,7 @@ public final class AccountCheck {
                     } catch (IllegalStateException starting) { /* Platform starting. */ }
                 }
                 check(args[0],args[1],args[2]);
+                outcome.passed();
                 System.out.println("OK: "+args[1]);
                 fx(() -> {
                     var settle=new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
@@ -125,7 +126,14 @@ public final class AccountCheck {
      */
     private static void click(String id) throws Exception {
         submit(id,null,null);
-        waitFor("Status","");
+        String target=switch (id) {
+            case "Figures","Discard","Keep","Confirm" -> "Back";
+            case "Back" -> "State";
+            case "New" -> "HeroName";
+            case "Delete" -> "DeleteName";
+            default -> throw new AssertionError(id);
+        };
+        until(()->find(target)!=null && !find(target).isDisabled(),"Destination "+target);
     }
 
     /**
@@ -134,7 +142,7 @@ public final class AccountCheck {
      */
     private static void create(String value) throws Exception {
         fx(() -> { ((TextField)find("HeroName")).setText(value); return null; });
-        click("Create");
+        submit("Create",null,null);
     }
 
     /**
@@ -443,7 +451,7 @@ public final class AccountCheck {
             menu.getMenus().getFirst().getItems().getFirst().fire();
             return null;
         });
-        waitFor("Status","");
+        until(()->find("Back")!=null && !find("Back").isDisabled(),"Roster");
         System.out.println("OK: class "+job.name());
     }
 
@@ -528,7 +536,7 @@ public final class AccountCheck {
             menu.getMenus().getFirst().getItems().getFirst().fire();
             return null;
         });
-        waitFor("Status","");
+        until(()->find("Back")!=null && !find("Back").isDisabled(),"Roster");
         click("Back");
         waitFor("State","Angemeldet");
     }
@@ -730,12 +738,19 @@ public final class AccountCheck {
         });
         waitFor("Position",first?"13,0 / 9,5":"14,0 / 9,5");
         until(() -> field.lookup(".loot-shield") instanceof Label tag && tag.getLayoutX()>0,"shield on screen");
-        String shield=fx(() -> field.lookup(".loot-shield").getId().substring(5));
+        /** @param id captured shield key
+         * @param point matching position before either player acts */
+        record Click(String id,javafx.geometry.Point2D point) {}
+        var click=fx(()->{
+            var node=field.lookup(".loot-shield");
+            var bounds=node.getBoundsInParent();
+            return new Click(node.getId().substring(5),new javafx.geometry.Point2D(bounds.getCenterX(),bounds.getCenterY()));
+        });
+        String shield=click.id();
         Files.writeString(sync.resolve(login+".race"),shield);
         until(() -> Files.exists(sync.resolve((first?"Mira":"Robin")+".race")),"both ready for shield");
         fx(() -> {
-            var bounds=field.lookup(".loot-shield").getBoundsInParent();
-            point(field,new javafx.geometry.Point2D(bounds.getCenterX(),bounds.getCenterY()));
+            point(field,click.point());
             return null;
         });
         until(() -> field.lookup(".loot-shield")==null,"shield claimed");
@@ -743,7 +758,8 @@ public final class AccountCheck {
             Files.createFile(sync.resolve(login+".winner"));
         }
         tactics(field,first,other,sync);
-        if (!crowd) {
+        // Only the meadow hosts the smith. Both maps still exercise group tactics and the shield race.
+        if (!crowd && System.getenv("JADV_TEST_FRONTIER")==null) {
             battle(field,first,sync);
             rewards(field,first,sync);
         }
@@ -752,7 +768,7 @@ public final class AccountCheck {
             menu.getMenus().getFirst().getItems().getFirst().fire();
             return null;
         });
-        waitFor("Status","");
+        until(()->find("Back")!=null && !find("Back").isDisabled(),"Roster");
         click("Back");
         waitFor("State","Angemeldet");
         submit("Logout",null,null);
@@ -1130,7 +1146,7 @@ public final class AccountCheck {
             menu.getMenus().getFirst().getItems().getFirst().fire();
             return null;
         });
-        waitFor("Status","");
+        until(()->find("Back")!=null && !find("Back").isDisabled(),"Roster");
         click("Back");
         waitFor("State","Angemeldet");
         submit("Logout",null,null);
@@ -1312,7 +1328,7 @@ public final class AccountCheck {
             ((Button)tools.lookup("#createItem")).fire();
             return null;
         });
-        until(()->!status.getText().isEmpty() && !status.getText().startsWith("Gespeichert"),"invalid target");
+        until(()->"Ungültiger Ablageort.".equals(status.getText()),"invalid target");
         fx(()->{
             ((TextField)tools.lookup("#wizardX")).setText("19");
             ((TextField)tools.lookup("#wizardY")).setText("15");
@@ -1348,7 +1364,7 @@ public final class AccountCheck {
             ((javafx.scene.control.MenuBar)scene.lookup("#gameMenu")).getMenus().getFirst().getItems().getFirst().fire();
             return null;
         });
-        waitFor("Status","");
+        until(()->find("Back")!=null && !find("Back").isDisabled(),"Roster");
         click("Back");
         waitFor("State","Angemeldet");
         submit("Logout",null,null);
@@ -1364,7 +1380,7 @@ public final class AccountCheck {
     private static void check(String address,String scenario,String login) throws Exception {
         String password = System.getenv("JADV_TEST_SECRET");
         String next = System.getenv("JADV_TEST_NEXT");
-        waitFor("Status","");
+        until(()->find("Login")!=null && !find("Login").isDisabled(),"Login form");
         if (scenario.equals("errors")) {
             for (String endpoint:java.util.List.of("broken","ws://127.0.0.1:65536",address)) {
                 fx(()->{

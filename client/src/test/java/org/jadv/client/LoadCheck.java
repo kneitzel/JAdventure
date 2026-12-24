@@ -49,19 +49,24 @@ public final class LoadCheck {
             this.address=address;
             this.index=index;
             socket=new AccountConnection(address);
-            socket.send("hello");
-            String name="Guest"+index;
-            token=socket.send("login",name,System.getenv("JADV_TEST_SECRET"),"","").token();
-            var id=socket.send("roster").roster().heroes().getFirst().id();
-            key=id.toString();
-            socket.send("enter",Roster.command("","",id).choose("paladin"));
-            view=socket.send("frame").play().frame();
-            var self=view.actors().stream().filter(a->a.name().equals(name)).findFirst().orElseThrow();
-            if (self.x()!=17.5 || self.y()!=15) throw new AssertionError("Wrong shared start");
-            if (index<=2 && !socket.wizard(data("action","enable")).operation().equals("wizard"))
-                throw new AssertionError("Missing wizard");
-            if (index==3 && !socket.wizard(data("action","enable")).operation().equals("error"))
-                throw new AssertionError("Unexpected permission");
+            try {
+                socket.send("hello");
+                String name="Guest"+index;
+                token=socket.send("login",name,System.getenv("JADV_TEST_SECRET"),"","").token();
+                var id=socket.send("roster").roster().heroes().getFirst().id();
+                key=id.toString();
+                socket.send("enter",Roster.command("","",id).choose("paladin"));
+                view=socket.send("frame").play().frame();
+                var self=view.actors().stream().filter(a->a.name().equals(name)).findFirst().orElseThrow();
+                if (self.x()!=17.5 || self.y()!=15) throw new AssertionError("Wrong shared start");
+                if (index<=2 && !socket.wizard(data("action","enable")).operation().equals("wizard"))
+                    throw new AssertionError("Missing wizard");
+                if (index==3 && !socket.wizard(data("action","enable")).operation().equals("error"))
+                    throw new AssertionError("Unexpected permission");
+            } catch (Exception | Error failure) {
+                socket.close();
+                throw failure;
+            }
         }
 
         /** @param option approved dialogue choice
@@ -109,6 +114,7 @@ public final class LoadCheck {
             int action=0,inspection=0;
             boolean resumed=false;
             int samples=0;
+            boolean pickup=false;
             while (System.nanoTime()<start+seconds*1_000_000_000L) {
                 java.util.concurrent.locks.LockSupport.parkNanos(next-System.nanoTime());
                 long elapsed=(System.nanoTime()-start)/1_000_000;
@@ -135,8 +141,7 @@ public final class LoadCheck {
                 }
                 Command command=null;
                 if (item!=null && action<5 && elapsed>=action*3000L) {
-                    if (action==1 && (index==3 || index==4) && !"contest".equals(view.replyId()))
-                        throw new AssertionError("Missing pickup outcome");
+                    if (pickup) throw new AssertionError("Missing pickup outcome");
                     double angle=index*2.399963;
                     double radius=action%2==0?5:1;
                     command=action==0 && (index==3 || index==4)
@@ -150,7 +155,10 @@ public final class LoadCheck {
                 var reply=command==null?socket.send("frame"):socket.play(command);
                 if (item!=null) times.add(System.nanoTime()-before);
                 view=reply.play().frame();
-                if (command!=null && !command.op().equals("take") && !command.requestId().equals(view.replyId())) throw new AssertionError("Lost command");
+                if (command!=null && command.op().equals("take")) pickup=true;
+                else if (command!=null && !command.requestId().equals(view.replyId())) throw new AssertionError("Lost command");
+                // A distant pickup can finish in a later frame after walking into reach.
+                if (pickup && "contest".equals(view.replyId())) pickup=false;
                 next=Math.max(next+50_000_000L,System.nanoTime());
             }
             if (RPG && item!=null && (index==6 || index==7) && samples!=15) throw new AssertionError("Group samples");

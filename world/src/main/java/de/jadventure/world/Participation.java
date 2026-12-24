@@ -32,7 +32,9 @@ public final class Participation {
     private static final class Entry {
         /** First observed step. */
         final long entered;
-        /** Membership history including dismissed members. */
+        /** Most recently observed circle, null after leaving or when solo. */
+        UUID current;
+        /** Circles with proven overlap and first overlapping step. */
         final Map<UUID,Long> memberships=new LinkedHashMap<>();
         /** Effective credit by role. */
         final Map<String,Long> amounts=new LinkedHashMap<>();
@@ -73,7 +75,8 @@ public final class Participation {
      * @param group actual social identity at this step, null when solo */
     public void member(long tick,UUID actor,UUID group) {
         var entry=entries.computeIfAbsent(actor,k->new Entry(tick));
-        if (group!=null) entry.memberships.putIfAbsent(group,tick);
+        entry.current=group;
+        if (group!=null && admitted.containsKey(group)) entry.memberships.putIfAbsent(group,tick);
     }
 
     /** @param tick authoritative simulation time
@@ -94,7 +97,9 @@ public final class Participation {
             if (started<0) started=tick;
             if (open || tick-started<20) {
                 UUID circle=group==null?actor:group;
-                admitted.putIfAbsent(circle,tick);
+                if (admitted.putIfAbsent(circle,tick)==null && group!=null)
+                    for (var member:entries.values()) if (group.equals(member.current))
+                        member.memberships.putIfAbsent(circle,tick);
                 entry.memberships.putIfAbsent(circle,tick);
             }
         }

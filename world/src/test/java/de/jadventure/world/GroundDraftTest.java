@@ -63,4 +63,23 @@ final class GroundDraftTest {
         assertEquals('~',map.newInstance().cell(62,14));
         assertEquals('g',map.cell(62,14));
     }
+
+    /** An equal inherited symbol can still require clearing a stored override. */
+    @Test void inherited() {
+        var symbol=new char[]{'g'};
+        var base=new ChunkMap(32,32,(x,y)->symbol[0]);
+        var map=new Editions(base);
+        var author=java.util.UUID.randomUUID();
+        map.publish(map.prepare(Target.INSTANCE,0,java.util.List.of(new Cell(0,1,'w')),0,author,1,"Weg"));
+        assertThrows(IndexOutOfBoundsException.class,()->map.cell(32,0));
+        assertThrows(IndexOutOfBoundsException.class,()->map.cell(-.5,1));
+        symbol[0]='w';
+        base.invalidate();
+        var reverse=map.prepare(Target.INSTANCE,1,java.util.List.of(),1,author,2,"Erben");
+        assertTrue(reverse.changes().getFirst().clear());
+        map.publish(reverse);
+        symbol[0]='g';
+        base.invalidate();
+        assertEquals('g',map.cell(0,1));
+    }
 }

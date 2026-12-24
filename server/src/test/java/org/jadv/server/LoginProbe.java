@@ -46,13 +46,13 @@ public final class LoginProbe {
                     var game=new AccountConnection(address);
                     sockets.add(game);
                     game.send("hello");
-                    var form=browser.send(HttpRequest.newBuilder(web).GET().build(),BodyHandlers.discarding());
+                    var form=browser.send(HttpRequest.newBuilder(web).timeout(java.time.Duration.ofSeconds(5)).GET().build(),BodyHandlers.discarding());
                     String cookie=form.headers().allValues("Set-Cookie").stream()
                             .filter(c->c.startsWith("jadv-form=")).findFirst().orElseThrow().split(";")[0];
-                    var request=HttpRequest.newBuilder(web.resolve("/login"))
+                    var request=HttpRequest.newBuilder(web.resolve("/login")).timeout(java.time.Duration.ofSeconds(15))
                             .header("Cookie",cookie).header("Content-Type","application/x-www-form-urlencoded")
-                            .POST(HttpRequest.BodyPublishers.ofString("csrf="+cookie.substring(cookie.indexOf('=')+1)
-                                    +"&login=Guide&password="+secret)).build();
+                            .POST(HttpRequest.BodyPublishers.ofString("csrf="+encode(cookie.substring(cookie.indexOf('=')+1))
+                                    +"&login="+encode("Guide")+"&password="+encode(secret))).build();
                     results.add(workers.submit(()->{
                         ready.countDown();
                         start.await();
@@ -67,12 +67,13 @@ public final class LoginProbe {
                         return "web";
                     }));
                 }
-                ready.await();
+                if (!ready.await(10,java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("Login start timed out");
                 long first=player.send("frame").play().tick();
                 long begin=System.nanoTime(), longest=0, last=first;
                 start.countDown();
                 int samples=0;
                 while (results.stream().anyMatch(f->!f.isDone())) {
+                    if (System.nanoTime()-begin>30_000_000_000L) throw new AssertionError("Login deadline");
                     long before=System.nanoTime();
                     last=player.send("frame").play().tick();
                     longest=Math.max(longest,System.nanoTime()-before);
@@ -94,10 +95,17 @@ public final class LoginProbe {
                 System.out.printf(Locale.ROOT,"24 logins %.1f ms, %d frames, max %.1f ms, %d ticks%n",
                         elapsed/1e6,samples,longest/1e6,last-first);
             } finally {
+                results.forEach(f->f.cancel(true));
                 start.countDown();
             }
         } finally {
             sockets.forEach(AccountConnection::close);
         }
+    }
+
+    /** @param field literal value
+     * @return UTF-8 form component */
+    private static String encode(String field) {
+        return java.net.URLEncoder.encode(field,java.nio.charset.StandardCharsets.UTF_8);
     }
 }

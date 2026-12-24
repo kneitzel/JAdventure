@@ -116,7 +116,7 @@ final class Heroes {
         if (!name.matches("[\\p{L}][\\p{L}\\p{N}_-]{0,31}")) {
             throw new IllegalArgumentException("1–32 Zeichen, mit Buchstaben beginnen. Ziffern, _ und - sind erlaubt.");
         }
-        String key = name.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT);
+        String key = nameKey(name);
         return execute(connection -> {
             try (var lock = connection.prepareStatement(
                     "SELECT id FROM accounts.account WHERE id=? AND active AND NOT must_change_password FOR UPDATE")) {
@@ -161,5 +161,11 @@ final class Heroes {
             if ("23505".equals(failure.getSQLState())) throw new IllegalArgumentException("Figurenname bereits vergeben.");
             throw new IllegalStateException("Figurendaten nicht verfügbar.",failure);
         }
+    }
+
+    /** @param name displayed or entered character name
+     * @return identical key for uniqueness and social lookup */
+    static String nameKey(String name) {
+        return Normalizer.normalize(name.strip(),Normalizer.Form.NFC).toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT);
     }
 }

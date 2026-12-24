@@ -68,6 +68,7 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
     env = dict(settings,JADV_TEST_SECRET=secret,JADV_TEST_SYNC=str(temp),JADV_ACCOUNT_LEVEL='grenzland')
     if pg:
         env['JADV_TEST_PG_PORT'] = os.environ['JADV_TEST_PG_PORT']
+        env['JADV_TEST_PG_CLUSTER'] = os.environ['JADV_TEST_PG_CLUSTER']
     if roleplay:
         env['JADV_TEST_RPG'] = 'yes'
     subprocess.run(['java','-cp',cp,'org.jadv.server.LoadSeed'],env=env,check=True)

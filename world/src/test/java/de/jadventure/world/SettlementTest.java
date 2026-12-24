@@ -41,8 +41,13 @@ final class SettlementTest {
         assertTrue(fight.locked());
         var poison=new Damage.Hit(Damage.Reaction.HIT,false,List.of(new Damage.Portion("poison",
                 160L*ONE,0,160L*ONE)),160L*ONE);
+        step.hit(c,b,hit(1),0);
         step.residual(c,a,poison);
-        assertEquals(c,step.finish(299,14950).getFirst().source());
+        var result=step.finish(299,14950);
+        assertEquals(150000,b.book.amount("Leben"));
+        assertEquals(1,result.size());
+        assertEquals(c,result.getFirst().source());
+        assertEquals("poison",result.getFirst().type());
         fight.decide(299,a.book.amount("Leben"),150000,Set.of());
         assertEquals(Encounter.Status.WON,fight.status());
         fight.decide(301,0,150000,Set.of());

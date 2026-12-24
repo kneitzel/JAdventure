@@ -62,7 +62,7 @@ final class PackingProbe {
                 try {
                     return independent.transfer(seen.take(last,hero.toString(),1002),input,1002,"Aufgenommen");
                 } catch (IllegalStateException conflict) {
-                    assertInstanceOf(java.sql.SQLException.class,conflict.getCause());
+                    if (!(conflict.getCause() instanceof java.sql.SQLException sql) || !"JA004".equals(sql.getSQLState())) throw conflict;
                     return false;
                 }
             })).toList();

@@ -65,9 +65,18 @@ final class Positions {
      * @param terrain only changed pages for the same characters
      */
     void save(Map<UUID,Location> locations,Map<UUID,Map<Integer,String>> terrain) {
+        save(locations,terrain,Map.of());
+    }
+
+    /** @param locations verified positions
+     * @param terrain changed exploration pages
+     * @param skills resource snapshots from the same world step */
+    void save(Map<UUID,Location> locations,Map<UUID,Map<Integer,String>> terrain,
+              Map<UUID,de.jadventure.world.Abilities.State> skills) {
         if (locations.isEmpty()) return;
         try {
             database.transaction(connection -> {
+                for (var entry:skills.entrySet()) Skills.write(connection,entry.getKey(),entry.getValue());
                 try (var remove = connection.prepareStatement("DELETE FROM game_world.location WHERE hero_id=?");
                      var add = connection.prepareStatement("INSERT INTO game_world.location(hero_id,level_id,x,y) VALUES(?,?,?,?)")) {
                     for (var entry : locations.entrySet()) {

@@ -102,7 +102,7 @@ public record ItemInstance(String id, String typeId, Point position, String spaw
      * @param amount resulting material count
      * @return detached portion with identical properties */
     ItemInstance portion(String key, String hero, int amount) {
-        return new ItemInstance(key,typeId,null,null,hero,false,
+        return new ItemInstance(key,typeId,null,null,hero,equipped && hero.equals(owner) && id.equals(key),
                 new Packing.Lot(lot.edition(),amount,lot.properties()),hero.equals(owner) && id.equals(key) ? place : null,null,guard);
     }
 

@@ -112,7 +112,10 @@ final class Market {
     Struct respond(UUID hero,String shop,Struct input,long now) {
         try {
             var result=db.transaction(c->trade(c,hero,shop,input,now));
-            if (text(result,"state").equals("paid")) { pending.remove(hero); repo.invalidate(); }
+            if (text(result,"state").equals("paid")) {
+                pending.computeIfPresent(hero,(id,p)->p.key.toString().equals(text(input,"key"))?null:p);
+                repo.invalidate();
+            }
             return result;
         } catch (SQLException failure) {
             repo.invalidate();
@@ -207,7 +210,7 @@ final class Market {
                 var supply=supplies.get(id);
                 if (count>offer.limit || offer.maximum>=0 && count>supply.units)
                     throw new IllegalArgumentException("Vorrat erschöpft");
-                if (offer.maximum>=0) changes.put(pool(offer,hero),new Supply(supply.units-count,supply.time));
+                if (offer.maximum>=0) changes.put(pool(offer,hero),new Supply(supply.units-count,supply.units==offer.maximum?now:supply.time));
                 purchases.put(offer,count);
                 delta=Math.subtractExact(delta,total);
                 lines.add("Kauf "+count+" × "+Game.ACCOUNT_TYPES.get(id).name()+" für "+total+(id.equals("sword")?" und 1 Erz":""));

@@ -165,7 +165,7 @@ final class GameEventsTest {
         var world = new GameEvents(() -> clock.addAndGet(51_000_000L));
         var farmer = new Farmer();
         var type = world.approve(Farmer.class, 1, () -> farmer, Map.of("crop",new Parameter(String.class,"X",0,0)),
-                Set.of(Named.class));
+                Set.of(Named.class, Alarm.class));
         var original = new Assignment("field", type, 40, Map.of());
         var base = List.of(original);
         var configure = new Edit(Mode.CONFIGURE, "field", null, Map.of("crop","Hafer"));
@@ -178,7 +178,8 @@ final class GameEventsTest {
         assertThrows(IllegalArgumentException.class, () -> overlay(base, List.of(configure, configure)));
         UUID actor = UUID.randomUUID();
         world.attach(actor, changed.getFirst());
-        world.emit(new Named("farm:day"), Set.of(actor));
+        world.emit(new Named("farm:start"), Set.of(actor));
+        assertTrue(world.report().contains("Timer 0"));
         world.emit(new Named("farm:day"), Set.of(actor));
         assertEquals(1, farmer.seen.size());
         assertTrue(world.report().contains("Zeitlimit"));
@@ -199,5 +200,17 @@ final class GameEventsTest {
         world.emit(new Named("farm:many"), Set.of(actor));
         assertEquals(257, all.getFirst().seen.size());
         assertTrue(world.report().contains("Kettenlimit"));
+    }
+
+    /** A slow approval must fail on this attempt before the listener is quarantined. */
+    @Test void timeout() {
+        var clock=new java.util.concurrent.atomic.AtomicLong();
+        var world=new GameEvents(()->clock.addAndGet(51_000_000L));
+        var actor=UUID.randomUUID();
+        var type=world.approve(Farmer.class,1,Farmer::new,Map.of("crop",new Parameter(String.class,"X",0,0)),
+                Set.of(Attempt.class));
+        world.attach(actor,new Assignment("slow",type,80,Map.of()));
+        assertFalse(world.allows(new Party.Order(actor,"claim","take",UUID.randomUUID().toString(),0)));
+        assertTrue(world.report().contains("Zeitlimit"));
     }
 }

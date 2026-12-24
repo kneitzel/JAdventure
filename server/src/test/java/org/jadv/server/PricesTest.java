@@ -34,7 +34,8 @@ final class PricesTest {
         assertEquals(0,cost(Side.BUY,0,5000));
         assertEquals(-1,cost(Side.SELL,-1,9000));
         assertEquals(1,cost(Side.BUY,1,1));
-        assertThrows(ArithmeticException.class,()->cost(Side.SELL,Long.MAX_VALUE,10001));
+        assertEquals(Long.MAX_VALUE,cost(Side.SELL,Long.MAX_VALUE,10001));
+        assertEquals(123,STANDARD.unit(new Quote(Side.SELL,Long.MAX_VALUE,0,0,List.of(10001),1,123)));
         assertThrows(ArithmeticException.class,()->total(Long.MAX_VALUE,2));
         assertThrows(IllegalArgumentException.class,()->total(-1,1));
         assertThrows(IllegalArgumentException.class,()->total(1,-1));

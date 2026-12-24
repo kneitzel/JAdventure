@@ -35,6 +35,8 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
     private final java.util.LinkedHashMap<String,Long> submitted = new java.util.LinkedHashMap<>();
     /** Per-connection request counter. */
     private long sequence;
+    /** A failed exchange cannot be correlated with another request. */
+    private volatile boolean closed;
 
     /**
      * @param address base server URI
@@ -192,16 +194,17 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
         }
         if (!reply.operation().equals("frame")) return reply;
         if (reply.play()==null) throw new IOException("Spielstand fehlt.");
+        validateReceipt(request,reply);
         var complete=updates.apply(reply.play());
         if (complete==null) {
-            reply=poll(0);
+            String query=request.play()==null?null:request.play().query();
+            reply=checked(AccountPacket.command(++sequence,"frame","","","","")
+                    .withPlay(Play.request(null,0).looking(camera).inventory(null,query,null)));
+            validateReceipt(request,reply);
             if (reply.play()==null || reply.play().base()!=0 || (complete=updates.apply(reply.play()))==null) {
                 throw new IOException("Spielstand nicht synchron.");
             }
         }
-        if (reply.play().result() != null && (request.play() == null
-                || !reply.play().result().request().equals(request.play().query())))
-            throw new IOException("Unerwarteter Beleg.");
         inventoryRevision = reply.play().inventoryRevision();
         return reply.withPlay(reply.play().merged(complete));
     }
@@ -223,6 +226,7 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
     private AccountPacket checked(AccountPacket request) throws IOException {
         var reply = exchange(request.encode());
         if (reply.request()!=sequence || reply.version()!=AccountPacket.VERSION) {
+            close();
             throw new IOException("Protokollversion oder Antwortnummer ungültig.");
         }
         return reply;
@@ -241,15 +245,21 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
      * @throws IOException on failed exchange
      */
     private AccountPacket exchange(byte[] bytes) throws IOException {
+        if (closed) throw new IOException("Verbindung geschlossen.");
         try {
             socket.sendBinary(ByteBuffer.wrap(bytes),true).get(5,TimeUnit.SECONDS);
             byte[] response = replies.poll(10,TimeUnit.SECONDS);
             if (response == null || response.length==0) throw new IOException("Verbindung unterbrochen.");
             return AccountPacket.decode(response,true);
+        } catch (IOException failure) {
+            close();
+            throw failure;
         } catch (InterruptedException interrupted) {
+            close();
             Thread.currentThread().interrupt();
             throw new IOException("Abgebrochen.",interrupted);
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+            close();
             throw new IOException("Server nicht erreichbar.",failure);
         }
     }
@@ -277,7 +287,17 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
     @Override public void onError(WebSocket ws,Throwable error) { replies.offer(new byte[0]); }
 
     @Override public void close() {
+        closed=true;
         socket.abort();
         replies.offer(new byte[0]);
+    }
+
+    /** @param request original intention
+     * @param reply prospective frame
+     * @throws IOException on an unsolicited or unrelated receipt */
+    private static void validateReceipt(AccountPacket request,AccountPacket reply) throws IOException {
+        if (reply.play()!=null && reply.play().result()!=null && (request.play()==null
+                || !reply.play().result().request().equals(request.play().query())))
+            throw new IOException("Unerwarteter Beleg.");
     }
 }

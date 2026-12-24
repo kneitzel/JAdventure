@@ -28,9 +28,10 @@ final class Perception {
      * @param from observer position
      * @param to target position
      * @param generation terrain revision
+     * @param weight effective optical signature
      * @param period simulation time in tenths of a second
      */
-    private record Seen(long alias,Sight.Detail detail,Point from,Point to,long generation,long period) {}
+    private record Seen(long alias,Sight.Detail detail,Point from,Point to,long generation,long weight,long period) {}
 
     /** Observer vision. */
     Sight sight;
@@ -68,13 +69,13 @@ final class Perception {
      */
     private Seen observe(Terrain terrain,Point eye,Object key,Point point,Sight.Target size,long tick) {
         var old=seen.get(key);
-        if (old!=null && old.generation==terrain.generation() && old.period==tick/2 && old.from.equals(eye) && old.to.equals(point)) return old;
+        if (old!=null && old.generation==terrain.generation() && old.weight==size.weight && old.period==tick/2 && old.from.equals(eye) && old.to.equals(point)) return old;
         var detail=sight.detail(terrain,eye,point,size,old!=null);
         if (detail==HIDDEN) {
             seen.remove(key);
             return null;
         }
-        var result=new Seen(old==null || old.detail!=detail?++next:old.alias,detail,eye,point,terrain.generation(),tick/2);
+        var result=new Seen(old==null || old.detail!=detail?++next:old.alias,detail,eye,point,terrain.generation(),size.weight,tick/2);
         seen.put(key,result);
         return result;
     }

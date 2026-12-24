@@ -83,4 +83,24 @@ final class AbilitiesTest {
         next.step(10000,true);
         assertEquals(1,next.amount("Rest"));
     }
+
+    /** Reconnection, hostile drain and invalid clocks must preserve the ledger. */
+    @Test void balances() {
+        book.adjust("Leben",-150000,0);
+        book.life().fall(0);
+        book.life().confirmed();
+        assertEquals(0,new Abilities(book.save(1,true),60000).amount("Leben"));
+        assertThrows(IllegalArgumentException.class,()->book.step(10,true,-1,10000));
+        assertThrows(IllegalArgumentException.class,()->book.step(10,true,10000,Integer.MAX_VALUE));
+        book.bind("a",90000);
+        book.adjust("Mana",-80000,0);
+        assertThrows(IllegalArgumentException.class,()->book.bind("a",41000));
+        book.bind("a",0);
+        var grant=new Grant("staff","Feuerball",1,false,Map.of("Mana",10000),"fire",5000,false);
+        book.learn(grant);
+        book.prepare(request,grant.key(),0,1);
+        assertThrows(ArithmeticException.class,()->book.release(1,Long.MAX_VALUE));
+        assertNotNull(book.pending());
+        assertEquals(40000,book.amount("Mana"));
+    }
 }

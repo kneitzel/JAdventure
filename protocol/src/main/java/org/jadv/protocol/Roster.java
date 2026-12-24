@@ -61,7 +61,7 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
         var buffer = new ByteArrayOutputStream();
         var out = CodedOutputStream.newInstance(buffer);
         if (!vocation.isEmpty()) out.writeString(7,vocation);
-        if (limit!=5) out.writeUInt32(8,limit);
+        if (limit!=5 || !races.isEmpty() || !heroes.isEmpty()) out.writeUInt32(8,limit);
         if (!name.isEmpty()) out.writeString(1,name);
         if (!level.isEmpty()) out.writeString(6,level);
         if (!race.isEmpty()) out.writeString(2,race);

@@ -28,6 +28,7 @@ public final class PeerCheck {
                     if (scene.lookup("#field")==null) throw new AssertionError("Peer left early");
                     ((MenuBar)scene.lookup("#gameMenu")).getMenus().getFirst().getItems().getFirst().fire();
                     if (scene.lookup("#join")==null) throw new AssertionError("Peer still playing");
+                    outcome.passed();
                     System.out.println("OK: peer returned to profile selection");
                     var settle=new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
                     settle.setOnFinished(event -> Window.getWindows().getFirst().hide());

@@ -172,4 +172,15 @@ final class EffectsTest {
         assertEquals(1,party.view(id).actors().size());
         assertFalse(party.canSpeak(id));
     }
+
+    /** The inclusive last strong pulse suppresses only the first weaker pulse. */
+    @Test void overlap() {
+        for (int n:new int[]{1,3}) effects.apply(new Rule("renew"+n,1,"renew","heal",Basis.PLAY,
+                n*1000,1000,10-n,Repeat.STRONGEST,Scope.GLOBAL,1,false,true,false),a,n==1?a:b);
+        assertEquals(9+7+7,points(effects.advance(3000,3000,true,true)));
+        effects.apply(heal(Basis.REAL),a,a);
+        var restored=Effects.restore(effects.snapshot(),7000);
+        assertEquals(1,restored.advance(7000,0,false,false).stream().filter(Ended.class::isInstance).count());
+        assertTrue(restored.empty());
+    }
 }

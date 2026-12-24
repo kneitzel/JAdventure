@@ -23,6 +23,7 @@ def check(temp, settings, start, url, web, logins=False):
         env = dict(settings,JADV_TEST_SECRET=secret,JADV_TEST_SYNC=str(temp))
         if pg:
             env["JADV_TEST_PG_PORT"] = port
+            env['JADV_TEST_PG_CLUSTER'] = os.environ['JADV_TEST_PG_CLUSTER']
         args = ['java','-cp',cp,'org.jadv.server.RecoveryCheck',phase]
         if live:
             return subprocess.Popen(args+[url],env=env)

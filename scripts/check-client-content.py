@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parents[1]
 contents = root / 'client/target/app/JAdventure.app/Contents'
 files = ['meadow.json', 'meadow-starts.json', 'spawns.json']
 forbidden = {sha256((root / 'server/src/main/resources' / name).read_bytes()).digest() for name in files}
+sizes = {(root / 'server/src/main/resources' / name).stat().st_size for name in files}
 archives = list(contents.rglob('*.jar'))
 if not archives:
     raise SystemExit('Build the application first')
@@ -20,7 +21,10 @@ for archive in archives:
             if (name in files or name == 'Frontier.class' or
                     sha256(jar.read(entry)).digest() in forbidden):
                 raise SystemExit(f'Server content in {archive.name} at {entry.filename}')
-for name in files:
-    if list(contents.rglob(name)):
-        raise SystemExit(f'Server resource present: {name}')
+for loose in contents.rglob('*'):
+    if not loose.is_file() or loose.suffix == '.jar':
+        continue
+    if loose.name in files or loose.name == 'Frontier.class' or (
+            loose.stat().st_size in sizes and sha256(loose.read_bytes()).digest() in forbidden):
+        raise SystemExit(f'Server content in {loose.relative_to(contents)}')
 print(f'OK: {len(archives)} application archives without the three map resources or Frontier')

@@ -78,7 +78,8 @@ final class Buyback {
      * @param id original UUID
      * @param count complete position count */
     void returnTo(Merchandise goods,String id,int count) {
-        var entry=active.stream().filter(e->e.piece.id().equals(id)).findFirst().orElseThrow();
+        var entry=active.stream().filter(e->e.piece.id().equals(id)).findFirst()
+                .orElseThrow(()->new IllegalArgumentException("Rückkauf nicht verfügbar"));
         if (count!=1 || !hero.equals(goods.owner) || back.contains(entry))
             throw new IllegalArgumentException("Rückkauf nur vollständig");
         for (var material:entry.materials) goods.consume(material.typeId(),material.units(),material.lot().edition());

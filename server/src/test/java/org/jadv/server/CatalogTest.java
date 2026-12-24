@@ -134,4 +134,15 @@ final class CatalogTest {
         var binding = CatalogStore.binding(c, id);
         return CatalogStore.load(c, binding.edition()).read(binding.template(), binding.patch(), DAMAGE);
     }
+
+    /** A long acyclic chain cannot depend on map traversal order. */
+    @Test void depth() {
+        var seed=Catalog.seed();
+        var templates=new HashMap<>(seed.content.templates());
+        for (int i=0;i<65;i++) templates.put("unit"+i,new Template(Kind.ITEM,i==0?null:"unit"+(i-1),Set.of(),Map.of()));
+        assertThrows(IllegalArgumentException.class,()->new Catalog(
+                new Content(seed.content.groups(),seed.content.packs(),templates),seed.properties));
+        templates.remove("unit64");
+        assertDoesNotThrow(()->new Catalog(new Content(seed.content.groups(),seed.content.packs(),templates),seed.properties));
+    }
 }

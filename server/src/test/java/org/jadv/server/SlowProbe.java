@@ -67,4 +67,36 @@ final class SlowProbe implements WebSocket.Listener {
             }
         }
     }
+
+    /** Block the consumer at the binary reply boundary after handling a real frame.
+     * @param sessions isolated server under test
+     * @param token authenticated stalled client
+     * @param other independent connection
+     * @throws Exception on blocked simulation or lost response */
+    static void blocked(Sessions sessions,String token,String other) throws Exception {
+        var stalled=new AccountSocket.State();
+        stalled.ready=true;
+        stalled.token=token;
+        var request=AccountPacket.command(1,"frame","","","","");
+        var writing=new java.util.concurrent.CountDownLatch(1);
+        var sink=new java.util.concurrent.SynchronousQueue<byte[]>();
+        try (var workers=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var writer=workers.submit(()->{
+                byte[] bytes=stalled.apply(request,sessions);
+                writing.countDown();
+                return sink.offer(bytes,10,TimeUnit.SECONDS);
+            });
+            assertTrue(writing.await(5,TimeUnit.SECONDS));
+            var reader=workers.submit(()->{
+                var updates=new org.jadv.protocol.Updates();
+                long tick=sessions.play(other,request,updates).tick();
+                sessions.tick();
+                return sessions.play(other,request,updates).tick()>tick;
+            });
+            assertTrue(reader.get(5,TimeUnit.SECONDS));
+            assertFalse(writer.isDone());
+            assertNotNull(sink.poll(2,TimeUnit.SECONDS));
+            assertTrue(writer.get(2,TimeUnit.SECONDS));
+        }
+    }
 }

@@ -180,4 +180,15 @@ final class PriestTest {
         party.abortEncounter();
         assertThrows(IllegalArgumentException.class,()->party.revive(victim,offers.getLast().id(),(p,s)->fail()));
     }
+
+    /** The second ward has the same amount but a later expiry. */
+    @Test void equalWards() {
+        pray(first,"Schutzwort","Cara");
+        run(20);
+        pray(fourth,"Schutzwort","Cara");
+        run(145);
+        assertTrue(party.posture(first).contains("Cara · Leben 160 / 160 · Schutz 50"));
+        run(20);
+        assertFalse(party.posture(first).contains("Schutz 50"));
+    }
 }

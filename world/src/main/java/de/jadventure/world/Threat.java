@@ -55,6 +55,7 @@ final class Threat {
         selected=forced=null;
         home=point;
         returning=false;
+        npc.path.clear();
         npc.actions.cancel();
     }
 
@@ -86,7 +87,7 @@ final class Threat {
     boolean feint(Body enemy) {
         var entry=enemies.get(enemy);
         if (entry==null) return false;
-        entry.value-=entry.value/4;
+        entry.value-=Math.ceilDiv(entry.value,4);
         return true;
     }
 

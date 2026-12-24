@@ -63,4 +63,20 @@ final class KnowledgeTest {
         assertFalse(map.window(0,0).cells().contains("d"));
         assertThrows(IllegalArgumentException.class,()->new Knowledge(Map.of(0,"#")));
     }
+
+    /** Removing observed barriers invalidates routing and negative positions never alias pages. */
+    @Test void opening() {
+        var wall=new char[]{'#'};
+        var map=new ChunkMap(64,64,(x,y)->x==17 && y==16?wall[0]:'g');
+        var memory=new Knowledge(Map.of());
+        var eye=new Point(16,16);
+        memory.observe(map,eye,new Sight(100));
+        assertEquals('?',memory.known(-1,0));
+        assertEquals('?',memory.known(-1,1));
+        long old=memory.barriers();
+        wall[0]='g';
+        map.invalidate();
+        memory.observe(map,eye,new Sight(100));
+        assertTrue(memory.barriers()>old);
+    }
 }

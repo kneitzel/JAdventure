@@ -174,7 +174,7 @@ final class Rewards {
             // Pre-class saves may only receive universally wearable cloth.
             var job=progress==null?Profession.MAGE:progress.job();
             int level=progress==null?1:progress.level();
-            long xp=Progress.share(100,ids.size(),1-level);
+            long xp=progress==null?0:Progress.share(100,ids.size(),1-level);
             if (progress!=null) Progress.award(c,id,victory.attempt(),new Progress.Grant(xp,Progress.DEFAULT,"",0));
             var selected=source.roll(id,job,filters.get(victory.records().get(id).circle()),rng);
             var claims=new ArrayList<Claim>();
@@ -225,16 +225,18 @@ final class Rewards {
     /** @param c transaction
      * @param id verified hero
      * @param now current time
+     * @param item null for display, all or a specific claim for collection
      * @return current pending items only
      * @throws SQLException on failure */
-    private static List<Claim> claims(Connection c,UUID id,long now) throws SQLException {
+    private static List<Claim> claims(Connection c,UUID id,long now,String item) throws SQLException {
         var list=new ArrayList<Claim>();
-        try (var sql=c.prepareStatement("""
-                SELECT body,expires FROM game_world.claim WHERE hero_id=? AND (expires=0 OR expires>?)
-                ORDER BY expires,piece FETCH FIRST 100 ROWS ONLY
-                """)) {
+        boolean single=item!=null && !item.equals("all");
+        String query="SELECT body,expires FROM game_world.claim WHERE hero_id=? AND (expires=0 OR expires>?)"
+                +(single?" AND piece=?":"")+" ORDER BY expires,piece"+(item==null?" FETCH FIRST 100 ROWS ONLY":"");
+        try (var sql=c.prepareStatement(query)) {
             sql.setObject(1,id);
             sql.setLong(2,now);
+            if (single) sql.setObject(3,UUID.fromString(item));
             try (var row=sql.executeQuery()) {
                 while (row.next()) list.add(new Claim(CatalogStore.decode(row.getString(1),ItemInstance.class),row.getLong(2)));
             }
@@ -251,7 +253,7 @@ final class Rewards {
         var previous=ItemLedger.load(c);
         var all=new HashMap<>(previous.stock().pieces());
         try (var delete=c.prepareStatement("DELETE FROM game_world.claim WHERE hero_id=? AND piece=?")) {
-            var wanted=claims(c,hero,now);
+            var wanted=claims(c,hero,now,item);
             for (var row:wanted) {
                 var piece=row.piece;
                 if (!item.equals("all") && !piece.id().equals(item)) continue;
@@ -290,7 +292,7 @@ final class Rewards {
                         }
                     }
                 }
-                var list=claims(c,id,now).stream().map(row->data("key",row.piece.id(),"name",
+                var list=claims(c,id,now,null).stream().map(row->data("key",row.piece.id(),"name",
                         (row.piece.craft()==null?org.jadv.protocol.Game.ACCOUNT_TYPES.get(row.piece.typeId()).name():row.piece.craft().name())
                                 +(row.until==0?" · dauerhaft":(row.until-now<=86400000?" · bald fällig":"")+" · bis "+java.time.Instant.ofEpochMilli(row.until)))).toList();
                 var progress=Progress.read(c,id);

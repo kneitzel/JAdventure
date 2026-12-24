@@ -36,7 +36,18 @@ def start(settings, jar='server/target/quarkus-app/quarkus-run.jar'):
             if time.monotonic() > until or process.poll() is not None:
                 raise RuntimeError('Test server did not start')
             if select.select([master], [], [], .25)[0]:
-                output += os.read(master, 8192)
+                output = (output + os.read(master, 8192))[-131072:]
+        def drain(fd):
+            """Discard server output until the packaged process closes its own terminal."""
+            try:
+                while os.read(fd, 16384):
+                    pass
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+
+        threading.Thread(target=drain, args=(os.dup(master),), daemon=True).start()
         return process, master, re.findall(rb'Einmalpasswort: (\S+)', output)
     except BaseException:
         process.terminate()
@@ -255,6 +266,10 @@ with tempfile.TemporaryDirectory(prefix='jadv-ui-', dir='/tmp') as tmp:
         base['JADV_TEST_FRONTIER'] = 'yes'
     users = {name: secrets.token_urlsafe(24) for name in ('admin','Robin','Mira')}
     if '--studio' in sys.argv:
+        if '--frontier' not in sys.argv:
+            raise SystemExit('--studio requires --frontier')
+        if '--wizard' not in sys.argv:
+            sys.argv.append('--wizard')
         base['JADV_TEST_STUDIO']='yes'
         users={'admin':users['admin']}
     camera_password = secrets.token_urlsafe(24)

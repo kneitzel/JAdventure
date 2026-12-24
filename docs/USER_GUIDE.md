@@ -51,7 +51,7 @@ The tavern also has a west entrance at 25 / 8. The greatsword lies in that doorw
 | 3 | Angriff | Punch or swing the equipped sword |
 | 4 | Blocken | Defend with shield, blade or arms |
 
-With no target you see a short gait preview. Gestures pause travel briefly and do no damage. Auch der fliegende Drache occupies the space below its body. The fire is harmless.
+With no target you see a short gait preview. Gestures pause travel briefly and do no damage. In the local demo even a flying dragon occupies the space below its body. Its fire is harmless there.
 
 **Mill road.** Run [Muehlenweg.command](../Muehlenweg.command) to start both players in a fresh game. The level title shows the variant. Head right. If the empty road refuses a destination, click farther along it to go around the barrier. Cross on the wooden bridge to collect the shield. [Compare both variants](ACCEPTANCE.md#p9-mill-road).
 
@@ -156,7 +156,7 @@ Click the sword or its label. Your character walks within reach. If someone else
 
 Your account character has 40 main inventory places. Each material stack uses one place. Equipment also contributes to weight. At strength 10, movement slows above 30 kg, sprint stops above 37.5 kg and normal movement stops above 45 kg. A pickup that would exceed 45 kg fails. If the inventory is full, an item that would displace more equipment than fits stays where it is.
 
-**Personal tools.** Open **Ansicht → Besitz** in your account game. Filter by location or name and select list or grid. The colour and the written grade describe the base piece. Select a row with Enter or a click to inspect the details and compare worn equipment. Tab to a button and press Space. The top line shows used inventory places and grams carried.
+**Personal tools.** Open **Ansicht → Besitz** in your account game. Filter by location or name and select list or grid. The colour and the written grade describe the base piece. Select a row with Enter or a click to inspect the details and compare worn equipment. Tab to a button and press Space. The top line shows used inventory places and grams carried. Wait for each pending change. If the queue is full, check the last receipt before submitting again. After a failed workshop cancellation use the cancel button again.
 
 Mount a bag and open **Tasche 1** through **Tasche 4** individually. Drag an unworn piece between open tools or choose its destination button. **Inventar** takes it back out. Set the quantity before splitting or merging. Use **Schutz ändern** to prevent accidental loss. **Weglegen** gives you 30 seconds of priority and expires after 15 minutes. **Zerstören** is permanent. Near the village smith, store or retrieve pieces. A full pack leaves the original placement unchanged.
 
@@ -180,7 +180,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 **Hit value.** The private hit value reflects the target’s own defence. Shields and redirection can still change the final loss. A critical hit has a text marker. A fireproof opponent can still take physical damage.
 
-**In combat.** The one-metre area around the crossing protects both sides. Combat prevents ordinary travel, including during recovery. Stop attacking and wait ten quiet seconds before leaving. An unanswered exit request keeps the game open. Disconnecting leaves your character in the world while fighting.
+**In combat.** The one-metre area around the crossing protects both sides. Combat prevents ordinary travel, including during recovery. Stop attacking and wait ten quiet seconds before leaving. If the server refuses your exit request, the game stays open. If the connection fails, the client tries to reconnect. Disconnecting leaves your character in the world while fighting.
 
 **Enemy responses.** A struck enemy may close in and fight back. Other nearby NPCs can notice the attack. Effective healing and shielding can draw attention. Breaking sight can end pursuit after a delay.
 

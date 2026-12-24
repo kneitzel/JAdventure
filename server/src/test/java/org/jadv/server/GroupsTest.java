@@ -166,4 +166,14 @@ final class GroupsTest {
         assertEquals(5,groups.inbox(ids[0]).size());
         assertThrows(IllegalArgumentException.class,()->groups.propose(ids[6],ids[0],false));
     }
+
+    /** Two distinct persisted names can compare equal with equalsIgnoreCase. */
+    @Test void nameKeys() {
+        var first=new Hero(UUID.randomUUID(),"Ilse","human");
+        var second=new Hero(UUID.randomUUID(),"İlse","human");
+        groups.enter(first);
+        groups.enter(second);
+        assertEquals(first,groups.named("ilse"));
+        assertEquals(second,groups.named("I\u0307lse"));
+    }
 }

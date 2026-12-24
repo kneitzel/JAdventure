@@ -51,6 +51,7 @@ public final class RecoveryCheck {
             verify(port!=null && port.matches("[0-9]+") &&
                     (url.equals("jdbc:postgresql://127.0.0.1:"+port+"/jadv_test") ||
                     url.equals("jdbc:postgresql://127.0.0.1:"+port+"/jadv_copy")),"private test cluster");
+            LoadSeed.disposable(env,phase.equals("seed"));
         }
         var database=new Database(env);
         database.initialize();
@@ -130,11 +131,16 @@ public final class RecoveryCheck {
         var received=new CompletableFuture<String>();
         try (var client=HttpClient.newHttpClient()) {
             var socket=client.newWebSocketBuilder().buildAsync(uri.resolve("/account"),new WebSocket.Listener() {
+                /** Bounded message assembled across demand callbacks. */
+                final java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
                 @Override public java.util.concurrent.CompletionStage<?> onBinary(WebSocket ws,ByteBuffer data,boolean last) {
                     try {
                         var bytes=new byte[data.remaining()];
                         data.get(bytes);
-                        received.complete(AccountPacket.decode(bytes,true).operation());
+                        if (body.size()+bytes.length>65536) throw new IllegalArgumentException("Reply too large");
+                        body.writeBytes(bytes);
+                        if (last) received.complete(AccountPacket.decode(body.toByteArray(),true).operation());
+                        else ws.request(1);
                     } catch (Exception failure) { received.completeExceptionally(failure); }
                     return null;
                 }

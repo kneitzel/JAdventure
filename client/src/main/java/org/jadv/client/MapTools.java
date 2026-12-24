@@ -115,7 +115,7 @@ final class MapTools extends ScrollPane {
         var b=new Button(text);
         b.setId("edit-"+key);
         b.setOnAction(e->{
-            if (draft==null || publishing) return;
+            if (publishing || draft==null && !key.equals("discard")) return;
             try { action.run(); }
             catch (NumberFormatException ex) { window.message("Ganze Zahl eingeben."); }
             catch (IllegalArgumentException ex) { window.message(ex.getMessage()); }
@@ -186,6 +186,7 @@ final class MapTools extends ScrollPane {
         serial++;
         reverse.setSelected(false);
         reverse.setDisable(true);
+        refresh();
         comparison.clear();
         refresh();
     }

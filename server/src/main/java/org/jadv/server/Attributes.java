@@ -92,23 +92,30 @@ final class Attributes {
     /** @param definitions all known properties with declared reads */
     Attributes(Map<String,Definition> definitions) {
         this.definitions=Map.copyOf(definitions);
-        var visited=new HashSet<String>();
+        var visited=new HashMap<String,Integer>();
         for (String name:definitions.keySet()) visit(name,new HashSet<>(),visited);
     }
 
     /** @param key current vertex
      * @param path recursion stack
-     * @param done completed vertices */
-    private void visit(String key,Set<String> path,Set<String> done) {
-        if (done.contains(key)) return;
+     * @param done completed subtree heights
+     * @return height including the current vertex */
+    private int visit(String key,Set<String> path,Map<String,Integer> done) {
+        if (done.containsKey(key)) {
+            int height=done.get(key);
+            if (path.size()+height>64) throw new IllegalArgumentException("Abhängigkeit zu tief");
+            return height;
+        }
+        int height=1;
         if (!path.add(key) || path.size()>64 || !definitions.containsKey(key))
             throw new IllegalArgumentException("Fehlende oder zyklische Abhängigkeit");
         for (var input:definitions.get(key).dependencies) {
             readers.computeIfAbsent(input,k->new HashSet<>()).add(key);
-            visit(input,path,done);
+            height=Math.max(height,1+visit(input,path,done));
         }
         path.remove(key);
-        done.add(key);
+        done.put(key,height);
+        return height;
     }
 
     /** @param key affected property
@@ -221,7 +228,7 @@ final class Attributes {
             case IN_INVENTORY -> !item.equipped();
             case DIRECT_INVENTORY -> !item.equipped() && !Gear.inside(item);
             case EQUIPPED -> item.equipped();
-            case ACTIVE_HAND -> item.equipped() && org.jadv.protocol.Game.ACCOUNT_TYPES.get(item.typeId()).slots()
+            case ACTIVE_HAND -> item.equipped() && Gear.slots(item)
                     .stream().anyMatch(Set.of("main","off")::contains);
         };
     }

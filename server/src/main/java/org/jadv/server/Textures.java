@@ -83,7 +83,11 @@ final class Textures {
                 }
                 return null;
             });
-        } catch (SQLException failure) { throw new IllegalStateException("Bild nicht gespeichert.",failure); }
+        } catch (SQLException failure) {
+            // The unique digest arbitrates concurrent inserts. Read only after rollback.
+            if (!"23505".equals(failure.getSQLState()) || !content(key).equals(Base64.getEncoder().encodeToString(bytes)))
+                throw new IllegalStateException("Bild nicht gespeichert.",failure);
+        }
         return data("digest",key,"width",image.getWidth(),"height",image.getHeight());
     }
 }

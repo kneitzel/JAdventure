@@ -2,7 +2,7 @@
 
 # Evidence by rule
 
-Each row names the assertion to inspect. Use [P1–P65](ACCEPTANCE.md) to reproduce player-visible behaviour and the [build commands](DEVELOPMENT.md#checks) for test reports. “Complete” is confined to the stated local outcome. A broader visual, security or platform claim needs separate evidence.
+Each row names the assertion to inspect. Use [P1–P129](ACCEPTANCE.md) to reproduce player-visible behaviour and the [build commands](DEVELOPMENT.md#checks) for test reports. “Complete” is confined to the stated local outcome. A broader visual, security or platform claim needs separate evidence.
 
 ## Contents
 
@@ -104,7 +104,7 @@ Use the method name in the linked source. Method names identify the assertion. T
 | JADV-113/A | Complete | Two durable receipts for one exchange, full backpacks, revised consent, partial gift and separate simultaneous profiles. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P109 |
 | JADV-114/A | Complete | Competing extraction, duplicate manual, cap and restart on both profiles. | [GearTest](../world/src/test/java/de/jadventure/world/GearTest.java) | P110 |
 | JADV-115/A | Complete | Tool exhaustion, replay, quality preservation and cancellation on both databases. Private training and menu in two app profiles. | [CraftTest](../world/src/test/java/de/jadventure/world/CraftTest.java) | P111 |
-| JADV-116/A | Complete | Persistent identities, balances, tool binding, stock and competition in an isolated two-character circuit. | [MarketProbe](../server/src/test/java/org/jadv/server/MarketProbe.java) | P112 |
+| JADV-116/A | Complete | Persistent identities, balances, tool binding, stock and competition in an isolated two-character circuit. | [CircuitProbe](../server/src/test/java/org/jadv/server/CircuitProbe.java) | P112 |
 | JADV-117/A | Complete | Two database profiles with directed access, revised price, clamping, duplicate protection, UTC rollover and restart. | [MarketProbe](../server/src/test/java/org/jadv/server/MarketProbe.java) | P113 |
 | JADV-118/A | Complete | Concurrent acceptance, version pinning, graph errors, separate choices and permanent proof on both databases. | [QuestProbe](../server/src/test/java/org/jadv/server/QuestProbe.java) | P114 |
 | JADV-119/A | Complete | Two personal branches, expired and foreign answers, transfer of membership and redelivery on both databases. Private acceptance in two app profiles. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P115 |
@@ -120,7 +120,7 @@ Use the method name in the linked source. Method names identify the assertion. T
 | JADV-129/A | Complete | Two independent clients reach the forge objective. Both storage profiles exercise the return visit. Separate simulations cover normal, open and sealed attempts. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P125 |
 | JADV-130/A | Complete | Web checks and dual profile tests cover reason, role, time, ownership, retention and duplicate protection. | [AccountWebTest](../server/src/test/java/org/jadv/server/AccountWebTest.java) | P126 |
 | JADV-131/A | Complete | Restored separate H2 and PostgreSQL copies with pinned story, pending claim and expiring offer. Checked crash boundaries, revival and rejection of missing or changed definitions. | [AccountWebTest](../server/src/test/java/org/jadv/server/AccountWebTest.java) | P127 |
-| JADV-132/A | Complete | On macOS arm64 with 100 users, step p95/p99 reached 84/167 ms on H2 and 65/154 ms on PostgreSQL. Reply p95 reached 151 and 94 ms respectively. All six local runs had a unique pickup winner and matching replay results. Timing limits remain exceeded. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
+| JADV-132/A | Partial | On macOS arm64 with 100 users, step p95/p99 reached 85.5/167.4 ms on H2 and 68.3/148.5 ms on PostgreSQL. Reply p95 reached 129.1 and 99.6 ms respectively. All six local runs had a unique pickup winner and matching replay results. Timing limits remain exceeded. | [DatabaseIT](../server/src/test/java/org/jadv/server/DatabaseIT.java) | P128 |
 | JADV-133/A | Complete | Mac desktop rehearsal with independent players, all classes, administration and editor. Both storage profiles and local demos tested. Pending device, balance and performance limits are listed below. | [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) | P129 |
 | JADV-68/B | Complete | Concurrent HTTP forms and game sockets with a live player on both stores. | [LoginProbe](../server/src/test/java/org/jadv/server/LoginProbe.java) | P63 |
 | JADV-68/A | Complete | Bounded checks and queue, free JDBC slots and simulation, revocation and stop during verification. | [LoginTest](../server/src/test/java/org/jadv/server/LoginTest.java) | P63 |

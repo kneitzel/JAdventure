@@ -20,7 +20,11 @@ public final class LayoutCheck extends Application {
     public LayoutCheck() {}
 
     /** @param args one of save, restore, reset or corrupt */
-    public static void main(String[] args) { launch(args); }
+    public static void main(String[] args) {
+        if (args.length!=1 || !List.of("save","restore","reset","corrupt").contains(args[0]))
+            throw new IllegalArgumentException("Unknown layout check");
+        launch(args);
+    }
 
     /**
      * @param stage disposable game window
@@ -28,6 +32,7 @@ public final class LayoutCheck extends Application {
      */
     @Override public void start(Stage stage) throws Exception {
         var mode = getParameters().getRaw().getFirst();
+        if (!List.of("save","restore","reset","corrupt").contains(mode)) throw new IllegalArgumentException("Unknown layout check");
         stage.setScene(new Scene(new StackPane(),1200,750));
         stage.show();
         var messages = new ArrayList<String>();

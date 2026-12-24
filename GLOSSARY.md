@@ -45,7 +45,7 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Item · Gegenstand | One identifiable object in exactly one place. A ground item is available to both players. |
 | Inventory · Inventar | Owned items currently carried but unequipped. Only the owner sees them. |
 | Equipment · Ausrüstung | Worn or held items visible to others. A slot is one attachment location. One greatsword occupies two slots. |
-| Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Ground → inventory → equipment → inventory. There is no drop or trade operation. |
+| Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Ground → inventory → equipment → inventory. The local meadow has no drop or trade operation. In account worlds, dropping an item and trading it are separate actions. |
 | Rig / socket · Skelett / Ansatzpunkt | Joint structure and a named local position where geometry or a grip is attached. Clothing layers are independent of weapon slots. |
 | Request ID · Vorgangs-ID | Client-generated key for one intent. The server remembers completed item results per profile. |
 | Tool · Werkzeug | Local panel that can be grouped, split, detached or hidden. Closing it retains game state. |

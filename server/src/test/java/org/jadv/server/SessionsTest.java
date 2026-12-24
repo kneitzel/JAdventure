@@ -92,6 +92,14 @@ final class SessionsTest {
         assertThrows(SecurityException.class,()->s.abort(takeover,world.level(),attempt));
         var admin=s.login("root","root-test-password",true).token();
         assertThrows(IllegalArgumentException.class,()->s.abort(admin,world.level(),java.util.UUID.randomUUID()));
+        var offer=s.login("player","user-test-password",false).token();
+        var user=s.current(takeover,false).id();
+        var session=s.list(admin).stream().filter(v->v.user().equals(user) && !v.web()).findFirst().orElseThrow();
+        s.lost(takeover);
+        s.end(admin,session.id());
+        assertThrows(SecurityException.class,()->s.resume(takeover));
+        assertThrows(SecurityException.class,()->s.take(offer));
+        assertTrue(world.present(hero.id()));
         s.abort(admin,world.level(),attempt);
         assertFalse(world.sealed());
         s.roster(other,"enter",entry);
@@ -217,9 +225,10 @@ final class SessionsTest {
         assertTrue(service.chatRecords(admin,"Test",0,1).isEmpty());
     }
 
-    /** Local travel isolates proximity, preserves the group and rejects a locked return. */
-    @Test @Tag("JADV-87")
-    void gate() {
+    /** Local travel isolates proximity, preserves the group and rejects a locked return.
+     * @throws Exception if a blocked consumer prevents progress */
+    @Test @Tag("JADV-87") @Tag("JADV-132")
+    void gate() throws Exception {
         var s=setup();
         var token=s.login("player","user-test-password",false).token();
         var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
@@ -227,6 +236,7 @@ final class SessionsTest {
         var other=s.login("root","root-test-password",false).token();
         var guest=s.roster(other,"create",org.jadv.protocol.Roster.command("Miro","human",null).choose("paladin")).heroes().getFirst();
         s.roster(other,"enter",org.jadv.protocol.Roster.command("","",guest.id()).choose("paladin"));
+        SlowProbe.blocked(s,token,other);
         var invite=s.groups.propose(hero.id(),guest.id(),false);
         s.groups.decide(guest.id(),invite.id(),true);
         var command=org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),"drachenwiese",hero.id());
@@ -331,9 +341,12 @@ final class SessionsTest {
             }
             return null;
         });
+        var saved=new Skills(db).load(hero.id(),time).amount("Mana");
+        s.worlds.party(hero.id()).abilities(hero.id()).adjust("Mana",-20000,time);
         time = 10_000;
         s.tick();
         assertNull(new Positions(db).load(hero.id()));
+        assertEquals(saved,new Skills(db).load(hero.id(),time).amount("Mana"));
         assertThrows(IllegalStateException.class, () -> s.play(token, command, new org.jadv.protocol.Updates()));
         assertThrows(IllegalStateException.class, () -> s.login("player", "user-test-password", false));
         time = 39_999;

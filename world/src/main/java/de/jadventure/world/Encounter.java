@@ -85,11 +85,7 @@ final class Encounter {
      * @return exactly the actions required by this transition */
     List<Integer> decide(long step,int life,int maximum,Set<UUID> capable) {
         if (status!=Status.ACTIVE) return List.of();
-        if (life<=0) {
-            status=Status.WON;
-            return List.of();
-        }
-        if (members.stream().anyMatch(capable::contains)) empty=-1;
+        if (life<=0 || members.stream().anyMatch(capable::contains)) empty=-1;
         else {
             if (empty<0) empty=step;
             if (step-empty>=definition.grace) {
@@ -101,7 +97,8 @@ final class Encounter {
         var gates=definition.gates;
         while (phase<gates.size() && (long)life*100<=(long)maximum*gates.get(phase).percent) phase++;
         var result=new ArrayList<Integer>();
-        for (int i=start;i<phase;i++) if (i==phase-1 || gates.get(i).mandatory) result.add(i+1);
+        for (int i=start;i<phase;i++) if (life>0 && i==phase-1 || gates.get(i).mandatory) result.add(i+1);
+        if (life<=0) status=Status.WON;
         return List.copyOf(result);
     }
 

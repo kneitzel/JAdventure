@@ -29,6 +29,7 @@ public final class LoadSeed {
         if (pg && (port==null || !port.matches("[0-9]+") ||
                 !("jdbc:postgresql://127.0.0.1:"+port+"/jadv_test").equals(env.get("JADV_DB_URL"))))
             throw new IllegalArgumentException("Dedicated cluster required");
+        if (pg) disposable(env,true);
         var db=new Database(pg?env:java.util.Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",temp.resolve("seed").toString(),
                 "JADV_ACCOUNT_LEVEL","grenzland"));
         db.initialize();
@@ -54,6 +55,28 @@ public final class LoadSeed {
                 throw new AssertionError("Could not initialise items");
         } finally {
             db.release();
+        }
+    }
+
+    /** Check the runner's cluster identity over the actual connection before any schema change.
+     * @param env isolated test configuration
+     * @param fresh require an empty application database
+     * @throws java.sql.SQLException if the cluster cannot be verified */
+    static void disposable(java.util.Map<String,String> env,boolean fresh) throws java.sql.SQLException {
+        String marker=env.get("JADV_TEST_PG_CLUSTER");
+        if (marker==null || !marker.matches("[0-9]+")) throw new IllegalArgumentException("Test cluster marker required");
+        try (var c=java.sql.DriverManager.getConnection(env.get("JADV_DB_URL"),env.get("JADV_DB_USER"),env.get("JADV_DB_PASSWORD"));
+             var sql=c.createStatement()) {
+            c.setReadOnly(true);
+            try (var row=sql.executeQuery("SELECT system_identifier::text FROM pg_control_system()")) {
+                if (!row.next() || !marker.equals(row.getString(1))) throw new IllegalArgumentException("Wrong test cluster");
+            }
+            if (fresh) try (var row=sql.executeQuery("""
+                    SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%'
+                    UNION ALL SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
+                    """)) {
+                if (row.next()) throw new IllegalArgumentException("Empty database required");
+            }
         }
     }
 }

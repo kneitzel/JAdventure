@@ -42,6 +42,10 @@ final class Justice {
                 || !report.target().equals("smith") || !List.of("attack","theft").contains(report.kind())) return null;
         var id=UUID.nameUUIDFromBytes((report.actor()+"/"+report.target()+"/"+report.kind()+"/"+report.encounter())
                 .getBytes(StandardCharsets.UTF_8));
+        try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
+            lock.setObject(1,report.actor());
+            try (var row=lock.executeQuery()) { if (!row.next()) throw new IllegalArgumentException("Figur fehlt"); }
+        }
         try (var find=c.prepareStatement("SELECT id FROM game_world.incident WHERE id=?")) {
             find.setObject(1,id);
             try (var row=find.executeQuery()) { if (row.next()) return id; }

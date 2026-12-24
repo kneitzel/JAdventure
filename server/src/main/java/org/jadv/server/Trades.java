@@ -120,6 +120,12 @@ final class Trades {
      * @param now real milliseconds
      * @return private confirmation */
     Struct respond(UUID hero,Struct input,long now) {
+        expire(hero,now);
+        if (text(input,"mode").equals("cancel")) {
+            var key=UUID.fromString(text(input,"key"));
+            tasks.computeIfPresent(hero,(id,task)->task.key.equals(key)?null:task);
+            return data("message","Abgebrochen");
+        }
         try {
             var op=text(input,"mode");
             var key=UUID.fromString(text(input,"key"));
@@ -180,12 +186,16 @@ final class Trades {
                 ItemActions.apply(c,old,next,order,now,message,repo.events,repo.limits(next,hero.toString()));
                 return message;
             });
+            if (op.equals("gather"))
+                tasks.computeIfPresent(hero,(id,task)->task.key.equals(key) && task.site.material.equals(type)?null:task);
             return data("message",result);
         } catch (SQLException failure) { throw new IllegalStateException("Ausbildung nicht bestätigt",failure); }
-        finally {
-            if (text(input,"mode").equals("gather"))
-                tasks.computeIfPresent(hero,(id,task)->task.key.toString().equals(text(input,"key"))?null:task);
-            repo.invalidate();
-        }
+        finally { repo.invalidate(); }
+    }
+
+    /** @param hero working character
+     * @param now transaction instant */
+    void expire(UUID hero,long now) {
+        tasks.computeIfPresent(hero,(id,task)->now>=task.ready+30000?null:task);
     }
 }

@@ -152,10 +152,18 @@ public final class Abilities {
      * @param cooldown real milliseconds
      * @param now server clock */
     void spend(String scope,String key,int cost,long cooldown,long now) {
-        if (deadlines.getOrDefault(scope,0L)>now || cost<0 || !pools.containsKey(key) || cost>available(key))
-            throw new IllegalArgumentException("Technik noch nicht bereit oder Vorrat fehlt");
+        checkSpend(scope,key,cost,now);
         if (cost!=0) adjust(key,-cost,now);
         if (cooldown>0) deadlines.put(scope,now+cooldown);
+    }
+
+    /** @param scope shared timer
+     * @param key currency
+     * @param cost thousandths
+     * @param now transaction instant */
+    void checkSpend(String scope,String key,int cost,long now) {
+        if (deadlines.getOrDefault(scope,0L)>now || cost<0 || !pools.containsKey(key) || cost>available(key))
+            throw new IllegalArgumentException("Technik noch nicht bereit oder Vorrat fehlt");
     }
 
     /** @param key pool identifier
@@ -180,7 +188,7 @@ public final class Abilities {
             life.confirmed();
         }
         state.deadlines.forEach((key,end)->{ if (end>now) deadlines.put(key,end); });
-        state.pools.forEach((key,p)->pools.put(key,state.safe?
+        state.pools.forEach((key,p)->pools.put(key,state.safe && state.pools.get("Leben").amount>0 && life.saved().death()==null?
                 p.recover(now,false,(now-Math.max(state.saved,p.resume))/50):p));
         if (pools.containsKey("Kombopunkte")) adjust("Kombopunkte",-5000,now);
         if (pools.containsKey("Wut")) adjust("Wut",-(int)Math.min(100000,Math.max(0,now-state.saved)*5),now);
@@ -255,7 +263,9 @@ public final class Abilities {
     /** @param effect unique ongoing effect
      * @param amount reserved mana, zero to release */
     public void bind(String effect,int amount) {
-        if (!pools.containsKey("Mana") || amount<0 || amount>available("Mana")+bound.getOrDefault(effect,0))
+        long other=bound.values().stream().mapToLong(Integer::longValue).sum()-bound.getOrDefault(effect,0);
+        long reserved=cast==null?0:cast.grant.costs.getOrDefault("Mana",0);
+        if (!pools.containsKey("Mana") || amount<0 || amount>0 && amount+other+reserved>amount("Mana"))
             throw new IllegalArgumentException("Mana gebunden");
         if (amount==0) bound.remove(effect);
         else bound.put(effect,amount);
@@ -287,6 +297,8 @@ public final class Abilities {
      * @param stamina stamina multiplier
      * @param mana mana multiplier */
     public void step(long now,boolean combat,int stamina,int mana) {
+        if (Math.min(stamina,mana)<0 || Math.max(stamina,mana)>100000)
+            throw new IllegalArgumentException("Regeneration außerhalb 0–1000 %");
         if (amount("Leben")>0) pools.replaceAll((key,p)->{
             int rate=key.equals("Ausdauer")?stamina:key.equals("Mana")?mana:10000;
             if (rate==10000 || p.amount==p.maximum || now<p.resume) return p.recover(now,combat,1);
@@ -332,10 +344,11 @@ public final class Abilities {
     public Grant release(long tick,long now) {
         if (cast==null || cast.release>tick) return null;
         var grant=cast.grant;
+        long deadline=Math.addExact(now,grant.cooldown);
         cancel();
         if (!grant.equals(find(grant.key())) || !funded(grant)) return null;
         grant.costs.forEach((key,value)->adjust(key,-value,now));
-        deadlines.put(grant.scope,Math.addExact(now,grant.cooldown));
+        deadlines.put(grant.scope,deadline);
         return grant;
     }
 }

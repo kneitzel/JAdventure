@@ -241,10 +241,9 @@ final class Controls {
          */
         void show(Frame frame,Actor self) {
             observe(frame,self);
-            long n=race==null ? frame.actors().size()-1 : frame.actors().stream()
-                    .filter(a -> !a.name().contains(" · ")).count();
-            online.setText(race==null ? "●  "+n+" von 2 online" : "●  "+n+" online");
-            if (self.equipped().equals(worn) && frame.inventory().equals(carried)) return;
+            long n=frame.actors().stream().filter(a->!a.name().equals(self.name())).count();
+        online.setText(race==null ? "●  "+(frame.actors().size()-1)+" von 2 online" : "●  "+n+" weitere Figuren sichtbar");
+        if (self.equipped().equals(worn) && frame.inventory().equals(carried)) return;
             worn=self.equipped();
             carried=frame.inventory();
             var copies = new HashMap<String,List<String>>();

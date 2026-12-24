@@ -336,7 +336,7 @@ JADV-51–53, A-29. Run PatchTest and python3 scripts/check-accounts.py with and
 
 ### P39 Village to dragon
 
-JADV-51–54. Run P35–P38. Use python3 scripts/check-accounts.py --frontier for H2 and scripts/check-database --frontier for temporary PostgreSQL. Expect the same nine arrivals in both logs, including the house on the chunk boundary and both river banks. Confirm the last point after restart. TravelTest separately invalidates the crossing after assigning the destination. Check the original two profiles, layout and no-Homebrew launch.
+JADV-51–54. Run P35–P38. Use python3 scripts/check-accounts.py --frontier for H2 and scripts/check-database --frontier for temporary PostgreSQL. Expect the same nine arrivals in both logs, including the house on the chunk boundary and both river banks. Confirm the last point after restart. TravelTest separately invalidates the crossing after assigning the destination. Keep the group and single shield winner checks on both maps. Run python3 scripts/check-accounts.py --sessions on the meadow for the smith fight and rewards. Check the original two profiles, layout and no-Homebrew launch.
 
 ### P40 Sight lines
 
@@ -692,7 +692,7 @@ JADV-131, A-101. Run scripts/check-database --stories AccountWebTest, scripts/ch
 
 ### P128 Role playing load tests
 
-JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins.
+JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release.
 
 ### P129 Complete local rehearsal
 

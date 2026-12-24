@@ -39,7 +39,8 @@ message Roster {
   repeated Race races = 5;
   string level = 6;
   string vocation = 7;
-  uint32 limit = 8;
+  // Legacy senders omit the capacity when it is five.
+  optional uint32 limit = 8;
 }
 message Hero {
   string id = 1;

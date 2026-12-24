@@ -75,7 +75,10 @@ final class WorkshopTools {
         confirm.setDisable(true);
         confirm.setOnAction(e->work("start"));
         cancel.setDisable(true);
-        cancel.setOnAction(e->{ timer.stop(); send(data("action","workshop","mode","cancel")); });
+        cancel.setOnAction(e->{
+            timer.pause();
+            send(data("action",pending==null?"workshop":text(pending,"action"),"mode","cancel","key",key));
+        });
         workspace.tool("workshop","Werkstatt",new ScrollPane(new VBox(6,form,status,confirm,cancel)),"right",false);
     }
 
@@ -116,13 +119,15 @@ final class WorkshopTools {
         var request=pending;
         if (reply==null || reply.special()==null) {
             status.setText("Nicht bestätigt. Standort, Vorrat und letzte Buchung prüfen.");
-            form.setDisable(false);
+            if (text(request,"mode").equals("cancel")) status.setText("Abbruch nicht bestätigt. Bitte erneut abbrechen.");
+            else form.setDisable(false);
             cancel.setDisable(false);
             return;
         }
         var body=reply.special();
         status.setText(text(body,"message"));
         switch (text(request,"mode")) {
+            case "cancel" -> timer.stop();
             case "menu" -> {
                 targets=rows(body,"targets");
                 items.getItems().setAll(targets.stream().map(t->text(t,"label")).toList());

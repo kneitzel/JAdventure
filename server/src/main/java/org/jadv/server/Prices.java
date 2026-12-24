@@ -91,7 +91,7 @@ final class Prices {
         }
         var result=top.divideAndRemainder(bottom);
         var amount=q.side==Side.SELL && result[1].signum()>0?result[0].add(BigInteger.ONE):result[0];
-        return Math.clamp(amount.longValueExact(),q.min,q.max);
+        return amount.max(BigInteger.valueOf(q.min)).min(BigInteger.valueOf(q.max)).longValueExact();
     };
 
     /** Initial prices in copper. Omitted entries are unavailable. */

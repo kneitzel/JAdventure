@@ -83,17 +83,6 @@ final class Skills {
         }
     }
 
-    /** @param states character checkpoints under the session monitor */
-    void checkpoint(Map<UUID,Abilities.State> states) {
-        if (states.isEmpty()) return;
-        try {
-            db.transaction(c->{
-                for (var entry:states.entrySet()) write(c,entry.getKey(),entry.getValue());
-                return null;
-            });
-        } catch (SQLException failure) { throw new IllegalStateException("Vorräte nicht gespeichert",failure); }
-    }
-
     /** @param id verified hero
      * @param request original intention
      * @param selection exact rank and source

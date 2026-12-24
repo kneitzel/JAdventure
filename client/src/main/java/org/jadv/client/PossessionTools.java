@@ -161,7 +161,7 @@ final class PossessionTools {
         if (action.equals("drop") || action.equals("destroy")) {
             consent=text(item,"warning");
             String verb=action.equals("drop")?"auf den Boden legen":"endgültig zerstören";
-            var prompt=new Alert(Alert.AlertType.CONFIRMATION,text(item,"name")+" ×"+index(item,"units")+" "+verb+"?");
+            var prompt=new Alert(Alert.AlertType.CONFIRMATION,text(item,"name")+" ×"+amount+" "+verb+"?");
             prompt.setHeaderText(consent.equals("VALUABLE")?"Achtung, individuelles Stück!":"Verlust bestätigen");
             if (prompt.showAndWait().orElse(ButtonType.CANCEL)!=ButtonType.OK) return;
         }

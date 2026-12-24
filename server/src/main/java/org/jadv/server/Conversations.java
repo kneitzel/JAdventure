@@ -101,10 +101,12 @@ final class Conversations {
      * @return private reply */
     Struct respond(UUID hero,UUID speaker,Struct input,long now,java.util.function.Supplier<java.util.Set<UUID>> nearby) {
         String mode=text(input,"mode");
-        var prior=menus.remove(hero);
-        if (speaker==null) throw new IllegalArgumentException("Bauer nicht erreichbar");
+        if (speaker==null) {
+            menus.remove(hero);
+            throw new IllegalArgumentException("Bauer nicht erreichbar");
+        }
         try {
-            return db.transaction(c->{
+            var response=db.transaction(c->{
                 var ticket=mode.equals("menu")?UUID.randomUUID():UUID.fromString(text(input,"key"));
                 if (mode.equals("confirm")) {
                     try (var find=c.prepareStatement("SELECT message FROM game_world.answer WHERE hero_id=? AND ticket=?")) {
@@ -113,6 +115,7 @@ final class Conversations {
                         try (var row=find.executeQuery()) { if (row.next()) return data("message",row.getString(1),"state","done"); }
                     }
                 }
+                var prior=menus.get(hero);
                 var run=Quests.open(c,hero,FARM);
                 var state=Factions.read(c,hero);
                 var choices=choices(c,hero,state,run);
@@ -155,6 +158,9 @@ final class Conversations {
                 }
                 return data("message",message,"state","done");
             });
+            if (mode.equals("confirm")) menus.computeIfPresent(hero,(id,menu)->
+                    menu.key.toString().equals(text(input,"key"))?null:menu);
+            return response;
         } catch (SQLException failure) {
             menus.remove(hero);
             throw new IllegalStateException("Gespräch nicht gesichert",failure);

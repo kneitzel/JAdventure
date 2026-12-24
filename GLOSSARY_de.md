@@ -45,7 +45,7 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Item · Gegenstand | Ein bestimmtes Exemplar an genau einem Ort. Ein Fundstück am Boden steht beiden Spielern offen. |
 | Inventory · Inventar | Mitgeführte, gerade nicht angelegte Gegenstände. Nur der Eigentümer sieht sie. |
 | Equipment · Ausrüstung | Für andere sichtbare angelegte oder gehaltene Gegenstände. Ein Ausrüstungsplatz ist eine Belegungsstelle. Ein Zweihänder belegt zwei Plätze. |
-| Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Boden → Inventar → Ausrüstung → Inventar. Fallenlassen und Handel fehlen. |
+| Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Boden → Inventar → Ausrüstung → Inventar. Auf der lokalen Wiese fehlen Fallenlassen und Handel. In Kontowelten sind Ablage und Handel eigene Aktionen. |
 | Rig / socket · Skelett / Ansatzpunkt | Gelenkstruktur und benannte lokale Position, an der Geometrie oder Griff sitzt. Kleidungsbereiche sind von Waffenplätzen unabhängig. |
 | Request ID · Vorgangs-ID | Vom Client erzeugter Schlüssel für eine Absicht. Der Server merkt sich abgeschlossene Gegenstandsergebnisse je Profil. |
 | Tool · Werkzeug | Lokaler Bereich zum Gruppieren, Teilen, Herausziehen oder Ausblenden. Schließen erhält den Spielzustand. |

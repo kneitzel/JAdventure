@@ -97,4 +97,15 @@ final class ThreatTest {
         assertEquals(new Point(5,5),list.home());
         assertEquals(0,list.amount(a));
     }
+
+    /** A fractional reduction always removes one minimal unit. Relocation drops the chase. */
+    @Test void reset() {
+        list.add(a,3,0);
+        assertTrue(list.feint(a));
+        assertEquals(2,list.amount(a));
+        npc.path.add(new Point(7,5));
+        list.anchor(new Point(4,4));
+        assertFalse(list.busy());
+        assertTrue(npc.path.isEmpty());
+    }
 }

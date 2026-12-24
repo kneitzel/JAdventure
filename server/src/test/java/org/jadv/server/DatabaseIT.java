@@ -107,11 +107,18 @@ final class DatabaseIT {
      */
     @Test
     void unavailable() throws Exception {
-        int port;
-        try (var socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
+        try (var socket=new ServerSocket(0,8,java.net.InetAddress.getByName("127.0.0.1"))) {
+            var reject=Thread.startVirtualThread(()->{
+                while (!socket.isClosed()) {
+                    try (var peer=socket.accept()) { peer.setSoLinger(true,0); }
+                    catch (java.io.IOException closed) { return; }
+                }
+            });
+            runServer(postgresSettings(socket.getLocalPort(), "unused-secret"),false,false);
+            socket.close();
+            reject.join(2000);
+            assertFalse(reject.isAlive());
         }
-        runServer(postgresSettings(port, "unused-secret"), false);
         assertThrows(IllegalArgumentException.class, () -> new Database(Map.of("JADV_DB_URL", "incomplete")));
         assertThrows(IllegalArgumentException.class, () -> new Database(Map.of("JADV_DB_PROFILE", "other")));
     }
@@ -145,7 +152,7 @@ final class DatabaseIT {
         var proposed=original.take(original.pieces().values().iterator().next(),missing.toString(),1L);
         assertThrows(IllegalStateException.class, () -> repo.commit(proposed,missing,"forced-rollback"));
         assertEquals(original,repo.load());
-        runServer(settings, true);
+        runServer(settings,true,false);
         var committed=repo.load();
         long due=committed.vacant().get("meadow-sword");
         assertTrue(due>0);
@@ -176,7 +183,7 @@ final class DatabaseIT {
             return null;
         }));
         assertEquals("23505", error.getSQLState());
-        runServer(settings, true);
+        runServer(settings,true,true);
         assertEquals(committed,repo.load());
         interventions(database);
         deletion(database);
@@ -267,7 +274,7 @@ final class DatabaseIT {
             }
             return null;
         });
-        runServer(settings, false);
+        runServer(settings,false,false);
     }
 
     /**
@@ -487,8 +494,11 @@ final class DatabaseIT {
      */
     private static void race(Runnable first, Runnable second, int expected) throws Exception {
         var gate = new java.util.concurrent.CyclicBarrier(2);
-        try (var threads = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var results = java.util.stream.Stream.of(first,second).map(job -> threads.submit(() -> {
+        var threads=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        var results=new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+        try {
+            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
+            for (var job:java.util.List.of(first,second)) results.add(threads.submit(() -> {
                 gate.await(5, TimeUnit.SECONDS);
                 try {
                     job.run();
@@ -496,16 +506,23 @@ final class DatabaseIT {
                 } catch (IllegalArgumentException rejected) {
                     return 0;
                 }
-            })).toList();
-            assertEquals(expected,results.getFirst().get() + results.getLast().get());
+            }));
+            int won=0;
+            for (var task:results) won+=task.get(until-System.nanoTime(),TimeUnit.NANOSECONDS);
+            assertEquals(expected,won);
+        } finally {
+            results.forEach(task->task.cancel(true));
+            threads.shutdownNow();
+            assertTrue(threads.awaitTermination(5,TimeUnit.SECONDS));
         }
     }
 
     /**
+     * @param restart verify the previously committed contest
      * @param address packaged server running on the isolated database
      * @throws Exception on protocol or ownership failure
      */
-    private static void inventory(java.net.URI address) throws Exception {
+    private static void inventory(java.net.URI address,boolean restart) throws Exception {
         try (var a=new AccountConnection(address); var b=new AccountConnection(address)) {
             for (var client : java.util.List.of(a,b)) {
                 client.send("hello");
@@ -518,7 +535,8 @@ final class DatabaseIT {
             var inspect=data("action","inspect","offset",0);
             assertEquals("error",b.wizard(inspect).operation());
             var frame=a.send("frame").play().frame();
-            if (frame.ground().keySet().stream().anyMatch(k -> frame.types().get(k).equals("sword"))) {
+            assertEquals(!restart,frame.ground().keySet().stream().anyMatch(k -> frame.types().get(k).equals("sword")));
+            if (!restart) {
                 DialogueProbe.clients(a,b);
                 var sword=frame.ground().keySet().stream().filter(k -> frame.types().get(k).equals("sword")).findFirst().orElseThrow();
                 var take=new Command("take","contest",sword,0,0);
@@ -528,7 +546,7 @@ final class DatabaseIT {
                         gate.await(3,TimeUnit.SECONDS);
                         return client.play(take).play().frame().inventory().contains(sword);
                     })).toList();
-                    assertNotEquals(tasks.getFirst().get(),tasks.getLast().get());
+                    assertNotEquals(tasks.getFirst().get(15,TimeUnit.SECONDS),tasks.getLast().get(15,TimeUnit.SECONDS));
                 }
                 var owner=a.send("frame").play().frame().inventory().contains(sword) ? a : b;
                 var observer=owner==a ? b : a;
@@ -728,10 +746,11 @@ final class DatabaseIT {
     /**
      * Starts the real package and verifies that the old JSON file was never consumed or changed.
      * @param settings deployment variables
+     * @param restart whether the original sword is already owned
      * @param success expected startup result
      * @throws Exception on process or filesystem failure
      */
-    private void runServer(Map<String,String> settings, boolean success) throws Exception {
+    private void runServer(Map<String,String> settings,boolean success,boolean restart) throws Exception {
         Path save = directory.resolve("drachenwiese.json");
         if (Files.notExists(save)) {
             try (var meadow = new Zone(directory, 1937)) {
@@ -754,20 +773,20 @@ final class DatabaseIT {
             }
             String output = Files.readString(log);
             assertFalse(output.contains(settings.getOrDefault("JADV_DB_PASSWORD", "unused-secret")));
-            assertEquals(success, output.contains("Listening on:"), output);
-            assertFalse(output.contains("Spielstand " + directory), output);
-            assertEquals(success, process.isAlive(), output);
+            assertEquals(success, output.contains("Listening on:"));
+            assertFalse(output.contains("Spielstand " + directory));
+            assertEquals(success, process.isAlive());
             if (success) {
-                assertTrue(output.contains("JAdventure DB · Schema 35"), output);
+                assertTrue(output.contains("JAdventure DB · Schema 35"));
                 var endpoint = java.util.regex.Pattern.compile("Listening on: http://127[.]0[.]0[.]1:([0-9]+)").matcher(output);
                 assertTrue(endpoint.find());
                 var address=java.net.URI.create("ws://127.0.0.1:"+endpoint.group(1));
                 protocol(address);
                 SlowProbe.exercise(address);
-                inventory(address);
+                inventory(address,restart);
             } else {
                 assertNotEquals(0, process.exitValue());
-                assertTrue(output.contains("Datenbankstart fehlgeschlagen"), output);
+                assertTrue(output.contains("Datenbankstart fehlgeschlagen"));
             }
         } finally {
             process.destroy();

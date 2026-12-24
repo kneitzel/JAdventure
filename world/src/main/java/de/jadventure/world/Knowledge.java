@@ -149,7 +149,7 @@ public final class Knowledge {
             });
             char symbol=surface(map,x,y);
             if (cells[i]!=symbol) {
-                if (org.jadv.protocol.Surface.dynamic(symbol) || symbol=='~' || symbol=='#' || symbol=='f' || symbol=='m' || symbol=='s') barriers++;
+                if (routing(symbol) || routing(cells[i])) barriers++;
                 cells[i]=symbol;
                 dirty.add(k);
             }
@@ -162,6 +162,7 @@ public final class Knowledge {
      * @return last observed value or a content-free placeholder
      */
     public char known(int x,int y) {
+        if (x<0 || y<0 || x>=32768 || y>=32768) return '?';
         var cells=pages.get(key(x,y));
         return cells==null?'?':cells[offset(x,y)];
     }
@@ -219,5 +220,11 @@ public final class Knowledge {
         }
         cached=new Patch(x,y,cells.toString(),ByteString.copyFrom(memory.toByteArray()));
         return cached;
+    }
+
+    /** @param symbol current or previous surface
+     * @return whether the planner needs to reconsider this surface */
+    private static boolean routing(char symbol) {
+        return org.jadv.protocol.Surface.dynamic(symbol) || "~#fms".indexOf(symbol)>=0;
     }
 }

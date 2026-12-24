@@ -98,4 +98,19 @@ final class PackingTest {
         assertEquals(Packing.Load.IMMOBILE,weaker.load(Packing.grams(next,"B")));
         Packing.verify(next,stock,"B",weaker);
     }
+
+    /** A transfer with only character identifiers cannot prove common account ownership. */
+    @Test void boundTransfer() {
+        var owner=UUID.randomUUID().toString();
+        var other=UUID.randomUUID().toString();
+        var plain=new ItemInstance(UUID.randomUUID().toString(),"sword",null,null,owner,false);
+        var stock=new ItemStock(Map.of(),Map.of(plain.id(),plain),Map.of());
+        assertEquals(other,Packing.transfer(stock,plain.id(),owner,other,1,Packing.DEFAULT)
+                .pieces().get(plain.id()).owner());
+        var binding=new Craft.Binding(Craft.Trigger.ACQUIRE,Craft.Target.ACCOUNT,UUID.randomUUID());
+        var piece=plain.crafted(new Craft.State("Schwert",Craft.Quality.POOR,1,0,100,100,-1,
+                Craft.Clock.REAL,0,binding,Craft.Extraction.SMITH,Map.of()));
+        var bound=new ItemStock(Map.of(),Map.of(piece.id(),piece),Map.of());
+        assertThrows(IllegalArgumentException.class,()->Packing.transfer(bound,piece.id(),owner,other,1,Packing.DEFAULT));
+    }
 }

@@ -245,6 +245,7 @@ public final class EditorCheck {
                 if (!extra.mapId().equals("ufer") || !extra.objects().isEmpty()) throw new AssertionError(extra);
                 System.out.println("OK: part, history, starts, site validation, hidden object, new map, sibling and server load");
                 parts(file,out);
+                outcome.passed();
                 Platform.runLater(() -> find("atlas").getScene().getWindow().hide());
             } catch (Throwable ex) {
                 outcome.stop(ex);

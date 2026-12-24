@@ -47,8 +47,8 @@ final class JusticeProbe {
             var f=pool.submit(()->{ gate.await(); return db.transaction(c->settle(c,a,last,"coins",time+PERIOD-1)); });
             var g=pool.submit(()->{ gate.await(); return db.transaction(c->settle(c,a,last,"coins",time+PERIOD)); });
             gate.countDown();
-            f.get();
-            g.get();
+            assertEquals("Fahndung beendet. Ruf bleibt unverändert.",f.get(10,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(java.util.Set.of("Bereits ausgeglichen","Abgelaufen").contains(g.get(10,java.util.concurrent.TimeUnit.SECONDS)));
         }
         db.transaction(c->{
             assertEquals(balance-FEE,Rewards.money(c,a,0));

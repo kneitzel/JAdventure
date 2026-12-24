@@ -149,7 +149,11 @@ final class RogueTest {
         var blade=item("dagger",0,"main").crafted(craft.coat(new Craft.Coating(20,Long.MAX_VALUE)));
         String ref=enter("Assassine",blade);
         party.technique(id,UUID.randomUUID(),"Schneller Schnitt",ref,"",false);
-        run(41);
+        run(1);
+        assertEquals(19,stock.pieces().get(blade.id()).craft().coating().charges());
+        assertEquals(1,writes);
+        run(40);
+        assertTrue(party.credits.stream().anyMatch(c->c.type().equals("poison") && c.amount()>0));
         assertEquals(19,stock.pieces().get(blade.id()).craft().coating().charges());
         assertEquals(1,writes);
     }
@@ -165,7 +169,7 @@ final class RogueTest {
         party.technique(id,UUID.randomUUID(),"Schleichen","","",false);
         run(1);
         assertTrue(party.view(near.id()).actors().stream().anyMatch(a->a.name().equals("Alva")));
-        assertFalse(party.view(far.id()).actors().stream().anyMatch(a->a.name().equals("Alva")));
+        assertFalse(party.view(far.id()).actors().stream().anyMatch(a->a.x()==16.2 && a.y()==15));
         assertTrue(party.detects(new Npc(map,"Tor",new Point(17,15),.3),id));
         assertFalse(party.detects(new Npc(map,"Turm",new Point(35,15),.3),id));
         assertFalse(party.posture(id).contains("Beta"));
@@ -173,5 +177,20 @@ final class RogueTest {
         run(1);
         assertEquals(100000,party.abilities(id).available("Energie"));
         assertTrue(party.credits.isEmpty());
+    }
+
+    /** An ordinary level fifteen action never spends the path discount. */
+    @Test void discount() {
+        var body=new Body(map,"Probe",new Point(5,5),.3);
+        var state=body.training;
+        state.load("ROGUE",50,"Assassine",stats);
+        state.begin("Konzentrationsübung",0,200);
+        var smoke=state.arts().stream().filter(a->a.scope().equals("Rauchbombe")).findFirst().orElseThrow();
+        assertFalse(state.core(smoke));
+        assertTrue(state.core("Giftklinge"));
+        assertEquals(smoke.price(),state.cost(smoke,1));
+        state.load("ROGUE",9,"Assassine",stats);
+        assertFalse(state.has("Konzentrationsübung",1));
+        assertFalse(state.core("Giftklinge"));
     }
 }

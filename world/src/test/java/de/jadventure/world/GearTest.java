@@ -112,4 +112,33 @@ final class GearTest {
         assertThrows(IllegalArgumentException.class,()->Gear.equip(stock(),"owner",pair,Packing.DEFAULT,
                 Map.of(one,new Gear.Requirement(0,0,false)),false));
     }
+
+    /** A minimal displacement must leave the required strength active. */
+    @Test void validRing() {
+        var boost=add("ring");
+        var other=add("ring");
+        var wanted=add("ring");
+        var before=equip(stock(),boost,other);
+        var after=Gear.equip(before,"owner",List.of(new Gear.Selection(wanted,"")),Packing.DEFAULT,
+                Map.of(boost,new Gear.Requirement(0,5,true),wanted,new Gear.Requirement(15,0,true)),false);
+        assertTrue(after.pieces().get(boost).equipped());
+        assertFalse(after.pieces().get(other).equipped());
+    }
+
+    /** Filling an equipped stack preserves the hand and moving ore out of a pack checks mass. */
+    @Test void stacking() {
+        var arrows=add("arrow");
+        var more=add("arrow");
+        var pack=add("pack");
+        String a=UUID.randomUUID().toString(),b=UUID.randomUUID().toString();
+        pieces.put(a,new ItemInstance(a,"ore",null,null,"owner",false,new Packing.Lot(1,28,"")));
+        pieces.put(b,new ItemInstance(b,"ore",null,null,"owner",false,new Packing.Lot(1,10,"")));
+        var stock=equip(stock(),arrows,pack);
+        var next=Packing.merge(stock,"owner",more,arrows,100);
+        assertTrue(next.pieces().get(arrows).equipped());
+        var bag=new HashMap<>(next.pieces());
+        bag.put(a,bag.get(a).placed(false,pack));
+        var before=new ItemStock(Map.of(),bag,Map.of());
+        assertThrows(IllegalArgumentException.class,()->Packing.merge(before,"owner",a,b,28,new Packing.Limits(40,0)));
+    }
 }

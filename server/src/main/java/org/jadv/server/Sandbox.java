@@ -95,7 +95,11 @@ final class Sandbox {
         try {
             return switch (text(input,"mode")) {
                 case "preview" -> data("message",preview(bundle(draft),Long.parseLong(text(input,"time")),Long.parseLong(text(input,"seed"))));
-                case "export" -> data("message","Paket bereit","file",CatalogStore.encode(bundle(draft)));
+                case "export" -> {
+                    var file=CatalogStore.encode(bundle(draft));
+                    parse(file);
+                    yield data("message","Paket bereit","file",file);
+                }
                 case "compare" -> {
                     int offset=index(input,"offset");
                     if (offset==0) { buffer.setLength(0); pending=null; }

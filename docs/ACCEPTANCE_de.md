@@ -336,7 +336,7 @@ JADV-51–53, A-29. PatchTest und python3 scripts/check-accounts.py mit und ohne
 
 ### P39 Vom Dorf zum Drachen
 
-JADV-51–54. P35–P38 ausführen. Für H2 python3 scripts/check-accounts.py --frontier und für temporäres PostgreSQL scripts/check-database --frontier verwenden. In beiden Protokollen dieselben neun Ankünfte einschließlich Haus an der Chunkgrenze und beider Flussufer erwarten. Letzten Punkt nach Neustart bestätigen. TravelTest sperrt die Querung separat nach Erteilung des Auftrags. Die beiden ursprünglichen Profile, Layout und Start ohne Homebrew prüfen.
+JADV-51–54. P35–P38 ausführen. Für H2 python3 scripts/check-accounts.py --frontier und für temporäres PostgreSQL scripts/check-database --frontier verwenden. In beiden Protokollen dieselben neun Ankünfte einschließlich Haus an der Chunkgrenze und beider Flussufer erwarten. Letzten Punkt nach Neustart bestätigen. TravelTest sperrt die Querung separat nach Erteilung des Auftrags. Gruppenspiel und genau einen Gewinner des Schilds auf beiden Karten prüfen. Für den Kampf gegen den Schmied und die Belohnungen python3 scripts/check-accounts.py --sessions auf der Wiese ausführen. Die beiden ursprünglichen Profile, Layout und Start ohne Homebrew prüfen.
 
 ### P40 Sichtlinien
 
@@ -496,7 +496,7 @@ JADV-82, A-52. scripts/check-database --roleplay CustodyTest,GearTest,PackingTes
 
 ### P79 Persönliche Werkzeuge
 
-JADV-83, A-53. scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest ausführen, Client und Server paketieren. python3 -B scripts/check-accounts.py starten. Zwei getrennte Profile, gewöhnliches Schwert, Auswahl per Eingabetaste, Ablegen per Knopf, Anlegen per F1, wiederhergestellte Fenster und fehlendes F12-Ziel prüfen. Köcher an Platz zwei, befristete Wirkung und Ring kontrollieren. Volles Inventar, veraltete Revision und fremde Figur abweisen. Genau einen Beleg bei Wiederholung und keine internen Ursachen oder privaten Stapeldaten erwarten.
+JADV-83, A-53. scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest ausführen, Client und Server paketieren. python3 -B scripts/check-accounts.py starten. Zwei getrennte Profile, gewöhnliches Schwert, Auswahl per Eingabetaste, Ablegen per Knopf, Anlegen per F1, wiederhergestellte Fenster und fehlendes F12-Ziel prüfen. Köcher an Platz zwei, befristete Wirkung und Ring kontrollieren. Volles Inventar, veraltete Revision und fremde Figur abweisen. Genau einen Beleg bei Wiederholung und keine internen Ursachen oder privaten Stapeldaten erwarten.
 
 ### P80 Abenteuergruppen
 
@@ -692,7 +692,7 @@ JADV-131, A-101. scripts/check-database --stories AccountWebTest, scripts/check-
 
 ### P128 Lastmessung im Rollenspiel
 
-JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen.
+JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen.
 
 ### P129 Lokale Gesamtabnahme
 

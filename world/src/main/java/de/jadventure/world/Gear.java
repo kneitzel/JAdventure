@@ -69,7 +69,7 @@ public final class Gear {
 
     /** @param item one worn piece
      * @return its complete combination */
-    static List<String> slots(ItemInstance item) {
+    public static List<String> slots(ItemInstance item) {
         var choices=options(item);
         return choices.stream().filter(s->item.place()==null ? choices.size()==1 : s.contains(item.place()))
                 .findFirst().orElseThrow(()->new IllegalArgumentException("Unzulässiger Platz"));
@@ -196,29 +196,33 @@ public final class Gear {
             fixed.add(item.place());
         selected.replaceAll((id,choices)->choices.stream().filter(s->s.stream()
                 .noneMatch(slot->fixed.contains(occupied.get(slot)))).toList());
-        var best=new Plan();
-        best.search(new ArrayList<>(selected.entrySet()),0,occupied,new LinkedHashMap<>(),Set.of());
-        if (best.layout==null) throw new IllegalArgumentException("Platzkonflikt");
-        var next=new HashMap<>(stock.pieces());
-        for (String id:best.displaced) next.put(id,next.get(id).placed(false,null));
-        best.layout.forEach((id,combination)->{
-            var item=next.get(id);
-            next.put(id,item.placed(true,options(item).size()==1 ? null : combination.getFirst()));
+        var best=new Plan((layout,displaced)->{
+            var next=new HashMap<>(stock.pieces());
+            for (String id:displaced) next.put(id,next.get(id).placed(false,null));
+            layout.forEach((id,combination)->{
+                var item=next.get(id);
+                next.put(id,item.placed(true,options(item).size()==1 ? null : combination.getFirst()));
+            });
+            var result=checked(stock,next,owner,limits);
+            return active(result,owner,limits.strength(),rules).containsAll(selected.keySet()) ? result : null;
         });
-        var result=checked(stock,next,owner,limits);
-        if (!active(result,owner,limits.strength(),rules).containsAll(selected.keySet()))
-            throw new IllegalArgumentException("Voraussetzung fehlt");
-        return result;
+        best.search(new ArrayList<>(selected.entrySet()),0,occupied,new LinkedHashMap<>(),Set.of());
+        if (best.result==null) throw new IllegalArgumentException("Platzkonflikt oder Voraussetzung fehlt");
+        return best.result;
     }
 
     /** Bounded by four bags and two rings. Resolve whole sets before displacing anything. */
     private static final class Plan {
         /** First minimal combination. */
-        Map<String,List<String>> layout;
+        ItemStock result;
         /** Distinct displaced UUIDs, including multi-slot items once. */
         Set<String> displaced;
-        /** Start without a candidate. */
-        Plan() {}
+        /** Evaluates one complete layout against the original holdings. */
+        final java.util.function.BiFunction<Map<String,List<String>>,Set<String>,ItemStock> evaluate;
+        /** @param evaluate final capacity and activation check */
+        Plan(java.util.function.BiFunction<Map<String,List<String>>,Set<String>,ItemStock> evaluate) {
+            this.evaluate=evaluate;
+        }
 
         /** @param requests remaining choices
          * @param index next entry
@@ -229,8 +233,15 @@ public final class Gear {
                     Map<String,List<String>> chosen,Set<String> removed) {
             if (displaced!=null && removed.size()>=displaced.size()) return;
             if (index==requests.size()) {
-                layout=Map.copyOf(chosen);
-                displaced=removed;
+                try {
+                    var candidate=evaluate.apply(chosen,removed);
+                    if (candidate!=null) {
+                        result=candidate;
+                        displaced=removed;
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    // A different displaced bag or ring may still satisfy the limits.
+                }
                 return;
             }
             var item=requests.get(index);

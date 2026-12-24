@@ -58,6 +58,9 @@ final class AccountWeb implements AutoCloseable {
      * @param stop nonblocking shutdown after checkpoint
      */
     AccountWeb(Sessions sessions, Map<String,String> settings,Runnable stop) {
+        // The pinned Temurin 25 listener converts seconds to milliseconds at startup.
+        System.getProperties().putIfAbsent("sun.net.httpserver.maxReqTime","10");
+        System.getProperties().putIfAbsent("jdk.httpserver.maxConnections","64");
         this.stop=stop;
         this.sessions = sessions;
         try {
@@ -229,9 +232,12 @@ final class AccountWeb implements AutoCloseable {
             headers.set("Cache-Control","no-store");
             headers.set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'");
             headers.set("X-Content-Type-Options","nosniff");
-            headers.set("Referrer-Policy","no-referrer");
+            headers.set("Referrer-Policy","same-origin");
             try {
                 serve(exchange);
+            } catch (SecurityException denied) {
+                if (exchange.getResponseCode()!=-1) throw denied;
+                send(exchange,403,"text/plain","Zugriff verweigert.");
             } catch (IllegalStateException unavailable) {
                 if (exchange.getResponseCode()!=-1) throw unavailable;
                 send(exchange,503,"text/plain","Dienst nicht verfügbar. Bitte später erneut versuchen.");
@@ -250,12 +256,12 @@ final class AccountWeb implements AutoCloseable {
             send(exchange,200,"text/css",css);
             return;
         }
-        String csrf = cookie(exchange,"jadv-form");
-        if (!csrf.matches("[A-Za-z0-9_-]{43}")) {
-            csrf = Passwords.token();
-            set(exchange,"jadv-form",csrf);
-        }
         String token = cookie(exchange,"jadv-session");
+        String bound=sessions.form(token);
+        String supplied=cookie(exchange,"jadv-form");
+        String csrf=bound.isEmpty()?supplied:bound;
+        if (!csrf.matches("[A-Za-z0-9_-]{43}")) csrf=Passwords.token();
+        if (!csrf.equals(supplied)) set(exchange,"jadv-form",csrf);
         boolean panel = "/admin".equals(path) || path.startsWith("/admin/");
         String query = "";
         boolean signup = "/register".equals(path);
@@ -263,6 +269,12 @@ final class AccountWeb implements AutoCloseable {
         String message = "";
         try {
             if ("POST".equals(exchange.getRequestMethod())) {
+                var origins=exchange.getRequestHeaders().get("Origin");
+                String expected=(server instanceof HttpsServer?"https://":"http://")+exchange.getRequestHeaders().getFirst("Host");
+                if (origins!=null && (origins.size()!=1 || !expected.equalsIgnoreCase(origins.getFirst())))
+                    throw new SecurityException("Fremde Herkunft.");
+                if (!csrf.equals(supplied) || !token.isEmpty() && bound.isEmpty())
+                    throw new SecurityException("Formular neu laden.");
                 Map<String,String> form = fields(exchange);
                 if (!csrf.equals(form.get("csrf"))) throw new SecurityException("Formular neu laden.");
                 String login = form.getOrDefault("login","");
@@ -308,7 +320,7 @@ final class AccountWeb implements AutoCloseable {
                         sessions.logout(token);
                         token = next;
                         set(exchange,"jadv-session",token);
-                        set(exchange,"jadv-form",Passwords.token());
+                        set(exchange,"jadv-form",sessions.form(next));
                     }
                     case "/logout" -> {
                         sessions.logout(token);

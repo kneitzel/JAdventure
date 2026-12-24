@@ -247,7 +247,7 @@ Make the locally installed Playwright module available to Node via its normal mo
 python3 scripts/check-accounts.py --sessions
 ```
 
-For the combined check run the commands below from the project root using the same browser prerequisites. Put PostgreSQL 17 tools on PATH. The database script creates and removes a new local cluster each time. The first call runs database integration tests. The last runs both account screens against a separate fresh cluster. Never supply production credentials.
+For the combined check run the commands below from the project root using the same browser prerequisites. Put PostgreSQL 17 tools on PATH. The database script creates and removes a new local cluster each time. The first call runs database integration tests. The `--accounts` option runs both account screens against a separate fresh cluster. Never supply production credentials.
 
 ```sh
 . .mvn/temurin.sh
@@ -439,7 +439,7 @@ On a fresh database exercise the Login confirmation form with P30. Keep the pend
 
 **JADV-131 · Controlled shutdown and recovery.** In isolated profiles terminate children directly before and after the reward commit. Restore a pending claim with its exact identity and a 75 copper story alongside the new 92 copper release. Retain real deadlines. Revive removed dead players on entry. [Database](../server/src/main/java/org/jadv/server/Database.java), [Releases](../server/src/main/java/org/jadv/server/Releases.java), [Sessions](../server/src/main/java/org/jadv/server/Sessions.java), [Worlds](../server/src/main/java/org/jadv/server/Worlds.java).
 
-**JADV-132 · Role playing load tests.** Warm up all sockets, then race for one item, resume a session and check both authorized editors and a denied request. Pace group updates, personal quest progress and a purchase. Replay each confirmation. Reject one stale preview deliberately. [Worlds](../server/src/main/java/org/jadv/server/Worlds.java), [GameEvents](../server/src/main/java/org/jadv/server/GameEvents.java), [Sessions](../server/src/main/java/org/jadv/server/Sessions.java).
+**JADV-132 · Role playing load tests.** Warm up all sockets, then race for one item, resume a session and check both authorized editors and a denied request. Pace group updates, personal quest progress and a purchase. Replay each confirmation. Reject one stale preview deliberately. [Worlds](../server/src/main/java/org/jadv/server/Worlds.java), [GameEvents](../server/src/main/java/org/jadv/server/GameEvents.java), [Sessions](../server/src/main/java/org/jadv/server/Sessions.java). For load and recovery probes the launcher reads the disposable cluster identifier over the local PostgreSQL socket. Compare JADV_TEST_PG_CLUSTER on the actual connection before initialization and require an empty game schema on first use.
 
 **JADV-133 · Complete local rehearsal.** Run a clean reactor build with both integration profiles. scripts/check-docs.py checks each role-playing rule against evidence, a test link, an assumption, a numbered acceptance case and the three technical chapters. Keep player tasks in the user guide and actual checks in the verification matrix. [Sessions](../server/src/main/java/org/jadv/server/Sessions.java), [Worlds](../server/src/main/java/org/jadv/server/Worlds.java), [Releases](../server/src/main/java/org/jadv/server/Releases.java), [Evidence](../server/src/main/java/org/jadv/server/Evidence.java).
 

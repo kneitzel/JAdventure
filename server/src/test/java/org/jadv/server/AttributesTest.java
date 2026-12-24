@@ -129,4 +129,17 @@ final class AttributesTest {
             assertEquals(integer(20),stats.get("x"));
         }
     }
+
+    /** Cached, shallow dependencies must still count in a longer derived path. */
+    @Test void depth() {
+        var definitions=new java.util.LinkedHashMap<String,Definition>();
+        definitions.put("0",new Definition(integer(1),0,null,null,Set.of(),null));
+        for (int i=1;i<=64;i++) {
+            var parent=Integer.toString(i-1);
+            definitions.put(Integer.toString(i),new Definition(integer(0),0,null,null,Set.of(parent),v->v.get(parent)));
+        }
+        assertThrows(IllegalArgumentException.class,()->new Attributes(definitions));
+        definitions.remove("64");
+        assertDoesNotThrow(()->new Attributes(definitions));
+    }
 }

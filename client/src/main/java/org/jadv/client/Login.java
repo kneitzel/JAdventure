@@ -380,6 +380,7 @@ public final class Login extends Application {
                 pending.removeLast();
             }
             if (pending.size()<32) pending.addLast(cmd);
+            else game.toast("Warteschlange voll. Eingabe verworfen, bitte erneut versuchen.");
         },() -> {
             if (expected!=generation) return;
             if (trip==null) trip=Roster.EMPTY;
@@ -544,7 +545,9 @@ public final class Login extends Application {
         if (expected!=generation) return;
         var active=connection;
         String query = receiptQuery;
-        var intent = query == null ? pending.pollFirst() : null;
+        var head=pending.peekFirst();
+        boolean item=head!=null && java.util.Set.of("take","equip","unequip").contains(head.op());
+        var intent=query==null && (!item || outstandingItem==null)?pending.pollFirst():null;
         if (intent != null && java.util.Set.of("take","equip","unequip").contains(intent.op()))
             outstandingItem = intent.requestId();
         var travel=intent==null && query==null && outstandingItem==null ? trip:null;
@@ -593,6 +596,9 @@ public final class Login extends Application {
                         receiptQuery = outstandingItem = null;
                     } else if (outstandingItem != null && outstandingItem.equals(response.play().frame().replyId())) {
                         outstandingItem = null;
+                    } else if (outstandingItem!=null && intent!=null && !item
+                            && java.util.Set.of("move","stop","attack","once").contains(intent.op())) {
+                        receiptQuery=outstandingItem;
                     }
                     pulse.setDuration(Duration.millis(50));
                     pulse.setOnFinished(event -> poll(expected,materials));

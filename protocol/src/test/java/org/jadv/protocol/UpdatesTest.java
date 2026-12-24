@@ -74,6 +74,10 @@ final class UpdatesTest {
     void inventoryWire() throws IOException {
         String id = java.util.UUID.randomUUID().toString();
         var result = new InventoryResult("key","equip",id,6,12345,"Angelegt",Map.of(id,true));
+        var query=Play.request(null,17).inventory(null,"key",null);
+        var decoded=Play.decode(query.encode(),false);
+        assertEquals(query,decoded);
+        assertNull(decoded.intention());
         var input = Play.request(new Command("equip","key",id,0,0),3);
         assertNull(Play.decode(input.encode(), false).inventoryRevision());
         var expected = input.inventory(5L, null, null);

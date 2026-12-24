@@ -64,6 +64,11 @@ final class SurfaceShelf extends ScrollPane {
         });
         walk.setSelected(true);
         light.setSelected(true);
+        file.textProperty().addListener((o,old,path)->{
+            origin.clear();
+            consent.setSelected(false);
+            preview.getGraphicsContext2D().clearRect(0,0,preview.getWidth(),preview.getHeight());
+        });
         consent.setId("surfaceConsent");
         consent.setWrapText(true);
         preview.setId("surfacePreview");
@@ -243,4 +248,7 @@ final class SurfaceShelf extends ScrollPane {
         for (var input:List.of(file,origin,id,name,description,colour,speed,height)) input.clear();
         preview.getGraphicsContext2D().clearRect(0,0,112,112);
     }
+
+    /** A rejected page leaves the previous complete pages available for retry. */
+    void rejected() { reading=false; }
 }

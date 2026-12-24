@@ -42,6 +42,9 @@ final class TalkProbe {
         assertEquals("mill",db.transaction(c->Quests.open(c,b,Conversations.FARM)).phase());
         assertThrows(IllegalArgumentException.class,()->chats.respond(b,npc,one,220));
         var old=preview(chats,a,npc,"dorf");
+        var open=chats.menus.get(a);
+        assertEquals(result,chats.respond(a,npc,one,220));
+        assertSame(open,chats.menus.get(a));
         assertThrows(IllegalArgumentException.class,()->chats.respond(a,UUID.randomUUID(),old,200));
         var away=preview(chats,a,npc,"dorf");
         assertThrows(IllegalArgumentException.class,()->chats.respond(a,null,away,200));

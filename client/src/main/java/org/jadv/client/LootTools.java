@@ -36,8 +36,10 @@ final class LootTools {
     private boolean updating;
     /** Current request in flight. */
     private boolean waiting;
-    /** Last change made during a query. */
-    private Struct queued;
+    /** Ordered explicit mutations waiting for an earlier reply. */
+    private final java.util.ArrayDeque<Struct> queued=new java.util.ArrayDeque<>();
+    /** Automatic collection runs only on a fresh timer read. */
+    private boolean polling;
     /** Poll visible windows only. */
     private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->{
         if (status.getScene()!=null && !waiting) send(data("action","loot"));
@@ -76,7 +78,12 @@ final class LootTools {
     /** @param request private intent */
     private void send(Struct request) {
         if (channel==null) return;
-        if (waiting) { queued=request; return; }
+        if (waiting) {
+            if (queued.size()<32) queued.addLast(request);
+            else status.setText("Warteschlange voll. Bitte erneut versuchen.");
+            return;
+        }
+        polling=text(request,"action").equals("loot");
         waiting=true;
         channel.accept(request);
     }
@@ -90,7 +97,7 @@ final class LootTools {
         } else {
             var body=reply.special();
             status.setText(text(body,"balance")+" Kupfer · "+text(body,"level"));
-            if (queued==null) {
+            if (queued.isEmpty()) {
                 updating=true;
                 filter.getSelectionModel().select(index(body,"minimum"));
                 updating=false;
@@ -101,15 +108,11 @@ final class LootTools {
                 items.getItems().setAll(shown.stream().map(row->text(row,"name")).toList());
             }
             history.getItems().setAll(rows(body,"history").stream().map(row->text(row,"line")).toList());
-            if (automatic.isSelected() && !shown.isEmpty() && queued==null) collect("all");
+            if (polling && status.getScene()!=null && automatic.isSelected() && !shown.isEmpty() && queued.isEmpty()) collect("all");
         }
-        if (queued!=null) {
-            var request=queued;
-            queued=null;
-            send(request);
-        }
+        if (!queued.isEmpty()) send(queued.removeFirst());
     }
 
     /** Release the connection with the play screen. */
-    void stop() { timer.stop(); channel=null; queued=null; }
+    void stop() { timer.stop(); channel=null; queued.clear(); }
 }

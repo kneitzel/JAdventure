@@ -56,9 +56,12 @@ final class Workshop {
      * @return private menu or receipt */
     Struct respond(UUID hero,Struct input,long now) {
         String mode=text(input,"mode");
+        var held=active.get(hero);
+        if (held!=null && now>=held.due+30000) cancel(hero);
+        trades.expire(hero,now);
         if (mode.equals("cancel")) { cancel(hero); return data("message","Abgebrochen"); }
         try {
-            return trades.db.transaction(c->{
+            var reply=trades.db.transaction(c->{
                 var old=ItemLedger.load(c);
                 var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
                 var book=Trades.read(c,hero);
@@ -110,22 +113,23 @@ final class Workshop {
                     return data("message","In Arbeit · "+unit);
                 }
                 if (!release || !ids.equals(original.ids)) throw new IllegalArgumentException("Material geändert");
-                cancel(hero);
                 Trades.save(c,hero,book);
                 var evidence=UUID.nameUUIDFromBytes(order.request().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 Objectives.apply(c,java.util.Set.of(hero),new Objectives.Event(evidence,Objectives.Kind.ACTION,recipe,1,now));
-                ItemActions.apply(c,old,next,order,now,terms,trades.repo.events,limits);
+                trades.repo.events.reserved.removeAll(original.ids);
+                try {
+                    ItemActions.apply(c,old,next,order,now,terms,trades.repo.events,limits);
+                } finally {
+                    trades.repo.events.reserved.addAll(original.ids);
+                }
                 return data("message",terms);
             });
+            if (mode.equals("finish") && held!=null && held.key.toString().equals(text(input,"key"))
+                    && held.unit==index(input,"unit") && held.recipe.equals(text(input,"recipe"))
+                    && held.item.equals(text(input,"item"))) cancel(hero);
+            return reply;
         } catch (SQLException failure) { throw new IllegalStateException("Herstellung nicht bestätigt",failure); }
-        finally {
-            if (mode.equals("finish")) {
-                var current=active.get(hero);
-                if (current!=null && current.key.toString().equals(text(input,"key")) && current.unit==index(input,"unit"))
-                    cancel(hero);
-                trades.repo.invalidate();
-            }
-        }
+        finally { if (mode.equals("finish")) trades.repo.invalidate(); }
     }
 
     /** @param goods working inventory

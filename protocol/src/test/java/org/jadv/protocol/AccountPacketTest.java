@@ -57,6 +57,11 @@ final class AccountPacketTest {
         String fixture = "080210011a0663726561746582010d0a044c756e61120568756d616e";
         assertEquals(fixture,hex.formatHex(request.encode()));
         assertEquals(request,AccountPacket.decode(hex.parseHex(fixture)));
+        assertEquals(5,Roster.decode(new byte[0]).limit());
+        var roster=new Roster("","",null,java.util.List.of(new Hero(java.util.UUID.randomUUID(),"Luna","human")),
+                java.util.List.of(),"","",5);
+        assertTrue(hex.formatHex(roster.encode()).startsWith("4005"));
+        assertEquals(roster,Roster.decode(roster.encode()));
         assertThrows(IOException.class, () -> AccountPacket.decode(hex.parseHex(fixture+"820100")));
         assertThrows(IOException.class, () -> Roster.decode(hex.parseHex("0a01410a0142")));
         assertThrows(IOException.class, () -> Roster.decode(hex.parseHex("1a0130")));

@@ -72,4 +72,25 @@ final class EncounterTest {
         open.attack(guest,all);
         assertEquals(all,open.members());
     }
+
+    /** Crossing all gates with the final hit still executes the required actions. */
+    @Test void lethal() {
+        fight.attack(first,all);
+        assertEquals(List.of(1,3),fight.decide(1,0,100,Set.of()));
+        assertEquals(Encounter.Status.WON,fight.status());
+        assertTrue(fight.decide(2,0,100,all).isEmpty());
+    }
+
+    /** An earlier membership without overlap confers no right. */
+    @Test void overlap() {
+        var history=new Participation(UUID.randomUUID(),false);
+        history.member(1,first,guest);
+        history.member(2,first,null);
+        history.credit(3,guest,guest,"damage",1,true);
+        history.credit(4,first,null,"heal",1,false);
+        assertFalse(history.finish("smith").records().get(first).eligible());
+        history.member(5,first,guest);
+        history.member(6,first,null);
+        assertTrue(history.finish("smith").records().get(first).eligible());
+    }
 }
