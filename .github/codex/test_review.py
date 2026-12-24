@@ -200,6 +200,14 @@ class WorkflowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.comments(self.part, {}, self.files)
 
+    def test_fallback_body_budget(self):
+        findings = [dict(self.finding, message="!" * 2000, path="ü"*240, key=f"issue-{i}") for i in range(15)]
+        notes = review.comments(dict(findings=findings), {}, [dict(example(), filename="ü"*240)])
+        bodies = list(review.fallback_bodies(notes))
+        self.assertGreater(len(bodies), 1)
+        self.assertTrue(all(len(body.encode()) <= 60000 for body in bodies))
+        self.assertEqual(sum(body.count("RIGHT ") for body in bodies), 15)
+
     def test_publish_unavailable_inline(self):
         self.files[0]["filename"] = self.finding["path"] = "Dörfer/a `` b.java"
         self.report["digest"] = plan.digest(self.files)

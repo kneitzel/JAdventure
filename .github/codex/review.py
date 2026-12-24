@@ -282,6 +282,24 @@ def comments(report, previous, files):
     return result
 
 
+def fallback_bodies(group):
+    """Bound the final escaped UTF-8 body, including all paths and the run link."""
+    title = f"[Sol findings]({RUN}) · `{HEAD}`"
+    body = title
+    for item in group:
+        path = json.dumps(item["path"], ensure_ascii=False)
+        fence = "`" * (1 + max(map(len, re.findall(r"`+", path)), default=0))
+        location = f"{fence}{path}:{item['line']}{fence}"
+        detail = "\n\n" + item["side"] + " " + location + " " + item["body"].split("\n", 1)[1]
+        if len((body + detail).encode()) > 60000:
+            require(len((title + detail).encode()) <= 60000, "Single review fallback exceeds body budget")
+            yield body
+            body = title
+        body += detail
+    if body != title:
+        yield body
+
+
 def publish():
     base = current()
     files = changes(base)
@@ -316,17 +334,9 @@ def publish():
                 raise
             # GitHub can refuse inline locations in files omitted from the web diff.
             # Keep all findings visible with path and absolute line, without marking a thread fixed.
-            details = []
-            for item in group:
-                # Quote control characters and delimit the path with a code span
-                # longer than any run of backticks in the filename.
-                path = json.dumps(item["path"], ensure_ascii=False)
-                fence = "`" * (1 + max(map(len, re.findall(r"`+", path)), default=0))
-                location = f"{fence}{path}:{item['line']}{fence}"
-                details.append(item["side"] + " " + location + " " + item["body"].split("\n", 1)[1])
-            unchanged()
-            api(PULL + "/reviews", dict(commit_id=HEAD, event="COMMENT",
-                                       body=f"[Sol findings]({RUN}) · `{HEAD}`\n\n" + "\n\n".join(details)))
+            for summary in fallback_bodies(group):
+                unchanged()
+                api(PULL + "/reviews", dict(commit_id=HEAD, event="COMMENT", body=summary))
     unchanged()
     api(PULL + "/reviews", dict(commit_id=HEAD, event="COMMENT", body=body))
     unchanged()
