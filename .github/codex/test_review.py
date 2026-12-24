@@ -73,6 +73,19 @@ class CoverageTest(unittest.TestCase):
         file["patch"] = file["patch"].replace("x", "x" * (plan.LIMIT - used + 1))
         self.assertEqual(len(next(plan.requests([file], {}, "")).encode()), plan.LIMIT)
 
+    def test_split_at_exact_limit(self):
+        marker = "\\ No newline at end of file\n"
+        single = dict(example(1), partial_file=True, patch="@@ -0,0 +2,1 @@\n+x\n" + marker)
+        used = len(next(plan.requests([single], {}, "")).encode())
+        line = "x" * (plan.LIMIT - used + 1)
+        file = dict(example(2), patch="@@ -0,0 +1,2 @@\n+preceding text long enough to force a split\n+" + line + "\n" + marker)
+        parts = list(plan.requests([file], {}, ""))
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(len(parts[1].encode()), plan.LIMIT)
+        self.assertTrue(json.loads(parts[1])["changes"][0]["patch"].endswith(marker))
+        with self.assertRaises(ValueError):
+            list(plan.requests([file], {}, "x"))
+
     def test_offsets_and_history(self):
         file = dict(example(2), deletions=1,
                     patch="@@ -2,2 +2,2 @@\n context\n-old\n+new\n@@ -30,0 +31 @@\n+last\n")

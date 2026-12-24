@@ -129,38 +129,42 @@ def fragments(file, budget):
     if len(encode(file).encode()) <= budget:
         yield file
         return
-    meta = dict(file, patch="")
-    room = budget - len(encode(meta).encode()) - 100
-    check(room > 0, "File metadata exceeds request budget")
-    rows = []
-    old = new = used = removed = inserted = 0
-    def piece():
+    def split(rows, old, new):
+        removed = sum(r.startswith((" ", "-")) for r in rows)
+        inserted = sum(r.startswith((" ", "+")) for r in rows)
         left = old - int(removed == 0)
         right = new - int(inserted == 0)
         header = f"@@ -{left},{removed} +{right},{inserted} @@\n"
-        return dict(meta, patch=header + "".join(rows),
-                    additions=sum(r.startswith("+") for r in rows),
-                    deletions=sum(r.startswith("-") for r in rows))
+        piece = dict(file, patch=header + "".join(rows),
+                     additions=sum(r.startswith("+") for r in rows),
+                     deletions=sum(r.startswith("-") for r in rows))
+        if len(encode(piece).encode()) <= budget:
+            yield piece
+            return
+        check(len(rows) > 1, "Single diff line exceeds request budget")
+        mid = len(rows) // 2
+        first = rows[:mid]
+        yield from split(first, old, new)
+        yield from split(rows[mid:], old + sum(r.startswith((" ", "-")) for r in first),
+                         new + sum(r.startswith((" ", "+")) for r in first))
+
+    rows = []
+    old = new = 0
     for raw in file["patch"].split("\n")[:-1]:
         match = HUNK.match(raw)
-        cost = len(encode(raw + "\n").encode())
-        if rows and (match or (used + cost > room and not raw.startswith("\\"))):
-            yield piece()
-            old += removed
-            new += inserted
-            rows = []
-            used = removed = inserted = 0
         if match:
+            if rows:
+                yield from split(rows, old, new)
+                rows = []
             old = int(match[1]) + int(match[2] == "0")
             new = int(match[3]) + int(match[4] == "0")
-            continue
-        check(cost <= room, "Single diff line exceeds request budget")
-        rows.append(raw + "\n")
-        used += cost
-        removed += raw.startswith((" ", "-"))
-        inserted += raw.startswith((" ", "+"))
-    if rows:
-        yield piece()
+        elif raw.startswith("\\"):
+            check(rows, "Orphan no-newline marker")
+            rows[-1] += raw + "\n"
+        else:
+            rows.append(raw + "\n")
+    check(rows, "Missing hunk or oversized metadata")
+    yield from split(rows, old, new)
 
 
 def numbered(file):
