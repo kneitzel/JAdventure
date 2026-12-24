@@ -1,0 +1,218 @@
+"""Read Git objects as data and plan complete, byte-bounded Sol requests."""
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+
+LIMIT = 500_000
+TARGET = 200_000
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def check(ok, error):
+    if not ok:
+        raise ValueError(error)
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def git(directory, *args, token=None):
+    """Use no checkout, credential helper, hooks, global config or inherited job secrets."""
+    env = dict(PATH=os.environ["PATH"], LC_ALL="C", GIT_CONFIG_NOSYSTEM="1",
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    if token:
+        auth = base64.b64encode(("x-access-token:" + token).encode()).decode()
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                   GIT_CONFIG_VALUE_0="Authorization: Basic " + auth)
+    return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
+                                   cwd=directory, env=env, timeout=180)
+
+
+def load(repo, number, base, head):
+    """Fetch only from the event repository, including GitHub's fork PR ref."""
+    check(re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and number > 0
+          and all(re.fullmatch("[0-9a-f]{40}", s) for s in (base, head)), "Invalid Git coordinates")
+    with tempfile.TemporaryDirectory() as directory:
+        git(directory, "init", "-q", "--bare")
+        git(directory, "fetch", "-q", "--no-tags", "--no-recurse-submodules",
+            f"https://github.com/{repo}.git", base, f"refs/pull/{number}/head:refs/heads/proposal",
+            token=os.environ["GH_TOKEN"])
+        check(git(directory, "rev-parse", "refs/heads/proposal").decode().strip() == head,
+              "PR changed during fetch")
+        return read_diff(directory, base, head)
+
+
+def read_diff(directory, base, head):
+    """Pair NUL-delimited paths and stats with patch records in the same Git order."""
+    merge_base = git(directory, "merge-base", base, head).decode().strip()
+    args = ("--no-ext-diff", "--no-textconv", "--no-color", "--find-renames",
+            "--ignore-submodules=none", merge_base, head, "--")
+    def diff(*options):
+        return git(directory, f"--attr-source={base}", "diff", *options, *args).decode("utf-8")
+    counts, statuses, patch_text = diff("--numstat", "-z"), diff("--name-status", "-z"), diff("--patch")
+    if not (counts or statuses or patch_text):
+        return []
+    check(counts and statuses and patch_text.startswith("diff --git "), "Incomplete Git outputs")
+    stats = iter(counts.rstrip("\0").split("\0"))
+    sections = iter(re.split(r"^diff --git ", patch_text, flags=re.M)[1:])
+    names = iter(statuses.rstrip("\0").split("\0"))
+    files = []
+    for kind in names:
+        previous = next(names) if kind.startswith("R") else None
+        name = next(names)
+        plus, minus, path = next(stats).split("\t", 2)
+        if previous is not None:
+            check(not path and previous == next(stats), "Rename mismatch")
+            path = next(stats)
+        check(path == name, "Inconsistent Git file order")
+        # A type change has one path record but separate deletion and creation patches.
+        headers, hunks = [], []
+        for _ in range(2 if kind == "T" else 1):
+            section = next(sections, None)
+            check(section is not None, "Missing Git patch section")
+            start = re.search(r"^@@ ", section, re.M)
+            if start:
+                hunks.append(section[start.start():])
+                section = section[:start.start()]
+            headers.append(section.split("\n", 1)[1])
+        binary = plus == minus == "-"
+        # For a type change numstat compares the two blobs to each other (or
+        # reports binary). Git emits a full removal and addition instead.
+        if kind == "T":
+            spans = [HUNK.match(h) for h in hunks]
+            minus = sum(int(span[2] or 1) for span in spans)
+            plus = sum(int(span[4] or 1) for span in spans)
+        elif binary:
+            plus = minus = 0
+        file = dict(filename=name, status=kind, patch="".join(hunks), binary=binary,
+                    additions=int(plus), deletions=int(minus),
+                    metadata="".join(headers))
+        if previous is not None:
+            file["previous_filename"] = previous
+        locations(file)
+        files.append(file)
+    check(next(sections, None) is None and next(stats, None) is None, "Unpaired Git output")
+    return files
+
+
+def locations(file):
+    """Preserve both sides of each change, including pure deletions."""
+    changed = set()
+    left = right = None
+    for row in file["patch"].split("\n"):
+        match = HUNK.match(row)
+        if match:
+            left, right = int(match[1]), int(match[3])
+        elif row.startswith(("-", " ", "+")):
+            check(left is not None, "Missing hunk")
+            if row.startswith("-"):
+                changed.add(("LEFT", left))
+            elif row.startswith("+"):
+                changed.add(("RIGHT", right))
+            left += not row.startswith("+")
+            right += not row.startswith("-")
+    added = sum(side == "RIGHT" for side, _ in changed)
+    check(added == file["additions"] and len(changed)-added == file["deletions"], "Incomplete Git patch")
+    return changed
+
+
+def digest(files):
+    return hashlib.sha256(encode(files).encode()).hexdigest()
+
+
+def fragments(file, fits):
+    """Split a large hunk at line boundaries. Recompute lengths and zero-count starts."""
+    if fits(file):
+        yield file
+        return
+
+    def split(rows, old, new):
+        # The parent advances both offsets over context, including a context
+        # line that cannot fit. Only send fragments with actual changes.
+        if not any(r.startswith(("+", "-")) for r in rows):
+            return
+        removed = sum(r.startswith((" ", "-")) for r in rows)
+        inserted = sum(r.startswith((" ", "+")) for r in rows)
+        left = old - int(removed == 0)
+        right = new - int(inserted == 0)
+        header = f"@@ -{left},{removed} +{right},{inserted} @@\n"
+        piece = dict(file, patch=header + "".join(rows),
+                     additions=sum(r.startswith("+") for r in rows),
+                     deletions=sum(r.startswith("-") for r in rows))
+        if fits(piece):
+            yield piece
+            return
+        check(len(rows) > 1, "Single diff line exceeds request budget")
+        mid = len(rows) // 2
+        first = rows[:mid]
+        yield from split(first, old, new)
+        yield from split(rows[mid:], old + sum(r.startswith((" ", "-")) for r in first),
+                         new + sum(r.startswith((" ", "+")) for r in first))
+
+    rows = []
+    old = new = 0
+    for raw in file["patch"].split("\n")[:-1]:
+        match = HUNK.match(raw)
+        if match:
+            if rows:
+                yield from split(rows, old, new)
+                rows = []
+            old = int(match[1]) + int(match[2] == "0")
+            new = int(match[3]) + int(match[4] == "0")
+        elif raw.startswith("\\"):
+            check(rows, "Orphan no-newline marker")
+            rows[-1] += raw + "\n"
+        else:
+            rows.append(raw + "\n")
+    check(rows, "Missing hunk or oversized metadata")
+    yield from split(rows, old, new)
+
+
+def numbered(file):
+    """Show absolute line numbers without requiring the model to count a hunk."""
+    rows = []
+    left = right = None
+    for row in file["patch"].split("\n"):
+        match = HUNK.match(row)
+        if match:
+            left, right = int(match[1]), int(match[3])
+        elif row.startswith(("+", "-", " ")):
+            if row.startswith("+"):
+                row = f"+{right}|" + row[1:]
+            elif row.startswith("-"):
+                row = f"-{left}|" + row[1:]
+            left += not row.startswith("+")
+            right += not row.startswith("-")
+        rows.append(row)
+    return dict(file, patch="\n".join(rows))
+
+
+def requests(files, previous, guidance, serialize=str.encode):
+    """Include relevant prior comments in every part. Never truncate the change."""
+    def payload(batch):
+        paths = {f[key] for f in batch for key in ("filename", "previous_filename") if key in f}
+        return encode(dict(repository_guidance=guidance, changes=batch,
+                           previous={k: v for k, v in previous.items() if v["path"] in paths}))
+    def fits(file):
+        return len(serialize(payload([file]))) <= LIMIT
+
+    batch = []
+    for file in files:
+        file = numbered(file)
+        if not fits(file):
+            file["partial_file"] = True
+        parts = list(fragments(file, fits))
+        check(parts and set().union(*(locations(p) for p in parts)) == locations(file), "Lost diff lines")
+        for part in parts:
+            if batch and len(serialize(payload(batch + [part]))) > TARGET:
+                yield payload(batch)
+                batch = []
+            check(fits(part), "Oversized review request")
+            batch.append(part)
+    if batch:
+        yield payload(batch)

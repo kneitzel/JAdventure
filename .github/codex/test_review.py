@@ -1,0 +1,278 @@
+"""Offline regression checks for the trusted Sol workflow. No secrets or model calls."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.error
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coverage_plan as plan
+import review
+
+
+def right_lines(file):
+    return {line for side, line in plan.locations(file) if side == "RIGHT"}
+
+
+def example(lines=4):
+    return dict(filename="A.java", status="A", binary=False, additions=lines, deletions=0,
+                patch=f"@@ -0,0 +1,{lines} @@\n" + "+Übung\n" * lines)
+
+
+class CoverageTest(unittest.TestCase):
+    def test_isolated_git(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            def run(*args):
+                return subprocess.check_output(["git", "-c", "user.email=check@example.invalid",
+                    "-c", "user.name=Check", "-c", "core.hooksPath=/dev/null", *args], cwd=root)
+            run("init", "-q")
+            (root / "type").write_text("foo\nbar\n")
+            (root / "mixed").write_bytes(b"foo\x00bar")
+            (root / "old").write_text("one\ntwo\n")
+            (root / "old name").write_text("rename")
+            run("add", ".")
+            run("commit", "-qm", "base")
+            self.assertEqual(plan.read_diff(work, "HEAD", "HEAD"), [])
+            (root / "type").unlink()
+            (root / "type").symlink_to("q")
+            (root / "mixed").unlink()
+            (root / "mixed").symlink_to("q")
+            (root / "old").unlink()
+            (root / "old name").rename(root / "new name")
+            (root / "binary").write_bytes(b"\x00\x01\x02")
+            (root / "big").write_text("text\n" * 3274)
+            (root / "link").symlink_to("never-read")
+            run("add", ".")
+            run("commit", "-qm", "proposal")
+            files = {f["filename"]: f for f in plan.read_diff(work, "HEAD^", "HEAD")}
+            self.assertEqual(len(files), 7)
+            self.assertTrue(files["mixed"]["binary"])
+            self.assertEqual(right_lines(files["mixed"]), {1})
+            self.assertEqual(files["type"]["deletions"], 2)
+            self.assertEqual(right_lines(files["type"]), {1})
+            self.assertEqual(files["old"]["deletions"], 2)
+            self.assertEqual(files["new name"]["previous_filename"], "old name")
+            self.assertTrue(files["binary"]["binary"])
+            self.assertEqual(right_lines(files["big"]), set(range(1, 3275)))
+            self.assertIn("+never-read", files["link"]["patch"])
+
+    def test_attributes_from_trusted_base(self):
+        with tempfile.TemporaryDirectory() as work:
+            def run(*args):
+                subprocess.run(["git", "-c", "user.email=check@example.invalid", "-c", "user.name=Check",
+                                "-c", "core.hooksPath=/dev/null", *args], cwd=work, check=True)
+            run("init", "-q")
+            attr = Path(work) / ".gitattributes"
+            attr.write_text("asset -diff\nsource diff\n")
+            run("add", ".")
+            run("commit", "-qm", "base")
+            attr.write_text("asset diff\nsource -diff\n")
+            (Path(work) / "asset").write_text("binary by declaration")
+            (Path(work) / "source").write_bytes(b"abc\0def")
+            run("add", ".")
+            run("commit", "-qm", "proposal")
+            run("clone", "--bare", "-q", ".", "test.git")
+            files = {f["filename"]: f for f in plan.read_diff(Path(work)/"test.git", "HEAD^", "HEAD")}
+            self.assertTrue(files["asset"]["binary"])
+            self.assertEqual(right_lines(files["source"]), {1})
+
+    def test_large_utf8_patch(self):
+        file = example(98000)
+        parts = list(plan.requests([file], {}, "guide"))
+        self.assertGreater(len(parts), 2)
+        self.assertTrue(all(len(p.encode()) <= plan.LIMIT for p in parts))
+        slices = [c for p in parts for c in json.loads(p)["changes"]]
+        self.assertEqual([r for f in slices for r in f["patch"].splitlines() if r.startswith("+")],
+                         [f"+{i}|Übung" for i in range(1, 98001)])
+        self.assertEqual(sum(f["additions"] for f in slices), 98000)
+
+    def test_final_http_body(self):
+        file = dict(example(2), patch="@@ -0,0 +1,2 @@\n" + ("+" + '\\"' * 36000 + "\n") * 2)
+        parts = list(plan.requests([file], {}, "guide", review.request_body))
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(all(len(review.request_body(p)) <= plan.LIMIT for p in parts))
+
+    def test_oversized_context(self):
+        file = dict(example(2), deletions=1,
+                    patch="@@ -12,2 +12,3 @@\n+one\n " + "x" * plan.LIMIT + "\n-old\n+new\n")
+        chunks = [c for p in plan.requests([file], {}, "", review.request_body)
+                  for c in json.loads(p)["changes"]]
+        self.assertEqual(set().union(*(plan.locations(c) for c in chunks)),
+                         {("RIGHT", 12), ("LEFT", 13), ("RIGHT", 14)})
+        self.assertTrue(all("xxx" not in c["patch"] for c in chunks))
+
+    def test_exact_byte_limit(self):
+        file = dict(example(1), filename="ä" * 100, patch="@@ -0,0 +1 @@\n+x\n")
+        used = len(next(plan.requests([file], {}, "")).encode())
+        file["patch"] = file["patch"].replace("x", "x" * (plan.LIMIT - used + 1))
+        self.assertEqual(len(next(plan.requests([file], {}, "")).encode()), plan.LIMIT)
+
+    def test_split_at_exact_limit(self):
+        marker = "\\ No newline at end of file\n"
+        single = dict(example(1), partial_file=True, patch="@@ -0,0 +2,1 @@\n+x\n" + marker)
+        used = len(next(plan.requests([single], {}, "")).encode())
+        line = "x" * (plan.LIMIT - used + 1)
+        file = dict(example(2), patch="@@ -0,0 +1,2 @@\n+preceding text long enough to force a split\n+" + line + "\n" + marker)
+        parts = list(plan.requests([file], {}, ""))
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(len(parts[1].encode()), plan.LIMIT)
+        self.assertTrue(json.loads(parts[1])["changes"][0]["patch"].endswith(marker))
+        with self.assertRaises(ValueError):
+            list(plan.requests([file], {}, "x"))
+
+    def test_offsets_and_history(self):
+        file = dict(example(2), deletions=1,
+                    patch="@@ -2,2 +2,2 @@\n context\n-old\n+new\n@@ -30,0 +31 @@\n+last\n")
+        old = {"yes": {"path": "A.java"}, "no": {"path": "B.java"}}
+        with patch.object(plan, "TARGET", 1):
+            # Directly exercise splitting at hunk boundaries with long preceding context.
+            large = dict(file, patch=file["patch"].replace(" context", " " + "x" * 350))
+            pieces = list(plan.fragments(large, lambda f: len(plan.encode(f).encode()) <= 600))
+            self.assertEqual(set().union(*(right_lines(f) for f in pieces)), {3, 31})
+            request = json.loads(next(plan.requests([file], old, "guide")))
+            self.assertEqual(set(request["previous"]), {"yes"})
+            self.assertIn("+31|last", request["changes"][0]["patch"])
+
+    def test_no_truncation(self):
+        with self.assertRaises(ValueError):
+            right_lines(dict(example(), deletions=1))
+        with self.assertRaises(ValueError):
+            list(plan.requests([example()], {}, "g" * plan.LIMIT))
+        with self.assertRaises(ValueError):
+            list(plan.requests([dict(example(1), patch="@@ -0,0 +1 @@\n+" + "a" * plan.LIMIT + "\n")], {}, ""))
+
+
+class WorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.files = [example()]
+        self.finding = dict(side="RIGHT", path="A.java", line=3, key="leak", message="Avoid @mentions")
+        self.part = dict(complete=True, findings=[self.finding], fixed=[])
+        self.report = dict(head="a"*40, base="b"*40, digest=plan.digest(self.files),
+                           results=[self.part, self.part], count=2)
+        scope = patch.multiple(review, NUMBER=7, HEAD=self.report["head"])
+        scope.start()
+        self.addCleanup(scope.stop)
+
+    def values(self):
+        return {f"REPORT_{i}": value for i, value in enumerate(review.pack(self.report))}
+
+    def test_empty_plan(self):
+        pr = dict(base={"sha":"b"*40}, changed_files=0)
+        with tempfile.TemporaryDirectory() as work, patch.object(review, "HERE", Path(work)), \
+             patch.object(review, "current", return_value=pr), patch.object(plan, "load", return_value=[]), \
+             patch.object(review, "threads", return_value={}), patch.object(review, "api") as api, \
+             patch.object(review, "analyze_part") as model, patch.dict(os.environ, GITHUB_EVENT_NAME="test"):
+            review.prepare()
+            self.report = review.analyze()
+            model.assert_not_called()
+            with patch.dict(os.environ, self.values()):
+                review.publish()
+                self.assertIn("No changes", api.call_args.args[1]["body"])
+                with self.assertRaises(ValueError):
+                    review.unpack(self.files, pr["base"]["sha"])
+
+    def test_roundtrip(self):
+        with patch.dict(os.environ, self.values()):
+            report = review.unpack(self.files, self.report["base"])
+            notes = review.comments(report, {}, self.files)
+            self.assertEqual(len(notes), 1)
+            self.assertNotIn("@", notes[0]["body"])
+            with self.assertRaises(ValueError):
+                review.unpack([example(5)], self.report["base"])
+            with self.assertRaises(ValueError):
+                review.unpack(self.files, "c"*40)
+
+    def test_partial_and_outdated(self):
+        self.report["count"] = 3
+        with patch.dict(os.environ, self.values()), self.assertRaises(ValueError):
+            review.unpack(self.files, self.report["base"])
+        with patch.object(review, "api", return_value={"state":"open", "head":{"sha":"c"*40}}):
+            with self.assertRaises(ValueError):
+                review.current()
+
+    def test_failure_does_not_publish_success(self):
+        self.part["complete"] = False
+        with patch.dict(os.environ, {**self.values(), "OUTCOME":"success"}), \
+             patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
+             patch.object(review, "changes", return_value=self.files), \
+             patch.object(review, "status") as status, patch.object(review, "api") as api:
+            with self.assertRaises(ValueError):
+                review.main("publish")
+            status.assert_called_once_with("failure")
+            api.assert_not_called()
+
+    def test_removed_guard(self):
+        file = dict(example(0), status="D", deletions=1, patch="@@ -3 +2,0 @@\n-guard()\n")
+        self.finding["side"] = "LEFT"
+        self.assertIn("-3|guard()", plan.numbered(file)["patch"])
+        self.assertEqual(review.comments(self.part, {}, [file])[0]["side"], "LEFT")
+        self.finding["side"] = "RIGHT"
+        with self.assertRaises(ValueError):
+            review.comments(self.part, {}, [file])
+
+    def test_retry_invalid_finding(self):
+        for bad in (None, [], dict(self.finding, message=None), dict(self.finding, key=1)):
+            with self.assertRaises(ValueError):
+                review.validate(json.dumps(dict(self.part, findings=[bad])))
+        responses = iter([dict(self.part, findings=[dict(self.finding, key=1)]), self.part])
+        request = next(plan.requests(self.files, {}, ""))
+        with patch.object(review, "analyze_part", side_effect=lambda _: review.validate(json.dumps(next(responses)))), \
+             patch.object(review.time, "sleep") as sleep:
+            self.assertEqual(review.review_part((1, request)), self.part)
+            sleep.assert_called_once()
+
+    def test_retry_escaped_surrogate(self):
+        responses = iter([dict(self.part, findings=[dict(self.finding, message="\ud800")]), self.part])
+        request = next(plan.requests(self.files, {}, ""))
+        with patch.object(review, "analyze_part", side_effect=lambda _: review.validate(json.dumps(next(responses)))), \
+             patch.object(review.time, "sleep") as sleep:
+            self.assertEqual(review.review_part((1, request)), self.part)
+            sleep.assert_called_once()
+
+    def test_invalid_duplicate_location(self):
+        for invalid in (dict(self.finding, line=77), dict(self.finding, side="LEFT")):
+            with self.assertRaises(ValueError):
+                review.comments(dict(findings=[self.finding, invalid]), {}, self.files)
+
+    def test_wrong_line(self):
+        self.finding["line"] = 8
+        with self.assertRaises(ValueError):
+            review.comments(self.part, {}, self.files)
+
+    def test_fallback_body_budget(self):
+        findings = [dict(self.finding, message="!" * 2000, path="ü"*240, key=f"issue-{i}") for i in range(15)]
+        notes = review.comments(dict(findings=findings), {}, [dict(example(), filename="ü"*240)])
+        bodies = list(review.fallback_bodies(notes))
+        self.assertGreater(len(bodies), 1)
+        self.assertTrue(all(len(body.encode()) <= 60000 for body in bodies))
+        self.assertEqual(sum(body.count("RIGHT ") for body in bodies), 15)
+
+    def test_fallback_deduplication(self):
+        notes = review.comments(self.part, {}, self.files)
+        body = next(review.fallback_bodies(notes))
+        other = dict(notes[0], path="other.java")
+        other_body = next(review.fallback_bodies([other]))
+        page = [dict(body=other_body, user=dict(login="contributor"))] * 100
+        last = [dict(body=body, user=dict(login="github-actions[bot]"))]
+        with patch.object(review, "api", side_effect=[page, last]):
+            self.assertEqual(review.unpublished(notes + [other]), [other])
+
+    def test_publish_unavailable_inline(self):
+        self.files[0]["filename"] = self.finding["path"] = "Dörfer/a `` b.java"
+        self.report["digest"] = plan.digest(self.files)
+        with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
+             patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
+             patch.object(review, "changes", return_value=self.files), \
+             patch.object(review, "api", side_effect=[[], urllib.error.HTTPError("",422,"",{},None), {}, {}]) as api:
+            review.publish()
+            self.assertIn('```"Dörfer/a `` b.java":3```', api.call_args_list[2].args[1]["body"])
+            self.assertIn("2 parts", api.call_args.args[1]["body"])
+
+
+if __name__ == "__main__":
+    unittest.main()
