@@ -132,7 +132,7 @@ def prepare():
         guidance = ""
         if instructions.is_file() and not instructions.is_symlink():
             guidance = instructions.read_text(encoding="utf-8")[:8000]
-        parts = list(plan.requests(files, threads(), guidance))
+        parts = list(plan.requests(files, threads(), guidance)) if files else []
         require(current()["base"]["sha"] == pr["base"]["sha"], "Base moved during preparation")
         manifest = dict(base=pr["base"]["sha"], head=HEAD, digest=plan.digest(files), parts=parts)
         print(f"Prepared {len(files)} files in {len(parts)} parts")
@@ -223,7 +223,8 @@ def review_part(pair):
 def analyze():
     manifest = json.loads((HERE / "requests.json").read_text(encoding="utf-8"))
     parts = manifest.pop("parts")
-    require(parts and all(len(p.encode()) <= plan.LIMIT for p in parts), "Invalid review plan")
+    require(parts or (NUMBER and manifest["digest"] == plan.digest([])), "Missing review plan")
+    require(all(len(p.encode()) <= plan.LIMIT for p in parts), "Invalid review plan")
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(review_part, enumerate(parts, 1)))
     return dict(manifest, count=len(parts), results=results)
@@ -242,7 +243,8 @@ def unpack(files, base):
     require(report["head"] == HEAD and report["base"] == base
             and report["digest"] == plan.digest(files), "Review does not match the current diff")
     count = report["count"]
-    require(count > 0 and len(report["results"]) == count, "Missing review parts")
+    require(type(count) is int and count >= 0 and bool(count) == bool(files)
+            and len(report["results"]) == count, "Missing review parts")
     findings, fixed = [], set()
     for part in report["results"]:
         result = validate(plan.encode(part))
@@ -282,6 +284,8 @@ def publish():
     body = (f"[Sol review]({RUN}) · `{MODEL}` · `{HEAD}`\n\n"
             f"Reviewed {len(files)} files in {report['count']} parts. "
             f"{len(notes)} new finding(s). Binary contents excluded ({sum(f['binary'] for f in files)}).")
+    if not files:
+        body += " No changes relative to the merge base. No model request needed."
     if candidates:
         body += "\n\nPossible fixes. Please verify and resolve any remaining open discussions:\n"
         links = [old["url"] for old in candidates.values()]

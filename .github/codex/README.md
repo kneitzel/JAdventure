@@ -56,3 +56,8 @@ line or history above the request budget, or a compressed report above
 400,000 base64 characters stops the run. Reduce the change if it hits these
 limits. If either revision moved, rerun with the current head. Keep manual
 review separate from the automated completion status.
+
+A file type change can have separate removal and addition patches for one
+path. Both text sides are included. An empty PR produces a zero-part summary
+without a model call only if the Git file list, counts, patch and GitHub
+changed-file count all agree that there are no changes.

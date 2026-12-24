@@ -27,10 +27,17 @@ class CoverageTest(unittest.TestCase):
                 return subprocess.check_output(["git", "-c", "user.email=check@example.invalid",
                     "-c", "user.name=Check", "-c", "core.hooksPath=/dev/null", *args], cwd=root)
             run("init", "-q")
+            (root / "type").write_text("foo\nbar\n")
+            (root / "mixed").write_bytes(b"foo\x00bar")
             (root / "old").write_text("one\ntwo\n")
             (root / "old name").write_text("rename")
             run("add", ".")
             run("commit", "-qm", "base")
+            self.assertEqual(plan.read_diff(work, "HEAD", "HEAD"), [])
+            (root / "type").unlink()
+            (root / "type").symlink_to("q")
+            (root / "mixed").unlink()
+            (root / "mixed").symlink_to("q")
             (root / "old").unlink()
             (root / "old name").rename(root / "new name")
             (root / "binary").write_bytes(b"\x00\x01\x02")
@@ -39,7 +46,11 @@ class CoverageTest(unittest.TestCase):
             run("add", ".")
             run("commit", "-qm", "proposal")
             files = {f["filename"]: f for f in plan.read_diff(work, "HEAD^", "HEAD")}
-            self.assertEqual(len(files), 5)
+            self.assertEqual(len(files), 7)
+            self.assertTrue(files["mixed"]["binary"])
+            self.assertEqual(plan.added_lines(files["mixed"]), {1})
+            self.assertEqual(files["type"]["deletions"], 2)
+            self.assertEqual(plan.added_lines(files["type"]), {1})
             self.assertEqual(files["old"]["deletions"], 2)
             self.assertEqual(files["new name"]["previous_filename"], "old name")
             self.assertTrue(files["binary"]["binary"])
@@ -91,6 +102,21 @@ class WorkflowTest(unittest.TestCase):
 
     def values(self):
         return {f"REPORT_{i}": value for i, value in enumerate(review.pack(self.report))}
+
+    def test_empty_plan(self):
+        pr = dict(base={"sha":"b"*40}, changed_files=0)
+        with tempfile.TemporaryDirectory() as work, patch.object(review, "HERE", Path(work)), \
+             patch.object(review, "current", return_value=pr), patch.object(plan, "load", return_value=[]), \
+             patch.object(review, "threads", return_value={}), patch.object(review, "api") as api, \
+             patch.object(review, "analyze_part") as model, patch.dict(os.environ, GITHUB_EVENT_NAME="test"):
+            review.prepare()
+            self.report = review.analyze()
+            model.assert_not_called()
+            with patch.dict(os.environ, self.values()):
+                review.publish()
+                self.assertIn("No changes", api.call_args.args[1]["body"])
+                with self.assertRaises(ValueError):
+                    review.unpack(self.files, pr["base"]["sha"])
 
     def test_roundtrip(self):
         with patch.dict(os.environ, self.values()):

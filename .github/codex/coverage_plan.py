@@ -54,13 +54,15 @@ def read_diff(directory, base, head):
             "--ignore-submodules=none", merge_base, head, "--")
     def diff(*options):
         return git(directory, "diff", *options, *args).decode("utf-8")
-    stats = iter(diff("--numstat", "-z").rstrip("\0").split("\0"))
-    names = iter(diff("--name-status", "-z").rstrip("\0").split("\0"))
-    sections = re.split(r"^diff --git ", diff("--patch"), flags=re.M)
-    check(not sections[0] and len(sections) > 1, "Missing Git patch")
+    counts, statuses, patch_text = diff("--numstat", "-z"), diff("--name-status", "-z"), diff("--patch")
+    if not (counts or statuses or patch_text):
+        return []
+    check(counts and statuses and patch_text.startswith("diff --git "), "Incomplete Git outputs")
+    stats = iter(counts.rstrip("\0").split("\0"))
+    sections = iter(re.split(r"^diff --git ", patch_text, flags=re.M)[1:])
+    names = iter(statuses.rstrip("\0").split("\0"))
     files = []
-    for section in sections[1:]:
-        kind = next(names)
+    for kind in names:
         previous = next(names) if kind.startswith("R") else None
         name = next(names)
         plus, minus, path = next(stats).split("\t", 2)
@@ -68,18 +70,33 @@ def read_diff(directory, base, head):
             check(not path and previous == next(stats), "Rename mismatch")
             path = next(stats)
         check(path == name, "Inconsistent Git file order")
-        start = re.search(r"^@@ ", section, re.M)
-        patch = section[start.start():] if start else ""
-        header = section[:start.start()] if start else section
+        # A type change has one path record but separate deletion and creation patches.
+        headers, hunks = [], []
+        for _ in range(2 if kind == "T" else 1):
+            section = next(sections, None)
+            check(section is not None, "Missing Git patch section")
+            start = re.search(r"^@@ ", section, re.M)
+            if start:
+                hunks.append(section[start.start():])
+                section = section[:start.start()]
+            headers.append(section.split("\n", 1)[1])
         binary = plus == minus == "-"
-        file = dict(filename=name, status=kind, patch=patch, binary=binary,
-                    additions=0 if binary else int(plus), deletions=0 if binary else int(minus),
-                    metadata=header.split("\n", 1)[1])
+        # For a type change numstat compares the two blobs to each other (or
+        # reports binary). Git emits a full removal and addition instead.
+        if kind == "T":
+            spans = [HUNK.match(h) for h in hunks]
+            minus = sum(int(span[2] or 1) for span in spans)
+            plus = sum(int(span[4] or 1) for span in spans)
+        elif binary:
+            plus = minus = 0
+        file = dict(filename=name, status=kind, patch="".join(hunks), binary=binary,
+                    additions=int(plus), deletions=int(minus),
+                    metadata="".join(headers))
         if previous is not None:
             file["previous_filename"] = previous
         added_lines(file)
         files.append(file)
-    check(next(names, None) is None and next(stats, None) is None, "Missing file section")
+    check(next(sections, None) is None and next(stats, None) is None, "Unpaired Git output")
     return files
 
 
