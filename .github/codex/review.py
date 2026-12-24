@@ -174,11 +174,14 @@ def analyze_part(part):
             result = json.load(response)
     except urllib.error.HTTPError as error:
         if error.code == 429 or 500 <= error.code < 600:
+            error.close()
             raise
         try:
             code = json.load(error).get("error", {}).get("code")
         except (ValueError, AttributeError):
             code = None
+        finally:
+            error.close()
         if not isinstance(code, str) or not re.fullmatch("[a-z_]{1,60}", code):
             code = "check project, model access and limits"
         raise RuntimeError(f"OpenAI HTTP {error.code} ({code})") from None
@@ -192,17 +195,19 @@ def analyze_part(part):
 
 
 def validate(raw):
-    require(0 < len(raw.encode()) <= 60000, "Missing or oversized review")
+    require(isinstance(raw, str) and 0 < len(raw.encode()) <= 60000, "Missing or oversized review")
     report = json.loads(raw)
-    require(set(report) == {"complete", "findings", "fixed"} and report["complete"] is True,
+    require(isinstance(report, dict) and set(report) == {"complete", "findings", "fixed"} and report["complete"] is True,
             "Incomplete review")
     findings, fixed = report["findings"], report["fixed"]
     require(isinstance(findings, list) and len(findings) <= 15 and isinstance(fixed, list)
             and all(isinstance(t, str) for t in fixed), "Invalid review result")
     for item in findings:
-        require(set(item) == set(FIELDS) and type(item["line"]) is int and item["line"] > 0
-                and item["side"] in ("LEFT", "RIGHT") and isinstance(item["path"], str) and re.fullmatch("[a-z0-9-]{1,80}", item["key"])
-                and 0 < len(item["message"].strip()) <= 2000, "Invalid finding")
+        require(isinstance(item, dict) and set(item) == set(FIELDS)
+                and all(isinstance(item[k], str) for k in ("side", "path", "key", "message"))
+                and type(item["line"]) is int and item["line"] > 0
+                and item["side"] in ("LEFT", "RIGHT") and re.fullmatch("[a-z0-9-]{1,80}", item["key"])
+                and item["message"].strip() and len(item["message"]) <= 2000, "Invalid finding")
     if not NUMBER:
         require(not findings and not fixed, "Unexpected smoke result")
     return report
@@ -224,7 +229,7 @@ def review_part(pair):
                 result["fixed"] = [t for t in result["fixed"] if previous[t]["path"] in complete_paths]
             print(f"Completed part {index}", flush=True)
             return result
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             if attempt == 3:
                 raise RuntimeError(f"Failed review part {index}") from error
             time.sleep((10, 30, 65)[attempt])
@@ -355,6 +360,7 @@ def publish():
             api(PULL + "/reviews", dict(commit_id=HEAD, event="COMMENT", comments=group,
                                        body=f"[Sol findings]({RUN}) · `{HEAD}`"))
         except urllib.error.HTTPError as error:
+            error.close()
             if error.code != 422:
                 raise
             # GitHub can refuse inline locations in files omitted from the web diff.

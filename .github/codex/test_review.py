@@ -195,6 +195,17 @@ class WorkflowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.comments(self.part, {}, [file])
 
+    def test_retry_invalid_finding(self):
+        for bad in (None, [], dict(self.finding, message=None), dict(self.finding, key=1)):
+            with self.assertRaises(ValueError):
+                review.validate(json.dumps(dict(self.part, findings=[bad])))
+        responses = iter([dict(self.part, findings=[dict(self.finding, key=1)]), self.part])
+        request = next(plan.requests(self.files, {}, ""))
+        with patch.object(review, "analyze_part", side_effect=lambda _: review.validate(json.dumps(next(responses)))), \
+             patch.object(review.time, "sleep") as sleep:
+            self.assertEqual(review.review_part((1, request)), self.part)
+            sleep.assert_called_once()
+
     def test_invalid_duplicate_location(self):
         for invalid in (dict(self.finding, line=77), dict(self.finding, side="LEFT")):
             with self.assertRaises(ValueError):

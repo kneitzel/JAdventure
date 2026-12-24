@@ -108,7 +108,7 @@ This repository check is separate from the gameplay rules and assumptions. In Ac
 
 Check [Build and verify](../.github/workflows/build.yml) on each PR into `main`. On Linux verify both guides, the input checksums and the rights checker tests. On macOS ARM64 verify the Maven build, unit and server integration tests, packaged dependencies and notices. Expect **CI Quality Gate** to pass only when both jobs succeed. Update the branch if `main` advances. A new push replaces the previous PR run. No game packages are published. The GUI checks above remain separate.
 
-SOL-1. From the project root run `python3 -IB .github/codex/test_review.py`. Check a PR larger than 500,000 bytes including a file with no GitHub patch. Compare the locally computed Git diff with the list of reviewed files, the part count and the commit in the final review. Look for individual findings in the earlier review groups. When GitHub rejects inline positions, check the review text for file and line. An incomplete part, a changed commit or a failed publication must prevent success.
+SOL-1. From the project root run `python3 -IB .github/codex/test_review.py`. Check a PR larger than 500,000 bytes including a file with no GitHub patch. Compare the file count from `git diff --shortstat BASE...HEAD` with the count in the final review. Substitute the two commit IDs. Check the head ID and compare the part count with the preparation log and the completed parts. Look for individual findings in the earlier review groups. When GitHub rejects inline positions, check the review text for file and line. An incomplete part, a changed commit or a failed publication must prevent success.
 
 ## Record your review
 
