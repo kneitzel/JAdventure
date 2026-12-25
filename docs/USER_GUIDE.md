@@ -206,7 +206,7 @@ Death and disconnection preserve an earned share. Permanently deleting the chara
 
 **Loot rights.** Beute gesperrt identifies an enemy already claimed by others. You may help. To earn rewards, contribute effectively during an eligible attempt. Mere presence does not qualify. Death and disconnection retain your contribution.
 
-**Beute.** Open Beute to check your minimum grade, purse, claims and last rewards. Choose Keine Ausrüstung to decline equipment only. A change affects future decisions. Select one item or choose Alles nehmen for up to ten claims at once. Repeat if more remain. The reminder survives automatic refreshes until you collect again or the list is empty. Check the list after collecting a single item. Enable automatic collection and keep the tool open, docked or floating. It can run in a background tab while attached to a scene and no other collection request is pending. Check the deadline in UTC. The final day carries a warning.
+**Beute.** Open Beute to check your minimum grade, purse, claims and last rewards. Choose Keine Ausrüstung to decline equipment only. A change affects future decisions. Select one item or choose Alles nehmen for up to ten claims at once. Repeat if more remain. Automatic refreshes preserve the reminder while claims remain. The next successful collection updates it. An empty list clears it. Check the list after collecting a single item. Enable automatic collection and keep the tool open, docked or floating. It can run in a background tab while attached to a scene and no other collection request is pending. Check the deadline in UTC. The final day carries a warning.
 
 ### Smith and trading
 
