@@ -2,7 +2,6 @@
 """Exercise the packaged JavaFX account screen using only disposable stores."""
 import os
 from pathlib import Path
-import pty
 import re
 import secrets
 import select
@@ -12,7 +11,7 @@ import subprocess
 import time
 import sys
 import threading
-from test_processes import stop_all, disposable_profile, require_fresh_cluster
+from test_processes import stop_all, disposable_profile, require_fresh_cluster, terminal_process, drain_terminal
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -25,10 +24,8 @@ def free_port():
 
 
 def start(settings, jar='server/target/quarkus-app/quarkus-run.jar'):
-    master, slave = pty.openpty()
-    process = subprocess.Popen(['java', '-Dquarkus.console.color=false', '-Dquarkus.http.port=' + port,
-                                '-jar', jar],
-                               env=settings, stdin=slave, stdout=slave, stderr=slave)
+    command = ['java', '-Dquarkus.console.color=false', '-Dquarkus.http.port=' + port, '-jar', jar]
+    process, master = terminal_process(command, settings)
     try:
         output = b''
         until = time.monotonic() + 30
@@ -37,23 +34,11 @@ def start(settings, jar='server/target/quarkus-app/quarkus-run.jar'):
                 raise RuntimeError('Test server did not start')
             if select.select([master], [], [], .25)[0]:
                 output = (output + os.read(master, 8192))[-131072:]
-        def drain(fd):
-            """Discard server output until the packaged process closes its own terminal."""
-            try:
-                while os.read(fd, 16384):
-                    pass
-            except OSError:
-                pass
-            finally:
-                os.close(fd)
-
-        threading.Thread(target=drain, args=(os.dup(master),), daemon=True).start()
+        drain_terminal(master)
         return process, master, re.findall(rb'Einmalpasswort: (\S+)', output)
     except BaseException:
         stop_all(process, terminal=master)
         raise
-    finally:
-        os.close(slave)
 
 
 def run(mode, name, password, replacement):

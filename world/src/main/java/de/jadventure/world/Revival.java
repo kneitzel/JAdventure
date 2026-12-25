@@ -142,7 +142,7 @@ public final class Revival {
         if (phase!=Phase.DEAD) return List.of();
         offers.values().removeIf(o->o.until<=now);
         var choices=new java.util.ArrayList<Offer>();
-        if (now>=ready && !locked) choices.add(new Offer(saved.death,"Rückkehr zum Levelstart",origin,Long.MAX_VALUE,Route.POINT));
+        if (now>=ready && !locked && !fighting) choices.add(new Offer(saved.death,"Rückkehr zum Levelstart",origin,Long.MAX_VALUE,Route.POINT));
         for (var o:offers.values()) if (!(locked || fighting) || o.route==Route.COMBAT || o.route==Route.RECALL) choices.add(o);
         return List.copyOf(choices);
     }

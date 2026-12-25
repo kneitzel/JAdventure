@@ -230,7 +230,7 @@ JADV-37–39, A-18. P12 durchführen. Die zwei gleichzeitigen Initialisierungen 
 
 ### P14 Sitzungen
 
-JADV-40. `./mvnw -pl server -am test` ausführen. SessionsTest erwartet genau einen Übernahmegewinner, Wiederaufnahme bei 29.999 ms, Freigabe bei 30.000 ms und sofortigen Entzug bei Abmeldung oder Sperre. Rückrufe vertreten die Spielfiguren.
+JADV-40. `./mvnw -pl server -am test` ausführen. SessionsTest erwartet genau einen Übernahmegewinner, Wiederaufnahme bei 29.999 ms, Freigabe bei 30.000 ms und sofortigen Entzug bei Abmeldung oder Sperre. Rückrufe vertreten die Spielfiguren. SessionsTest.admissionFailure, handoffFailure und mandatoryTakeover ausführen. Einen Ausbildungs- oder Figurenabruf unterbrechen und mit der ursprünglichen Sitzung wiederholen. Eine einzige Figur und das Pflichtformular zum Passwortwechsel prüfen.
 
 ### P15 Browser
 
@@ -556,11 +556,11 @@ JADV-97, A-67. Kontoprüfung im App-Image mit zwei Profilen starten. Block und E
 
 ### P94 Tod und Wiederkehr
 
-JADV-98, A-68. scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest ausführen. Zwei Kampfangebote gleichzeitig annehmen, Gewinner wiederholen und nach zweitem Tod ablehnen. Pool freigeben, anmelden und halbes Leben, Ort und zweimaligen Verschleiß prüfen. Verzögerten Giftsieg, gleichzeitige Heilung, Frist und Schwäche bestätigen. PriestTest.departedDuringRecovery. Nach verspäteter Bestätigung bleibt eine ausgeschiedene Figur außerhalb des Ortsindex. Der Gruppenrückruf ist verbraucht.
+JADV-98, A-68. scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest ausführen. Zwei Kampfangebote gleichzeitig annehmen, Gewinner wiederholen und nach zweitem Tod ablehnen. Pool freigeben, anmelden und halbes Leben, Ort und zweimaligen Verschleiß prüfen. Verzögerten Giftsieg, gleichzeitige Heilung, Frist und Schwäche bestätigen. PriestTest.departedDuringRecovery. Nach verspäteter Bestätigung bleibt eine ausgeschiedene Figur außerhalb des Ortsindex. Der Gruppenrückruf ist verbraucht. SettlementTest.choices schließt nach zehn Sekunden den Startpunkt aus, solange nur die Kampfuhr noch läuft.
 
 ### P95 Beiträge und Beuterecht
 
-JADV-99, A-69. scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest ausführen. Schritt 19 und 20, toten Heiler, wiederholte Mitgliedschaft, Ausschluss, Zuschauer, Flucht und ausdrücklichen Weltboss prüfen. Nach Rücksetzung des vorigen Angriffs den Drachen besiegen. Beleg des alten Versuchs ablehnen. Einen von fünf Beteiligten vor der Buchung löschen. Gefallene und getrennte Figuren behalten. 101 Kupfer für vier Empfänger buchen und nach Neustart ohne zweite Auszahlung wiederholen. Zwei Transaktionen zum selben Sieg gleichzeitig starten. Beide Belege vergleichen und Guthaben nach Neustart prüfen.
+JADV-99, A-69. scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest ausführen. Schritt 19 und 20, toten Heiler, wiederholte Mitgliedschaft, Ausschluss, Zuschauer, Flucht und ausdrücklichen Weltboss prüfen. Nach Rücksetzung des vorigen Angriffs den Drachen besiegen. Beleg des alten Versuchs ablehnen. Einen von fünf Beteiligten vor der Buchung löschen. Gefallene und getrennte Figuren behalten. 101 Kupfer für vier Empfänger buchen und nach Neustart ohne zweite Auszahlung wiederholen. Zwei Transaktionen zum selben Sieg gleichzeitig starten. Beide Belege vergleichen und Guthaben nach Neustart prüfen. Zusätzlich `./mvnw -pl world -am -Dtest=ContributionTest -Dsurefire.failIfNoSpecifiedTests=false test` ausführen. Je Klasse einen feindlichen Beitrag pro wirksamer Provokation und eine Meldung nach vorheriger Heilung erwarten.
 
 ### P96 Persönlicher Aufstieg
 
@@ -580,7 +580,7 @@ JADV-103, A-73. scripts/check-database --roleplay GearTest,SessionsTest und Kont
 
 ### P100 Krieger im Kampf
 
-JADV-104, A-74. WarriorTest mit Kampf und Abrechnung sowie nach dem Packen python3 -B scripts/check-accounts.py --classes ausführen. Jeden Meilenstein direkt davor und auf der Grenze vergleichen. 11 von 22 für 50 von 100 zahlen. Frühes Heben, Haltungswechsel, doppelte Aktionen, ungültige Referenz, Trefferschwall über die Sekundengrenze und Drachenangriff bei beiden Schutzarten prüfen. Zusätzlich prüfen mit WarriorTest.dualStrikeAndRespawn. Doppelschlag erfordert zwei unterschiedliche einsatzfähige Waffen, eine je Hand.
+JADV-104, A-74. WarriorTest mit Kampf und Abrechnung sowie nach dem Packen python3 -B scripts/check-accounts.py --classes ausführen. Jeden Meilenstein direkt davor und auf der Grenze vergleichen. 11 von 22 für 50 von 100 zahlen. Frühes Heben, Haltungswechsel, doppelte Aktionen, ungültige Referenz, Trefferschwall über die Sekundengrenze und Drachenangriff bei beiden Schutzarten prüfen. Zusätzlich prüfen mit WarriorTest.dualStrikeAndRespawn. Doppelschlag erfordert zwei unterschiedliche einsatzfähige Waffen, eine je Hand. WarriorTest.dualStrikeAndRespawn prüft zuerst den Schwertbereich 18–26 und dann den Dolchbereich 6–10.
 
 ### P101 Schulen des Magiers
 
@@ -588,7 +588,7 @@ JADV-105, A-75. MageTest und SpellsTest sowie python3 -B scripts/check-accounts.
 
 ### P102 Priester und Rückruf
 
-JADV-106, A-76. PriestTest, SettlementTest und EffectsTest ausführen, anschließend python3 -B scripts/check-accounts.py --classes im gepackten Client. Sechs Schritte für 48, Erneuerung durch zwei Priester, Überheilung, ungenutzten Schutz, Reinigung ohne Verlust eines positiven Effekts, gleichzeitigen Rückruf, Ablehnung, Abbruch vor Speicherung und Zurücksetzen bei gesperrtem Boss prüfen. Zusätzlich prüfen mit PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Jeden Heilkreisimpuls vom festen Mittelpunkt aus prüfen und die aktuelle Gruppe berücksichtigen. Bei unklarer Bestätigung vor dem nächsten Rückruf die gespeicherte Angebotskennung prüfen.
+JADV-106, A-76. PriestTest, SettlementTest und EffectsTest ausführen, anschließend python3 -B scripts/check-accounts.py --classes im gepackten Client. Sechs Schritte für 48, Erneuerung durch zwei Priester, Überheilung, ungenutzten Schutz, Reinigung ohne Verlust eines positiven Effekts, gleichzeitigen Rückruf, Ablehnung, Abbruch vor Speicherung und Zurücksetzen bei gesperrtem Boss prüfen. Zusätzlich prüfen mit PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Jeden Heilkreisimpuls vom festen Mittelpunkt aus prüfen und die aktuelle Gruppe berücksichtigen. Bei unklarer Bestätigung vor dem nächsten Rückruf die gespeicherte Angebotskennung prüfen. In PriestTest.openRecall im offenen Kampf den Heiler mit einem Zuschauer vergleichen.
 
 ### P103 Schurke und Munition
 
@@ -624,7 +624,7 @@ JADV-114, A-84. scripts/check-database --economy ausführen. Gleiches Rezept zwe
 
 ### P111 Arbeit an der Schmiede
 
-JADV-115, A-85. scripts/check-database --economy und python3 -B scripts/check-accounts.py --market ausführen. Zwei weiße Schwerter aus sechs Erz und drei Holz mit zwei Werkzeugpunkten prüfen. Zweiten Beleg bei dritter Vorbereitung wiederholen, abbrechen, getrennt verzaubern und grün herstellen. Bei verlorener Abschlussantwort den Beleg derselben Einheit abrufen und das Restmaterial vergleichen. Im Desktoptest aus P82 den Abbruch einmal ablehnen und die nächste Antwort verlieren. Erst einen laufenden Timer erwarten, dann einen gestoppten Timer mit Belegabfrage. Reservierung bei verfrühter oder fremder Anfrage behalten. Inventar ändern und den ursprünglichen Auftrag abschließen, um Material freizugeben. WorkshopProbe.read muss Reservierungen bei fremdem Schlüssel oder älterer Einheit behalten und bei passendem Abbruch freigeben. RecoveryTest.cancellation im Gesamtbau prüfen.
+JADV-115, A-85. scripts/check-database --economy und python3 -B scripts/check-accounts.py --market ausführen. Zwei weiße Schwerter aus sechs Erz und drei Holz mit zwei Werkzeugpunkten prüfen. Zweiten Beleg bei dritter Vorbereitung wiederholen, abbrechen, getrennt verzaubern und grün herstellen. Bei verlorener Abschlussantwort den Beleg derselben Einheit abrufen und das Restmaterial vergleichen. Im Desktoptest aus P82 den Abbruch einmal ablehnen und die nächste Antwort verlieren. Erst einen laufenden Timer erwarten, dann einen gestoppten Timer mit Belegabfrage. Reservierung bei verfrühter oder fremder Anfrage behalten. Inventar ändern und den ursprünglichen Auftrag abschließen, um Material freizugeben. WorkshopProbe.read muss Reservierungen bei fremdem Schlüssel oder älterer Einheit behalten und bei passendem Abbruch freigeben. RecoveryTest.cancellation im Gesamtbau prüfen. EconomyTest.paidWork unterbricht beide H2-Commitantworten. Bezahlte Belege lesen, sofort die nächste Arbeit beginnen und deren Fortbestand bei alter Abfrage prüfen.
 
 ### P112 Durchgängigkeit beim Besitzerwechsel
 
@@ -702,7 +702,7 @@ LoadCheckTest.coverage und stalled ausführen. Bei jedem fehlenden oder verspät
 
 ### P129 Lokale Gesamtabnahme
 
-JADV-133, A-103. Mit `./mvnw clean verify` beginnen und `scripts/check-database` für die isolierte PostgreSQL-Integration ausführen. Letzteres je einmal mit `--roleplay`, `--economy` und `--stories` wiederholen. Die Pakethinweise mit `python3 scripts/check-rights.py packages` prüfen. Sichtbaren Desktop und die in der Entwicklungsanleitung beschriebene Browserumgebung verwenden. Mit `python3 -B scripts/test-isolation.py` und P12 prüfen. Bei Kontoeinstellungen vor Demostart Exit 2 erwarten. Begrenzte Wartezeiten, erzwungenes Prozessende, fehlende oder falsche Clusterkennung und Ablehnung einer benutzten Datenbank prüfen. Bei reinem Terminalfehler darf aufgeräumt werden. Bei verschachteltem Fehler mit laufendem Kindprozess muss der Ordner bleiben. Prüfen, dass App und Server kein Lombok-Archiv enthalten.
+JADV-133, A-103. Mit `./mvnw clean verify` beginnen und `scripts/check-database` für die isolierte PostgreSQL-Integration ausführen. Letzteres je einmal mit `--roleplay`, `--economy` und `--stories` wiederholen. Die Pakethinweise mit `python3 scripts/check-rights.py packages` prüfen. Sichtbaren Desktop und die in der Entwicklungsanleitung beschriebene Browserumgebung verwenden. Mit `python3 -B scripts/test-isolation.py` und P12 prüfen. Bei Kontoeinstellungen vor Demostart Exit 2 erwarten. Begrenzte Wartezeiten, erzwungenes Prozessende, fehlende oder falsche Clusterkennung und Ablehnung einer benutzten Datenbank prüfen. Bei reinem Terminalfehler darf aufgeräumt werden. Bei verschachteltem Fehler mit laufendem Kindprozess muss der Ordner bleiben. Prüfen, dass App und Server kein Lombok-Archiv enthalten. Mit `scripts/check-layout` und `python3 -B scripts/test-isolation.py` vier zeitlich begrenzte Starts, Terminalfreigabe bei Startfehler und Profilerhalt bei unklarem Prozessende prüfen.
 
 `python3 -B scripts/check-accounts.py` getrennt mit `--classes`, `--frontier --wizard --studio`, `--exchange` und `--sessions` ausführen. Die Wahl mit zwei Clients über `scripts/check-database --exchange` wiederholen. Beide persönlichen Wege, die gemeinsame Schmiedeaufgabe, verweigerten Editorzugriff nach Entzug und persönliche Belohnungen nach dem Kampf prüfen. `scripts/check-play` einmal ohne Levelvorgabe sowie je einmal mit `JADV_TEST_LEVEL=gesperrt` und `JADV_TEST_LEVEL=frei` ausführen. P105 sowie P125 bis P128 für Klassenausgleich, weiteren Spielverlauf, Betrieb, Wiederanlauf und Last einbeziehen. Durchläufe in der Anwendung und kontrolliert ausgelöste Ereignisse getrennt ausweisen.
 

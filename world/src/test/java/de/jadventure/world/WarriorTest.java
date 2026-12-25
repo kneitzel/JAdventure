@@ -264,7 +264,7 @@ final class WarriorTest {
     }
 
     /** A broken off-hand cannot pay for a second strike. A new smith starts free of the old slow. */
-    @Test void dualStrikeAndRespawn() {
+    @Test @Tag("JADV-91") void dualStrikeAndRespawn() {
         var id=UUID.randomUUID();
         var blade=new ItemInstance(UUID.randomUUID().toString(),"sword",null,null,id.toString(),true);
         var binding=new Craft.Binding(Craft.Trigger.EQUIP,Craft.Target.CHARACTER,null);
@@ -279,7 +279,13 @@ final class WarriorTest {
                 @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
                 @Override public boolean smith() { return true; }
             },"drachenwiese",map,new Point(16.2,15),new Point(90,15));
-            world.rolls=new java.util.Random(23);
+            var ranges=new java.util.ArrayList<String>();
+            world.rolls=new java.util.Random(23) {
+                @Override public long nextLong(long origin,long bound) {
+                    ranges.add(origin+"-"+(bound-1));
+                    return super.nextLong(origin,bound);
+                }
+            };
             world.enter(new Hero(id,"Alva","human","warrior"),new Race("human","Mensch","",180,43,100,100,"human",true),null);
             world.train(id,"WARRIOR",50,"Berserker",stats);
             world.abilities(id,unit.book);
@@ -292,6 +298,7 @@ final class WarriorTest {
                 continue;
             }
             world.technique(id,UUID.randomUUID(),"Doppelschlag",ref,"",false);
+            assertEquals(List.of("18-26","6-10"),ranges);
             world.tick();
             var credit=world.credits.getFirst();
             var smith=(Npc)credit.target();

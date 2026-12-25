@@ -913,7 +913,7 @@ final class DatabaseIT {
         assertEquals('=',previous.patch().cells().charAt(index));
         assertFalse(previous.frame().ground().containsValue(new Point(64.5,13.5)));
         server.lost(token);
-        var resumed=server.resume(token);
+        var resumed=server.resume(token).token();
         stream=new org.jadv.protocol.Updates();
         var again=server.play(resumed,poll,stream);
         assertEquals(previous.patch(),again.patch());

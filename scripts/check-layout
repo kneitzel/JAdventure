@@ -3,11 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . .mvn/temurin.sh
-home=$(mktemp -d /tmp/jadv-layout.XXXXXXXX)
-trap 'rm -rf "$home"' EXIT
-for mode in save restore reset corrupt; do
-    if [[ "$mode" == corrupt ]]; then printf '{broken' > "$home/.jadventure/layout-game.json"; fi
-    java "-Duser.home=$home" --module-path client/target/fx-modules --add-modules javafx.controls,javafx.swing \
-        --enable-native-access=javafx.graphics,ALL-UNNAMED \
-        -cp 'client/target/test-classes:client/target/classes:client/target/image-input/*' org.jadv.client.LayoutCheck "$mode"
-done
+exec python3 -B scripts/layout.py

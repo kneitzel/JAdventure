@@ -2,6 +2,9 @@ package org.jadv.server;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.jadv.protocol.Wizard.*;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,20 +18,12 @@ final class EconomyTest {
     /** @param directory isolated file storage
      * @throws Exception on database failure */
     @Test void storage(@TempDir Path directory) throws Exception {
-        run(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("inventory").toString()));
-        String port=System.getenv("JADV_TEST_ECONOMY_PORT");
-        if (port!=null) {
-            run(Map.of("JADV_DB_PROFILE","postgresql","JADV_DB_USER","jadv",
-                    "JADV_DB_URL","jdbc:postgresql://127.0.0.1:"+Integer.parseInt(port)+"/jadv_test",
-                    "JADV_TEST_PG_CLUSTER",System.getenv("JADV_TEST_PG_CLUSTER"),
-                    "JADV_DB_PASSWORD",System.getenv("JADV_TEST_PG_PASSWORD")));
-        }
+        TestProfiles.run(directory,"JADV_TEST_ECONOMY_PORT",this::run);
     }
 
     /** @param settings authoritatively isolated test profile
      * @throws Exception on persistence failure */
     private void run(Map<String,String> settings) throws Exception {
-        if ("postgresql".equals(settings.get("JADV_DB_PROFILE"))) LoadSeed.disposable(settings,true);
         var db=new Database(settings);
         try {
             db.initialize();
@@ -86,5 +81,55 @@ final class EconomyTest {
         } finally {
             db.release();
         }
+    }
+
+    /** An acknowledged payment releases only its own preparation after a lost commit reply.
+     * @param directory isolated H2 file
+     * @throws Exception if setup or the receipt lookup fails */
+    @Test @Tag("JADV-114") @Tag("JADV-115") void paidWork(@TempDir Path directory) throws Exception {
+        var db=new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("lost").toString()));
+        try {
+            db.initialize();
+            var accounts=new Accounts(db);
+            var user=accounts.create("miner","release-test-only",false,false,false);
+            var id=accounts.heroes.create(user.id(),"Adele","human").id();
+            var trade=accounts.trades;
+            var forge=accounts.workshop;
+            trade.respond(id,TradesProbe.job("train","",UUID.randomUUID()),100);
+            trade.respond(id,TradesProbe.job("study","shortsword",UUID.randomUUID()),120);
+            db.transaction(c->{
+                var old=ItemLedger.load(c);
+                var goods=new Merchandise(old.stock(),id,CatalogStore.current(c));
+                goods.give("ore",6,"standard");
+                goods.give("wood",3,"standard");
+                ItemLedger.update(c,old,goods.result());
+                return null;
+            });
+            var key=UUID.randomUUID();
+            trade.respond(id,TradesProbe.job("start","ore",key),8000);
+            new LostReply(db,"item_receipt",0);
+            assertThrows(IllegalStateException.class,()->trade.respond(id,TradesProbe.job("gather","ore",key),10000));
+            var query=data("action","occupation","mode","receipt","key",key.toString());
+            assertEquals("paid",text(forge.receipt(id,query),"state"));
+            assertFalse(trade.tasks.containsKey(id));
+            var later=UUID.randomUUID();
+            trade.respond(id,TradesProbe.job("start","wood",later),11000);
+            forge.receipt(id,query);
+            assertEquals(later,trade.tasks.get(id).key());
+            trade.respond(id,TradesProbe.job("cancel","wood",later),11001);
+            var series=UUID.randomUUID();
+            var finish=WorkshopProbe.start(forge,id,series,1,"white","",12000);
+            var receipt=data("action","workshop","mode","receipt","key",series.toString(),"unit",1);
+            assertEquals("absent",text(forge.receipt(id,receipt),"state"));
+            new LostReply(db,"item_receipt",0);
+            assertThrows(IllegalStateException.class,()->forge.respond(id,finish,14000));
+            assertEquals("paid",text(forge.receipt(id,receipt),"state"));
+            assertFalse(forge.active.containsKey(id));
+            assertTrue(accounts.possessions.events.reserved.isEmpty());
+            WorkshopProbe.start(forge,id,series,2,"white","",14001);
+            forge.receipt(id,receipt);
+            assertEquals(2,forge.active.get(id).unit());
+            assertFalse(accounts.possessions.events.reserved.isEmpty());
+        } finally { db.release(); }
     }
 }

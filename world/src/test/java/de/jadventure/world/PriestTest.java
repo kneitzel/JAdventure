@@ -129,6 +129,25 @@ final class PriestTest {
         assertEquals(98000,party.abilities(first).amount("Mana"));
     }
 
+    /** Effective healing admits a priest to the open attempt, mere presence does not. */
+    @Test void openRecall() {
+        party.boss(false);
+        var dragon=party.view(victim).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        party.command(victim,new Command("once","start",Long.toString(dragon.reference()),0,0));
+        run(8);
+        party.abilities(victim).adjust("Leben",-42000,1000);
+        pray(first,"Erneuerung","Cara");
+        run(21);
+        assertTrue(party.credits.stream().anyMatch(c->first.equals(c.source().hero) && c.amount()>0));
+        party.abilities(victim).adjust("Leben",-160000,1000);
+        run(1);
+        party.abilities(victim).life().confirmed();
+        assertThrows(IllegalArgumentException.class,()->pray(second,"Rückruf","Cara"));
+        pray(first,"Rückruf","Cara");
+        run(80);
+        assertEquals(Revival.Route.RECALL,party.choices(victim).getFirst().route());
+    }
+
     /** Enter a locked encounter and confirm the deaths of two team members. */
     private void encounter() {
         party.boss(true);

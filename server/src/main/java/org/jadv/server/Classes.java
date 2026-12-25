@@ -147,8 +147,15 @@ final class Classes {
      * @param id owner
      * @param state progression after a confirmed change */
     void apply(de.jadventure.world.Party world,UUID id,Progress.State state) {
+        train(world,id,state,learned(id));
+    }
+
+    /** Read the path before installing a new body in the level.
+     * @param id verified hero
+     * @return learned career for admission or training */
+    Path learned(UUID id) {
         try {
-            train(world,id,state,db.transaction(c->path(c,id)));
+            return db.transaction(c->path(c,id));
         } catch (SQLException failure) { throw new IllegalStateException("Ausbildung fehlt",failure); }
     }
 

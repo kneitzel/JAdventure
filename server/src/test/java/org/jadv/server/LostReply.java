@@ -6,11 +6,11 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-/** JADV-87, JADV-102. Fail a real commit response and optionally its immediate verification. */
+/** JADV-42, JADV-48, JADV-87, JADV-102, JADV-115. Fail a read or a real commit reply and its verification. */
 final class LostReply extends HikariDataSource {
     /** Original pool owned by the test database. */
     private final HikariDataSource delegate;
-    /** One-shot insert prefix. */
+    /** One-shot query or insert prefix. */
     private String prefix;
     /** Number of subsequent reads to reject. */
     private int unavailable;
@@ -30,6 +30,15 @@ final class LostReply extends HikariDataSource {
         pool.set(db,this);
     }
 
+    /** Reject the next matching query before any rows are returned.
+     * @param db disposable store
+     * @param query SQL fragment identifying the read
+     * @throws ReflectiveOperationException if the test pool changes */
+    static void rejectRead(Database db,String query) throws ReflectiveOperationException {
+        var fault=new LostReply(db,"unused",0);
+        fault.prefix=query;
+    }
+
     @Override public void close() { delegate.close(); }
 
     @Override public Connection getConnection() throws SQLException {
@@ -42,8 +51,14 @@ final class LostReply extends HikariDataSource {
         boolean[] affected={false};
         return (Connection)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{Connection.class},
                 (proxy,method,args)->{
-                    if (method.getName().equals("prepareStatement") && args[0].toString().contains(prefix))
+                    if (prefix!=null && method.getName().equals("prepareStatement")
+                            && args!=null && args[0].toString().contains(prefix)) {
+                        if (prefix.startsWith("SELECT")) {
+                            prefix=null;
+                            throw new SQLException("Unavailable read","08006");
+                        }
                         affected[0]=true;
+                    }
                     try {
                         Object result=method.invoke(actual,args);
                         if (affected[0] && method.getName().equals("commit")) {

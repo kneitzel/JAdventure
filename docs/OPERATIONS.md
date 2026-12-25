@@ -306,7 +306,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-86 · Live chat.** Back up the complete database before migration. Set JADV_CHAT_GROUP, JADV_CHAT_SYSTEM, JADV_CHAT_SAY and JADV_CHAT_WHISPER independently to OFF, META or CONTENT before startup. OFF is the default. JADV_CHAT_CONTENT_DAYS defaults to 7, JADV_CHAT_META_DAYS to 14. Use 1 to 365 days and never retain text longer than metadata. Disclosure precedes input. The first cleanup runs with session expiry, then hourly. After failure retry in one minute. Reads exclude expired content immediately. Turning off new records still allows expiry of prior ones. Leave Fortsetzung blank on the first read. After 100 rows copy the timestamp/UUID pair from Fortsetzung into the form, keep the same range and reason and submit again. Each page records a separate access. A full final page may lead to an empty page.
 
-**JADV-87 · Local travel.** Back up all tables before migrating. Preserve JADV_ACCOUNT_LEVEL as the initial deployment. Set JADV_LEVEL_CAPACITY to a positive visitor limit per map. If confirmation is lost, check the last receipt and the current unique location before intervening. The deployment map remains the only target for persistent wizard edits. The other map supports inspection. Active locks prevent admission. A failed checkpoint delays unloading. While a journey is uncertain both levels wait. After immediate readback, retries are limited to one per second. Restore database availability and let the server resolve the receipt before moving characters. After the 30-second reconnect window sign in again. Upgrade client and server together for waiting and resync. No schema change.
+**JADV-87 · Local travel.** Back up all tables before migrating. Preserve JADV_ACCOUNT_LEVEL as the initial deployment. Set JADV_LEVEL_CAPACITY to a positive visitor limit per map. If confirmation is lost, check the last receipt and the current unique location before intervening. The deployment map remains the only target for persistent wizard edits. The other map supports inspection. Active locks prevent admission. A failed checkpoint delays unloading. While a journey is uncertain both levels wait. After immediate readback, retries are limited to one per second. Restore database availability and let the server resolve the receipt before moving characters. After the 30-second reconnect window sign in again. Upgrade client and server together for waiting and resync. No schema change. Load the account and active roster before rotating the credential. A temporary read failure preserves the current offer or resume deadline. A failed career lookup leaves neither a body nor a strength entry. Immediately retry entry.
 
 **JADV-88 · Target and focus.** Close the client before moving layout-game-UUID.json out of the profile folder. Removing attack-friendly-UUID.enabled restores friendly protection on next login. A missing file is safe. Check permissions if settings fail to persist.
 
@@ -332,9 +332,9 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 ### Revival and rewards
 
-**JADV-98 · Death and recovery.** During a sealed attempt only internal combat rescue is available. If a reply is lost, inspect the current life and retry the same choice. A confirmed ordinary return grants three seconds of protection until offensive action and reduces outgoing damage and healing by 20 % for 60 seconds.
+**JADV-98 · Death and recovery.** During a sealed attempt only internal combat rescue is available. If a reply is lost, inspect the current life and retry the same choice. A confirmed ordinary return grants three seconds of protection until offensive action and reduces outgoing damage and healing by 20 % for 60 seconds. Even without an instance lock, wait for the individual combat clock to clear before offering the start point.
 
-**JADV-99 · Contribution and eligibility.** JADV_OPEN_DRAGON_LOOT=true permits late hostile groups independently of entry locks. The default is off. The smith returns after 30 seconds, the dragon after 180 seconds if the spawn is clear. An unfinished trial has no restart award. Check the victory receipt before investigating missing payouts. Permanently deleted heroes have no new share. Never recreate their wallets manually.
+**JADV-99 · Contribution and eligibility.** JADV_OPEN_DRAGON_LOOT=true permits late hostile groups independently of entry locks. The default is off. The smith returns after 30 seconds, the dragon after 180 seconds if the spawn is clear. An unfinished trial has no restart award. Check the victory receipt before investigating missing payouts. Permanently deleted heroes have no new share. Never recreate their wallets manually. A successful taunt is a hostile contribution and can open the same one-second window as damage. Failed attempts earn nothing.
 
 **JADV-100 · Personal advancement.** Inspect the character and cause before repeating an award. Keep the same table version and input. At a higher cap keep earned ability points and apply only the remaining experience to normal levels. Ability points cannot be spent yet.
 
@@ -346,11 +346,11 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-103 · Choosing a class.** After a lost reply check the roster, class and personal claims before retrying. Do not clear the class record to change a specialisation. Keep the editor permission separate.
 
-**JADV-104 · Warrior combat.** For missing attacks check shield posture, weapon, private target, protected area and cooldown. Watch pauses beyond ten metres. Interception lasts eight seconds. Death and departure clear temporary links.
+**JADV-104 · Warrior combat.** For missing attacks check shield posture, weapon, private target, protected area and cooldown. Watch pauses beyond ten metres. Interception lasts eight seconds. Death and departure clear temporary links. Roll each weapon with its own type and attribute bonuses, then halve only the off-hand contribution once.
 
 **JADV-105 · Mage schools.** For a refused cast check exact rank, school, personal target and mana reservation. A cancelled preparation costs nothing. Separate school locks from immunity. A missing companion can indicate death, expiry or departure.
 
-**JADV-106 · Priest and recall.** An ordinary priest offer restores 30 percent health and stamina and 20 percent mana with 60 seconds of weakness. Recall restores 20 percent of each with 30 seconds of weakness. A failed save, expiry or refusal leaves the team allowance available. Do not retry an accepted return with a different offer.
+**JADV-106 · Priest and recall.** An ordinary priest offer restores 30 percent health and stamina and 20 percent mana with 60 seconds of weakness. Recall restores 20 percent of each with 30 seconds of weakness. A failed save, expiry or refusal leaves the team allowance available. Do not retry an accepted return with a different offer. Effective support in an open dragon attempt admits the helper for combat recall. Spectators remain ineligible.
 
 **JADV-107 · Rogue and ammunition.** A dose gives 20 charges for at most 30 minutes. Check the original weapon identity after restart. A failed ammunition write cancels release. Retry with the same request ID for the same action.
 
@@ -370,7 +370,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-114 · Training and gathering.** Schema 28 adds occupation and publishes missing account materials. Back up the entire database before migration. On restart use the persisted book and restart incomplete preparation.
 
-**JADV-115 · Work at the forge.** After a timeout reload the last receipt at the forge. Unconfirmed reservations expire after the two-second preparation and thirty seconds of grace or on departure.
+**JADV-115 · Work at the forge.** After a timeout reload the last receipt at the forge. Unconfirmed reservations expire after the two-second preparation and thirty seconds of grace or on departure. A paid receipt releases only the matching pending unit or gathering task, even after a lost commit response. An absent receipt leaves it intact.
 
 **JADV-116 · Continuity across ownership changes.** Reconcile balances, shared stock and personal buyback separately. After a lost reply check the original receipt before any new request. Preserve both owners and the affected UUID during investigation.
 
@@ -386,7 +386,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-121 · Daily deliveries.** Schema 32 indexes deadlines and registers letter and acorn types. Preserve claims, original run identifiers and inventory receipts on restore. Check delivery time before resolving a missed deadline.
 
-**JADV-122 · Local restitution.** Schema 33 stores incident and reparation. Restore their original UTC deadlines. Expiry removes only the temporary restriction. Confirm the remaining reputation before investigating a continued service refusal.
+**JADV-122 · Local restitution.** Schema 33 stores incident and reparation. Restore their original UTC deadlines. Expiry removes only the temporary restriction. Confirm the remaining reputation before investigating a continued service refusal. Only a witnessed attack consumes the incident for this actor and attempt. Earlier healing or unseen damage cannot prevent identification.
 
 **JADV-123 · Private journal.** When a command fails inspect contact, deadline, carried origin and balance. Reopen personal chapters before resubmitting. Removing a pin has no effect on a run.
 
@@ -412,7 +412,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-132 · Role playing load tests.** After packaging, run python3 -B scripts/check-accounts.py --rpg-load and scripts/check-database --rpg-load separately in a visible desktop session. Leave the client visible. Initial setup, credential checks and shutdown are outside the 15 second window. Do not mix the test copy with real player data. Check every driver line. Even a reconnect can cost a slot. With `workload=REDUCED`, compare actual `polls/s` and `reducedDevices` before interpreting latencies. Only `FULL` delivers 20 Hz on every simulated connection. Measure the visible client separately.
 
-**JADV-133 · Complete local rehearsal.** Use isolated test directories, loopback listeners and a new database for each walkthrough. Keep the two-display trial, platform validation and publication decisions separate. Measure capacity on the intended hardware before choosing an operating limit. Start scripts/check-play in a shell without JADV_DB_* or JADV_ACCOUNT_LEVEL. Exit 2 protects account data. For PostgreSQL use scripts/check-database to create a fresh cluster. Do not reuse credentials from a failed run. If the runner reports an unconfirmed exit, restrict access to the retained temporary profile. On an unconfirmed exit look for the preserved profile path on standard error. Confirm all test processes have stopped before removing only that disposable directory.
+**JADV-133 · Complete local rehearsal.** Use isolated test directories, loopback listeners and a new database for each walkthrough. Keep the two-display trial, platform validation and publication decisions separate. Measure capacity on the intended hardware before choosing an operating limit. Start scripts/check-play in a shell without JADV_DB_* or JADV_ACCOUNT_LEVEL. Exit 2 protects account data. For PostgreSQL use scripts/check-database to create a fresh cluster. Do not reuse credentials from a failed run. If the runner reports an unconfirmed exit, restrict access to the retained temporary profile. On an unconfirmed exit look for the preserved profile path on standard error. Confirm all test processes have stopped before removing only that disposable directory. Give each layout process 60 seconds under external supervision and close both terminal descriptors even when launch fails.
 
 ### Operating the server
 

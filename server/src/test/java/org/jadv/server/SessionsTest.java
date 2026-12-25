@@ -121,14 +121,14 @@ final class SessionsTest {
         var entry=org.jadv.protocol.Roster.command("","",guest.id()).choose("paladin");
         assertThrows(IllegalArgumentException.class,()->s.roster(other,"enter",entry));
         s.lost(token);
-        var resumed=s.resume(token);
+        var resumed=s.resume(token).token();
         assertEquals(attempt,s.worlds.party(hero.id()).attempt());
         s.lost(resumed);
         time+=331000;
         s.expire();
         assertThrows(SecurityException.class,()->s.resume(resumed));
         var stale=s.login("player","user-test-password",false).token();
-        var takeover=s.take(s.login("player","user-test-password",false).token());
+        var takeover=s.take(s.login("player","user-test-password",false).token()).token();
         assertThrows(SecurityException.class,()->s.take(stale));
         assertEquals(hero.id(),s.active(takeover).selected());
         assertTrue(s.groups.connected(hero.id()));
@@ -177,7 +177,7 @@ final class SessionsTest {
         try (var pool = new ProbeTasks()) {
             var results = java.util.stream.Stream.of(a,b).map(offer -> pool.submit(() -> {
                 try {
-                    winner.set(service.take(offer.token()));
+                    winner.set(service.take(offer.token()).token());
                     return 1;
                 } catch (SecurityException stale) { return 0; }
             })).toList();
@@ -188,7 +188,7 @@ final class SessionsTest {
         service.lost(winner.get());
         assertEquals(2,stops.get());
         time = 29_999;
-        String next = service.resume(winner.get());
+        String next = service.resume(winner.get()).token();
         assertThrows(SecurityException.class, () -> service.resume(winner.get()));
         assertEquals(service.user(web,true),service.user(next,false));
         assertEquals(0,removals.get());
@@ -245,11 +245,11 @@ final class SessionsTest {
         var invite=s.groups.propose(hero.id(),guest.id(),false);
         s.groups.decide(guest.id(),invite.id(),true);
         var id=s.groups.view(hero.id()).id();
-        token=s.take(s.login("player","user-test-password",false).token());
+        token=s.take(s.login("player","user-test-password",false).token()).token();
         assertEquals(id,s.groups.view(hero.id()).id());
         s.lost(token);
         time=12_000;
-        token=s.resume(token);
+        token=s.resume(token).token();
         assertEquals(id,s.groups.view(hero.id()).id());
         s.lost(token);
         time+=30_000;
@@ -355,7 +355,7 @@ final class SessionsTest {
         s.tick();
         s.lost(token);
         for (int i=0;i<20;i++) s.tick();
-        var next=s.resume(token);
+        var next=s.resume(token).token();
         var snapshot=s.play(next,org.jadv.protocol.AccountPacket.command(2,"frame","","","",""),new org.jadv.protocol.Updates()).frame();
         assertEquals(java.util.List.of(org.jadv.protocol.Game.FARMER,org.jadv.protocol.Game.ACCOUNT_DRAGON,org.jadv.protocol.Game.SMITH,hero.name()).stream().sorted().toList(),
                 snapshot.actors().stream().map(a->a.name()).sorted().toList());
@@ -639,5 +639,75 @@ final class SessionsTest {
         s.worlds.tick(true);
         assertEquals(2,notices.get());
         assertEquals(101L,(long)db.transaction(c->Rewards.money(c,hero.id(),0)));
+    }
+
+    /** Failed career loading must leave no actor in either world index.
+     * @throws Exception if the simulated failure cannot be installed */
+    @Test @Tag("JADV-48") @Tag("JADV-103") void admissionFailure() throws Exception {
+        var sessions=setup();
+        try {
+            var token=sessions.login("player","user-test-password",false).token();
+            var hero=sessions.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("mage")).heroes().getFirst();
+            var enter=org.jadv.protocol.Roster.command("","",hero.id());
+            var party=sessions.worlds.load("drachenwiese").party();
+            LostReply.rejectRead(db,"SELECT learned FROM game_world.career");
+            assertThrows(IllegalStateException.class,()->sessions.roster(token,"enter",enter));
+            assertFalse(party.present(hero.id()));
+            assertFalse(sessions.worlds.locations().containsKey(hero.id()));
+            assertEquals(hero.id(),sessions.roster(token,"enter",enter).selected());
+            assertEquals(1,party.population());
+        } finally { db.release(); }
+    }
+
+    /** Exercise both handoffs through the socket before and after the roster becomes readable.
+     * @throws Exception if the test database or protocol fails */
+    @Test @Tag("JADV-42") void handoffFailure() throws Exception {
+        var sessions=setup();
+        try {
+            var token=sessions.login("player","user-test-password",false).token();
+            var hero=sessions.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("mage")).heroes().getFirst();
+            sessions.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()));
+            for (boolean takeover:new boolean[]{false,true}) {
+                var socket=new AccountSocket.State();
+                socket.ready=true;
+                if (takeover) {
+                    socket.token=sessions.login("player","user-test-password",false).token();
+                    socket.offer=true;
+                } else sessions.lost(token);
+                var previous=socket.token;
+                var op=takeover?"take":"resume";
+                LostReply.rejectRead(db,"SELECT h.id,h.name,h.race_id");
+                var first=org.jadv.protocol.AccountPacket.command(1,op,"","","",takeover?"":token);
+                assertEquals(takeover?"waiting":"resync",org.jadv.protocol.AccountPacket.decode(socket.apply(first,sessions)).operation());
+                assertEquals(previous,socket.token);
+                assertEquals(takeover,socket.offer);
+                if (takeover) assertEquals(hero.id(),sessions.active(token).selected());
+                var retry=org.jadv.protocol.AccountPacket.command(2,op,"","","",takeover?"":token);
+                var reply=org.jadv.protocol.AccountPacket.decode(socket.apply(retry,sessions));
+                assertEquals("account",reply.operation());
+                assertEquals(hero.id(),reply.roster().selected());
+                assertNotEquals(token,reply.token());
+                token=reply.token();
+            }
+        } finally { db.release(); }
+    }
+
+    /** Takeover retains the mandatory change screen without exposing wizard commands.
+     * @throws Exception on malformed response */
+    @Test @Tag("JADV-42") void mandatoryTakeover() throws Exception {
+        var sessions=setup();
+        try {
+            new Accounts(db).create("temporary","temporary-test-password",true,false,true);
+            sessions.login("temporary","temporary-test-password",false);
+            var socket=new AccountSocket.State();
+            socket.token=sessions.login("temporary","temporary-test-password",false).token();
+            socket.ready=socket.offer=true;
+            var packet=org.jadv.protocol.AccountPacket.command(1,"take","","","","");
+            var reply=org.jadv.protocol.AccountPacket.decode(socket.apply(packet,sessions));
+            assertTrue(reply.change());
+            assertFalse(reply.wizard());
+            assertTrue(reply.roster().heroes().isEmpty());
+            assertThrows(SecurityException.class,()->sessions.user(reply.token(),false));
+        } finally { db.release(); }
     }
 }

@@ -120,13 +120,15 @@ final class Threat {
 
     /** @param enemy permitted provocateur
      * @param tick accepted step
-     * @param duration full allowed steps, zero means immune */
-    void provoke(Body enemy,long tick,int duration) {
-        if (duration<=0 || enemy==npc || !enemy.alive()) return;
+     * @param duration full allowed steps, zero means immune
+     * @return whether the taunt was applied */
+    boolean provoke(Body enemy,long tick,int duration) {
+        if (duration<=0 || enemy==npc || !enemy.alive() || !npc.alive()) return false;
         long max=enemies.values().stream().mapToLong(e->e.value).max().orElse(1);
         add(enemy,Math.max(1,max)-amount(enemy),tick);
         release=forced==enemy?Math.max(release,tick+duration):tick+duration;
         forced=enemy;
+        return true;
     }
 
     /** @param source healer or protector

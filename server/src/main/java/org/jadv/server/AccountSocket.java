@@ -133,6 +133,17 @@ public class AccountSocket {
         /** Server-side binding, absent before login. */
         String token = "";
 
+        /** Complete a prepared takeover or resume without further reads.
+         * @param id incoming request number
+         * @param access already confirmed session
+         * @return correlated account response */
+        private byte[] installed(long id,Sessions.Handoff access) {
+            token=access.token();
+            offer=false;
+            return new AccountPacket(id,AccountPacket.VERSION,"account",access.user().login(),"","",token,"",
+                    access.user().change(),!access.user().change() && access.user().wizard(),false,access.roster(),null,null).encode();
+        }
+
         /**
          * @param p validated request
          * @param sessions shared authority
@@ -169,23 +180,25 @@ public class AccountSocket {
                         if (offer) return reply(id,"offer","",null,false,"");
                     }
                     case "resume" -> {
-                        try { token=sessions.resume(p.token()); }
+                        Sessions.Handoff access;
+                        try { access=sessions.resume(p.token()); }
                         catch (IllegalStateException unavailable) {
                             // No token has rotated. The next connection can safely retry the same credential.
                             return reply(id,"resync","",null,false,"Wiederanschluss ausstehend.");
                         }
+                        return installed(id,access);
                     }
                     default -> { return failure(id,"Anmeldung erforderlich."); }
                 }
                 issue = true;
             } else if (offer) {
                 if (!op.equals("take")) return failure(id,"Übernahme bestätigen oder abbrechen.");
-                try { token=sessions.take(token); }
-                catch (Journeys.Unconfirmed pending) {
-                    return reply(id,"waiting","",null,false,"Reise wird abgeglichen. Übernahme erneut versuchen.");
+                Sessions.Handoff access;
+                try { access=sessions.take(token); }
+                catch (IllegalStateException pending) {
+                    return reply(id,"waiting","",null,false,"Übernahme noch nicht möglich. Bitte erneut versuchen.");
                 }
-                offer = false;
-                issue = true;
+                return installed(id,access);
             } else if (op.equals("social")) {
                 if (p.special()==null) return failure(id,"Gruppenaktion fehlt.");
                 var result=sessions.social(token,p.special());

@@ -120,12 +120,12 @@ public final class Party {
             var id=credit.source().responsible().hero;
             if (id!=null) {
                 var history=trial(npc);
-                if (npc==smith && !history.involved(id)) {
+                if (npc==smith) {
                     var offender=credit.source().responsible();
                     int seen=0;
                     for (var witness:residents) if (witness.alive() && !(witness instanceof Spells.Spirit)
                             && (witness==smith || sees(witness,smith)) && sees(witness,offender)) seen++;
-                    if (seen>0) offences.addLast(new Offence(id,"smith","attack",history.identity(),clock.millis(),seen,true,false));
+                    if (history.reportAttack(id,seen)) offences.addLast(new Offence(id,"smith","attack",history.identity(),clock.millis(),seen,true,false));
                 }
                 history.credit(ticks,id,team.apply(id),"damage",credit.amount(),true);
             }
@@ -134,8 +134,11 @@ public final class Party {
             UUID actor=credit.source().responsible().hero;
             UUID helped=credit.target().responsible().hero;
             if (actor!=null) attempts.forEach((npc,ledger)->{
-                if (ledger.involved(helped) || npc.threat.amount(credit.target())>0)
+                if (ledger.involved(helped) || npc.threat.amount(credit.target())>0) {
                     ledger.credit(ticks,actor,team.apply(actor),credit.kind(),credit.amount(),false);
+                    if (npc==patrol && walkers.containsKey(actor) && ledger.involved(actor))
+                        encounter.support(actor,ledger.identity());
+                }
             });
         }
         practiceCredits();
@@ -1886,10 +1889,13 @@ public final class Party {
             w.book.life.hostile();
             w.shielded=false;
             w.heading=Math.toDegrees(Math.atan2(enemy.position.x()-w.position.x(),w.position.y()-enemy.position.y()));
+            if (taunt) {
+                provoke(w,enemy);
+                return name;
+            }
             released(w,enemy);
             engage(w,enemy);
             engage(enemy,w);
-            if (taunt) { enemy.threat.provoke(w,ticks,60); alerted.add(enemy); return name; }
             boolean bonus=!judge && p.marked==enemy && s.has("Urteilsmarke",ticks);
             var attack=p.strike(name,judge?"":weapon.typeId(),enemy.behind(w),bonus);
             var hit=Damage.resolve(attack,defence(enemy),rolls,(kind,value)->Damage.scale(value,directFactor(w,!kind.equals("holy"))
@@ -2898,13 +2904,22 @@ public final class Party {
             default -> 0;
         };
         for (var enemy:sweep(w,target,range==0?weapon.reach():range,arc,extra,arc==180?8:3)) {
-            if (taunt) {
-                engage(w,enemy);
-                engage(enemy,w);
-                enemy.threat.provoke(w,ticks,60);
-                alerted.add(enemy);
-            } else weaponStrike(w,enemy,name);
+            if (taunt) provoke(w,enemy);
+            else weaponStrike(w,enemy,name);
         }
+    }
+
+    /** A successful taunt is one hostile contribution, independent of damage.
+     * @param actor verified warrior or paladin
+     * @param enemy permitted opponent */
+    private void provoke(Walker actor,Npc enemy) {
+        if (!enemy.threat.provoke(actor,ticks,60)) return;
+        released(actor,enemy);
+        engage(actor,enemy);
+        engage(enemy,actor);
+        alerted.add(enemy);
+        if (enemy==patrol || enemy==smith)
+            trial(enemy).credit(ticks,actor.hero,team.apply(actor.hero),"taunt",1,true);
     }
 
     /** @param w warrior
@@ -2939,7 +2954,7 @@ public final class Party {
         };
         String type=held.key().isEmpty()?"":stock.pieces().get(held.key()).typeId();
         int strength=store.limits(stock,w.hero.toString()).strength();
-        var attack=Damage.melee(type,strength,school.stats.get(1),target.behind(w));
+        var secondary=name.equals("Doppelschlag")?hand(w,"off"):null;
         int chance=name.equals("Präzisionsschlag")?fighter.precision():500;
         // ratio is a percentage. Offence and the resulting scale are both in basis points.
         int factor=ratio*fighter.offence(ticks,target)/100;
@@ -2949,7 +2964,8 @@ public final class Party {
         released(w,target);
         engage(w,target);
         engage(target,w);
-        for (int i=0;i<(name.equals("Doppelschlag")?2:1);i++) {
+        for (int i=0;i<(secondary==null?1:2);i++) {
+            var attack=Damage.melee(i==0?type:secondary.typeId(),strength,school.stats.get(1),target.behind(w));
             var hit=new Damage.Attack(attack.parts(),0,i==1,chance,15000,0,0,attack.rear());
             int scale=factor;
             var result=Damage.resolve(hit,defence(target),rolls,(kind,value)->Damage.scale(value,scale));

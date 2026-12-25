@@ -56,6 +56,17 @@ public final class Participation {
     UUID identity() { return attempt; }
     /** Explicit world boss rule. */
     private final boolean open;
+    /** Verified attacks already queued for this protected target and attempt. */
+    private final java.util.Set<UUID> reported=new java.util.HashSet<>();
+
+    /** Keep witness evidence independent of earlier help or unobserved damage.
+     * @param actor identified attacker
+     * @param witnesses number of identifying observers
+     * @return true for the first witnessed attack by this actor */
+    boolean reportAttack(UUID actor,int witnesses) {
+        return witnesses>0 && reported.add(actor);
+    }
+
     /** First effective hostility. */
     private long started=-1;
     /** Admitted circles and their first effective hostile act. */

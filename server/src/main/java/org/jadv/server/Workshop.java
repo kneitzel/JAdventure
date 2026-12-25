@@ -245,8 +245,8 @@ final class Workshop {
     }
 
     /** @param hero verified character
-     * @param input read-only completion query after an uncertain reply
-     * @return existing receipt or confirmed absence without changing any work */
+     * @param input completion query after an uncertain reply
+     * @return existing receipt or absence, clearing only work proven complete */
     Struct receipt(UUID hero,Struct input) {
         var key=UUID.fromString(text(input,"key"));
         String request=switch (text(input,"action")) {
@@ -259,13 +259,20 @@ final class Workshop {
             default -> throw new IllegalArgumentException("Auftrag");
         };
         try {
-            return trades.db.transaction(c->{
-                var result=ItemActions.find(c,hero,request);
-                boolean paid=result!=null && result.order().action().equals("manage")
-                        && (!request.startsWith("job-") || result.order().item().startsWith("gather/"));
-                return !paid ? data("state","absent","message","Kein Abschluss gebucht. Auftrag erneut prüfen.")
-                        : data("state","paid","message",result.message());
-            });
+            var result=trades.db.transaction(c->ItemActions.find(c,hero,request));
+            boolean gathering=request.startsWith("job-");
+            if (result==null || !result.order().action().equals("manage")
+                    || gathering && !result.order().item().startsWith("gather/"))
+                return data("state","absent","message","Kein Abschluss gebucht. Auftrag erneut prüfen.");
+            if (gathering) {
+                trades.tasks.computeIfPresent(hero,(id,task)->task.key().equals(key)
+                        && result.order().item().equals("gather/"+task.site().material())?null:task);
+            } else {
+                var work=active.get(hero);
+                if (work!=null && work.key.equals(key) && work.unit==index(input,"unit")
+                        && result.order().item().equals(work.recipe+"/"+work.item)) cancel(hero);
+            }
+            return data("state","paid","message",result.message());
         } catch (SQLException failure) {
             throw new IllegalStateException("Beleg nicht verfügbar",failure);
         }

@@ -774,19 +774,45 @@ final class Sessions {
         return new Access(token,false);
     }
 
+    /** All information needed to reply without another database access.
+     * @param token replacement credential
+     * @param user active account
+     * @param roster current selection when playing */
+    record Handoff(String token,Accounts.User user,Roster roster) {
+        /** Avoid exposing credentials in diagnostics. */
+        @Override public String toString() { return "Handoff"; }
+    }
+
+    /** Resolve uncertain travel and complete all reads before changing ownership.
+     * @param binding previous session
+     * @return prepared response, still unpublished */
+    private Handoff prepare(Binding binding) {
+        var level=binding.playing?worlds.area(binding.selected).party().level():null;
+        var user=accounts.get(binding.user);
+        if (!user.active() || binding.playing && user.change()) throw expired();
+        var roster=Roster.EMPTY;
+        if (binding.playing) {
+            var heroes=accounts.heroes;
+            roster=new Roster("","",binding.selected,heroes.list(binding.user),heroes.races(),level,"",heroes.limit);
+        }
+        return new Handoff(Passwords.token(),user,roster);
+    }
+
     /**
      * @param offer credential issued for one exact previous binding
-     * @return new game token
+     * @return activated game session and its ready response
      */
-    synchronized String take(String offer) {
+    synchronized Handoff take(String offer) {
         expire();
         var request = offers.get(offer);
         if (request == null) throw expired();
         var previous = bindings.entrySet().stream()
                 .filter(e -> e.getValue().until!=0 && e.getValue().id.equals(request.session())).findFirst().orElseThrow(Sessions::expired);
         var binding = previous.getValue();
-        if (binding.playing) worlds.area(binding.selected);
-        var actor=binding.playing?accounts.heroes.require(binding.user,binding.selected):null;
+        var next=prepare(binding);
+        var actor=binding.playing?next.roster.heroes().stream().filter(h->h.id().equals(binding.selected))
+                .findFirst().orElseThrow(Sessions::expired):null;
+        if (clock.millis()>=request.until()) throw expired();
         binding.stop.run();
         if (actor!=null) groups.enter(actor);
         offers.values().removeIf(o->o.session().equals(binding.id));
@@ -795,12 +821,11 @@ final class Sessions {
         var replacement = new Binding(binding.user,false);
         replacement.selected = binding.selected;
         replacement.playing = binding.playing;
-        replacement.wizard=binding.wizard;
+        replacement.wizard=next.user.wizard();
         replacement.stop = binding.stop;
         replacement.release = binding.release;
-        String token = Passwords.token();
-        bindings.put(token,replacement);
-        return token;
+        bindings.put(next.token,replacement);
+        return next;
     }
 
     /**
@@ -865,20 +890,19 @@ final class Sessions {
 
     /**
      * @param token opaque prior game credential
-     * @return rotated credential
+     * @return activated game session and its ready response
      */
-    synchronized String resume(String token) {
+    synchronized Handoff resume(String token) {
         expire();
         var binding = bindings.get(token);
         if (binding == null || binding.web || binding.until == Long.MAX_VALUE || clock.millis()>=binding.until) throw expired();
-        if (binding.playing) worlds.area(binding.selected);
-        var owner=accounts.get(binding.user);
-        if (!owner.active() || owner.change()) throw expired();
+        var next=prepare(binding);
+        if (next.user.change() || clock.millis()>=binding.until) throw expired();
         bindings.remove(token);
         binding.until = Long.MAX_VALUE;
         if (binding.playing) groups.resume(binding.selected);
-        String next = Passwords.token();
-        bindings.put(next,binding);
+        binding.wizard=next.user.wizard();
+        bindings.put(next.token,binding);
         return next;
     }
 

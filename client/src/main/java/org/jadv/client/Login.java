@@ -185,7 +185,8 @@ public final class Login extends Application {
         form.getChildren().add(button);
     }
 
-    /** @param message reason for returning to sign-in */
+    /** Disconnect the previous session and show the sign-in form.
+     * @param message reason for returning to sign-in */
     private void entry(String message) {
         outstandingItem = receiptQuery = null;
         disconnect();
@@ -284,7 +285,8 @@ public final class Login extends Application {
         });
     }
 
-    /** @param roster last confirmed character list */
+    /** Rebuild the character list from a confirmed roster.
+     * @param roster last confirmed character list */
     private void figures(Roster roster) {
         outstandingItem = receiptQuery = null;
         var heroes = roster.heroes();
@@ -324,7 +326,8 @@ public final class Login extends Application {
         form.getChildren().add(status);
     }
 
-    /** @param roster validated identity for the pending deletion */
+    /** Request explicit confirmation for deletion of the selected character.
+     * @param roster validated identity for the pending deletion */
     private void confirmation(Roster roster) {
         var hero=roster.heroes().stream().filter(h -> h.id().equals(roster.selected())).findFirst().orElseThrow();
         heading("Figur löschen","Die Figur verliert alle Gegenstände und ihre Ausrüstung. Das lässt sich nicht rückgängig machen.");
@@ -336,7 +339,8 @@ public final class Login extends Application {
         command("Confirm","Endgültig löschen",() -> characters("delete",Roster.command(hero.name(),"",hero.id())));
     }
 
-    /** @return permanent class selector with a live resource preview */
+    /** Build the permanent class selector.
+     * @return permanent class selector with a live resource preview */
     private ComboBox<org.jadv.protocol.Vocation> classes() {
         var job=new ComboBox<org.jadv.protocol.Vocation>();
         job.setId("accountClass");
@@ -354,7 +358,8 @@ public final class Login extends Application {
         return job;
     }
 
-    /** @param roster current catalogue, restored on cancellation */
+    /** Show a race and class preview before submitting the new name.
+     * @param roster current catalogue, restored on cancellation */
     private void creation(Roster roster) {
         var races = roster.races().stream().filter(Race::playable).filter(r -> "human".equals(r.model())).toList();
         heading("Neue Figur",races.isEmpty() ? "Keine spielbare Rasse verfügbar." : "");
@@ -432,7 +437,8 @@ public final class Login extends Application {
         };
     }
 
-    /** @param roster authoritative selection after entry, takeover or resume */
+    /** Install a fresh game view and bind its tools to this generation.
+     * @param roster authoritative selection after entry, takeover or resume */
     private void enter(Roster roster) {
         pulse.stop();
         var hero = roster.heroes().stream().filter(h -> h.id().equals(roster.selected())).findFirst().orElseThrow();
@@ -619,7 +625,8 @@ public final class Login extends Application {
         pulse.playFromStart();
     }
 
-    /** @param warning uncertain outcome of a pending action */
+    /** Retain the outstanding receipt and start a bounded reconnect attempt.
+     * @param warning uncertain outcome of a pending action */
     private void recover(String warning) {
         receiptQuery = outstandingItem;
         closeGame();
@@ -636,7 +643,8 @@ public final class Login extends Application {
         retry(warning);
     }
 
-    /** @param warning message to retain after reconnecting */
+    /** Retry only within the original deadline and install a confirmed session once.
+     * @param warning message to retain after reconnecting */
     private void retry(String warning) {
         pulse.setOnFinished(event -> {
             long expected = generation;
@@ -685,7 +693,8 @@ public final class Login extends Application {
         pulse.playFromStart();
     }
 
-    /** @param op requested action */
+    /** Serialize form actions and keep uncertain password changes out of retries.
+     * @param op requested action */
     private void submit(String op) {
         if (form.isDisabled()) return;
         pulse.stop();

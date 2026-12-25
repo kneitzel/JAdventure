@@ -230,7 +230,7 @@ JADV-37–39, A-18. Run P12. The two simultaneous creators must produce one admi
 
 ### P14 Sessions
 
-JADV-40. Run `./mvnw -pl server -am test`. In SessionsTest expect a single winning takeover, resume at 29,999 ms, release at 30,000 ms and immediate revocation on logout or suspension. Callbacks stand in for characters.
+JADV-40. Run `./mvnw -pl server -am test`. In SessionsTest expect a single winning takeover, resume at 29,999 ms, release at 30,000 ms and immediate revocation on logout or suspension. Callbacks stand in for characters. Run SessionsTest.admissionFailure, handoffFailure and mandatoryTakeover. Reject one career or roster read, then retry with the original session. Verify a single actor and the mandatory password form.
 
 ### P15 Browser
 
@@ -556,11 +556,11 @@ JADV-97, A-67. Run the packaged account check with two profiles. Observe the blo
 
 ### P94 Death and recovery
 
-JADV-98, A-68. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent.
+JADV-98, A-68. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent. SettlementTest.choices excludes the start point after ten seconds when only the combat clock is still active.
 
 ### P95 Contribution and eligibility
 
-JADV-99, A-69. Run scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest. Test steps 19 and 20, a dead healer, repeated membership, expulsion, spectator, flight and explicit world boss. Kill the dragon after resetting a prior attack. Reject a receipt for the old attempt. Delete one of five contributors before booking. Keep the fallen and offline participants. Book 101 copper for four recipients, reopen and replay without a second payout. Start two transactions on the same victory together. Compare both receipts and verify the wallet after restart.
+JADV-99, A-69. Run scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest. Test steps 19 and 20, a dead healer, repeated membership, expulsion, spectator, flight and explicit world boss. Kill the dragon after resetting a prior attack. Reject a receipt for the old attempt. Delete one of five contributors before booking. Keep the fallen and offline participants. Book 101 copper for four recipients, reopen and replay without a second payout. Start two transactions on the same victory together. Compare both receipts and verify the wallet after restart. Also run `./mvnw -pl world -am -Dtest=ContributionTest -Dsurefire.failIfNoSpecifiedTests=false test`. Expect one hostile credit per successful taunt for both classes and one report after prior healing.
 
 ### P96 Personal advancement
 
@@ -580,7 +580,7 @@ JADV-103, A-73. Run scripts/check-database --roleplay GearTest,SessionsTest and 
 
 ### P100 Warrior combat
 
-JADV-104, A-74. Run WarriorTest with the combat and settlement tests and python3 -B scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands.
+JADV-104, A-74. Run WarriorTest with the combat and settlement tests and python3 -B scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands. WarriorTest.dualStrikeAndRespawn checks the sword range 18–26 followed by dagger range 6–10.
 
 ### P101 Mage schools
 
@@ -588,7 +588,7 @@ JADV-105, A-75. Run MageTest and SpellsTest and the packaged python3 -B scripts/
 
 ### P102 Priest and recall
 
-JADV-106, A-76. Run PriestTest, SettlementTest and EffectsTest, then python3 -B scripts/check-accounts.py --classes in the packaged client. Verify six pulses for 48, refresh by two priests, surplus healing, unused protection, removal without consuming a beneficial effect, concurrent recall, decline, failure before commit and reset under a sealed boss. Also check PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Use the fixed centre for each healing circle pulse and check current group membership. Resolve uncertain acceptance by reading the saved offer identifier before another recall.
+JADV-106, A-76. Run PriestTest, SettlementTest and EffectsTest, then python3 -B scripts/check-accounts.py --classes in the packaged client. Verify six pulses for 48, refresh by two priests, surplus healing, unused protection, removal without consuming a beneficial effect, concurrent recall, decline, failure before commit and reset under a sealed boss. Also check PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Use the fixed centre for each healing circle pulse and check current group membership. Resolve uncertain acceptance by reading the saved offer identifier before another recall. In PriestTest.openRecall compare the healer and a bystander in an open encounter.
 
 ### P103 Rogue and ammunition
 
@@ -624,7 +624,7 @@ JADV-114, A-84. Run scripts/check-database --economy. Teach the same recipe twic
 
 ### P111 Work at the forge
 
-JADV-115, A-85. Run scripts/check-database --economy and python3 -B scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials. Use the desktop check in P82. Reject cancellation once and lose the next reply. Expect a running timer first, then a stopped timer with a receipt lookup. Keep the reservation for early or unrelated requests. Change inventory and finish the original order to free its materials. WorkshopProbe.read must retain reservations after a foreign key or earlier unit and release them for a matching cancel. Check RecoveryTest.cancellation in the full build.
+JADV-115, A-85. Run scripts/check-database --economy and python3 -B scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials. Use the desktop check in P82. Reject cancellation once and lose the next reply. Expect a running timer first, then a stopped timer with a receipt lookup. Keep the reservation for early or unrelated requests. Change inventory and finish the original order to free its materials. WorkshopProbe.read must retain reservations after a foreign key or earlier unit and release them for a matching cancel. Check RecoveryTest.cancellation in the full build. EconomyTest.paidWork interrupts both H2 commit replies. Read the paid receipts, start the next job immediately and verify that an older query preserves it.
 
 ### P112 Continuity across ownership changes
 
@@ -702,7 +702,7 @@ Run LoadCheckTest.coverage and stalled. Expect REDUCED with any missing or late 
 
 ### P129 Complete local rehearsal
 
-JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database. A terminal failure alone permits cleanup. A nested failure with a live child must preserve the directory. Check for zero Lombok archives in the app and server.
+JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database. A terminal failure alone permits cleanup. A nested failure with a live child must preserve the directory. Check for zero Lombok archives in the app and server. Run `scripts/check-layout` and `python3 -B scripts/test-isolation.py`. Check four bounded launches, terminal cleanup on launch failure and profile preservation on an unconfirmed exit.
 
 Run `python3 -B scripts/check-accounts.py` separately with `--classes`, `--frontier --wizard --studio`, `--exchange` and `--sessions`. Repeat the two-client choice with `scripts/check-database --exchange`. Verify the two private branches, the shared forge objective, denied editor access after revocation and individual rewards after combat. Run `scripts/check-play` once without a level override and once each with `JADV_TEST_LEVEL=gesperrt` and `JADV_TEST_LEVEL=frei`. Check P105 and P125 through P128 for balance, the rest of the story, operations, recovery and load. Record which steps ran in the desktop app and which used controlled events.
 

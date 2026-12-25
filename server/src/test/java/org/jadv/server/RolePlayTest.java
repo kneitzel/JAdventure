@@ -15,20 +15,12 @@ final class RolePlayTest {
     /** @param directory isolated file storage
      * @throws Exception on database failure */
     @Test void storage(@TempDir Path directory) throws Exception {
-        run(Map.of("JADV_DB_PROFILE","h2","JADV_TEST_DIR",directory.toString(),"JADV_DB_PATH",directory.resolve("inventory").toString()));
-        String port=System.getenv("JADV_TEST_ROLEPLAY_PORT");
-        if (port!=null) {
-            run(Map.of("JADV_DB_PROFILE","postgresql","JADV_DB_USER","jadv",
-                    "JADV_DB_URL","jdbc:postgresql://127.0.0.1:"+Integer.parseInt(port)+"/jadv_test",
-                    "JADV_TEST_PG_CLUSTER",System.getenv("JADV_TEST_PG_CLUSTER"),
-                    "JADV_DB_PASSWORD",System.getenv("JADV_TEST_PG_PASSWORD")));
-        }
+        TestProfiles.run(directory,"JADV_TEST_ROLEPLAY_PORT",this::run);
     }
 
     /** @param settings authoritatively isolated test profile
      * @throws Exception on persistence failure */
     private void run(Map<String,String> settings) throws Exception {
-        if ("postgresql".equals(settings.get("JADV_DB_PROFILE"))) LoadSeed.disposable(settings,true);
         var db=new Database(settings);
         try {
             db.initialize();

@@ -265,19 +265,24 @@ final class Worlds {
         var area=admit(key);
         var skills=accounts.skills.load(hero.id(),clock.millis());
         var growth=hero.vocation().isEmpty()?null:accounts.classes.read(hero.id());
-        if (growth!=null) entryStats(hero.id(),skills,growth);
+        var path=growth==null?null:accounts.classes.learned(hero.id());
+        if (growth!=null) growth.resize(skills,false);
         boolean fallen=skills.amount("Leben")==0;
         area.party.enter(hero,race,fallen?null:saved,accounts.positions.memory(hero.id(),key));
-        area.party.abilities(hero.id(),skills);
-        if (growth!=null) accounts.classes.apply(area.party,hero.id(),growth);
-        active.put(hero.id(),area);
-        if (fallen) {
-            try {
-                revive(hero.id(),skills.life().saved().death());
-            } catch (RuntimeException failure) {
-                leave(hero.id());
-                throw failure;
+        try {
+            area.party.abilities(hero.id(),skills);
+            if (growth!=null) {
+                Classes.train(area.party,hero.id(),growth,path);
+                accounts.possessions.strengths.put(hero.id(),growth.stats().getFirst());
             }
+            active.put(hero.id(),area);
+            if (fallen) revive(hero.id(),skills.life().saved().death());
+        } catch (RuntimeException failure) {
+            active.remove(hero.id());
+            accounts.possessions.strengths.remove(hero.id());
+            area.party.detach(hero.id());
+            vacant(area);
+            throw failure;
         }
         idle.remove(key);
     }

@@ -74,3 +74,51 @@ def require_fresh_cluster(port, marker, password):
         env=dict(PATH=os.environ['PATH'], PGPASSWORD=password), timeout=10, text=True).strip()
     if actual != marker + '|t':
         raise ValueError('Expected empty temporary cluster')
+
+
+def terminal_process(command, settings):
+    """Give the caller a child and master only after successful creation."""
+    import pty
+    master, slave = pty.openpty()
+    child = None
+    try:
+        try:
+            child = subprocess.Popen(command, env=settings, stdin=slave, stdout=slave, stderr=slave)
+        finally:
+            os.close(slave)
+    except BaseException:
+        stop_all(child, terminal=master)
+        raise
+    return child, master
+
+
+def drain_terminal(master):
+    """Transfer the duplicate to the reader only when its thread starts."""
+    import threading
+
+    def drain(fd):
+        try:
+            while os.read(fd, 16384):
+                pass
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+
+    duplicate = os.dup(master)
+    try:
+        threading.Thread(target=drain, args=(duplicate,), daemon=True).start()
+    except BaseException:
+        os.close(duplicate)
+        raise
+
+
+def bounded(command, timeout):
+    """Enforce an external deadline even when the JavaFX event thread stops."""
+    child = subprocess.Popen(command)
+    try:
+        code = child.wait(timeout=timeout)
+        if code:
+            raise subprocess.CalledProcessError(code, command)
+    finally:
+        stop_all(child)

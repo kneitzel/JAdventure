@@ -95,6 +95,8 @@ Beim Datenbankserver die angezeigte Webadresse öffnen. **Neues Konto erstellen*
 
 ## Konto im Spielclient
 
+Bei einem Ladefehler den Eintritt wiederholen. Eine wartende Übernahme vor Ablauf des ursprünglichen Angebots erneut versuchen. Die automatische Wiederaufnahme bleibt auf 30 Sekunden begrenzt.
+
 Bei laufendem Datenbankserver die Anwendung direkt starten. Spieladresse wie `ws://127.0.0.1:8787` auswählen oder eingeben. Privaten Benutzernamen und Passwort eingeben. **Neues Konto erstellen** registriert das Konto bei offener Registrierung. Passwort erneut eingeben und **Anmelden** wählen. Einmalpasswörter über **Passwort ändern** ersetzen. **Abmelden** führt zurück. Mit **Spielfiguren** öffnest du deine Liste. Die Wiesenstarter öffnen weiter die lokalen Profile.
 
 Bei „Serveradresse prüfen“ Schema, Rechner und optionalen Port (1 bis 65535) prüfen. Pfade und Zugangsdaten weglassen. Bei „Server nicht erreichbar“ mit dem Betreiber Dienst und Zertifikat prüfen. Bei „Anmeldung fehlgeschlagen“ Konto prüfen und Passwort neu eingeben. Ein Fehlversuch ersetzt den letzten funktionierenden Server nicht.
@@ -158,6 +160,8 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 ### Aktionen und Kampf
 
+Eine wirksame Provokation kann deiner Gruppe das erste Beuterecht sichern. Beim Doppelschlag zählt der Schadensbereich jeder Waffe. Wer einen Angreifer heilt und danach selbst den Schmied angreift, muss mit der Verfolgung der eigenen Tat rechnen.
+
 Halte die Waffe in der Haupthand instand. Der Streitkolben des Paladins reicht 1,5 Meter weit. Ist er defekt, gelten beim normalen Schlag Reichweite und Schaden der bloßen Hand. Ein stärkerer Heileffekt lässt bereits fällige Heilimpulse bestehen. Repariere für den **Doppelschlag** beide Waffen. Beim Pfadwechsel erlischt die **Waldläufermarke**. Wenn der Priester außer Sicht gerät, bleib in der Gruppe und im **Heilkreis** mit freier Linie zur Mitte, um weiter Heilung zu erhalten.
 
 **Ziel und Fokus.** Öffne **Ansicht → Ziel und Fokus**. Klicke eine Figur oder ein sichtbares Gruppenmitglied an. Bei Überlagerung nutze die Liste oder die Pfeiltasten auf und ab und Enter. Auf der aktiven Karte wechseln Tab und Umschalt+Tab zwischen Gegnern. S wählt dich selbst, Escape hebt die Auswahl auf. F merkt das Ziel, Umschalt+F ruft es zurück. Rechtsklick öffnet die Aktionen. Schalte **Freundliche NPCs schützen** nur für einen beabsichtigten Angriff ab. Dann kann ein Doppelklick den Angriff starten. Lass den Schutz zum sicheren Ansprechen an. Texteingabe hat Vorrang. Jede Kontospielfigur stellt ihre eigenen Spielfenster wieder her.
@@ -178,6 +182,8 @@ Halte die Waffe in der Haupthand instand. Der Streitkolben des Paladins reicht 1
 
 ### Tod und Belohnungen
 
+Auch nach zehn Sekunden musst du für die Rückkehr zum Start das Kampfende abwarten. Wer als Priester im offenen Drachenkampf wirksam hilft, kann Rückruf ohne eigenen Angriff anbieten.
+
 Tod und Verbindungsabbruch erhalten einen verdienten Anteil. Löschst du die Figur vor der Buchung endgültig, entfällt er. Beim Tagesauftrag zählen eingelagerte Eicheln zu den drei erlaubten Stücken. Hole sie vor der Abgabe aus der Bank.
 
 **Nach dem Tod.** Öffne Kampf und prüfe ein Angebot, bevor du es annimmst oder ablehnst. Warte auf Hilfe oder wähle nach zehn Sekunden den Levelstart, wenn keine Kampfsperre die Rückkehr verhindert. Gruppenchat und Einsicht bleiben möglich. Du behältst den Besitz. Getragene Stücke verlieren Haltbarkeit. Falls die Liste nicht geladen werden kann, aktualisiere sie vor der Annahme eines neuen Angebots. Ein weiterer Stapel verstärkt nur künftige Impulse. Fehlt nach einer Unterbrechung der Sieghinweis, prüfe **Beute** und dein Guthaben.
@@ -187,6 +193,8 @@ Tod und Verbindungsabbruch erhalten einen verdienten Anteil. Löschst du die Fig
 **Beute.** Öffne Beute für deine Mindeststufe, Geldbörse, Ansprüche und letzten Belohnungen. Keine Ausrüstung lässt Geld und Pflichtstücke unberührt. Eine Änderung gilt für künftige Entscheidungen. Wähle ein Stück oder Alles nehmen. Automatische Abholung läuft bei eingeblendetem Werkzeug. Beachte die Frist in UTC und die Warnung am letzten Tag.
 
 ### Schmied und Handel
+
+Fehlt die Antwort, prüfe vor der nächsten Arbeit den Beleg. Ein bestätigter Abschluss gibt das zugehörige Material frei. Ein früherer Beleg lässt die neue Arbeit bestehen.
 
 Nimm ein Angebot vor dem Teilen eines Stapels zurück. Hat sich das Inventar beim Schmieden geändert, bereite das Stück erneut vor. Die Reservierung endet, sobald der Schmied die Änderung erkennt.
 

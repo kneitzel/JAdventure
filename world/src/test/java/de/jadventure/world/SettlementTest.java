@@ -64,6 +64,7 @@ final class SettlementTest {
         assertEquals(List.of(o),life.choices(10999,false,false,b.position));
         life.decline(o.id());
         assertTrue(life.choices(10999,false,false,b.position).isEmpty());
+        assertTrue(life.choices(11000,false,true,b.position).isEmpty());
         assertEquals(Revival.Route.POINT,life.choices(11000,false,false,b.position).getFirst().route());
         life.offer(1000,"Alma",a.position,Revival.Route.COMBAT);
         assertTrue(life.choices(61000,true,true,b.position).isEmpty());

@@ -78,7 +78,7 @@ final class WizardTest {
                 assertThrows(IllegalArgumentException.class,()->service.wizard(token,list));
                 service.wizard(token,enable);
                 service.lost(token);
-                var next=service.resume(token);
+                var next=service.resume(token).token();
                 assertThrows(IllegalArgumentException.class,()->service.wizard(next,list));
                 service.wizard(next,enable);
                 service.flags(web,account.id(),false,false,true);

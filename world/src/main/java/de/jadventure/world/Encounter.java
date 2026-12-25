@@ -73,6 +73,13 @@ final class Encounter {
         return true;
     }
 
+    /** Count effective support only in the current open encounter.
+     * @param actor assisting character
+     * @param attempt credited encounter */
+    void support(UUID actor,UUID attempt) {
+        if (status==Status.ACTIVE && !locked() && id.equals(attempt)) members.add(actor);
+    }
+
     /** @return original identity or null before activation */
     UUID id() { return id; }
 

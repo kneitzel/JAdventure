@@ -8,6 +8,39 @@ from test_processes import stop_all, disposable_profile, require_fresh_cluster, 
 
 
 class Isolation(unittest.TestCase):
+    def test_terminal_failure(self):
+        from test_processes import terminal_process, drain_terminal
+        from unittest.mock import patch
+        master, slave = os.pipe()
+        with patch('pty.openpty', return_value=(master, slave)), patch('subprocess.Popen', side_effect=FileNotFoundError):
+            with self.assertRaises(FileNotFoundError):
+                terminal_process(['missing'], {})
+        for fd in (master, slave):
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+        with open(os.devnull, 'rb') as stream:
+            duplicate = os.dup(stream.fileno())
+            with patch('os.dup', return_value=duplicate), patch('threading.Thread.start', side_effect=RuntimeError):
+                with self.assertRaises(RuntimeError):
+                    drain_terminal(stream.fileno())
+            with self.assertRaises(OSError):
+                os.fstat(duplicate)
+            os.fstat(stream.fileno())
+
+    def test_layout_deadline(self):
+        from test_processes import bounded
+        with unittest.mock.patch('subprocess.Popen') as start:
+            child = start.return_value
+            child.poll.return_value = None
+            child.wait.side_effect = subprocess.TimeoutExpired('java', 60)
+            with self.assertRaises(ShutdownError), disposable_profile() as folder:
+                bounded(['java'], 60)
+            self.assertTrue(folder.is_dir())
+            folder.rmdir()
+            child.kill.assert_called_once()
+            self.assertEqual([unittest.mock.call(timeout=t) for t in (60, 10, 5)], child.wait.call_args_list)
+
+
     def test_demo_refuses_account_settings(self):
         for key in ('JADV_DB_PATH', 'JADV_DB_PROFILE', 'JADV_ACCOUNT_LEVEL', 'JADV_DB_OTHER'):
             result = subprocess.run(['/bin/bash', Path(__file__).with_name('check-play')],
