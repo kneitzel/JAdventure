@@ -355,6 +355,7 @@ public final class Party {
             if (w.training.active.containsKey("Letztes Aufgebot"))
                 w.book.maximum("Leben",50+10*w.training.stats.get(2),true);
             w.training.active.clear();
+            w.rescue=false;
             w.training.paladin.ground=null;
             w.training.warrior.clear();
             if (w.book.primary().equals("Wut")) w.book.adjust("Wut",-w.book.amount("Wut"),clock.millis());
@@ -866,6 +867,7 @@ public final class Party {
 
     /** @return snapshot of all positions for a single checkpoint */
     public Map<UUID,Location> locations() {
+        reconcileRevival();
         var result = new LinkedHashMap<UUID,Location>();
         walkers.forEach((id,w) -> result.put(id,new Location(level,w.position)));
         return result;
@@ -2565,6 +2567,7 @@ public final class Party {
             for (var npc:residents) check(preview,npc.position,npc.radius,"NPC");
             check(preview,patrol.position,patrol.radius,"NPC");
             check(preview,patrol.home(),patrol.radius,"Patrouille");
+            if (smith!=null) check(preview,smith.threat.home(),smith.radius,"Dorfschmied");
             for (var item:stock.pieces().values()) if (item.position()!=null)
                 check(preview,item.position(),0,"Bodenstück");
         } else {

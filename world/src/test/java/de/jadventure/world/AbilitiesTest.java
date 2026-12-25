@@ -43,6 +43,24 @@ final class AbilitiesTest {
         assertEquals(stamina,book.available("Ausdauer"));
     }
 
+    /** A removed pool cannot retain bindings or reserve a surviving resource. */
+    @Test void changePools() {
+        book.bind("ward",1000);
+        var grant=new Grant("learned","Blitz",1,false,Map.of("Mana",5000,"Ausdauer",1000),"storm",0,false);
+        book.learn(grant);
+        book.prepare(request,grant.key(),0,1);
+        book.physical(false);
+        assertNull(book.pending());
+        assertEquals(book.amount("Ausdauer"),book.available("Ausdauer"));
+        book.bind("ward",0);
+        assertThrows(IllegalArgumentException.class,()->book.bind("ward",1));
+        var loan=new Grant("staff","Sprung",1,false,Map.of("Energie",1000),"move",0,false);
+        book.borrow(List.of(loan));
+        book.prepare(request,loan.key(),0,1);
+        book.physical(true);
+        assertNull(book.pending());
+    }
+
     /** Removing an independent source cancels its pending reservation and keeps permanent ranks. */
     @Test void sources() {
         var base=new Grant("learned","Feuerball",2,false,Map.of("Mana",18000),"fire",5000,false);

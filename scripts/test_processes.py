@@ -32,6 +32,7 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
                         child.kill()
                         child.wait(timeout=forced)
             except (OSError, subprocess.TimeoutExpired) as failure:
+                _uncertain.set(True)
                 errors.append(failure)
             except (KeyboardInterrupt, SystemExit) as failure:
                 _uncertain.set(True)

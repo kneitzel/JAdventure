@@ -239,7 +239,8 @@ public class AccountSocket {
                 if (op.equals("enter") || op.equals("journey") || op.equals("leave")) updates.clear();
                 return AccountPacket.command(id,"roster","","","","").withRoster(data).encode();
             } else if (op.equals("password")) {
-                sessions.password(token,false,p.password(),p.replacement());
+                var changed=sessions.password(token,false,p.password(),p.replacement());
+                return reply(id,"account","",changed,false,"");
             } else if (!op.equals("state")) {
                 return failure(id,"Unzulässige Reihenfolge.");
             }

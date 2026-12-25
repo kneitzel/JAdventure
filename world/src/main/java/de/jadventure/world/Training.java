@@ -81,6 +81,18 @@ final class Training {
      * @param stats base attributes */
     void load(String job,int level,String path,List<Integer> stats) {
         if (level<10) path="";
+        if (this.job.equals("WARRIOR") && level<this.level) {
+            for (var art:warrior.arts()) if (art.level()>level && active.remove(art.title())!=null
+                    && art.title().equals("Letztes Aufgebot"))
+                owner.book.maximum("Leben",50+10*stats.get(2),true);
+            if (level<40) warrior.weak=null;
+            if (level<15) warrior.clearProtection();
+            if (level<10) {
+                active.remove("Ruf");
+                warrior.pulses=0;
+            }
+            if (level<5) warrior.charge=null;
+        }
         if (!this.job.equals(job)) {
             active.remove("Weihe");
             paladin.ground=null;

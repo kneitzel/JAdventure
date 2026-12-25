@@ -194,7 +194,6 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
         }
         if (!reply.operation().equals("frame")) return reply;
         if (reply.play()==null) throw new IOException("Spielstand fehlt.");
-        validateReceipt(request,reply);
         var complete=updates.apply(reply.play());
         if (complete==null) {
             String query=request.play()==null?null:request.play().query();
@@ -204,7 +203,6 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
             var original=reply.play().result();
             var feedback=reply.play().frame();
             reply=checked(recovery);
-            validateReceipt(recovery,reply);
             if (!reply.operation().equals("frame") || reply.play()==null) throw new IOException("Spielstand fehlt.");
             reply=reply.withPlay(recovered(reply.play(),original)).forRequest(request.request());
             if (request.play()!=null && request.play().intention()!=null) validateReceipt(request,reply);
@@ -249,7 +247,6 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
     public synchronized AccountPacket poll(long acknowledged) throws IOException {
         var request=AccountPacket.command(++sequence,"frame","","","","").withPlay(Play.request(null,acknowledged).looking(camera));
         var reply=checked(request);
-        validateReceipt(request,reply);
         return reply;
     }
 
@@ -264,6 +261,7 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
             close();
             throw new IOException("Protokollversion oder Antwortnummer ungültig.");
         }
+        validateReceipt(request,reply);
         return reply;
     }
 
@@ -335,6 +333,7 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
      * @throws IOException on an unsolicited or unrelated receipt */
     static void validateReceipt(AccountPacket request,AccountPacket reply) throws IOException {
         if (reply.play()==null || reply.play().result()==null) return;
+        if (!reply.operation().equals("frame")) throw new IOException("Beleg ohne Spielstand.");
         var result=reply.play().result();
         var play=request.play();
         if (play!=null) {

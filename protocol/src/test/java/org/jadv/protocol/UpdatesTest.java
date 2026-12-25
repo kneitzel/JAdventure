@@ -56,6 +56,10 @@ final class UpdatesTest {
         assertNull(receiver.apply(new Play(null,duplicate,2,1,List.of(),false,false,5,null,null,null,null,null)));
         assertNull(receiver.apply(new Play(null,sample(5,true),2,1,List.of("Arno"),false,false,5,null,null,null,null,null)));
         assertEquals(1,receiver.sequence());
+        assertNull(receiver.apply(new Play(null,sample(5,true),2,1,List.of(),true,false,5,null,null,null,null,null)));
+        var ground=new Frame(5,List.of(),Map.of(),Map.of("b","sword"),Set.of(),"walk","","");
+        assertNull(receiver.apply(new Play(null,ground,2,1,List.of(),false,true,5,null,null,null,null,null)));
+        assertEquals(1,receiver.sequence());
         assertTrue(delta.frame().actors().isEmpty());
         assertFalse(delta.items());
         assertFalse(delta.bag());
@@ -180,6 +184,8 @@ final class UpdatesTest {
             assertThrows(IOException.class,()->AccountConnection.recovered(reply.play(),conflict));
             var intent=Play.request(new Command(action,"key",id,0,0),1);
             AccountConnection.validateReceipt(play.withPlay(intent),reply);
+            var nonFrame=AccountPacket.command(1,"signedOut","","","","").withPlay(reply.play());
+            assertThrows(IOException.class,()->AccountConnection.validateReceipt(play.withPlay(intent),nonFrame));
             AccountConnection.validateReceipt(frame.withPlay(Play.request(null,0).inventory(null,"key",null)),reply);
             for (var wrong:List.of(new Command(action,"wrong",id,0,0),new Command(action,"key",other,0,0),
                     new Command(action.equals("equip")?"unequip":"equip","key",id,0,0),

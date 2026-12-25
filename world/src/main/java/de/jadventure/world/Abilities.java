@@ -142,6 +142,7 @@ public final class Abilities {
     /** @param warrior true for rage, false for energy */
     public void physical(boolean warrior) {
         pools.remove("Mana");
+        bound.clear();
         learned.values().removeIf(g->g.costs.containsKey("Mana"));
         if (warrior) {
             pools.remove("Energie");
@@ -152,6 +153,7 @@ public final class Abilities {
             pools.putIfAbsent("Energie",new Pool(100000,100000,0,1000,1000,0,0));
             pools.putIfAbsent("Kombopunkte",new Pool(0,5000,0,0,0,0,0));
         }
+        if (cast!=null && (!cast.grant.equals(find(cast.grant.key())) || !funded(cast.grant))) cancel();
     }
 
     /** @param scope shared technique timer
@@ -280,12 +282,12 @@ public final class Abilities {
     /** @param effect unique ongoing effect
      * @param amount reserved mana, zero to release */
     public void bind(String effect,int amount) {
+        if (amount==0) { bound.remove(effect); return; }
         long other=bound.values().stream().mapToLong(Integer::longValue).sum()-bound.getOrDefault(effect,0);
         long reserved=cast==null?0:cast.grant.costs.getOrDefault("Mana",0);
-        if (!pools.containsKey("Mana") || amount<0 || amount>0 && amount+other+reserved>amount("Mana"))
+        if (!pools.containsKey("Mana") || amount<0 || amount+other+reserved>amount("Mana"))
             throw new IllegalArgumentException("Mana gebunden");
-        if (amount==0) bound.remove(effect);
-        else bound.put(effect,amount);
+        bound.put(effect,amount);
     }
 
     /** @param key resource

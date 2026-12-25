@@ -193,7 +193,7 @@ final class PlayScreen implements AutoCloseable {
                     button("useFocus","Fokus wählen",()->{field.targets.recall(); field.selectMember(field.targets.selected());}),
                     button("selfTarget","Eigene Figur",()->field.selectMember(profile))),"left",false);
             group=new GroupTools(workspace,field,this::toast);
-            career=new ClassTools(workspace);
+            career=new ClassTools(workspace,this::toast);
             loot=new LootTools(workspace);
             market=new MarketTools(workspace,checks);
             workshop=new WorkshopTools(workspace,checks);

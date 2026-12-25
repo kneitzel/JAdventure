@@ -259,14 +259,14 @@ public final class LoadCheck {
             if (devices.stream().mapToLong(d->(d.view.inventory().contains(sword)?1:0)
                     +d.view.actors().stream().filter(a->a.name().equals("Guest"+d.index)
                             && a.equipped().contains(sword)).count()).sum()!=1)
-                throw new AssertionError("Ownership divergence");
+                throw new AssertionError("Ownership divergence among simulated devices");
             long resumed=devices.stream().filter(d->d.resumed).count();
             if (resumed!=1) throw new AssertionError("Missing recovery");
             var all=new ArrayList<Long>();
             devices.forEach(device->all.addAll(device.times));
             Collections.sort(all);
             int n=all.size();
-            System.out.printf(java.util.Locale.ROOT,"replies=%d ms p50 %.3f p95 %.3f p99 %.3f winner=1 resumed=%d errors=0%n",
+            System.out.printf(java.util.Locale.ROOT,"replies=%d ms p50 %.3f p95 %.3f p99 %.3f simulatedWinners=1 resumed=%d errors=0%n",
                     n,all.get((n*50-1)/100)/1e6,all.get((n*95-1)/100)/1e6,all.get((n*99-1)/100)/1e6,resumed);
             if (RPG) System.out.println("OK: party=30 purchase=1 stale=1 quest=3 replay=4");
             Files.createFile(sync.resolve("sample"));

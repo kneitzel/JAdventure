@@ -211,6 +211,7 @@ final class GameEventsTest {
                 Set.of(Named.class, Alarm.class));
         var original = new Assignment("field", type, 40, Map.of());
         var base = List.of(original);
+        assertThrows(IllegalArgumentException.class,()->new Edit(null,"field",null,Map.of()));
         var configure = new Edit(Mode.CONFIGURE, "field", null, Map.of("crop","Hafer"));
         var changed = overlay(base, List.of(configure));
         assertEquals("Hafer", changed.getFirst().parameters().get("crop"));

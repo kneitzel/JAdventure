@@ -149,11 +149,13 @@ final class Effects {
      * @param entries permanent application records
      * @param gaps suppression intervals still relevant to undelivered pulses
      * @param history earlier stack counts still relevant to undelivered pulses
-     * @param endings termination notices awaiting their first dispatch */
+     * @param endings termination notices awaiting their first dispatch
+     * @param protections durable category rules independent of live source grants */
     record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries,List<Gap> gaps,List<StackWindow> history,
-                    List<Ended> endings) {
+                    List<Ended> endings,Map<String,Immunity> protections) {
         /** Freeze before storage. */
         Snapshot {
+            protections=protections==null?Map.of():Map.copyOf(protections);
             entries=List.copyOf(entries);
             gaps=gaps==null?List.of():List.copyOf(gaps);
             history=history==null?List.of():List.copyOf(history);
@@ -211,7 +213,7 @@ final class Effects {
             if (counts!=null) counts.forEach((until,n)->history.add(new StackWindow(entry.id,until,n)));
         }
         return new Snapshot(target,utc,play,world,saved,gaps,history,
-                pending.stream().filter(Ended.class::isInstance).map(Ended.class::cast).toList());
+                pending.stream().filter(Ended.class::isInstance).map(Ended.class::cast).toList(),protections);
     }
 
     /** @param saved stored causes
@@ -221,6 +223,7 @@ final class Effects {
     static Effects restore(Snapshot saved,long now) {
         var state=new Effects(saved.target,saved.utc);
         if (saved.play<0 || saved.world<0) throw new IllegalArgumentException("Negative Laufzeit");
+        state.protections.putAll(saved.protections);
         state.play=saved.play;
         state.world=saved.world;
         for (var entry:saved.entries) {
@@ -504,7 +507,8 @@ final class Effects {
         return events;
     }
 
-    /** @param category protected category
+    /** Set a durable rule. Rebuild live aura and equipment sources separately.
+     * @param category protected category
      * @param policy protection mode or null to end it */
     void protect(String category,Immunity policy) {
         if (policy==null) protections.remove(category);

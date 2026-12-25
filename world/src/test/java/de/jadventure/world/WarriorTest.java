@@ -78,6 +78,20 @@ final class WarriorTest {
         assertEquals(0,next.amount("Wut"));
     }
 
+    /** Losing a milestone ends its effect without losing earlier techniques. */
+    @Test void lowerLevel() {
+        unit.training.load("WARRIOR",40,"Berserker",stats);
+        unit.training.begin("Kampfrausch",0,200);
+        unit.training.begin("Raserei",0,100);
+        unit.training.load("WARRIOR",39,"Berserker",stats);
+        assertFalse(unit.training.has("Kampfrausch",1));
+        assertTrue(unit.training.has("Raserei",1));
+        unit.training.begin("Letztes Aufgebot",0,200);
+        unit.book.maximum("Leben",200,true);
+        unit.training.load("WARRIOR",29,"Berserker",stats);
+        assertEquals((50+10*stats.get(2))*1000,unit.book.maximum("Leben"));
+    }
+
     /** Every profession milestone directly before and at the training level. */
     @Test void curriculum() {
         var list=List.of("Verteidiger","Waffenmeister","Berserker");

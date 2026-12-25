@@ -90,6 +90,9 @@ final class DamageTest {
         var attack=new Attack(List.of(slash),0,false,0,15000,0,0,false);
         assertEquals(0,Damage.resolve(attack,neutral,new Rolls(),(k,v)->-1).rounded());
         assertThrows(ArithmeticException.class,()->Damage.resolve(attack,neutral,new Rolls(),(k,v)->Long.MAX_VALUE).rounded());
+        var large=new Part("slash",Integer.MAX_VALUE,Integer.MAX_VALUE,Damage.ONE,false,false,false);
+        var fixed=new Attack(List.of(large),0,false,0,15000,0,0,false);
+        assertEquals(1L+Integer.MAX_VALUE,Damage.resolve(fixed,neutral,new Rolls(),(k,v)->v).rounded());
         var invalid=new Attack(List.of(new Part("x",1,1,Long.MAX_VALUE,true,true,true)),0,false,0,15000,0,0,false);
         assertThrows(ArithmeticException.class,()->Damage.resolve(invalid,neutral,new Rolls(),(k,v)->v));
         assertThrows(IllegalArgumentException.class,()->Damage.chance(5000,1,0,0));

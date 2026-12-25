@@ -321,11 +321,8 @@ final class AccountWeb implements AutoCloseable {
                         return;
                     }
                     // Return the committed credential without another session or database lookup.
-                    if (path.equals("/admin/reset")) {
-                        send(exchange,200,"text/plain","Einmalpasswort · "+secret);
-                        return;
-                    }
-                    message = "Einmalpasswort · " + secret;
+                    send(exchange,200,"text/plain","Einmalpasswort · "+secret);
+                    return;
                 } else {
                     switch (path) {
                     case "/login" -> {

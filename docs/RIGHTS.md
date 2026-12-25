@@ -26,7 +26,7 @@ The desktop editor also contains the project's own `world` module. The package c
 
 The server uses 105 external JARs. HTTP compression is disabled and Brotli4j is excluded. Review the native codec before enabling it. Include the original sources in `sources/libraries/` and the mapping in `sources/libraries.tsv`. Use the [EPL 2.0 option](../legal/server/EPL-2.0-and-alternative.txt) for the applicable Jakarta and Parsson portions and the [32 listed Vert.x files](../legal/server/vertx-epl.tsv). Use Apache 2.0 for Vert.x where expressly offered. Keep all original notices.
 
-For the current library supplement, compare all 105 server entries and all 10 desktop entries. Excluding four linked JavaFX inputs, five desktop archives are also on the server. Include the 106 distinct source sets with matching hashes, including NeitzelLib fx at tag v1.0.13. Check the runtime, native JavaFX inputs and complete project sources separately. A verified source list does not authorise delivery.
+For the current library supplement, compare all 105 server entries and all 10 desktop entries. Excluding four linked JavaFX inputs, five desktop archives are also on the server. Include the 106 distinct source sets with matching hashes, including NeitzelLib fx at tag v1.0.13. Also include the four OnGres archives listed with hashes in [server sources](../legal/server/SOURCES.txt). The driver source alone omits these classes. Check the runtime, native JavaFX inputs and complete project sources separately. A verified source list does not authorise delivery.
 
 ## Every change
 

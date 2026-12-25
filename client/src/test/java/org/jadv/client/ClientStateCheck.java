@@ -40,6 +40,7 @@ final class ClientStateCheck {
         var workspace=new GameWorkspace(stage,new Label("Test"),stage::close,notice->{},ToolLayout.GAME,UUID.randomUUID());
         var group=new GroupTools(workspace,field,notice->{});
         var journal=new JournalTools(workspace);
+        var loot=new LootTools(workspace);
         var skills=new SkillTools(workspace,field);
         var trade=new TradeTools(workspace);
         var checks=new BookingChecks();
@@ -68,6 +69,16 @@ final class ClientStateCheck {
             journal.answer(null);
             if (scene.lookup("#journal-daily")!=null || scene.lookup("#journalOpen").isDisabled())
                 throw new AssertionError("unconfirmed journal");
+            workspace.show(new DockableId("loot"));
+            scene.getRoot().applyCss();
+            var reward=(Label)scene.lookup("#rewardStatus");
+            var item=data("name","Erz","key","1");
+            for (boolean more:List.of(true,false)) {
+                loot.answer(response(data("items",List.of(item),"history",List.of(),"balance","0","level","1","minimum",0,"more",more)));
+                if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("lost continuation notice");
+            }
+            loot.answer(response(data("items",List.of(),"history",List.of(),"balance","0","level","1","minimum",0)));
+            if (reward.getText().contains("Weitere Beute")) throw new AssertionError("stale continuation notice");
             workspace.show(new DockableId("skills"));
             scene.getRoot().applyCss();
             skills(skills,scene);
@@ -84,6 +95,7 @@ final class ClientStateCheck {
             studio();
         } finally {
             group.stop();
+            loot.stop();
             skills.stop();
             workshop.stop();
             trade.stop();
@@ -234,10 +246,15 @@ final class ClientStateCheck {
         if (button.isDisabled()) throw new AssertionError("completed comparison remains blocked");
         button.fire(); // No package in the disposable profile.
         if (!adopt.isDisabled()) throw new AssertionError("adoption after local read failure");
+        studio.compare("fresh");
+        callbacks.getLast().accept(data("message","Vergleich · Basis 2 · Änderungen []","compared",true));
+        if (adopt.isDisabled()) throw new AssertionError("fresh adoption missing");
+        int before=callbacks.size();
         studio.compare("d".repeat(2404));
+        if (callbacks.size()!=before+1) throw new AssertionError("missing replacement upload");
         if (!adopt.isDisabled()) throw new AssertionError("stale adoption");
         studio.discard();
         callbacks.getLast().accept(data("message","Weiter"));
-        if (callbacks.size()!=4) throw new AssertionError("upload after closing");
+        if (callbacks.size()!=before+1) throw new AssertionError("upload after closing");
     }
 }

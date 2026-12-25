@@ -46,14 +46,20 @@ final class Warrior {
     /** Next healing tick. */
     long pulse;
 
-    /** Discard transient effects on death or path replacement. */
-    void clear() {
+    /** Withdraw protection links when the corresponding techniques become unavailable. */
+    void clearProtection() {
+        watched=intercept=null;
         for (var body:recipients) body.links.removeIf(link->link.protector()==school.owner && links.contains(link));
         recipients.clear();
         links.clear();
+    }
+
+    /** Discard transient effects on death or path replacement. */
+    void clear() {
+        clearProtection();
         guard=false;
         perfect=0;
-        watched=intercept=charge=weak=null;
+        charge=weak=null;
         cry="";
         allies=List.of();
         pulses=0;

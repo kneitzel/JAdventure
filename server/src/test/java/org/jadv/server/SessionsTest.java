@@ -480,14 +480,31 @@ final class SessionsTest {
         String sql="INSERT INTO game_world.sample VALUES (1)";
         String result=db.transaction(c->{
             try (var create=c.createStatement()) { create.execute("CREATE TABLE game_world.sample(n INTEGER)"); }
-            try (var unused=c.prepareStatement(sql)) { return "confirmed"; }
+            try (var put=c.prepareStatement("INSERT INTO game_world.sample(n) VALUES (2)")) {
+                assertEquals(1,put.executeUpdate());
+            }
+            return "confirmed";
         });
         assertEquals("confirmed",result);
+        db.transaction(c->{
+            try (var query=c.createStatement();var rows=query.executeQuery("SELECT n FROM game_world.sample")) {
+                assertTrue(rows.next());
+                assertEquals(2,rows.getInt(1));
+                assertFalse(rows.next());
+            }
+            return null;
+        });
         try (var c=fault.getConnection(); var put=c.prepareStatement(sql)) {
             put.executeUpdate();
             c.rollback();
             c.commit();
+            var before=c.setSavepoint();
             put.executeUpdate();
+            c.rollback(before);
+            c.commit();
+            put.executeUpdate();
+            var after=c.setSavepoint();
+            c.rollback(after);
             assertThrows(java.sql.SQLException.class,c::commit);
         }
         int count=db.transaction(c->{
@@ -496,7 +513,26 @@ final class SessionsTest {
                 return rows.getInt(1);
             }
         });
-        assertEquals(1,count);
+        assertEquals(2,count);
+    }
+
+    /** A confirmed change must survive failure to checkpoint another session. */
+    @Test void changeWithPendingRelease() {
+        var s=setup();
+        var game=s.login("player","user-test-password",false).token();
+        var web=s.login("player","user-test-password",true).token();
+        var tries=new AtomicInteger();
+        s.attach(game,()->{},()->{
+            if (tries.incrementAndGet()==1) throw new IllegalStateException(new java.sql.SQLException());
+        });
+        var changed=s.password(web,true,"user-test-password","new-player-password");
+        assertFalse(changed.change());
+        assertEquals(1,tries.get());
+        assertEquals(changed.id(),fixture.authenticate("player","new-player-password").id());
+        assertThrows(SecurityException.class,()->s.current(game,false));
+        s.update();
+        assertEquals(2,tries.get());
+        assertEquals(changed.id(),s.current(web,true).id());
     }
 
     /** A failed release cannot preserve either credential or reset the retry budget. */
@@ -758,6 +794,25 @@ final class SessionsTest {
             assertEquals(hero.id(),reply.roster().selected());
             assertNotEquals(token,reply.token());
             token=reply.token();
+        }
+    }
+
+    /** A storage pause permits only reconciliation of previously submitted work.
+     * @throws Exception if the simulated storage pause cannot be installed */
+    @Test void pausedReceipts() throws Exception {
+        var sessions=setup();
+        var token=sessions.login("player","user-test-password",false).token();
+        var hero=sessions.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("mage")).heroes().getFirst();
+        sessions.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()));
+        var failure=Sessions.class.getDeclaredField("failedSince");
+        failure.setAccessible(true);
+        failure.setLong(sessions,0);
+        time=31000;
+        for (String action:java.util.List.of("market","workshop","occupation")) {
+            var query=org.jadv.protocol.Wizard.data("action",action,"mode","receipt","key",java.util.UUID.randomUUID().toString(),"unit",1);
+            assertEquals("absent",org.jadv.protocol.Wizard.text(sessions.belongings(token,query),"state"));
+            var menu=org.jadv.protocol.Wizard.data("action",action,"mode","menu");
+            assertThrows(IllegalStateException.class,()->sessions.belongings(token,menu));
         }
     }
 

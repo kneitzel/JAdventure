@@ -140,7 +140,7 @@ final class AccountWebTest {
         String missing=java.util.UUID.randomUUID().toString();
         assertTrue(request("/admin/evidence","hero="+missing+"&attempt="+missing+"&reason=Fall17",200).contains("Kein passender Beleg"));
         String create = request("/admin/create","login=sample",200);
-        assertTrue(create.contains("Einmalpasswort · "));
+        assertTrue(create.startsWith("Einmalpasswort · "));
         var id = accounts.list().stream().filter(u -> u.login().equals("sample")).findFirst().orElseThrow().id();
         String root = accounts.authenticate("root","replacement-password").id().toString();
         request("/admin/flags","id="+root+"&active=on",400);
@@ -148,7 +148,7 @@ final class AccountWebTest {
         assertTrue(accounts.get(id).wizard());
         assertFalse(accounts.get(id).admin());
         assertFalse(request("/admin?q=sample",null,200).contains("<h2>root</h2>"));
-        var initial=create.split("Einmalpasswort · ")[1].split("<")[0].strip();
+        var initial=create.substring("Einmalpasswort · ".length());
         var sample=sessions.login("sample",initial,false).token();
         sessions.password(sample,false,initial,"sample-test-password");
         var attempts=new java.util.concurrent.atomic.AtomicInteger();

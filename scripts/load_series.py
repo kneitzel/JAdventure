@@ -91,7 +91,7 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
                 port = env['JADV_TEST_PG_PORT']
                 name = 'load_' + variant + str(n)
                 subprocess.run(['createdb','-h','127.0.0.1','-p',port,'-U','jadv','-T','jadv_test',name],
-                               env=dict(os.environ,PGPASSWORD=settings['JADV_DB_PASSWORD']),check=True,timeout=90)
+                               env=dict(PATH=os.environ['PATH'],PGPASSWORD=settings['JADV_DB_PASSWORD']),check=True,timeout=90)
                 runtime['JADV_DB_URL'] = 'jdbc:postgresql://127.0.0.1:' + port + '/' + name
             else:
                 shutil.copyfile(temp/'seed.mv.db',sync/'test.mv.db')
@@ -122,7 +122,10 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
                 print('initial',previous,flush=True)
                 if roleplay and f'Gruppenposition {n}\n' not in previous:
                     raise AssertionError('Missing active grants')
-                if f'Verbindungen {n} Spieler {n} Pausiert 0 Magier 2' not in previous or 'NPC 1000 Stücke 10000' not in previous:
+                players = re.search(r'^Verbindungen (\d+) Spieler (\d+) Pausiert (\d+) Magier (\d+)$', previous, re.M)
+                pieces = re.search(r'\bNPC (\d+) Stücke (\d+)$', previous, re.M)
+                if (not players or tuple(map(int, players.groups())) != (n, n, 0, 2)
+                        or not pieces or tuple(map(int, pieces.groups())) != (1000, 10000)):
                     raise AssertionError('Population mismatch')
                 (sync/'begin').touch()
                 heaps = []

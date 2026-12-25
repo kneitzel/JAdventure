@@ -2,8 +2,8 @@ JAdventure 0.1-SNAPSHOT / macOS arm64 / private review
 
 Keep the accompanying sources directory beside the server and client.
 The original third-party sources corresponding to the 105 server libraries
-are in sources/libraries/ in the companion directory. The supplied
-sources/libraries.tsv maps each binary to a source JAR and SHA-256.
+belong in sources/libraries/ in the companion directory. The accompanying
+sources/libraries.tsv maps each binary to its primary source and digest.
 Extract a source JAR as a ZIP file. Original source headers and license
 terms remain in force. No account or network is needed for these copies.
 
@@ -34,6 +34,20 @@ SHA-256 ff3d277f962df614283d0a754949eea1e4685ed645f603a590f19c5dbbdb83b3
 PostgreSQL JDBC (BSD-2-Clause), driver source:
 https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.14/postgresql-42.7.14-sources.jar
 SHA-256 c0cdfff01ebb10cc05f57d43bc16b9c9cad0c92bbd4946fe41a389cf57739193
+
+The pgJDBC source JAR does not include the bundled OnGres code. Keep these
+four additional unmodified source JARs with the 106 library source sets.
+Use the relative Maven paths below under sources/libraries/ and preserve
+the headers and the BSD-2-Clause notices in the driver (META-INF/licenses/).
+https://repo.maven.apache.org/maven2/com/ongres/scram/scram-client/3.2/scram-client-3.2-sources.jar
+SHA-256 c165224b1b8811f48be46e15f2da646a58e0f7bf549102edcaa816aa11041995
+https://repo.maven.apache.org/maven2/com/ongres/scram/scram-common/3.2/scram-common-3.2-sources.jar
+SHA-256 76b202d66fc2c9e803bd2366f5d2b81c5b341ce7b6f4ba5f5369d3473c66763f
+https://repo.maven.apache.org/maven2/com/ongres/stringprep/saslprep/2.2/saslprep-2.2-sources.jar
+SHA-256 61888fc36d60c18a30ea8185716e107a93b92f3032805aad4e6eab334f434c5c
+https://repo.maven.apache.org/maven2/com/ongres/stringprep/stringprep/2.2/stringprep-2.2-sources.jar
+SHA-256 265d278ff88c762c350eda0543b89f81e460e829891ae71659b0fb6053f1037b
+
 Qute Core (Quarkus Community, Apache-2.0), original sources:
 https://repo.maven.apache.org/maven2/io/quarkus/qute/qute-core/3.40.2.1/qute-core-3.40.2.1-sources.jar
 SHA-256 3de3b0cd53048f66b59db82634085ca487f123aef8b5ff178dcf79fb9c2a36f1

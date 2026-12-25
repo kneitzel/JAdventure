@@ -133,6 +133,23 @@ final class EffectsTest {
         assertEquals(0,points(effects.advance(3000,3000,true,true)));
     }
 
+    /** Keep persistent category rules independently of their past pulse gaps.
+     * @throws java.sql.SQLException on snapshot failure */
+    @Test void persistentProtection() throws java.sql.SQLException {
+        var rule=heal(Basis.PLAY);
+        var id=effects.apply(rule,a,a);
+        effects.protect("heal",Immunity.PREVENT_NEW);
+        var restored=restore(CatalogStore.decode(CatalogStore.encode(effects.snapshot()),Snapshot.class),0);
+        assertNull(restored.apply(rule,b,b));
+        assertEquals(State.ACTIVE,restored.state(id));
+        restored.protect("heal",Immunity.SUPPRESS_EXISTING);
+        var hidden=restore(CatalogStore.decode(CatalogStore.encode(restored.snapshot()),Snapshot.class),0);
+        assertEquals(State.SUPPRESSED,hidden.state(id));
+        assertEquals(0,points(hidden.advance(1000,1000,true,true)));
+        hidden.protect("heal",null);
+        assertEquals(State.ACTIVE,hidden.state(id));
+    }
+
     /** Explicit extinction and suspension never accumulate missed pulses. */
     @Test void noBacklog() {
         var id=effects.apply(heal(Basis.PLAY),a,a);
@@ -273,7 +290,7 @@ final class EffectsTest {
     @Test void clockOverflow() {
         for (boolean play:List.of(false,true)) {
             var state=restore(new Snapshot(a,0,play?Long.MAX_VALUE:0,play?0:Long.MAX_VALUE,
-                    List.of(),List.of(),List.of(),null),1);
+                    List.of(),List.of(),List.of(),null,null),1);
             var prior=state.snapshot();
             assertThrows(ArithmeticException.class,()->state.advance(2,1,true,true));
             assertEquals(prior,state.snapshot());
@@ -284,7 +301,7 @@ final class EffectsTest {
     @Test void negativeClocks() {
         assertThrows(IllegalArgumentException.class,()->new Effects(a,-1));
         assertThrows(IllegalArgumentException.class,()->effects.advance(-1,1,true,true));
-        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of(),List.of(),null),1));
+        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of(),List.of(),null,null),1));
     }
 
     /** One full cohort awaiting pulses leaves all live slots available. */

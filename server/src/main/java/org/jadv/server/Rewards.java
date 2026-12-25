@@ -258,7 +258,8 @@ final class Rewards {
         var list=new ArrayList<Claim>();
         boolean single=item!=null && !item.equals("all");
         String query="SELECT body,expires FROM game_world.claim WHERE hero_id=? AND (expires=0 OR expires>?)"
-                +(single?" AND piece=?":"")+" ORDER BY expires,piece"+(item==null?" FETCH FIRST 100 ROWS ONLY":"");
+                +(single?" AND piece=?":"")+" ORDER BY expires,piece"
+                +(single?"":item==null?" FETCH FIRST 100 ROWS ONLY":" FETCH FIRST 10 ROWS ONLY");
         try (var sql=c.prepareStatement(query)) {
             sql.setObject(1,id);
             sql.setLong(2,now);
@@ -282,7 +283,6 @@ final class Rewards {
             var wanted=claims(c,hero,now,item);
             for (var row:wanted) {
                 var piece=row.piece;
-                if (!item.equals("all") && !piece.id().equals(item)) continue;
                 if (!piece.owner().equals(hero.toString()) || all.putIfAbsent(piece.id(),piece)!=null)
                     throw new IllegalStateException("Beute widersprüchlich");
                 delete.setObject(1,hero);
@@ -323,7 +323,8 @@ final class Rewards {
                         (row.piece.craft()==null?org.jadv.protocol.Game.ACCOUNT_TYPES.get(row.piece.typeId()).name():row.piece.craft().name())
                                 +(row.until==0?" · dauerhaft":(row.until-now<=86400000?" · bald fällig":"")+" · bis "+java.time.Instant.ofEpochMilli(row.until)))).toList();
                 var progress=Progress.read(c,id);
-                return data("minimum",filter(c,id),"balance",Long.toString(money(c,id,0)),"items",list,"history",history,
+                boolean more=action.equals("collect") && text(input,"item").equals("all") && !list.isEmpty();
+                return data("more",more,"minimum",filter(c,id),"balance",Long.toString(money(c,id,0)),"items",list,"history",history,
                         "level",progress==null?"":("Stufe "+progress.level()+" · Erfahrung "+progress.rest()+" · Fähigkeitspunkte "+progress.points()));
             });
         } catch (SQLException failure) { throw new IllegalStateException("Beute nicht verfügbar",failure); }

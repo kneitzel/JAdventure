@@ -105,7 +105,7 @@ def check(temp, settings, start, url, web, logins=False):
     probe('stopped')
     if pg:
         dump = temp/'backup.dump'
-        env = dict(os.environ,PGPASSWORD=settings['JADV_DB_PASSWORD'])
+        env = dict(PATH=os.environ['PATH'],PGPASSWORD=settings['JADV_DB_PASSWORD'])
         for tool, args in [('pg_dump',['-Fc','-f',str(dump),'jadv_test']),
                            ('createdb',['jadv_copy']),
                            ('pg_restore',['--exit-on-error','--single-transaction','-d','jadv_copy',str(dump)])]:

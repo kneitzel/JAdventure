@@ -94,13 +94,16 @@ final class MageTest {
         assertTrue(party.credits.stream().anyMatch(c->c.target().training.has("Eis",party.step())));
     }
 
-    /** Third pulse returns exactly its price, no free fourth pulse. */
+    /** Third pulse refunds its price. The fourth costs mana and there is no fifth. */
     @Test void arcane() {
         party.train(id,"MAGE",50,"Arkanist",stats);
         party.technique(id,UUID.randomUUID(),"Arkanstrahl",reference(),"",false);
         run(60);
         assertEquals(160000,owner.book.amount("Mana"));
         run(20);
+        assertEquals(154000,owner.book.amount("Mana"));
+        run(20);
+        assertTrue(party.credits.stream().noneMatch(c->id.equals(c.source().hero)));
         assertEquals(154000,owner.book.amount("Mana"));
     }
 
@@ -141,7 +144,9 @@ final class MageTest {
         party.technique(id,UUID.randomUUID(),"Barriere","","",false);
         run(1);
         assertTrue(party.posture(id).contains("Barriere 46"));
-        run(160);
+        run(159);
+        assertTrue(party.posture(id).contains("Barriere 46"));
+        run(1);
         assertFalse(party.posture(id).contains("Barriere"));
     }
 

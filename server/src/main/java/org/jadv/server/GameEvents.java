@@ -253,7 +253,7 @@ public final class GameEvents {
         /** Reject conflicting representations. */
         public Edit {
             parameters = Map.copyOf(parameters);
-            if ((mode == Mode.ADD || mode == Mode.OVERRIDE) != (replacement != null)
+            if (mode == null || (mode == Mode.ADD || mode == Mode.OVERRIDE) != (replacement != null)
                     || replacement != null && !id.equals(replacement.id)
                     || mode != Mode.CONFIGURE && !parameters.isEmpty())
                 throw new IllegalArgumentException("Unpassende Änderung.");

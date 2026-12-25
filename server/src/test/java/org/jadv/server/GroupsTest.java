@@ -133,7 +133,9 @@ final class GroupsTest {
         assertThrows(IllegalArgumentException.class,()->groups.decide(ids[1],old.id(),true));
         join(1);
         var second=groups.propose(ids[1],ids[2],false);
+        assertTrue(groups.inbox(ids[2]).contains(second));
         groups.lead(ids[0],"restrict",null);
+        assertFalse(groups.inbox(ids[2]).contains(second));
         assertThrows(IllegalArgumentException.class,()->groups.decide(ids[2],second.id(),true));
         groups.suppress(ids[1],true);
         var request=groups.propose(ids[2],ids[1],true);

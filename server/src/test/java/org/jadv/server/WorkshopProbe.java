@@ -68,6 +68,10 @@ final class WorkshopProbe {
         });
         var series=UUID.randomUUID();
         var one=start(w,hero,series,1,"white","",10000);
+        var retry=request(series,1,"white","","start",text(one,"revision"));
+        assertEquals("In Arbeit · 1",text(w.respond(hero,retry,11999),"message"));
+        assertThrows(IllegalArgumentException.class,()->w.respond(hero,
+                request(series,1,"white","","start","-1"),11999));
         var query=data("action","workshop","mode","receipt","key",series.toString(),"unit",1);
         assertEquals("absent",text(w.receipt(hero,query),"state"));
         var paid=w.respond(hero,one,12000);

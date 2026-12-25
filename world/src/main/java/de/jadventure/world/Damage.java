@@ -131,7 +131,7 @@ final class Damage {
      * @param total fixed amount before redirection or absorption */
     record Hit(Reaction reaction,boolean critical,List<Portion> parts,long total) {
         /** @return final nearest health units if no further actions are needed */
-        int rounded() { return Math.toIntExact(Math.addExact(total,ONE/2)/ONE); }
+        long rounded() { return Math.addExact(total,ONE/2)/ONE; }
     }
 
     /** Trusted incoming phase. */

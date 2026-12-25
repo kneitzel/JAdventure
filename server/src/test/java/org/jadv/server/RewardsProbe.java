@@ -141,16 +141,19 @@ final class RewardsProbe {
         }
         assertEquals(1,rows(rewards.respond(saved.full,read,2000+Rewards.WEEK),"items").size());
         db.transaction(c->{
-            for (int i=1;i<=101;i++) {
-                var piece=new ItemInstance(new UUID(5,i).toString(),"sword",null,null,saved.declined.toString(),false);
+            for (int i=1;i<=102;i++) {
+                var piece=new ItemInstance(new UUID(15,i).toString(),"sword",null,null,saved.declined.toString(),false);
                 Rewards.reserve(c,saved.declined,new Rewards.Claim(piece,10000+i));
             }
             return null;
         });
         assertEquals(100,rows(rewards.respond(saved.declined,read,9500),"items").size());
-        var last=new UUID(5,101).toString();
-        rewards.respond(saved.declined,data("action","collect","item",last),9600);
+        var last=new UUID(15,102).toString();
+        rewards.respond(saved.declined,data("action","collect","item",last.toUpperCase(java.util.Locale.ROOT)),9600);
         assertTrue(accounts.possessions.load().pieces().containsKey(last));
+        var batch=rewards.respond(saved.declined,take,9700);
+        assertTrue(batch.getFieldsOrThrow("more").getBoolValue());
+        assertEquals(91,rows(batch,"items").size());
         assertEquals(0,rows(rewards.respond(saved.declined,read,11000),"items").size());
     }
 }

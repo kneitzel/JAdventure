@@ -20,7 +20,7 @@ import static org.jadv.protocol.Wizard.*;
 /** Character-private dockable tools sharing a single confirmed snapshot. */
 final class PossessionTools {
     /** One request in flight per game window. */
-    private Consumer<Struct> channel;
+    private java.util.function.Predicate<Struct> channel;
     /** Send failures even when a tool is floating. */
     private final Consumer<String> toast;
     /** Last accepted server response. */
@@ -85,7 +85,7 @@ final class PossessionTools {
 
     /** @param hero local character key
      * @param channel async account operation */
-    void connect(UUID hero,Consumer<Struct> channel) {
+    void connect(UUID hero,java.util.function.Predicate<Struct> channel) {
         this.channel=channel;
         file=ToolLayout.GAME.file().resolveSibling("shortcuts-"+hero+".properties");
         if (Files.isRegularFile(file)) try (var in=Files.newInputStream(file)) {
@@ -116,8 +116,9 @@ final class PossessionTools {
     private boolean send(Struct input) {
         if (channel==null || waiting) { toast.accept("Bitte Antwort abwarten."); return false; }
         waiting=true;
-        channel.accept(input);
-        return true;
+        if (channel.test(input)) return true;
+        waiting=false;
+        return false;
     }
 
     /** @return current confirmed rows */

@@ -104,7 +104,15 @@ final class Tactics {
     /** @param id current follower
      * @return whether the original grant still holds */
     private boolean refresh(UUID id) {
-        var order=following.get(id);
+        if (follow(id,following.get(id))) return true;
+        cancel(id);
+        return false;
+    }
+
+    /** @param id following actor
+     * @param order proposed route
+     * @return true after dispatching a permitted follow operation */
+    private boolean follow(UUID id,Follow order) {
         var team=groups.view(id);
         if (team!=null && team.id().equals(order.team)) for (var member:team.members()) {
             if (!member.actor().id().equals(order.target)) continue;
@@ -114,7 +122,6 @@ final class Tactics {
                 return true;
             }
         }
-        cancel(id);
         return false;
     }
 
@@ -201,8 +208,9 @@ final class Tactics {
                     case "follow" -> {
                         var target=groups.named(text(input,"name"));
                         if (target.id().equals(id)) throw new IllegalArgumentException("Andere Figur wählen.");
-                        following.put(id,new Follow(team.id(),target.id()));
-                        if (!refresh(id)) throw new IllegalArgumentException("Position nicht freigegeben.");
+                        var proposed=new Follow(team.id(),target.id());
+                        if (!follow(id,proposed)) throw new IllegalArgumentException("Position nicht freigegeben.");
+                        following.put(id,proposed);
                     }
                     case "pin" -> {
                         String meaning=text(input,"label");
@@ -223,7 +231,7 @@ final class Tactics {
             }
         }
         expire();
-        if (following.containsKey(id)) refresh(id);
+        if (!action.equals("follow") && following.containsKey(id)) refresh(id);
         team=groups.view(id);
         var offers=new ArrayList<Struct>();
         for (var offer:groups.inbox(id)) {

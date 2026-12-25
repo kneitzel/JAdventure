@@ -303,7 +303,17 @@ final class Worlds {
 
     /** @param source previous instance */
     private void vacant(Area source) {
-        if (source.party.population()==0) idle.put(source.party.level(),clock.millis());
+        String key=source.party.level();
+        if (eligible(source)) idle.put(key,clock.millis());
+        else idle.remove(key);
+    }
+
+    /** @param area loaded instance
+     * @return whether the full idle interval may run */
+    private boolean eligible(Area area) {
+        var party=area.party;
+        return party.practice()==null && party.offence()==null && party.victory()==null
+                && party.population()==0 && !party.sealed() && !locked.contains(party.level());
     }
 
     /** Stop on the controlling side even if another transfer cannot read its receipt.
@@ -396,13 +406,13 @@ final class Worlds {
         accounts.possessions.effects(now,Set.copyOf(active.keySet()));
         for (var area:List.copyOf(areas.values())) {
             String key=area.party.level();
-            if (area.party.practice()==null && area.party.offence()==null && area.party.victory()==null && area.party.population()==0 && !area.party.sealed() && !locked.contains(key)) {
+            if (eligible(area)) {
                 if (durable && now-idle.computeIfAbsent(key,k->now)>=60_000) {
                     areas.remove(key);
                     idle.remove(key);
                     continue;
                 }
-            }
+            } else idle.remove(key);
             area.party.tick(durable,area.tactics::step);
             if (durable) publish(area,now);
         }

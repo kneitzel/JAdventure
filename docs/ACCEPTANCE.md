@@ -572,7 +572,7 @@ JADV-101, A-71. Run LootTest, CraftTest and GearTest. Verify 1040 gold marks for
 
 ### P98 Victory and collection
 
-JADV-102, A-72. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
+JADV-102, A-72. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
 
 ### P99 Choosing a class
 
@@ -696,7 +696,7 @@ Check both cells (300,15) and (400,15) independently. Expect both unknown after 
 
 ### P128 Role playing load tests
 
-JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. Reject a task completed after the common deadline even when its result is ready at collection.
+JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply p95/p99 of 150/500 ms, database p95/p99 of 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. simulatedWinners counts only the simulated devices competing for the sword. Guest0 is the visible desktop participant. Reject a task completed after the common deadline even when its result is ready at collection.
 
 Run LoadCheckTest.coverage and stalled. Expect REDUCED with any missing or late slot and observe interruption after the worker starts. SessionsTest.fragments accepts 262144 bytes across fragments and aborts on byte 262145.
 

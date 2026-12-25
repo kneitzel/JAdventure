@@ -73,6 +73,7 @@ final class LoadCheckTest {
             });
             assertTrue(ready.await(3,TimeUnit.SECONDS));
             assertThrows(TimeoutException.class,()->group.await(gate));
+            assertThrows(TimeoutException.class,()->group.await(new CountDownLatch(0)));
             assertThrows(TimeoutException.class,()->group.read(pending));
         }
         assertEquals(0,interrupted.getCount());

@@ -33,8 +33,9 @@ public final class LoginProbe {
         var start=new CountDownLatch(1);
         var ready=new CountDownLatch(PAIRS*2);
         var results=new ArrayList<Future<String>>();
-        try (var player=new AccountConnection(address); var browser=HttpClient.newHttpClient();
-                var workers=new ProbeTasks()) {
+        var attempts=new ArrayList<java.util.concurrent.Callable<String>>();
+        var finished=new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
+        try (var player=new AccountConnection(address); var browser=HttpClient.newHttpClient()) {
             player.send("hello");
             player.send("login","Visitor",secret,"","");
             var id=player.send("roster").roster().heroes().getFirst().id();
@@ -52,50 +53,57 @@ public final class LoginProbe {
                             .header("Cookie",cookie).header("Content-Type","application/x-www-form-urlencoded")
                             .POST(HttpRequest.BodyPublishers.ofString("csrf="+encode(cookie.substring(cookie.indexOf('=')+1))
                                     +"&login="+encode("Guide")+"&password="+encode(secret))).build();
-                    results.add(workers.submit(()->{
+                    attempts.add(()->{
                         ready.countDown();
                         start.await();
                         return game.send("login","Guide",secret,"","").operation();
-                    }));
-                    results.add(workers.submit(()->{
+                    });
+                    attempts.add(()->{
                         ready.countDown();
                         start.await();
                         var response=browser.send(request,BodyHandlers.discarding());
                         if (response.statusCode()!=303 || response.headers().allValues("Set-Cookie").stream()
                                 .noneMatch(c->c.startsWith("jadv-session="))) throw new AssertionError("Web login");
                         return "web";
+                    });
+                }
+                try (var workers=new ProbeTasks(sockets.toArray(AccountConnection[]::new))) {
+                    for (var attempt:attempts) results.add(workers.submit(()->{
+                        var result=attempt.call();
+                        finished.accumulateAndGet(System.nanoTime(),Math::max);
+                        return result;
                     }));
-                }
-                if (!ready.await(10,java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("Login start timed out");
-                long first=player.send("frame").play().tick();
-                long begin=System.nanoTime(), longest=0, last=first;
-                start.countDown();
-                int samples=0;
-                long completed=0;
-                // The controlled stall is exercised in LoginTest. Fast HTTP responses
-                // may finish before the next tick, so observe progress independently.
-                while (completed==0 || samples<2 || last<=first) {
-                    if (completed==0 && results.stream().allMatch(Future::isDone)) completed=System.nanoTime();
-                    if (System.nanoTime()-begin>30_000_000_000L) throw new AssertionError("Login deadline");
-                    long before=System.nanoTime();
-                    last=player.send("frame").play().tick();
-                    longest=Math.max(longest,System.nanoTime()-before);
-                    samples++;
-                    if (completed==0 || samples<2 || last<=first) Thread.sleep(50);
-                }
-                long elapsed=completed-begin;
-                int owners=0, offers=0, browsers=0;
-                for (var result:results) {
-                    switch (result.get()) {
-                        case "account" -> owners++;
-                        case "offer" -> offers++;
-                        case "web" -> browsers++;
-                        default -> throw new AssertionError("Unexpected response");
+                    if (!ready.await(10,java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("Login start timed out");
+                    long first=player.send("frame").play().tick();
+                    long begin=System.nanoTime(), longest=0, last=first;
+                    start.countDown();
+                    int samples=0;
+                    long completed=0;
+                    // The controlled stall is exercised in LoginTest. Fast HTTP responses
+                    // may finish before the next tick, so observe progress independently.
+                    while (completed==0 || samples<2 || last<=first) {
+                        if (completed==0 && results.stream().allMatch(Future::isDone)) completed=finished.get();
+                        if (System.nanoTime()-begin>30_000_000_000L) throw new AssertionError("Login deadline");
+                        long before=System.nanoTime();
+                        last=player.send("frame").play().tick();
+                        longest=Math.max(longest,System.nanoTime()-before);
+                        samples++;
+                        if (completed==0 || samples<2 || last<=first) Thread.sleep(50);
                     }
+                    long elapsed=completed-begin;
+                    int owners=0, offers=0, browsers=0;
+                    for (var result:results) {
+                        switch (result.get()) {
+                            case "account" -> owners++;
+                            case "offer" -> offers++;
+                            case "web" -> browsers++;
+                            default -> throw new AssertionError("Unexpected response");
+                        }
+                    }
+                    if (owners!=1 || offers!=PAIRS-1 || browsers!=PAIRS) throw new AssertionError("Control");
+                    System.out.printf(Locale.ROOT,"24 logins %.1f ms, %d frames, max %.1f ms, %d ticks%n",
+                            elapsed/1e6,samples,longest/1e6,last-first);
                 }
-                if (owners!=1 || offers!=PAIRS-1 || browsers!=PAIRS) throw new AssertionError("Control");
-                System.out.printf(Locale.ROOT,"24 logins %.1f ms, %d frames, max %.1f ms, %d ticks%n",
-                        elapsed/1e6,samples,longest/1e6,last-first);
             } finally {
                 sockets.forEach(AccountConnection::close);
                 results.forEach(f->f.cancel(true));

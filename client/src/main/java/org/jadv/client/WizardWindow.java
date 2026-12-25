@@ -307,8 +307,16 @@ final class WizardWindow implements AutoCloseable {
         int expected=epoch;
         send(data("action","region","target",edits.layer().name(),"x",id%columns()*SIDE,"y",id/columns()*SIDE),reply->{
             if (expected!=epoch) return;
-            terrain.put(id,text(reply,"cells"));
             loading.remove(id);
+            var cells=reply.getFieldsOrDefault("cells",com.google.protobuf.Value.getDefaultInstance()).getStringValue();
+            int columnsHere=Math.min(SIDE,width-id%columns()*SIDE);
+            int rowsHere=Math.min(SIDE,height-id/columns()*SIDE);
+            if (cells.length()!=columnsHere*rowsHere) {
+                if (id==next) next=-1;
+                message("Kartenbereich unvollständig. Bitte erneut laden.");
+                return;
+            }
+            terrain.put(id,cells);
             if (id==next) advance();
             draw();
         });

@@ -168,7 +168,7 @@ final class Field extends Pane {
                     rows.get(next).requestFocus();
                     picker.setVvalue((double)next/Math.max(1,rows.size()-1));
                 }
-                case ENTER -> select(choices.get(i));
+                case ENTER -> ((Button)rows.get(i)).fire();
                 case ESCAPE -> dismiss();
                 default -> { return; }
             }

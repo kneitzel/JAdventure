@@ -100,7 +100,13 @@ final class JourneyProbe {
         assertTrue(worlds.party(id).view(id).ground().isEmpty());
         assertFalse(accounts.positions.memory(id,start).isEmpty());
         assertTrue(accounts.positions.memory(guest.id(),Frontier.ID).isEmpty());
+        worlds.lock(start,true);
         worlds.leave(guest.id());
+        time[0]+=70_000;
+        worlds.tick(true);
+        worlds.lock(start,false);
+        worlds.tick(true);
+        assertSame(original,worlds.load(start));
         original.party().intervene("relocate","dragon",new Point(21,15),"",change->{});
         time[0]+=59_999;
         worlds.tick(true);

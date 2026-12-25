@@ -53,6 +53,7 @@ final class LostReply extends HikariDataSource {
         var actual=delegate.getConnection();
         if (prefix==null) return actual;
         boolean[] affected={false};
+        var markers=new java.util.IdentityHashMap<java.sql.Savepoint,Boolean>();
         return (Connection)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{Connection.class},
                 (proxy,method,args)->{
                     boolean matching=false;
@@ -74,7 +75,15 @@ final class LostReply extends HikariDataSource {
                             failClose=false;
                             throw new SQLException("Cleanup after commit");
                         }
-                        if (method.getName().equals("rollback") && method.getParameterCount()==0) affected[0]=false;
+                        switch (method.getName()) {
+                            case "setSavepoint" -> markers.put((java.sql.Savepoint)result,affected[0]);
+                            case "releaseSavepoint" -> markers.remove(args[0]);
+                            case "rollback" -> {
+                                affected[0]=args!=null && Boolean.TRUE.equals(markers.get(args[0]));
+                                if (args==null) markers.clear();
+                            }
+                            case "commit" -> markers.clear();
+                        }
                         if (affected[0] && method.getName().equals("commit")) {
                             synchronized (this) {
                                 if (prefix!=null) {

@@ -152,6 +152,12 @@ final class AttributesTest {
         assertEquals(integer(3),stats.get("x"));
         stats.replace("x",List.of(max,change("p",Op.ADD,10)));
         assertEquals(integer(2),stats.get("x"));
+        var upper=new Change("top",Op.MAXIMUM,max.amount(),1,1,false);
+        var lower=new Change("top",Op.MINIMUM,min.amount(),1,1,false);
+        stats.replace("x",List.of(upper,new Change("lo",Op.MINIMUM,integer(4),0,1,false)));
+        assertEquals(integer(2),stats.get("x"));
+        stats.replace("x",List.of(lower,new Change("hi",Op.MAXIMUM,integer(1),0,1,false)));
+        assertEquals(integer(3),stats.get("x"));
         stats.replace("x",List.of(min,max));
         assertThrows(IllegalArgumentException.class,()->stats.get("x"));
     }

@@ -357,13 +357,14 @@ final class Sessions {
             synchronized (this) {
                 user(token,false);
                 var binding=bindings.get(token);
-                if (!binding.playing || failedSince>=0 || paused()) throw new IllegalStateException("Besitz gesperrt.");
+                if (!binding.playing) throw new IllegalStateException("Besitz gesperrt.");
                 String action=text(body,"action");
-                var current=worlds.party(binding.selected);
                 if (action.equals("market") && text(body,"mode").equals("receipt"))
                     return accounts.market.respond(binding.selected,"smith",body,clock.millis());
                 if ((action.equals("workshop") || action.equals("occupation")) && text(body,"mode").equals("receipt"))
                     return accounts.workshop.receipt(binding.selected,body);
+                if (failedSince>=0 || paused()) throw new IllegalStateException("Besitz gesperrt.");
+                var current=worlds.party(binding.selected);
                 if (action.equals("exchange")) {
                     accounts.exchange.sweep(clock.millis(),worlds::partners);
                     UUID other=null;
@@ -997,13 +998,16 @@ final class Sessions {
      * @param web required channel
      * @param old previous password
      * @param next replacement
+     * @return committed account state without a second lookup
      */
-    synchronized void password(String token, boolean web, String old, String next) {
-        UUID id = current(token,web).id();
+    synchronized Accounts.User password(String token, boolean web, String old, String next) {
+        var user=current(token,web);
+        UUID id=user.id();
         accounts.password(id,Objects.requireNonNull(old),next);
         var keep = bindings.get(token);
         offers.values().removeIf(o -> o.session().equals(keep.id));
-        revoke(b -> b.user.equals(id) && b != keep);
+        afterPassword(id,keep);
+        return new Accounts.User(id,user.login(),false,user.active(),user.admin(),user.wizard());
     }
 
     /** @param token web administrator credential */
@@ -1103,15 +1107,21 @@ final class Sessions {
         admin(token);
         String secret = Passwords.token();
         accounts.password(id,null,secret);
-        // Every old credential is detached before any fallible checkpoint runs.
-        var keys=detachAll(b -> b.user.equals(id));
+        afterPassword(id,null);
+        return secret;
+    }
+
+    /** Detach all revoked credentials before trying fallible character checkpoints.
+     * @param id changed account
+     * @param keep session changing its own password, or null on administrator reset */
+    private void afterPassword(UUID id,Binding keep) {
+        var keys=detachAll(b -> b.user.equals(id) && b!=keep);
         for (String key:keys) {
             try { release(key); }
             catch (RuntimeException failure) {
                 System.err.println("Sitzungsfreigabe nach Passwortwechsel wird erneut versucht.");
             }
         }
-        return secret;
     }
 
     /**
@@ -1162,6 +1172,7 @@ final class Sessions {
         previous=now;
         try {
             synchronized (this) {
+                if (stopping) return;
                 if (failedSince<0) {
                     try { expire(); }
                     catch (IllegalStateException failure) {

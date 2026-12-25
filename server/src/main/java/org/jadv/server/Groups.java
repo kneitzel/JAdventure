@@ -215,7 +215,11 @@ final class Groups {
      * @param offer previously issued invitation or request
      * @return current permission independent of available places */
     private boolean allowed(UUID actor,Offer offer) {
-        if (!offer.request) return actor.equals(offer.target);
+        if (!offer.request) {
+            var sponsor=teams.get(offer.sender);
+            return actor.equals(offer.target) && Objects.equals(offer.group,sponsor==null?null:sponsor.id)
+                    && (sponsor==null || admits(sponsor,offer.sender));
+        }
         var team=teams.get(actor);
         return admits(team,actor) && team.id.equals(offer.group) && teams.get(offer.target)==team;
     }

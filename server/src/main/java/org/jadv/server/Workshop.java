@@ -105,6 +105,10 @@ final class Workshop {
                 boolean release=mode.equals("finish");
                 long revision=ItemActions.revision(c,hero);
                 var original=active.get(hero);
+                if (mode.equals("start") && original!=null && key.equals(original.key) && original.unit==unit
+                        && recipe.equals(original.recipe) && item.equals(original.item) && revision==original.revision
+                        && revision==Long.parseLong(text(input,"revision")))
+                    return new Outcome(data("message","In Arbeit · "+unit),null);
                 if (release) {
                     if (original==null || !key.equals(original.key) || original.unit!=unit
                             || !recipe.equals(original.recipe) || !item.equals(original.item))

@@ -124,6 +124,9 @@ final class TacticsTest {
             effects.apply(rule("group.position"),a,b);
             var start=world.point(a);
             tactics.act(a,follow);
+            team.enter(new Hero(UUID.randomUUID(),"Clara","human"));
+            assertThrows(IllegalArgumentException.class,()->tactics.act(a,data("action","follow","name","Clara")));
+            assertEquals("Folgen aktiv",text(tactics.act(a,read),"following"));
             world.tick(true,tactics::step);
             assertNotEquals(start,world.point(a));
             effects.lost(b);

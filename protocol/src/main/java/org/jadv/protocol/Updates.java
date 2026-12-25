@@ -98,6 +98,8 @@ public final class Updates {
         var data=change.frame();
         boolean full=change.base()==0;
         if (data==null || change.sequence()<=sequence || change.tick()<tick
+                || !change.items() && (!data.ground().isEmpty() || !data.types().isEmpty())
+                || !change.bag() && !data.inventory().isEmpty()
                 || full && (!change.items() || !change.bag() || !change.removed().isEmpty())
                 || last!=null && data.revision()<last.revision()
                 || !full && (last==null || change.base()!=sequence || change.sequence()!=sequence+1)) return null;

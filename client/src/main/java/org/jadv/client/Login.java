@@ -419,18 +419,25 @@ public final class Login extends Application {
         AccountPacket send(AccountConnection session,com.google.protobuf.Struct body) throws java.io.IOException;
     }
 
+    /** Tool dispatch with an immediate acceptance result for drag and drop. */
+    private interface Channel extends java.util.function.Consumer<com.google.protobuf.Struct> {
+        /** @param body request to send
+         * @return true if submitted on the owning connection */
+        boolean dispatch(com.google.protobuf.Struct body);
+        @Override default void accept(com.google.protobuf.Struct body) { dispatch(body); }
+    }
+
     /** Ignore stale callbacks after a screen change.
      * @param expected owning game generation
      * @param request server operation
      * @param answer screen-local callback, receiving null on transport failure
      * @return asynchronous channel bound to this screen */
-    private java.util.function.Consumer<com.google.protobuf.Struct> channel(long expected,Request request,
-                                                                          java.util.function.Consumer<AccountPacket> answer) {
+    private Channel channel(long expected,Request request,java.util.function.Consumer<AccountPacket> answer) {
         return body->{
-            if (generation!=expected) return;
+            if (generation!=expected) return false;
             if (trip!=null) {
                 Platform.runLater(()->{ if (generation==expected) answer.accept(null); });
-                return;
+                return false;
             }
             var active=connection;
             toolRequests++;
@@ -445,7 +452,13 @@ public final class Login extends Application {
                     answer.accept(reply);
                 });
             });
+            return true;
         };
+    }
+
+    /** @return true while a tool still holds an unsent action or work in progress */
+    private boolean toolsBusy() {
+        return game.group.queued() || game.loot.queued() || game.fight.queued() || game.workshop.busy();
     }
 
     /** Install a fresh game view and bind its tools to this generation.
@@ -475,7 +488,12 @@ public final class Login extends Application {
         },() -> {
             if (expected!=generation) return;
             if (trip==null) {
+                if (toolsBusy()) {
+                    game.toast("Ausstehende Aktionen abwarten, dann erneut verlassen.");
+                    return;
+                }
                 trip=Roster.EMPTY;
+                game.travelling(true);
                 pending.clear();
             }
         },hero.id(),checks.computeIfAbsent(hero.id(),ignored->new BookingChecks()));
@@ -483,8 +501,8 @@ public final class Login extends Application {
         game.journey=()->{
             if (expected!=generation) return;
             if (trip==null && wizard==null) {
-                if (game.group.queued() || game.loot.queued() || game.workshop.busy()) {
-                    game.toast("Gruppen-, Beute- oder Werkstattauftrag abwarten, dann erneut reisen.");
+                if (toolsBusy()) {
+                    game.toast("Ausstehende Aktionen abwarten, dann erneut reisen.");
                     return;
                 }
                 trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
@@ -502,7 +520,7 @@ public final class Login extends Application {
         game.journal.channel=channel(expected,AccountConnection::belongings,game.journal::answer);
         game.fight.channel=channel(expected,AccountConnection::belongings,game.fight::answer);
         game.skills.channel=channel(expected,AccountConnection::belongings,game.skills::answer);
-        game.possessions.connect(hero.id(),channel(expected,AccountConnection::belongings,game.possessions::answer));
+        game.possessions.connect(hero.id(),channel(expected,AccountConnection::belongings,game.possessions::answer)::dispatch);
         game.dialogue=channel(expected,AccountConnection::dialogue,game::answer);
         game.wizard().setOnAction(event -> {
             if (expected!=generation || trip!=null) return;

@@ -209,7 +209,8 @@ final class Attributes {
         BigDecimal set=null;
         BigDecimal low=def.low==null ? null : BigDecimal.valueOf(def.low);
         BigDecimal high=def.high==null ? null : BigDecimal.valueOf(def.high);
-        for (var change:changes) {
+        for (int i=0;i<changes.size();i++) {
+            var change=changes.get(i);
             var n=new BigDecimal(change.amount.text());
             switch (change.operation) {
                 case ADD -> sum=sum.add(n);
@@ -225,14 +226,15 @@ final class Attributes {
                     high=high==null ? n : high.min(n);
                 }
             }
+            // Lower priorities must respect an already representable winning interval.
+            if (base.type()==Type.INTEGER && (i+1==changes.size() || changes.get(i+1).priority!=change.priority)) {
+                if (low!=null) low=low.setScale(0,RoundingMode.CEILING);
+                if (high!=null) high=high.setScale(0,RoundingMode.FLOOR);
+                if (low!=null && high!=null && low.compareTo(high)>0)
+                    throw new IllegalArgumentException("Kein ganzzahliger Wert im Intervall");
+            }
         }
         var value=set==null ? sum.multiply(BigDecimal.ONE.add(percent.movePointLeft(4))).multiply(factor) : set;
-        if (base.type()==Type.INTEGER) {
-            if (low!=null) low=low.setScale(0,RoundingMode.CEILING);
-            if (high!=null) high=high.setScale(0,RoundingMode.FLOOR);
-            if (low!=null && high!=null && low.compareTo(high)>0)
-                throw new IllegalArgumentException("Kein ganzzahliger Wert im Intervall");
-        }
         if (low!=null) value=value.max(low);
         if (high!=null) value=value.min(high);
         return base.type()==Type.INTEGER ? integer(value.setScale(0,RoundingMode.HALF_UP).longValueExact())

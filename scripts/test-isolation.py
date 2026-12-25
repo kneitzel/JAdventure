@@ -138,6 +138,18 @@ class Isolation(unittest.TestCase):
         with self.assertRaises(OSError):
             stop_all(terminal=-1)
 
+    def test_terminal_interrupt_after_failed_reap(self):
+        from unittest.mock import patch
+        stuck = Mock()
+        stuck.poll.return_value = None
+        stuck.wait.side_effect = subprocess.TimeoutExpired('stuck', 1)
+        for signal in (KeyboardInterrupt, SystemExit):
+            with self.assertRaises(signal), disposable_profile() as profile:
+                with patch('os.close', side_effect=signal):
+                    stop_all(stuck, terminal=-1)
+            self.assertTrue(profile.is_dir())
+            profile.rmdir()
+
     def test_nested_shutdown_preserves_profile(self):
         stuck = Mock()
         stuck.poll.return_value = None

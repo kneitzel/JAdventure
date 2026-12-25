@@ -44,6 +44,15 @@ final class FightTools {
     Consumer<Struct> channel;
     /** Limit pending work. */
     private boolean waiting;
+    /** First explicit choice while refreshing the visible offers. */
+    private Choice pending;
+    /** @param action acceptance or rejection
+     * @param key exact offer to recheck */
+    private record Choice(String action,String key) {}
+
+    /** @return whether travel would discard a choice */
+    boolean queued() { return pending!=null; }
+
     /** Last processed private event. */
     private long last;
     /** Current detail grant. */
@@ -78,14 +87,18 @@ final class FightTools {
     private void poll() {
         if (waiting || channel==null || status.getScene()==null && lines.getScene()==null) return;
         waiting=true;
-        offers.setDisable(true);
         channel.accept(data("action","battle","reference",reference()));
     }
 
     /** @param action acceptance or rejection
      * @param key server offer */
     private void choose(String action,String key) {
-        if (channel==null || waiting) return;
+        if (channel==null || offers.isDisabled()) return;
+        if (waiting) {
+            pending=new Choice(action,key);
+            offers.setDisable(true);
+            return;
+        }
         waiting=true;
         offers.setDisable(true);
         channel.accept(data("action",action,"choice",key,"reference",reference()));
@@ -93,6 +106,8 @@ final class FightTools {
 
     /** @param packet personal view or connection failure */
     void answer(AccountPacket packet) {
+        var choice=pending;
+        pending=null;
         waiting=false;
         offers.setDisable(false);
         if (packet==null || packet.special()==null) {
@@ -118,6 +133,8 @@ final class FightTools {
                 offers.getChildren().addAll(terms,new javafx.scene.layout.HBox(4,accept,reject));
             }
         }
+        if (choice!=null && next.stream().anyMatch(o->text(o,"key").equals(choice.key())))
+            choose(choice.action(),choice.key());
         detail=text(body,"reference");
         target.setText(detail.equals(reference())?text(body,"target"):"");
         for (var entry:rows(body,"lines")) {
@@ -166,6 +183,7 @@ final class FightTools {
     /** Forget history on character change. */
     void stop() {
         timer.stop();
+        pending=null;
         channel=null;
         history.clear();
         poses.clear();

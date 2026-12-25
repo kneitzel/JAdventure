@@ -721,6 +721,7 @@ final class DatabaseIT {
             // JADV-51. Skip one wire reply while the automatic receiver retains the old base.
             var baseline=first.send("frame").play();
             assertEquals(0,baseline.base());
+            assertEquals(saved==null?17.5:18,baseline.frame().actors().getFirst().x());
             var skipped=first.poll(baseline.sequence()).play();
             assertEquals(baseline.sequence(),skipped.base());
             assertFalse(skipped.items());
@@ -734,7 +735,7 @@ final class DatabaseIT {
             assertEquals(baseline.frame().types(),fresh.frame().types());
             var start = fresh.frame().actors().getFirst();
             assertEquals(15,start.y());
-            assertTrue(start.x()==17.5 || start.x()==18);
+            assertEquals(saved==null?17.5:18,start.x());
             try (var stranger = new AccountConnection(address)) {
                 assertEquals("ready",stranger.send("hello").operation());
                 assertEquals("error",stranger.send("roster").operation());
@@ -822,7 +823,10 @@ final class DatabaseIT {
                 assertEquals("expired",replay.send("resume","","","",token).operation());
             }
             assertEquals("signedOut",next.send("logout").operation());
-            assertEquals("expired",next.send("resume","","","",token).operation());
+            try (var replay=new AccountConnection(address)) {
+                assertEquals("ready",replay.send("hello").operation());
+                assertEquals("expired",replay.send("resume","","","",resumed.token()).operation());
+            }
         }
         return new Characters(selected,visitor);
     }

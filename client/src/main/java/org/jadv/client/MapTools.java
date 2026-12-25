@@ -133,6 +133,9 @@ final class MapTools extends ScrollPane {
     void reload() {
         int now=++serial;
         draft=null;
+        uses.setText("");
+        summary.setText("");
+        version.clear();
         target.setDisable(publishing);
         selected=0;
         comparison.clear();

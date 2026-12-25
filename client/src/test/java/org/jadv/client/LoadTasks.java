@@ -30,7 +30,9 @@ final class LoadTasks implements AutoCloseable {
      * @throws InterruptedException on shutdown
      * @throws TimeoutException if any participant is missing */
     void await(CountDownLatch gate) throws InterruptedException,TimeoutException {
-        if (!gate.await(deadline-System.nanoTime(),TimeUnit.NANOSECONDS)) throw new TimeoutException("Load gate");
+        long remaining=deadline-System.nanoTime();
+        if (remaining<=0 || !gate.await(remaining,TimeUnit.NANOSECONDS) || deadline-System.nanoTime()<=0)
+            throw new TimeoutException("Load gate");
     }
 
     /** Retrieve a result before the shared deadline.

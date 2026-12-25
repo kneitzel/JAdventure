@@ -40,6 +40,8 @@ final class LootTools {
     private final java.util.ArrayDeque<Struct> queued=new java.util.ArrayDeque<>();
     /** Automatic collection runs only on a fresh timer read. */
     private boolean polling;
+    /** Retain the continuation notice through background refreshes. */
+    private boolean more;
     /** Poll visible windows only. */
     private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->{
         if (status.getScene()!=null && !waiting) send(data("action","loot"));
@@ -97,13 +99,15 @@ final class LootTools {
             automatic.setSelected(false);
         } else {
             var body=reply.special();
-            status.setText(text(body,"balance")+" Kupfer · "+text(body,"level"));
+            var entries=rows(body,"items");
+            more=!entries.isEmpty() && (more || body.containsFields("more") && body.getFieldsOrThrow("more").getBoolValue());
+            status.setText(text(body,"balance")+" Kupfer · "+text(body,"level")
+                    +(more?" · Weitere Beute wartet. Erneut abholen.":""));
             if (queued.isEmpty()) {
                 updating=true;
                 filter.getSelectionModel().select(index(body,"minimum"));
                 updating=false;
             }
-            var entries=rows(body,"items");
             if (!entries.equals(shown)) {
                 shown=entries;
                 items.getItems().setAll(shown.stream().map(row->text(row,"name")).toList());

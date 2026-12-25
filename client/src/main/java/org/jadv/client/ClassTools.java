@@ -18,6 +18,8 @@ import static org.jadv.protocol.Wizard.*;
 final class ClassTools {
     /** Shared private request channel. */
     Consumer<Struct> channel;
+    /** Explain refused actions without changing focus. */
+    private final Consumer<String> toast;
     /** Personal advancement. */
     private final Label profile=new Label();
     /** Unconfirmed preview. */
@@ -42,7 +44,7 @@ final class ClassTools {
     private final Label exercise=new Label();
     /** Valid moves. */
     private final VBox moves=new VBox(4);
-    /** Lock all career actions together while a request is outstanding. */
+    /** Lock all career controls during a mutation, never during a background read. */
     private final VBox contents=new VBox(8);
     /** Remaining points as previewed. */
     private int remaining;
@@ -55,8 +57,10 @@ final class ClassTools {
     /** Bounded view refresh. */
     private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->send(false)));
 
-    /** @param workspace profile */
-    ClassTools(GameWorkspace workspace) {
+    /** @param workspace profile
+     * @param toast transient feedback */
+    ClassTools(GameWorkspace workspace,Consumer<String> toast) {
+        this.toast=toast;
         profile.setId("classDetails");
         profile.setWrapText(true);
         preview.setId("classPreview");
@@ -109,14 +113,20 @@ final class ClassTools {
     /** @param apply true after confirmation only */
     private void send(boolean apply) { submit(apply?"specialise":"career"); }
 
+    /** @param action requested operation
+     * @return true if the previous reply is still outstanding */
+    private boolean busy(String action) {
+        if (pending==null) return false;
+        if (!action.equals("career")) toast.accept("Aktualisierung abwarten und erneut versuchen.");
+        return true;
+    }
+
     /** @param action read or explicitly confirmed operation */
     private void submit(String action) {
-        if (pending!=null || channel==null || profile.getScene()==null) return;
-        contents.setDisable(true);
+        if (busy(action) || channel==null || profile.getScene()==null) return;
+        if (!action.equals("career")) contents.setDisable(true);
         pending=selected();
-        confirm.setDisable(true);
         requested=attributes.getSelectionModel().getSelectedIndex();
-        allocate.setDisable(true);
         channel.accept(data("action",action,"path",pending,"attribute",requested,"remaining",remaining,"atLevel",level));
     }
 
@@ -125,7 +135,7 @@ final class ClassTools {
      * @param move current action
      * @param turn expected step */
     private void practice(String action,String key,String move,int turn) {
-        if (pending!=null || channel==null) return;
+        if (busy(action) || channel==null) return;
         contents.setDisable(true);
         pending=selected();
         requested=attributes.getSelectionModel().getSelectedIndex();
