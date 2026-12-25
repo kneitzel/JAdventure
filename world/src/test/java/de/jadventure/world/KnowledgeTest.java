@@ -105,6 +105,18 @@ final class KnowledgeTest {
         assertEquals('~',new Knowledge(knowledge.changes()).routeMap(terrain).cell(x,y));
     }
 
+    /** The front of a large rock is discovered without revealing the cell behind it. */
+    @Test void nearFace() {
+        var terrain=new org.jadv.protocol.MapData(8,8,java.util.List.of(
+                new org.jadv.protocol.Obstacle("rock",3.5,2.5,1.3)),java.util.List.of());
+        var map=new Knowledge(Map.of());
+        map.observe(terrain,new Point(.5,2.5),new Sight(100));
+        assertEquals('?',map.known(3,2));
+        assertEquals('#',map.window(0,0).cells().charAt(2*org.jadv.protocol.Patch.SIDE+2));
+        assertEquals(terrain.obstacles(),map.routeMap(terrain).obstacles());
+        assertEquals(terrain.obstacles(),new Knowledge(map.changes()).routeMap(terrain).obstacles());
+    }
+
     /** First sight of a rock on grass changes the route revision once. */
     @Test void grassFixture() {
         var terrain=new org.jadv.protocol.Terrain() {

@@ -356,7 +356,7 @@ JADV-57 and JADV-58. Run the package inspection and P39. Check **Ansicht → Erk
 
 ### P44 Travel into darkness
 
-JADV-58. Run TravelTest, P39 and P43. Click the unknown room at 14 / 20 in the docked map and expect arrival at the cell centre. Follow the remaining eight destinations using the game view. Compare the paired wall test, remembered crossing, actual obstruction and long journey to the far edge. Also check KnowledgeTest.grassFixture. Recheck routes when the centre of a fixed obstacle becomes known, even on grass.
+JADV-58. Run TravelTest, P39 and P43. Click the unknown room at 14 / 20 in the docked map and expect arrival at the cell centre. Follow the remaining eight destinations using the game view. Compare the paired wall test, remembered crossing, actual obstruction and long journey to the far edge. Also check KnowledgeTest.grassFixture and KnowledgeTest.nearFace. Recheck routes when a cell showing a fixed obstacle becomes known, even on grass.
 
 ### P45 Crossing after reconnect
 
@@ -416,7 +416,7 @@ JADV-65. Check socket, player, step and byte totals. Reject a wizard without adm
 
 ### P59 Combined load
 
-JADV-65 and A-36. Run the load driver with 10, 50 and 100 participants. Compare open connections and active players, two wizards, 1000 NPCs and 10000 pieces on Grenzland. Verify one owner, one resume and denied escalation. Report processing costs, timing gaps, queries, traffic, memory and rendering separately. Compare against exhaustive search.
+JADV-65 and A-36. Run the load driver with the same database setting throughout. First run `./mvnw -pl world -am test` and check PatrolTest.groundFrame for 128 nearer pieces out of 129 across two pages. Then run the driver with 10, 50 and 100 participants. Compare open connections and active players, two wizards, 1000 NPCs and 10000 pieces on Grenzland. Verify one owner, one resume and denied escalation. Report processing costs, timing gaps, queries, traffic, memory and rendering separately. Compare against exhaustive search.
 
 ### P60 Recovery
 

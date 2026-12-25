@@ -153,13 +153,16 @@ public final class Craft {
                 throw new IllegalArgumentException("Gegenstandszustand");
         }
 
+        /** @return whether this piece is indestructible or has remaining durability */
+        public boolean intact() { return maximum==0 || durability>0; }
+
         /** @param utc current UTC
          * @param play active character time
          * @param instance simulated time
          * @return whether benefits apply */
         public boolean active(long utc,long play,long instance) {
             long now=switch (clock) { case REAL -> utc; case PLAY -> play; case INSTANCE -> instance; };
-            return (maximum==0 || durability>0) && (deadline==0 || now<deadline);
+            return intact() && (deadline==0 || now<deadline);
         }
 
         /** @param utc current UTC

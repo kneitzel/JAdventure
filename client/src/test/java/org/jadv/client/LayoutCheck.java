@@ -90,9 +90,12 @@ public final class LayoutCheck extends Application {
                 || manager.findDockable(character).isEmpty() || manager.findDockable(events).isPresent())) {
             throw new AssertionError("default visibility");
         }
+        var expected=manager.snapshot().windows();
         workspace.close();
         var saved = ToolLayout.GAME.read();
         if (saved==null || Files.exists(ToolLayout.WIZARD.file())) throw new AssertionError("layout storage");
+        if (mode.equals("reset") && !saved.windows().equals(expected))
+            throw new AssertionError("default windows not persisted");
         if (mode.equals("save")) {
             var windows = saved.windows().stream().map(window -> window.main() ? window :
                     new LayoutSnapshot.Window(window.id(),false,new Rectangle2D(90000,90000,440,280),window.roots())).toList();

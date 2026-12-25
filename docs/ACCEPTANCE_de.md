@@ -356,7 +356,7 @@ JADV-57 und JADV-58. Paketkontrolle und P39 ausführen. **Ansicht → Erkunderka
 
 ### P44 Reise ins Dunkel
 
-JADV-58. TravelTest, P39 und P43 ausführen. Unbekannten Raum bei 14 / 20 auf der angedockten Karte anklicken und Ankunft in der Feldmitte erwarten. Die übrigen acht Ziele in der Spielansicht anklicken. Den gepaarten Mauertest, die erinnerte Brücke, die tatsächliche Sperre und die Reise zum entfernten Rand vergleichen. Zusätzlich prüfen mit KnowledgeTest.grassFixture. Wege neu prüfen, wenn der Mittelpunkt eines festen Hindernisses bekannt wird, auch auf Gras.
+JADV-58. TravelTest, P39 und P43 ausführen. Unbekannten Raum bei 14 / 20 auf der angedockten Karte anklicken und Ankunft in der Feldmitte erwarten. Die übrigen acht Ziele in der Spielansicht anklicken. Den gepaarten Mauertest, die erinnerte Brücke, die tatsächliche Sperre und die Reise zum entfernten Rand vergleichen. Zusätzlich prüfen mit KnowledgeTest.grassFixture und KnowledgeTest.nearFace. Wege neu prüfen, wenn ein Feld mit einem festen Hindernis bekannt wird, auch auf Gras.
 
 ### P45 Querung nach Wiederaufnahme
 
@@ -416,7 +416,7 @@ JADV-65. Verbindungs-, Spieler-, Schritt- und Bytezahlen prüfen. Magier ohne Ad
 
 ### P59 Kombinierte Last
 
-JADV-65 und A-36. Lasttreiber mit 10, 50 und 100 Teilnehmern ausführen. Offene Verbindungen und aktive Spieler, zwei Magier, 1000 NPCs und 10000 Stücke im Grenzland abgleichen. Genau einen Besitzer, eine Rückkehr und abgewiesene Rechteerhöhung prüfen. Rechenkosten, Zeitabstände, Abfragen, Datenvolumen, Speicher und Darstellung getrennt mit vollständiger Suche vergleichen.
+JADV-65 und A-36. Zuerst `./mvnw -pl world -am test` ausführen und in PatrolTest.groundFrame die 128 näheren von 129 Stücken auf zwei Seiten prüfen. Für die ganze Lastreihe dasselbe Datenbankprofil wählen. Lasttreiber mit 10, 50 und 100 Teilnehmern ausführen. Offene Verbindungen und aktive Spieler, zwei Magier, 1000 NPCs und 10000 Stücke im Grenzland abgleichen. Genau einen Besitzer, eine Rückkehr und abgewiesene Rechteerhöhung prüfen. Rechenkosten, Zeitabstände, Abfragen, Datenvolumen, Speicher und Darstellung getrennt mit vollständiger Suche vergleichen.
 
 ### P60 Wiederherstellung
 

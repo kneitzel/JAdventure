@@ -29,6 +29,14 @@ public final class LoadCheck {
     /** Number of scheduled requests per simulated connection. */
     private static final int PLANNED=(int)(SECONDS*1_000_000_000L/PERIOD);
 
+    /** @param reply ordinary poll or movement reply
+     * @return validated full frame, before counting the sample */
+    static Frame requireFrame(org.jadv.protocol.AccountPacket reply) {
+        if (!"frame".equals(reply.operation()) || reply.play()==null || reply.play().frame()==null)
+            throw new AssertionError("Invalid poll response: "+reply.operation());
+        return reply.play().frame();
+    }
+
     /** Report missed and late requests separately for each peer.
      * @param index simulated device
      * @param replies ordinary requests that received a reply, including a final late one
@@ -178,12 +186,12 @@ public final class LoadCheck {
                 }
                 long before=System.nanoTime();
                 var reply=command==null?socket.send("frame"):socket.play(command);
+                view=requireFrame(reply);
                 if (item!=null) {
                     long end=System.nanoTime();
                     times.add(end-before);
                     if (end-start<seconds*1_000_000_000L) completed++;
                 }
-                view=reply.play().frame();
                 if (command!=null && command.op().equals("take")) pickup=true;
                 else if (command!=null && !command.requestId().equals(view.replyId())) throw new AssertionError("Lost command");
                 // A distant pickup can finish in a later frame after walking into reach.

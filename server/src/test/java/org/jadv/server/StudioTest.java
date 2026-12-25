@@ -82,6 +82,11 @@ final class StudioTest {
             assertTrue(text(rejected,"message").startsWith("Fehler"));
             assertEquals(before,studio.entries);
         }
+        var invalid=studio.respond(data("mode","put","id","bad","kind","ITEM","base","",
+                "field","name","operation","SET","type","STRING","value","unknown_item_type",
+                "implementation","","parameter","","reference",""));
+        assertTrue(text(invalid,"message").contains("bad.value"));
+        assertEquals(before,studio.entries);
         assertEquals(3,studio.entries.size());
     }
 }

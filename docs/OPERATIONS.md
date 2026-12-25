@@ -210,7 +210,7 @@ Stop if directory creation or permission tightening fails. Correct the problem b
 The file is `local.mv.db`. Supply the base path without a suffix or JDBC options. For PostgreSQL use a dedicated database and a role allowed to create schemas and own the two schemas. Set `JADV_DB_PASSWORD` in the process environment via your secret manager. Keep credentials out of the URL and shell history. This example uses a local instance.
 
 ```sh
-. .mvn/temurin.sh
+. .mvn/temurin.sh &&
 JADV_DB_PROFILE=postgresql JADV_DB_USER=jadv \
   JADV_DB_URL=jdbc:postgresql://127.0.0.1:5432/jadventure \
   java -jar server/target/quarkus-app/quarkus-run.jar
@@ -246,7 +246,7 @@ SELECT version FROM accounts.schema_history ORDER BY version;
 
 **Wizard permission.** Only grant this flag to people who may know every placement on the server. Clearing the flag and saving immediately disables inspection for that account. Regranting the flag requires a fresh mode activation. Role changes cannot recall data already seen. To block the entire session, clear **Aktiv**.
 
-**Game transport.** The default account base is `ws://127.0.0.1:8787`. For a private TLS test set `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE`, `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD`, `QUARKUS_HTTP_SSL_PORT` and `QUARKUS_HTTP_INSECURE_REQUESTS=disabled`. Use a trusted certificate matching the host and connect with `wss://`. The web port remains separate. Never expose the local meadow externally.
+**Game transport.** The default account base is `ws://127.0.0.1:8787`. Use plain `ws://` only on loopback. Before remote account sign-in, require `wss://` with a trusted certificate matching the server name. For a private TLS test set `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE`, `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD`, `QUARKUS_HTTP_SSL_PORT` and `QUARKUS_HTTP_INSECURE_REQUESTS=disabled`. Use a trusted certificate matching the host and connect with `wss://`. The web port remains separate. Never expose the local meadow externally.
 
 A terminated game session disappears from the panel immediately. An idle client normally shows the sign-in form after its next check. During a network outage control ends on server detection. The 30-second server deadline may precede the local timeout. After a server restart, sign in again.
 
@@ -338,7 +338,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-100 · Personal advancement.** Inspect the character and cause before repeating an award. Keep the same table version and input. At a higher cap keep earned ability points and apply only the remaining experience to normal levels. Ability points cannot be spent yet.
 
-**JADV-101 · Quality and opt out.** Maintain positive coverage for every class. A missing gold mage variant blocks the table. The ordinary weights are 20/30/10/4/0.9/0.1 percent, the final boss uses 0/0/50/35/14/1 percent. A zero weight cannot receive a bonus.
+**JADV-101 · Quality and opt out.** Maintain positive coverage for every class. A missing gold mage variant blocks the table. Ordinary equipment chances are 20/30/10/4/0.9/0.1 percent with 35 percent for no equipment. The final boss uses 0/0/50/35/14/1 percent. A zero weight cannot receive a bonus.
 
 **JADV-102 · Victory and collection.** After interruption check the original attempt and personal history. Never repeat a draw or manually add a missing notification as a new reward. The window shows the latest 30 decisions and up to 100 pending positions. A full bag preserves the selection. Missing a notice does not justify a manual credit. Compare the receipt and balance before taking action.
 
@@ -350,7 +350,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-105 · Mage schools.** For a refused cast check exact rank, school, personal target and mana reservation. A cancelled preparation costs nothing. Separate school locks from immunity. A missing companion can indicate death, expiry or departure.
 
-**JADV-106 · Priest and recall.** An ordinary priest offer restores 30 percent health and stamina and 20 percent mana with 60 seconds of weakness. Recall restores 20 percent of each with 30 seconds of weakness. A failed save, expiry or refusal leaves the team allowance available. Do not retry an accepted return with a different offer. Effective support in an open dragon attempt admits the helper for combat recall. Spectators remain ineligible.
+**JADV-106 · Priest and recall.** An ordinary priest offer restores 30 percent health and stamina and 20 percent mana with 60 seconds of weakness. The priest’s RECALL restores 20 percent of each with 30 seconds of weakness. The separate COMBAT route restores 20 percent health and stamina and 10 percent mana. A failed save, expiry or refusal leaves the team allowance available. Do not retry an accepted return with a different offer. Effective support in an open dragon attempt admits the helper for combat recall. Spectators remain ineligible.
 
 **JADV-107 · Rogue and ammunition.** A dose gives 20 charges for at most 30 minutes. Check the original weapon identity after restart. A failed ammunition write cancels release. Retry with the same request ID for the same action.
 

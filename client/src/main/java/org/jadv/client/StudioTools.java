@@ -95,8 +95,11 @@ final class StudioTools extends ScrollPane {
                 var file=local();
                 if (!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)
                         || java.nio.file.Files.size(file)>96000) throw new java.io.IOException();
-                String encoded=java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file));
-                compare(encoded);
+                try (var input=java.nio.file.Files.newInputStream(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    byte[] bytes=input.readNBytes(96001);
+                    if (bytes.length>96000) throw new java.io.IOException();
+                    compare(java.util.Base64.getEncoder().encodeToString(bytes));
+                }
             } catch (java.io.IOException failure) { status.setText("Lokales Paket fehlt oder ist zu groß."); }
         });
         var adopt=new Button("Vergleich als Entwurf übernehmen");

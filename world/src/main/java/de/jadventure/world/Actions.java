@@ -25,7 +25,7 @@ final class Actions {
      * @return timing and identity of the usable ordinary melee weapon */
     static Weapon melee(ItemInstance main) {
         if (main!=null && main.equipped() && Gear.slots(main).contains("main")
-                && (main.craft()==null || main.craft().durability()>0)) {
+                && (main.craft()==null || main.craft().intact())) {
             switch (main.typeId()) {
                 case "dagger": return new Weapon(main.id(),1.5,6,12,20,0);
                 case "sword","mace": return new Weapon(main.id(),1.5,8,16,36,0);

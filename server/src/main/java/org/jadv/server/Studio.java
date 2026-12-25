@@ -105,7 +105,7 @@ final class Studio {
                         text(request,"parameter"),text(request,"reference"));
                 var proposal=new TreeMap<>(entries);
                 proposal.put(e.id,e);
-                validate(proposal);
+                new Sandbox.Bundle(Sandbox.SOURCE,version,proposal,rules);
                 entries=proposal;
             } else if (!mode.equals("read")) throw new IllegalArgumentException("Vorgang");
             return view("Entwurf geprüft");

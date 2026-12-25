@@ -208,7 +208,7 @@ final class Possessions implements Party.Store {
             }
             if (key!=null && timed.containsKey(id)) timed.get(id).death();
         } catch (SQLException failure) {
-            uncertain=true;
+            invalidate();
             throw new IllegalStateException("Rückkehr nicht gespeichert",failure);
         }
     }

@@ -24,6 +24,8 @@ final class TradeTools {
     private final Label status=new Label();
     /** Previous item disappeared and an empty offer needs explicit consent. */
     private boolean lost;
+    /** Replacing the terms requires an explicit selection after a refresh loses the old one. */
+    private final Button edit=new Button("Mein Angebot ersetzen");
     /** Full recipient name. */
     private final TextField name=new TextField();
     /** Decimal copper. */
@@ -60,14 +62,13 @@ final class TradeTools {
         status.setWrapText(true);
         var invite=new Button("Einladen");
         invite.setId("swapInvite");
-        var edit=new Button("Mein Angebot ersetzen");
         edit.setId("swapEdit");
         sign.setId("swapSign");
         sign.setDisable(true);
         var cancel=new Button("Abbrechen");
         var clear=new Button("Ohne Stück anbieten");
-        clear.setOnAction(e->{ lost=false; goods.getSelectionModel().clearSelection(); });
-        goods.getSelectionModel().selectedIndexProperty().addListener((o,old,i)->{ if (i.intValue()>=0) lost=false; });
+        clear.setOnAction(e->{ lost=false; goods.getSelectionModel().clearSelection(); edit.setDisable(waiting); });
+        goods.getSelectionModel().selectedIndexProperty().addListener((o,old,i)->{ if (i.intValue()>=0) { lost=false; edit.setDisable(waiting); } });
         actions.addAll(java.util.List.of(invite,edit,cancel));
         invite.setOnAction(e->send("invite"));
         edit.setOnAction(e->send("edit"));
@@ -105,6 +106,7 @@ final class TradeTools {
     void answer(AccountPacket packet) {
         waiting=false;
         actions.forEach(b->b.setDisable(false));
+        edit.setDisable(lost);
         if (packet==null || packet.special()==null) {
             status.setText("Nicht bestätigt. Nähe, Vorrat und Revision prüfen.");
             return;
@@ -116,7 +118,7 @@ final class TradeTools {
         if (!key.equals(next) || !list.equals(pieces)) {
             int old=goods.getSelectionModel().getSelectedIndex();
             String id=key.equals(next) && old>=0?text(pieces.get(old),"id"):"";
-            if (!key.equals(next)) lost=false;
+            if (!key.equals(next) && old>=0) lost=true;
             pieces=list;
             goods.getItems().setAll(pieces.stream().map(p->text(p,"label")).toList());
             goods.getSelectionModel().clearSelection();
@@ -125,6 +127,7 @@ final class TradeTools {
                 lost=goods.getSelectionModel().getSelectedIndex()<0;
             }
         }
+        edit.setDisable(lost);
         key=next;
         revision=version;
         status.setText(text(body,"message"));

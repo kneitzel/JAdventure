@@ -94,4 +94,18 @@ final class DamageTest {
         assertThrows(ArithmeticException.class,()->Damage.resolve(invalid,neutral,new Rolls(),(k,v)->v));
         assertThrows(IllegalArgumentException.class,()->Damage.chance(5000,1,0,0));
     }
+
+    /** The scaled result fits even when the intermediate product does not. */
+    @Test void largeFactor() {
+        long value=(long)Integer.MAX_VALUE*Damage.ONE;
+        assertEquals((long)Integer.MAX_VALUE*Integer.MAX_VALUE,Damage.scale(value,Integer.MAX_VALUE));
+        assertThrows(ArithmeticException.class,()->Damage.scale(Long.MAX_VALUE,Damage.ONE+1));
+        for (boolean armoured:new boolean[]{false,true}) {
+            int max=Integer.MAX_VALUE;
+            var part=new Part("slash",max,max,0,armoured,true,true);
+            var attack=new Attack(List.of(part),0,false,Damage.ONE,max,0,0,false);
+            var hit=Damage.resolve(attack,neutral,new java.util.Random(0),(type,amount)->amount);
+            assertEquals((long)max*max,hit.total());
+        }
+    }
 }

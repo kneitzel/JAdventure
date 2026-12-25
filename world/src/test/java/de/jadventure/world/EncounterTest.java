@@ -101,4 +101,17 @@ final class EncounterTest {
         fight.decide(301,0,100,Set.of());
         assertEquals(Encounter.Status.WON,fight.status());
     }
+
+    /** Departure before first contact is final. A last-instant contribution still has a circle. */
+    @Test @Tag("JADV-99") void earlyFlight() {
+        var history=new Participation(UUID.randomUUID(),false);
+        var gone=UUID.randomUUID();
+        var last=UUID.randomUUID();
+        history.abandon(gone);
+        history.credit(1,gone,null,"damage",1,true);
+        history.credit(Long.MAX_VALUE,last,null,"damage",1,true);
+        var records=history.finish("dragon").records();
+        assertFalse(records.get(gone).eligible());
+        assertTrue(records.get(last).eligible());
+    }
 }

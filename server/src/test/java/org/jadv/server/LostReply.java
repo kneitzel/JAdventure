@@ -11,7 +11,7 @@ final class LostReply extends HikariDataSource {
     /** Original pool owned by the test database. */
     private final HikariDataSource delegate;
     /** One-shot query or insert prefix. */
-    private String prefix;
+    private volatile String prefix;
     /** Number of subsequent reads to reject. */
     private int unavailable;
 
@@ -42,28 +42,37 @@ final class LostReply extends HikariDataSource {
     @Override public void close() { delegate.close(); }
 
     @Override public Connection getConnection() throws SQLException {
-        if (prefix==null && unavailable>0) {
-            unavailable--;
-            throw new SQLException("Readback unavailable","08006");
+        synchronized (this) {
+            if (prefix==null && unavailable>0) {
+                unavailable--;
+                throw new SQLException("Readback unavailable","08006");
+            }
         }
         var actual=delegate.getConnection();
         if (prefix==null) return actual;
         boolean[] affected={false};
         return (Connection)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{Connection.class},
                 (proxy,method,args)->{
-                    if (prefix!=null && method.getName().equals("prepareStatement")
-                            && args!=null && args[0].toString().contains(prefix)) {
-                        if (prefix.startsWith("SELECT")) {
-                            prefix=null;
-                            throw new SQLException("Unavailable read","08006");
+                    if (method.getName().equals("prepareStatement") && args!=null) {
+                        synchronized (this) {
+                            if (prefix!=null && args[0].toString().contains(prefix)) {
+                                if (prefix.startsWith("SELECT")) {
+                                    prefix=null;
+                                    throw new SQLException("Unavailable read","08006");
+                                }
+                                affected[0]=true;
+                            }
                         }
-                        affected[0]=true;
                     }
                     try {
                         Object result=method.invoke(actual,args);
                         if (affected[0] && method.getName().equals("commit")) {
-                            prefix=null;
-                            throw new SQLException("Lost reply","08006");
+                            synchronized (this) {
+                                if (prefix!=null) {
+                                    prefix=null;
+                                    throw new SQLException("Lost reply","08006");
+                                }
+                            }
                         }
                         return result;
                     } catch (InvocationTargetException failure) {

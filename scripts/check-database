@@ -42,7 +42,7 @@ if [[ "${1:-}" = --roleplay ]]; then
         -Dtest="RolePlayTest,${2:-GearTest,PackingTest}" -Dsurefire.failIfNoSpecifiedTests=false test
     exit 0
 fi
-if [[ "${1:-}" = --rpg-load || "${1:-}" = --exchange || "${1:-}" = --recovery || "${1:-}" = --logins ]]; then
+if [[ "${1:-}" = --load || "${1:-}" = --rpg-load || "${1:-}" = --exchange || "${1:-}" = --recovery || "${1:-}" = --logins ]]; then
     . .mvn/temurin.sh
     python3 -B scripts/check-accounts.py --postgres "$1"
     exit 0

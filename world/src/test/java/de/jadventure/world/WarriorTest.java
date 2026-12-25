@@ -194,6 +194,16 @@ final class WarriorTest {
         assertEquals(victim,link.target().hero);
         long total=party.credits.stream().filter(c->c.kind().equals("damage")).mapToLong(Settlement.Credit::amount).sum();
         assertEquals(total*4/10,link.amount());
+        for (int i=17;i<161;i++) party.tick();
+        var remaining=link.target().links.stream().filter(l->l.protector()==link.source()).toList();
+        assertEquals(1,remaining.size());
+        assertEquals(1000,remaining.getFirst().share());
+        var hit=new Damage.Hit(Damage.Reaction.HIT,false,List.of(new Damage.Portion("blunt",100000,0,100000)),100000);
+        party.health.hit(new Npc(map,"Wolf",new Point(84,15),.3),link.target(),hit,0);
+        party.tick();
+        var resumed=party.credits.stream().filter(c->c.kind().equals("redirect") && c.target()==link.target()
+                && c.source()==link.source()).toList();
+        assertTrue(resumed.stream().anyMatch(c->c.amount()==10000));
     }
 
     /** Death during the temporary increase restores the normal maximum before removing effects. */
@@ -263,11 +273,35 @@ final class WarriorTest {
         assertEquals(List.of(caster),shout.allies);
     }
 
+    /** The client's explicit attack cancellation also stops the charge approach. */
+    @Test void cancelCharge() {
+        var id=UUID.randomUUID();
+        var start=new Point(10,15);
+        var world=new Party(Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return new ItemStock(Map.of(),Map.of(),Map.of()); }
+            @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+            @Override public boolean smith() { return true; }
+        },"drachenwiese",map,start,new Point(90,15));
+        world.enter(new Hero(id,"Alva","human","warrior"),new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        world.train(id,"WARRIOR",15,"Verteidiger",stats);
+        world.abilities(id,unit.book);
+        var target=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+        world.technique(id,UUID.randomUUID(),"Sturmangriff",Long.toString(target.reference()),"",false);
+        world.command(id,new org.jadv.protocol.Command("cancel","halt","",0,0));
+        for (int i=0;i<40;i++) {
+            world.tick();
+            assertEquals(start,world.point(id));
+            assertFalse(world.credits.stream().anyMatch(c->id.equals(c.source().hero)));
+        }
+    }
+
     /** A broken off-hand cannot pay for a second strike. A new smith starts free of the old slow. */
     @Test @Tag("JADV-91") void dualStrikeAndRespawn() {
         var id=UUID.randomUUID();
-        var blade=new ItemInstance(UUID.randomUUID().toString(),"sword",null,null,id.toString(),true);
         var binding=new Craft.Binding(Craft.Trigger.EQUIP,Craft.Target.CHARACTER,null);
+        var permanent=new Craft.State("Schwert",Craft.Quality.COMMON,20,0,0,0,3,Craft.Clock.PLAY,0,binding,null,Map.of());
+        var blade=new ItemInstance(UUID.randomUUID().toString(),"sword",null,null,id.toString(),true).crafted(permanent);
         var state=new Craft.State("Dolch",Craft.Quality.COMMON,20,0,10,9,3,Craft.Clock.PLAY,0,binding,null,Map.of());
         var dagger=new ItemInstance(UUID.randomUUID().toString(),"dagger",null,null,id.toString(),true,null,"off");
         for (boolean broken:new boolean[]{true,false}) {

@@ -252,7 +252,7 @@ final class BalanceTest {
         assertTrue(Arrays.deepEquals(new Trial(10,0,"base",71).play(),new Trial(10,0,"base",71).play()));
     }
 
-    /** An expired interception must not suppress a valid lower transfer. */
+    /** Removal of the strongest transfer exposes the next one without chaining. */
     @Test void singleTransfer() {
         var map=new ChunkMap(32,32,(x,y)->'g');
         var all=Vocation.HUMAN.stream().map(j->new Body(map,j.name(),new Point(10,10),.3)).toList();

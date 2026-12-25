@@ -154,29 +154,45 @@ def session_checks():
             ready = threading.Event()
             disconnect = threading.Event()
 
+            stop = threading.Event()
+            errors = []
+
             def forward():
-                for attempt in range(2 if mode == 'resume' else 1):
-                    with listener.accept()[0] as incoming, socket.create_connection(('127.0.0.1',int(port))) as target:
-                        while attempt or not disconnect.is_set():
-                            for peer in select.select([incoming, target], [], [], .05)[0]:
-                                data = peer.recv(8192)
-                                if not data:
-                                    return
-                                (incoming if peer is target else target).sendall(data)
-                    ready.set()
+                try:
+                    for attempt in range(2 if mode == 'resume' else 1):
+                        while not stop.is_set() and not select.select([listener], [], [], .05)[0]:
+                            pass
+                        if stop.is_set():
+                            return
+                        with listener.accept()[0] as incoming, socket.create_connection(('127.0.0.1', int(port)), timeout=1) as target:
+                            incoming.settimeout(1)
+                            while not stop.is_set() and (attempt or not disconnect.is_set()):
+                                for peer in select.select([incoming, target], [], [], .05)[0]:
+                                    data = peer.recv(8192)
+                                    if not data:
+                                        return
+                                    (incoming if peer is target else target).sendall(data)
+                        ready.set()
+                except OSError as error:
+                    errors.append(error)
 
             worker = threading.Thread(target=forward, daemon=True)
             worker.start()
-            child = launch(mode, 'ws://127.0.0.1:' + str(listener.getsockname()[1]))
-            disconnect.set()
-            if not ready.wait(3):
-                raise RuntimeError('Disconnect failed')
-            if mode == 'deadline':
-                listener.close()
-            finish(child)
-            worker.join(timeout=3)
-            if worker.is_alive():
-                raise RuntimeError('Relay still active')
+            try:
+                child = launch(mode, 'ws://127.0.0.1:' + str(listener.getsockname()[1]))
+                disconnect.set()
+                if not ready.wait(3):
+                    raise RuntimeError('Disconnect failed')
+                if mode == 'deadline':
+                    listener.close()
+                finish(child)
+            finally:
+                stop.set()
+                worker.join(timeout=3)
+                if worker.is_alive():
+                    raise RuntimeError('Relay still active')
+            if errors:
+                raise errors[0]
 
     try:
         cut('resume')
@@ -216,10 +232,6 @@ with disposable_profile() as temp:
     url = 'ws://127.0.0.1:' + port
     web = free_port()
     settings = dict(base, JADV_DB_PROFILE='h2', JADV_DB_PATH=str(temp / 'accounts'), JADV_WEB_PORT=web)
-    if '--load' in sys.argv:
-        from load_series import series
-        series(temp,app,base,settings,start,url,web)
-        sys.exit(0)
     if '--postgres' in sys.argv:
         pg_port = int(os.environ['JADV_TEST_PG_PORT'])
         marker = os.environ['JADV_TEST_PG_CLUSTER']
@@ -229,6 +241,10 @@ with disposable_profile() as temp:
         settings = dict(base, JADV_DB_PROFILE='postgresql', JADV_WEB_PORT=web,
                         JADV_DB_URL=f'jdbc:postgresql://127.0.0.1:{pg_port}/jadv_test',
                         JADV_DB_USER='jadv', JADV_DB_PASSWORD=os.environ['JADV_TEST_PG_PASSWORD'])
+    if '--load' in sys.argv:
+        from load_series import series
+        series(temp,app,base,settings,start,url,web)
+        sys.exit(0)
     if '--recovery' in sys.argv or '--logins' in sys.argv:
         from recovery_check import check
         check(temp,settings,start,url,web,logins='--logins' in sys.argv)

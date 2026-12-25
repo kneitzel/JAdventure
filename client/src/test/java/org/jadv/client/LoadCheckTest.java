@@ -22,6 +22,18 @@ final class LoadCheckTest {
         }
     }
 
+    /** An error with a payload and a frame response without a payload are both failures. */
+    @Test void pollResult() {
+        var error=org.jadv.protocol.AccountPacket.command(1,"error","","","","");
+        var frame=org.jadv.protocol.AccountPacket.command(2,"frame","","","","");
+        var view=new org.jadv.protocol.Frame(1,java.util.List.of(),java.util.Map.of(),java.util.Map.of(),
+                java.util.Set.of(),"walk","","");
+        var payload=new org.jadv.protocol.Updates().send(view,1,0);
+        assertEquals(view,LoadCheck.requireFrame(frame.withPlay(payload)));
+        assertThrows(AssertionError.class,()->LoadCheck.requireFrame(error.withPlay(payload)));
+        assertThrows(AssertionError.class,()->LoadCheck.requireFrame(frame));
+    }
+
     /** Missing requests and late final replies are separate losses in the delivered rate. */
     @Test void coverage() {
         assertEquals("device=2 planned=300 missed=0 completed=300 late=0 polls/s=20.00 workload=FULL",

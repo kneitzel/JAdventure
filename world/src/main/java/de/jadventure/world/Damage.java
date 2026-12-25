@@ -180,7 +180,9 @@ final class Damage {
     /** @param value fixed amount
      * @param points multiplier in basis points
      * @return scaled amount */
-    static long scale(long value,int points) { return Math.multiplyExact(value,points)/ONE; }
+    static long scale(long value,int points) {
+        return Math.addExact(Math.multiplyExact(value/ONE,points),value%ONE*points/ONE);
+    }
 
     /** @param attack approved attack
      * @param defence validated defence
@@ -217,7 +219,10 @@ final class Damage {
                 blocked=value-after+spend;
                 value=after-spend;
             }
-            if (part.armoured) value=Math.max(value/10,Math.multiplyExact(value,100)/(100+armour));
+            if (part.armoured) {
+                long divisor=100+armour;
+                value=Math.max(value/10,value/divisor*100+value%divisor*100/divisor);
+            }
             value=scale(value,ONE-defence.resist(part.type));
             if (value>0) value=Math.max(0,modifier.apply(part.type,value));
             parts.add(new Portion(part.type,base,blocked,value));

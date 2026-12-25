@@ -100,6 +100,18 @@ public final class Sight {
     }
 
     /**
+     * @param obstacle fixed scenery
+     * @param x column
+     * @param y row
+     * @return whether the fixture is drawn in this cell, including small shapes
+     */
+    static boolean covers(org.jadv.protocol.Obstacle obstacle,int x,int y) {
+        double dx=x+.5-obstacle.x(),dy=y+.5-obstacle.y();
+        return dx*dx+dy*dy<=obstacle.radius()*obstacle.radius()
+                || x==(int)obstacle.x() && y==(int)obstacle.y();
+    }
+
+    /**
      * @param map authoritative terrain
      * @param from observer
      * @param to target
@@ -118,12 +130,20 @@ public final class Sight {
                 || vertical && map.opaque(x-1,y) || horizontal && map.opaque(x,y-1))) return false;
         for (var o:map.obstacles()) {
             if (!o.kind().equals("rock") && !o.kind().equals("pine")) continue;
-            if (surface && (int)o.x()==endX && (int)o.y()==endY) continue;
+            double limit=1;
+            if (surface && covers(o,endX,endY)) {
+                if (x==endX && y==endY) continue;
+                // The inspected cell is visible up to its near boundary.
+                double enterX=x==endX?0:((dx>0?endX:endX+1)-from.x())/dx;
+                double enterY=y==endY?0:((dy>0?endY:endY+1)-from.y())/dy;
+                limit=Math.max(enterX,enterY);
+            }
             double rx=o.x()-from.x(),ry=o.y()-from.y();
             double length=dx*dx+dy*dy;
-            double t=length==0?0:Math.clamp((rx*dx+ry*dy)/length,0,1);
+            double t=length==0?0:Math.clamp((rx*dx+ry*dy)/length,0,limit);
             double a=rx-t*dx,b=ry-t*dy;
-            if (a*a+b*b<=o.radius()*o.radius()) return false;
+            double squared=a*a+b*b;
+            if (squared<o.radius()*o.radius() || squared==o.radius()*o.radius() && (limit==1 || t<limit)) return false;
         }
         int sx=dx<0?-1:1,sy=dy<0?-1:1;
         double nx=Math.abs(x+(sx>0?1:0)-from.x()),ny=Math.abs(y+(sy>0?1:0)-from.y());

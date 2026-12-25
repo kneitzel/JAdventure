@@ -146,6 +146,12 @@ final class WorkshopTools {
                     timer.play();
                     return;
                 }
+                if (active!=null && text(active,"mode").equals("preview")) {
+                    active=null;
+                    form.setDisable(false);
+                    status.setText("Vorschau verworfen. Bitte erneut prüfen.");
+                    return;
+                }
                 if (reply==null) timer.stop();
             }
             if (checks.job!=null) {

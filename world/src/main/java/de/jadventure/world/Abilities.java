@@ -354,7 +354,7 @@ public final class Abilities {
         var grant=cast.grant;
         long deadline=Math.addExact(now,grant.cooldown);
         cancel();
-        if (!grant.equals(find(grant.key())) || !funded(grant)) return null;
+        if (!grant.equals(find(grant.key())) || deadlines.getOrDefault(grant.scope,0L)>now || !funded(grant)) return null;
         grant.costs.forEach((key,value)->charge(key,value,now));
         deadlines.put(grant.scope,deadline);
         return grant;

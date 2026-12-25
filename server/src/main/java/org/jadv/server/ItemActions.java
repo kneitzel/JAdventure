@@ -78,6 +78,13 @@ final class ItemActions {
      * @throws SQLException for storage failures */
     static Result apply(Connection c, ItemLedger.State old, ItemStock next, Order order, long now,
                         String message, GameEvents events,de.jadventure.world.Packing.Limits limits) throws SQLException {
+        // Cached callers must take the same ledger-first lock order as ItemLedger.load.
+        try (var ledger=c.createStatement()) {
+            ledger.setQueryTimeout(2);
+            try (var row=ledger.executeQuery("SELECT version FROM game_world.item_state WHERE id=1 FOR UPDATE")) {
+                if (!row.next()) throw new SQLException("Bestandskopf fehlt","JA005");
+            }
+        }
         try (var lock = c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
             lock.setQueryTimeout(2);
             lock.setObject(1, order.hero());

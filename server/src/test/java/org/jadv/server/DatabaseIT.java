@@ -770,6 +770,10 @@ final class DatabaseIT {
             assertEquals(0,recovered.base());
             assertEquals(18,recovered.frame().actors().getFirst().x());
             assertEquals(selected,next.send("roster").roster().selected());
+            try (var replay=new AccountConnection(address)) {
+                assertEquals("ready",replay.send("hello").operation());
+                assertEquals("expired",replay.send("resume","","","",token).operation());
+            }
             assertEquals("signedOut",next.send("logout").operation());
             assertEquals("expired",next.send("resume","","","",token).operation());
         }

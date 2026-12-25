@@ -80,6 +80,20 @@ final class GroupsTest {
         assertThrows(IllegalArgumentException.class,()->new Groups(clock,7));
     }
 
+    /** All seats expiring together retain the original leader's encounter. */
+    @Test void simultaneousExpiry() {
+        for (int i=1;i<6;i++) join(i);
+        groups.combat(ids[0],UUID.randomUUID());
+        groups.lost(ids[0]);
+        groups.lost(ids[1]);
+        now=330_000;
+        groups.expire();
+        assertEquals(ids[2],groups.view(ids[2]).leader());
+        assertThrows(IllegalArgumentException.class,()->groups.propose(ids[2],ids[6],false));
+        groups.combat(ids[0],null);
+        groups.propose(ids[2],ids[6],false);
+    }
+
     /** A leader change does not transfer an existing combat lock. */
     @Test @org.junit.jupiter.api.Tag("JADV-94") void originalCaptain() {
         for (int i=1;i<5;i++) join(i);

@@ -126,4 +126,15 @@ final class AbilitiesTest {
         assertThrows(IllegalArgumentException.class,()->book.spend("cast","Mana",1,-1,1));
         assertEquals(before,book.amount("Mana"));
     }
+
+    /** A competing debit in the same scope prevents release and preserves its deadline. */
+    @Test @Tag("JADV-93") void sharedDeadline() {
+        var grant=new Grant("learned","Feuerball",2,false,Map.of("Mana",18000),"fire",500,false);
+        book.learn(grant);
+        book.prepare(request,grant.key(),0,8);
+        book.spend("fire","Mana",1000,5000,100);
+        assertNull(book.release(8,400));
+        assertEquals(119000,book.available("Mana"));
+        assertThrows(IllegalArgumentException.class,()->book.prepare(request,grant.key(),5000,9));
+    }
 }

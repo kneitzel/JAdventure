@@ -87,6 +87,8 @@ final class CraftTest {
         var state=new State("Keule",COMMON,20,0,10,9,3,Clock.PLAY,100,binding,Extraction.SMITH,Map.of());
         var mace=new ItemInstance(id,"mace",null,null,owner,true).crafted(state);
         var held=Actions.melee(mace);
+        var permanent=new State("Keule",COMMON,20,0,0,0,3,Clock.PLAY,100,binding,Extraction.SMITH,Map.of());
+        assertEquals(held,Actions.melee(mace.crafted(permanent)));
         assertEquals(id,held.key());
         assertEquals(1.5,held.reach());
         var hit=Damage.melee(mace.typeId(),10,10,false).parts().getFirst();

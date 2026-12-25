@@ -41,19 +41,22 @@ final class EvidenceProbe {
             assertTrue(preview.contains("101 → 0"),preview);
             form.put("approval",preview.substring(preview.length()-36));
             assertTrue(service.review(admin.id(),form,121300).startsWith("Veraltete"));
-            db.transaction(c->{ Rewards.money(c,id,1); return Rewards.money(c,id,-1); });
-            assertTrue(service.review(admin.id(),form,1400).startsWith("Veraltete"));
             form.remove("approval");
-            preview=service.review(admin.id(),form,1500);
+            preview=service.review(admin.id(),form,121301);
+            form.put("approval",preview.substring(preview.length()-36));
+            db.transaction(c->{ Rewards.money(c,id,1); return Rewards.money(c,id,-1); });
+            assertTrue(service.review(admin.id(),form,121400).startsWith("Veraltete"));
+            form.remove("approval");
+            preview=service.review(admin.id(),form,121500);
             form.put("approval",preview.substring(preview.length()-36));
             if (i==1) {
-                a.rewards.respond(id,data("action","collect","item","all"),1550);
-                assertTrue(service.review(admin.id(),form,1600).contains("Besitz"));
+                a.rewards.respond(id,data("action","collect","item","all"),121550);
+                assertTrue(service.review(admin.id(),form,121600).contains("Besitz"));
                 assertEquals(101L,(long)db.transaction(c->Rewards.money(c,id,0)));
                 break;
             }
-            assertTrue(service.review(admin.id(),form,1600).startsWith("Gegengebucht"));
-            service.purge(2000);
+            assertTrue(service.review(admin.id(),form,121600).startsWith("Gegengebucht"));
+            service.purge(122000);
             service.purge(122000+2*Delivery.DAY);
             db.transaction(c->{
                 try (var sql=c.createStatement();var row=sql.executeQuery("SELECT COUNT(*) FROM accounts.operation_log WHERE recorded<300000000")) {

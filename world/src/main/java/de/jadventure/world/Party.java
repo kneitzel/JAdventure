@@ -998,6 +998,7 @@ public final class Party {
                 w.spellShape=spell.shape();
             }
             case "cancel" -> {
+                if (w.training.warrior.charge!=null) w.stop();
                 if (w.training.rogue.art!=null) {
                     w.training.rogue.art=null;
                     w.book.cancel();
@@ -1256,7 +1257,7 @@ public final class Party {
                 }
             }
             else if (durable && w.pickup!=null) collect(entry.getKey(),w);
-            else if (w.path.isEmpty()) w.stop();
+            else if (w.path.isEmpty()) w.arrive();
             if (!w.position.equals(w.before)) {
                 if (sprint>0) {
                     var terrain=geometry.type(geometry.cell(w.before.x(),w.before.y()));
@@ -1487,7 +1488,7 @@ public final class Party {
      * @return exact usable instance or null */
     private ItemInstance hand(Walker w,String slot) {
         for (var item:stock.pieces().values()) if (item.equipped() && w.hero.toString().equals(item.owner())
-                && Gear.slots(item).contains(slot) && (item.craft()==null || item.craft().durability()>0)) return item;
+                && Gear.slots(item).contains(slot) && (item.craft()==null || item.craft().intact())) return item;
         return null;
     }
 
@@ -1889,8 +1890,9 @@ public final class Party {
      * @param reference private observation
      * @param friendly original ally name
      * @param extra optional secondary targets
+     * @param ground original ground selection for a prayer
      * @return private confirmation */
-    private String holy(Walker w,UUID request,Training.Art art,Npc enemy,String reference,String friendly,boolean extra) {
+    private String holy(Walker w,UUID request,Training.Art art,Npc enemy,String reference,String friendly,boolean extra,Point ground) {
         var s=w.training;
         var p=s.paladin;
         var name=art.scope();
@@ -1961,7 +1963,7 @@ public final class Party {
             }
             else if (name.equals("Lichtbrücke")) { p.bridge=target; s.begin(name,ticks,200); }
             else { w.book.adjust("Leben",-cost,now); health.heal(w,target,cost*20L); }
-        } else return pray(w,request,art,enemy,reference,friendly,null);
+        } else return pray(w,request,art,enemy,reference,friendly,ground);
         w.log(name);
         return name;
     }
@@ -2602,7 +2604,7 @@ public final class Party {
         var loose=new HashSet<String>();
         for (var item : local) {
             if (item.position()!=null) {
-                if (self.eyes.ground(geometry,self.position,item,item.position(),ticks,ground,types))
+                if (ground.size()<ItemStock.MAX_GROUND && self.eyes.ground(geometry,self.position,item,item.position(),ticks,ground,types))
                     loose.add(item.id());
             } else if (item.equipped() && Game.ITEM_TYPES.containsKey(item.typeId())) {
                 var owner=UUID.fromString(item.owner());
@@ -2737,7 +2739,7 @@ public final class Party {
     private boolean wears(Body actor,String key) {
         return stock!=null && stock.pieces().values().stream().anyMatch(p->p.equipped()
                 && actor.hero.toString().equals(p.owner()) && p.typeId().equals(key)
-                && (p.craft()==null || p.craft().durability()>0));
+                && (p.craft()==null || p.craft().intact()));
     }
 
     /** @param w origin
@@ -2814,7 +2816,7 @@ public final class Party {
         var target=(Npc)w.resolve(reference);
         long now=clock.millis();
         if (school.job.equals("PALADIN") && !name.equals("Deckung") && !name.equals("Schildstoß"))
-            return holy(w,request,art,target,reference,friendly,extra);
+            return holy(w,request,art,target,reference,friendly,extra,point);
         if (school.job.equals("ROGUE")) return trick(w,request,art,target,reference,point,extra);
         if (school.job.equals("PRIEST")) return pray(w,request,art,target,reference,friendly,point);
         if (school.job.equals("MAGE")) return magic(w,request,art,target,reference,extra,point);
@@ -3353,9 +3355,14 @@ public final class Party {
 
         /** Cancels all pending movement. */
         void stop() {
+            training.warrior.charge=null;
+            arrive();
+        }
+
+        /** Normal arrival keeps the strike for combat maintenance. */
+        void arrive() {
             checked=null;
             stalled=null;
-            if (!path.isEmpty()) training.warrior.charge=null;
             if (pickup!=null) reply=pickup.requestId();
             pickup=null;
             target=null;
@@ -3435,6 +3442,10 @@ public final class Party {
             indexed=stock;
         }
         var result=groundIndex.within(self.position,self.eyes.itemRange());
+        if (result.size()>ItemStock.MAX_GROUND) {
+            result.sort(java.util.Comparator.comparingDouble((ItemInstance item)->
+                    Navigation.distance(self.position,item.position())).thenComparing(ItemInstance::id));
+        }
         result.addAll(held);
         return result;
     }

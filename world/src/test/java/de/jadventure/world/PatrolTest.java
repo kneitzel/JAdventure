@@ -131,4 +131,26 @@ final class PatrolTest {
         assertThrows(IllegalArgumentException.class,()->stock.add(new ItemInstance(key,"sword",new Point(6,5),null,null,false)));
         assertEquals(129,stock.add(new ItemInstance(key,"sword",new Point(65,5),null,null,false)).pieces().size());
     }
+
+    /** Two valid pages share one frame budget. Nearer visible pieces take precedence. */
+    @Test @Tag("JADV-65") void groundFrame() {
+        var pieces=new java.util.HashMap<String,ItemInstance>();
+        for (int i=0;i<129;i++) {
+            var key=UUID.randomUUID().toString();
+            pieces.put(key,new ItemInstance(key,"sword",new Point(i==128?32.8:31.9,5),null,null,false));
+        }
+        var stock=new ItemStock(Map.of(),pieces,Map.of());
+        var store=new Party.Store() {
+            @Override public ItemStock load() { return stock; }
+            @Override public boolean commit(ItemStock value,UUID id,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID id,ItemStock value) { fail(); }
+        };
+        var world=new Party(Clock.systemUTC(),store,"grenzland",new ChunkMap(256,20,(x,y)->'g'),
+                new Point(31,5),new Point(90,15));
+        var hero=new Hero(UUID.randomUUID(),"Arno","human");
+        world.enter(hero,new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        var frame=world.view(hero.id());
+        assertEquals(128,frame.ground().size());
+        assertFalse(frame.ground().containsValue(new Point(32.8,5)));
+    }
 }

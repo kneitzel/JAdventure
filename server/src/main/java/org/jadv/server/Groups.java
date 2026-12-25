@@ -341,12 +341,22 @@ final class Groups {
         long now=clock.millis();
         refused.values().removeIf(until->until<=now);
         offers.values().removeIf(o->o.expires<=now);
-        for (var id:new ArrayList<>(absent.keySet())) {
+        if (absent.isEmpty()) return;
+        var due=absent.keySet().stream().filter(id->absent.get(id)<=now)
+                .sorted(java.util.Comparator.<UUID>comparingLong(absent::get).thenComparing(UUID::compareTo)).toList();
+        var captains=new HashMap<Team,UUID>();
+        long batch=-1;
+        for (var id:due) {
             long until=absent.get(id);
+            if (until!=batch) {
+                captains.clear();
+                batch=until;
+            }
             var team=teams.get(id);
             if (now>=until && team!=null && reservations.add(id)) {
-                var fight=fighting.get(team.leader);
-                if (fight!=null) team.locks.putIfAbsent(team.seats.get(id),new Lock(id,team.leader,fight));
+                var captain=captains.computeIfAbsent(team,t->t.leader);
+                var fight=fighting.get(captain);
+                if (fight!=null) team.locks.putIfAbsent(team.seats.get(id),new Lock(id,captain,fight));
                 if (id.equals(team.leader)) succession(team);
             }
             if (now>=until+300_000) withdraw(id);

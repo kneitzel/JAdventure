@@ -161,7 +161,7 @@ final class Workshop {
         var units=new HashMap<String,Integer>();
         int uses=0;
         for (var item:goods.pieces.values()) if (goods.owner.toString().equals(item.owner()) && !item.equipped()
-                && !Custody.protectedItem(item) && !Custody.stored(item)) {
+                && !Custody.protectedItem(item) && !Custody.stored(item) && !trades.repo.events.reserved.contains(item.id())) {
             if (Merchandise.material(item)) units.merge(item.typeId(),item.units(),Integer::sum);
             if (item.craft()!=null) {
                 if (item.typeId().equals("hammer")) uses+=item.craft().durability();
@@ -169,7 +169,8 @@ final class Workshop {
             }
         }
         int ore=units.getOrDefault("ore",0),wood=units.getOrDefault("wood",0),crystal=units.getOrDefault("crystal",0);
-        int limit=Math.min(Math.min(ore/2,wood),uses);
+        boolean busy=active.containsKey(goods.owner) || trades.tasks.containsKey(goods.owner);
+        int limit=busy?0:Math.min(Math.min(ore/2,wood),uses);
         int skill=book.practice().getOrDefault("Schmiedekunst",0);
         int maximum=0;
         var copy=new Merchandise(goods.before,goods.owner,goods.edition);
@@ -177,6 +178,8 @@ final class Workshop {
         for (;maximum<Math.min(100,limit);maximum++) {
             try {
                 produce(copy,practice,"white","");
+                if (trades.repo.events.reserved.stream().anyMatch(id->
+                        !java.util.Objects.equals(goods.before.pieces().get(id),copy.pieces.get(id)))) break;
                 var next=copy.result();
                 Packing.verify(goods.before,next,goods.owner.toString(),trades.repo.limits(next,goods.owner.toString()));
             } catch (IllegalArgumentException unavailable) { break; }
@@ -185,7 +188,7 @@ final class Workshop {
                 +"\nKurzschwert "+(book.recipes().contains("shortsword")?"gelernt":"Anleitung lesen")
                 +" · Weiß ab 10, Grün ab 25 mit 1 Kristall · frei"
                 +"\nJe 2 Erz, 1 Holz, 1 Hammerpunkt · verfügbar "+ore+", "+wood+", "+uses+" · Kristalle "+crystal
-                +"\nHerstellbar in Weiß "+maximum+" · letzte Buchung "+last;
+                +"\nHerstellbar in Weiß "+maximum+(busy?" · Auftrag läuft":"")+" · letzte Buchung "+last;
         return data("message",label,"targets",targets);
     }
 

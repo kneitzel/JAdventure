@@ -67,6 +67,9 @@ public final class Participation {
         return witnesses>0 && reported.add(actor);
     }
 
+    /** Voluntary departures before the first recorded contribution or membership. */
+    private final java.util.Set<UUID> departed=new java.util.HashSet<>();
+
     /** First effective hostility. */
     private long started=-1;
     /** Admitted circles and their first effective hostile act. */
@@ -86,6 +89,7 @@ public final class Participation {
      * @param group actual social identity at this step, null when solo */
     public void member(long tick,UUID actor,UUID group) {
         var entry=entries.computeIfAbsent(actor,k->new Entry(tick));
+        entry.fled|=departed.remove(actor);
         entry.current=group;
         if (group!=null && admitted.containsKey(group)) entry.memberships.putIfAbsent(group,tick);
     }
@@ -125,7 +129,8 @@ public final class Participation {
     /** @param actor voluntary departure only */
     public void abandon(UUID actor) {
         var entry=entries.get(actor);
-        if (entry!=null) entry.fled=true;
+        if (entry==null) departed.add(actor);
+        else entry.fled=true;
     }
 
     /** @param entry membership history
@@ -137,7 +142,7 @@ public final class Participation {
             var admittedAt=admitted.get(pair.getKey());
             if (admittedAt==null) continue;
             long time=Math.max(pair.getValue(),admittedAt);
-            if (time<first || time==first && pair.getKey().compareTo(best)<0) {
+            if (best==null || time<first || time==first && pair.getKey().compareTo(best)<0) {
                 first=time;
                 best=pair.getKey();
             }
@@ -150,7 +155,7 @@ public final class Participation {
      * @return current lock indication with no group or preference disclosure */
     public boolean locked(long tick,UUID actor) {
         var entry=entries.get(actor);
-        return entry!=null && entry.fled || !open && started>=0 && tick-started>=20 && (entry==null || circle(entry)==null);
+        return departed.contains(actor) || entry!=null && entry.fled || !open && started>=0 && tick-started>=20 && (entry==null || circle(entry)==null);
     }
 
     /** @param actor potential beneficiary of effective support

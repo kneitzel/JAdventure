@@ -118,8 +118,8 @@ public class Hub {
         clock.shutdownNow();
         if (web != null) {
             try {
-                web.close();
-                sessions.save();
+                try { web.close(); }
+                finally { sessions.save(); }
             } finally {
                 database.release();
             }

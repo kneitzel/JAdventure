@@ -40,6 +40,7 @@ final class ClientStateCheck {
         var workspace=new GameWorkspace(stage,new Label("Test"),stage::close,notice->{},ToolLayout.GAME,UUID.randomUUID());
         var group=new GroupTools(workspace,field,notice->{});
         var skills=new SkillTools(workspace,field);
+        var trade=new TradeTools(workspace);
         var checks=new BookingChecks();
         var workshop=new WorkshopTools(workspace,checks);
         try {
@@ -53,11 +54,15 @@ final class ClientStateCheck {
             workspace.show(new DockableId("workshop"));
             scene.getRoot().applyCss();
             workshop(workshop,checks,scene);
+            workspace.show(new DockableId("exchange"));
+            scene.getRoot().applyCss();
+            exchange(trade,scene);
             studio();
         } finally {
             group.stop();
             skills.stop();
             workshop.stop();
+            trade.stop();
             field.stop();
             workspace.close();
             stage.close();
@@ -108,10 +113,33 @@ final class ClientStateCheck {
                 original=button;
             }
         }
+        var cooling=(Button)scene.lookup("#skill-0");
+        skills.channel=request->{ throw new AssertionError("cast during cooldown"); };
+        if (cooling.isDisabled() || !"rank".equals(skills.dragKey(cooling))) throw new AssertionError("drag during cooldown");
+        cooling.fire();
         if (original==scene.lookup("#skill-0") || !"rank".equals(skills.dragKey(original)))
             throw new AssertionError("lost rank");
         skills.answer(response(data("resources","","message","","preparing","","skills",List.of())));
         if (skills.dragKey(original)!=null) throw new AssertionError("retired rank");
+    }
+
+    /** JADV-113. A new deal must not turn a selected piece into an empty offer.
+     * @param trade personal offer controls
+     * @param scene temporary scene */
+    private static void exchange(TradeTools trade,Scene scene) {
+        var requests=new ArrayList<Struct>();
+        trade.channel=requests::add;
+        var items=List.of(data("id","piece","label","Schwert"));
+        var goods=(javafx.scene.control.ListView<?>)scene.lookup("#swapGoods");
+        var edit=(Button)scene.lookup("#swapEdit");
+        trade.answer(response(data("key","one","revision",1,"items",items,"message","")));
+        goods.getSelectionModel().selectFirst();
+        trade.answer(response(data("key","two","revision",1,"items",items,"message","")));
+        edit.fire();
+        if (!edit.isDisabled() || !requests.isEmpty()) throw new AssertionError("unintended empty offer");
+        goods.getSelectionModel().selectFirst();
+        edit.fire();
+        if (requests.size()!=1) throw new AssertionError("selection blocked");
     }
 
     /** JADV-114, JADV-115.
@@ -120,6 +148,12 @@ final class ClientStateCheck {
      * @param scene temporary scene */
     private static void workshop(WorkshopTools workshop,BookingChecks checks,Scene scene) {
         workshop.channel=request->{};
+        var preview=(Button)scene.lookup("#craftPreview");
+        preview.fire();
+        workshop.answer(response(data("message","preview","revision","1")));
+        ((Button)scene.lookup("#craftCancel")).fire();
+        workshop.answer(AccountPacket.command(1,"error","","","",""));
+        if (preview.isDisabled() || checks.job!=null) throw new AssertionError("preview stuck");
         ((Button)scene.lookup("#craftCollect")).fire();
         workshop.answer(response(data("message","start")));
         var cancel=(Button)scene.lookup("#craftCancel");

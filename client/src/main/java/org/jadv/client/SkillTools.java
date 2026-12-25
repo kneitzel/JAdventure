@@ -145,7 +145,7 @@ final class SkillTools {
             if (!(name+" "+key).toLowerCase(java.util.Locale.ROOT).contains(search.getText().toLowerCase(java.util.Locale.ROOT))) continue;
             var button=new Button(name+"\n"+text(grant,"cost")+wait);
             button.setId("skill-"+choices.getChildren().size());
-            button.setDisable(passive || left>0);
+            button.setDisable(passive); // cast() checks readiness, dragging only requires the grant.
             button.setOnAction(e->cast(key));
             button.getProperties().put(this,key);
             button.setOnDragDetected(e->{

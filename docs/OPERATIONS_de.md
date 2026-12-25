@@ -194,7 +194,7 @@ Falls das Anlegen des Verzeichnisses oder das Einschränken der Zugriffsrechte f
 Die Datei heißt `local.mv.db`. Basispfad ohne Endung oder JDBC-Optionen angeben. Für PostgreSQL eine eigene Datenbank und eine Rolle mit Recht zur Schemaerstellung und Eigentum an beiden Schemas verwenden. `JADV_DB_PASSWORD` über die Geheimnisverwaltung in die Prozessumgebung setzen. Keine Zugangsdaten in URL oder Shellverlauf. Das Beispiel nutzt einen lokalen Dienst.
 
 ```sh
-. .mvn/temurin.sh
+. .mvn/temurin.sh &&
 JADV_DB_PROFILE=postgresql JADV_DB_USER=jadv \
   JADV_DB_URL=jdbc:postgresql://127.0.0.1:5432/jadventure \
   java -jar server/target/quarkus-app/quarkus-run.jar
@@ -230,7 +230,7 @@ SELECT version FROM accounts.schema_history ORDER BY version;
 
 **Magierrecht.** Dieses Flag nur Personen geben, die alle Platzierungen auf dem Server kennen dürfen. Mit Entfernen des Flags und Speichern endet der Sonderzugriff sofort. Erneute Vergabe erfordert erneutes Einschalten. Bereits eingesehene Daten kann ein Rechteentzug nicht zurückholen. Um die gesamte Sitzung zu sperren, **Aktiv** abwählen.
 
-**Spielverbindung.** Standardadresse für Konten ist `ws://127.0.0.1:8787`. Für private TLS-Tests `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE`, `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD`, `QUARKUS_HTTP_SSL_PORT` und `QUARKUS_HTTP_INSECURE_REQUESTS=disabled` setzen. Vertrauenswürdiges Zertifikat passend zum Host und `wss://` verwenden. Der Webport bleibt getrennt. Lokale Wiese nie extern freigeben.
+**Spielverbindung.** Standardadresse für Konten ist `ws://127.0.0.1:8787`. Unverschlüsseltes `ws://` nur auf der lokalen Loopback-Adresse verwenden. Vor einer Kontoanmeldung von einem anderen Rechner `wss://` mit vertrauenswürdigem, zum Servernamen passendem Zertifikat verlangen. Für private TLS-Tests `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE`, `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD`, `QUARKUS_HTTP_SSL_PORT` und `QUARKUS_HTTP_INSECURE_REQUESTS=disabled` setzen. Vertrauenswürdiges Zertifikat passend zum Host und `wss://` verwenden. Der Webport bleibt getrennt. Lokale Wiese nie extern freigeben.
 
 Eine beendete Spielsitzung verschwindet sofort aus der Verwaltung. Ein ruhender Client zeigt normalerweise nach der nächsten Prüfung die Anmeldung. Bei Netzausfall stoppt die Steuerung, sobald der Server die Trennung erkannt hat. Die 30 Sekunden des Servers können vor der lokalen Wartezeit ablaufen. Nach Serverneustart erneut anmelden.
 
@@ -320,7 +320,7 @@ Passende Server- und Clientstände zusammen einsetzen. Grenzland nur im vertraut
 
 **JADV-100 · Persönlicher Aufstieg.** Vor Wiederholung Figur und Ursache prüfen. Tabellenversion und Eingabe beibehalten. Bei höherer Grenze Fähigkeitspunkte erhalten und nur die restliche Erfahrung für normale Aufstiege verwenden. Fähigkeitspunkte sind vorerst nicht ausgebbar.
 
-**JADV-101 · Qualität und Verzicht.** Für jede Klasse positive Abdeckung erhalten. Eine fehlende goldene Magiervariante sperrt die Tabelle. Gewöhnlich gelten 20/30/10/4/0,9/0,1 Prozent, beim Abschlussboss 0/0/50/35/14/1 Prozent. Nullgewicht erhält keinen Bonus.
+**JADV-101 · Qualität und Verzicht.** Für jede Klasse positive Abdeckung erhalten. Eine fehlende goldene Magiervariante sperrt die Tabelle. Gewöhnlich gelten 20/30/10/4/0,9/0,1 Prozent. Mit 35 Prozent fällt keine Ausrüstung an. Beim Abschlussboss gelten 0/0/50/35/14/1 Prozent. Nullgewicht erhält keinen Bonus.
 
 **JADV-102 · Sieg und Abholung.** Nach Unterbrechung ursprünglichen Versuch und persönliche Historie prüfen. Nie neu würfeln oder einen fehlenden Hinweis als neue Belohnung buchen. Das Fenster zeigt die letzten 30 Entscheidungen und bis zu 100 offene Positionen. Bei vollem Rucksack bleibt die Auswahl erhalten. Ein fehlender Hinweis rechtfertigt keine manuelle Gutschrift. Vor Eingriffen Beleg und Saldo vergleichen.
 
@@ -332,7 +332,7 @@ Passende Server- und Clientstände zusammen einsetzen. Grenzland nur im vertraut
 
 **JADV-105 · Schulen des Magiers.** Bei Ablehnung genauen Rang, Schule, eigenes Ziel und Manareservierung prüfen. Abbruch vor Auslösung kostet nichts. Schulsperre und Immunität unterscheiden. Ein fehlender Geist kann Tod, Ablauf oder Austritt bedeuten.
 
-**JADV-106 · Priester und Rückruf.** Reguläre Priesterangebote geben 30 Prozent Leben und Ausdauer und 20 Prozent Mana mit 60 Sekunden Schwäche. Rückruf gibt je 20 Prozent mit 30 Sekunden Schwäche. Fehlgeschlagene Speicherung, Ablauf und Ablehnung verbrauchen kein Gruppenkontingent. Eine angenommene Rückkehr nicht mit anderem Angebot wiederholen. Wirksame Unterstützung beim offenen Drachenversuch berechtigt den Helfer zum Kampfrückruf. Zuschauer bleiben ausgeschlossen.
+**JADV-106 · Priester und Rückruf.** Reguläre Priesterangebote geben 30 Prozent Leben und Ausdauer und 20 Prozent Mana mit 60 Sekunden Schwäche. Der Priesterrückruf RECALL gibt je 20 Prozent mit 30 Sekunden Schwäche. Der separate Weg COMBAT stellt 20 Prozent Leben und Ausdauer sowie 10 Prozent Mana wieder her. Fehlgeschlagene Speicherung, Ablauf und Ablehnung verbrauchen kein Gruppenkontingent. Eine angenommene Rückkehr nicht mit anderem Angebot wiederholen. Wirksame Unterstützung beim offenen Drachenversuch berechtigt den Helfer zum Kampfrückruf. Zuschauer bleiben ausgeschlossen.
 
 **JADV-107 · Schurke und Munition.** Eine Dosis liefert 20 Ladungen für höchstens 30 Minuten. Nach Neustart die ursprüngliche Waffenkennung prüfen. Ein Schreibfehler bei Munition verhindert den Abschuss. Dieselbe Aktion mit derselben Auftragskennung wiederholen.
 

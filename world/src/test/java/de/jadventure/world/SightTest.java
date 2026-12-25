@@ -114,6 +114,15 @@ final class SightTest {
         }
     }
 
+    /** Only the portion inside the inspected cell is exempt. */
+    @Test void protrudingCover() {
+        for (double radius:new double[]{.25,.75}) {
+            var map=new org.jadv.protocol.MapData(8,8,java.util.List.of(
+                    new org.jadv.protocol.Obstacle("rock",3.5,.5,radius)),java.util.List.of());
+            assertEquals(radius<.5,EYES.sees(map,START,3,0));
+        }
+    }
+
     /** Observation at one point still respects circular cover. */
     @Test void pointRay() {
         var map=new org.jadv.protocol.MapData(8,8,java.util.List.of(

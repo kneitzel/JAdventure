@@ -149,6 +149,17 @@ final class EffectsTest {
         assertEquals(7,points(effects.advance(10000,500,true,true)));
     }
 
+    /** Real pulses earned before logout survive offline expiry and restore. */
+    @Test void earnedBeforeLogout() {
+        var active=new Effects(a,0);
+        active.apply(new Rule("real",1,"real","heal",Basis.REAL,400,1,1,Repeat.IGNORE,
+                Scope.GLOBAL,1,false,true,false),a,a);
+        assertEquals(256,points(active.advance(300,300,true,true)));
+        var restored=Effects.restore(active.snapshot(),400);
+        assertEquals(44,points(restored.advance(400,0,true,true)));
+        assertTrue(restored.empty());
+    }
+
     /** Cap work and keep pending active-time pulses for the next turn. */
     @Test void bounded() {
         effects.apply(new Rule("rapid",1,"rapid","heal",Basis.PLAY,300,1,1,Repeat.IGNORE,

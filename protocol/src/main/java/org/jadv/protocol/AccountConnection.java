@@ -282,6 +282,9 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
         return null;
     }
 
+    /** @return whether the remote endpoint has closed the input side */
+    public boolean inputClosed() { return socket.isInputClosed(); }
+
     @Override public CompletionStage<?> onClose(WebSocket ws,int status,String reason) {
         replies.offer(new byte[0]);
         return null;

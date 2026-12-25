@@ -62,7 +62,7 @@ public final class Knowledge {
      */
     Terrain routeMap(Terrain terrain) {
         // The small meadow has fixed circular shapes. Use only those already discovered.
-        var scenery=terrain.obstacles().stream().filter(o -> known((int)o.x(),(int)o.y())!='?').toList();
+        var scenery=terrain.obstacles().stream().filter(this::discovered).toList();
         return new Terrain() {
             @Override public org.jadv.protocol.Surface type(char symbol) { return terrain.type(symbol); }
             @Override public int width() { return terrain.width(); }
@@ -73,6 +73,20 @@ public final class Knowledge {
                 return cell=='?'?'g':cell;
             }
         };
+    }
+
+    /**
+     * @param obstacle immutable meadow fixture
+     * @return whether an observed footprint cell identifies this fixture
+     */
+    private boolean discovered(org.jadv.protocol.Obstacle obstacle) {
+        if (known((int)obstacle.x(),(int)obstacle.y())!='?') return true;
+        for (int y=(int)(obstacle.y()-obstacle.radius());y<=obstacle.y()+obstacle.radius();y++) {
+            for (int x=(int)(obstacle.x()-obstacle.radius());x<=obstacle.x()+obstacle.radius();x++) {
+                if (Sight.covers(obstacle,x,y) && known(x,y)!='?') return true;
+            }
+        }
+        return false;
     }
 
     /** @return detached pages for the next checkpoint */
@@ -106,9 +120,7 @@ public final class Knowledge {
      */
     private char fixture(int x,int y) {
         for (var obstacle:fixtures) {
-            double dx=x+.5-obstacle.x(),dy=y+.5-obstacle.y();
-            if (dx*dx+dy*dy<=obstacle.radius()*obstacle.radius()
-                    || x==(int)obstacle.x() && y==(int)obstacle.y()) {
+            if (Sight.covers(obstacle,x,y)) {
                 return switch (obstacle.kind()) {
                     case "pond" -> '~';
                     case "pine" -> 'f';

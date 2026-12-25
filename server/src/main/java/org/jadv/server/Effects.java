@@ -457,8 +457,8 @@ final class Effects {
                 var history=suppressed.get(entry.id);
                 var gap=history==null?null:history.lowerEntry(cursor);
                 long skip=gap==null?-1:gap.getValue();
-                if ((!running || !present) && rule.basis==Basis.REAL) skip=last;
-                else if ((!running || !present) && cursor>skip) continue;
+                // remember() already excluded the offline interval. Keep earlier earned pulses.
+                if ((!running || !present) && cursor>skip) continue;
                 if (cursor<=skip) {
                     cursor+=((skip-cursor)/rule.interval)*rule.interval;
                 } else {

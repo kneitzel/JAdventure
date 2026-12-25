@@ -136,7 +136,7 @@ final class AccountWebTest {
         assertTrue(request("/admin",null,200).contains("Keine Figuren"));
         assertTrue(request("/admin",null,200).contains("/admin/evidence"));
         assertTrue(request("/admin/chat","reason=Fall17&from=1&until=2",200).contains("Chatbelege"));
-        request("/admin/chat","reason=&from=1&until=2",400);
+        assertFalse(request("/admin/chat","reason=&from=1&until=2",400).contains("id=\"metrics\""));
         String missing=java.util.UUID.randomUUID().toString();
         assertTrue(request("/admin/evidence","hero="+missing+"&attempt="+missing+"&reason=Fall17",200).contains("Kein passender Beleg"));
         String create = request("/admin/create","login=sample",200);
@@ -194,6 +194,22 @@ final class AccountWebTest {
         request("/admin",null,403);
         database.release();
         assertFalse(request("/",null,503).contains(temp.toString()));
+    }
+
+    /** An expired browser token does not cost a login attempt or authorize account changes.
+     * @throws Exception on transport failure */
+    @Test void expiredCookie() throws Exception {
+        var token=sessions.login("root","root-test-password",true).token();
+        var form=sessions.form(token);
+        sessions.logout(token);
+        try (var browser=HttpClient.newHttpClient()) {
+            for (String path:java.util.List.of("/password","/login")) {
+                var request=builder(path).header("Content-Type","application/x-www-form-urlencoded")
+                        .header("Cookie","jadv-session="+token+"; jadv-form="+form)
+                        .POST(HttpRequest.BodyPublishers.ofString("csrf="+form+"&login=root&password=root-test-password")).build();
+                assertEquals(path.equals("/login")?303:403,browser.send(request,HttpResponse.BodyHandlers.discarding()).statusCode());
+            }
+        }
     }
 
     /** Replacing both client values cannot authorize a different web session.

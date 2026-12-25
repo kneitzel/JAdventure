@@ -383,6 +383,7 @@ final class Sessions {
                     } catch (java.sql.SQLException failure) { throw new IllegalStateException("Ausgleich nicht bestätigt",failure); }
                 }
                 if (action.equals("healer")) {
+                    if (!current.living(binding.selected)) throw new IllegalArgumentException("Figur ist tot");
                     if (current.farmer(binding.selected)==null || groups.fighting(binding.selected))
                         throw new IllegalArgumentException("Heilplatz außerhalb des Kampfes aufsuchen");
                     var skills=current.abilities(binding.selected);

@@ -209,7 +209,8 @@ final class MageTest {
         party.intervene("teleport",id.toString(),new Point(60,15),"",change->{});
         party.intervene("relocate","dragon",centre,"",change->{});
         run(1);
-        assertTrue(party.credits.stream().anyMatch(c->id.equals(c.source().hero)));
+        assertTrue(party.credits.stream().anyMatch(c->id.equals(c.source().hero) && c.target() instanceof Patrol
+                && c.kind().equals("damage") && c.amount()>0));
     }
 
     /** Disengagement also clears temporary control effects. */

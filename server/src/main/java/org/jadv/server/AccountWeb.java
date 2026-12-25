@@ -274,6 +274,10 @@ final class AccountWeb implements AutoCloseable {
                 String expected=(server instanceof HttpsServer?"https://":"http://")+exchange.getRequestHeaders().getFirst("Host");
                 if (origins!=null && (origins.size()!=1 || !expected.equalsIgnoreCase(origins.getFirst())))
                     throw new SecurityException("Fremde Herkunft.");
+                if (!token.isEmpty() && bound.isEmpty() && (signup || "/login".equals(path))) {
+                    token="";
+                    set(exchange,"jadv-session","");
+                }
                 if (!csrf.equals(supplied) || !token.isEmpty() && bound.isEmpty())
                     throw new SecurityException("Formular neu laden.");
                 Map<String,String> form = fields(exchange);
@@ -323,6 +327,8 @@ final class AccountWeb implements AutoCloseable {
                         String next = sessions.login(login,password,true).token();
                         sessions.logout(token);
                         token = next;
+                        // Replace any stale credentials with the new session and its matching form token.
+                        headers.remove("Set-Cookie");
                         set(exchange,"jadv-session",token);
                         set(exchange,"jadv-form",sessions.form(next));
                     }
@@ -353,6 +359,7 @@ final class AccountWeb implements AutoCloseable {
             status = 400;
             message = invalid.getMessage();
         }
+        if (status>=400) panel=false;
         Accounts.User user = null;
         if (!token.isEmpty()) {
             try { user = sessions.current(token,true); }

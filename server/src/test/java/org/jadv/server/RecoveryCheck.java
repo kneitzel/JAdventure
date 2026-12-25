@@ -234,10 +234,9 @@ public final class RecoveryCheck {
             Files.createFile(TEMP.resolve(phase));
             await(phase+"Finished");
             for (var connection:new AccountConnection[]{player,other}) {
-                try {
-                    connection.send("frame");
-                    throw new AssertionError("Session survived stop");
-                } catch (java.io.IOException expected) { /* Terminated server. */ }
+                long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                while (!connection.inputClosed() && System.nanoTime()<deadline) Thread.sleep(20);
+                verify(connection.inputClosed(),"Server did not close the transport");
             }
         }
     }
