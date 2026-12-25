@@ -122,11 +122,11 @@ def related_calls(directory, head, files):
             continue
         declaration = (r"def\s+(\w+)\s*\(" if ext == "py" else
                        r"(?:public|protected|static)\s+[\w<>, .\[\]]+?\s+(\w+)\s*\(")
-        for row in file["patch"].split("\n"):
+        for row in numbered(file)["patch"].split("\n"):
             if row.startswith("@@"):
                 signature = row[2:].partition("@@")[2]
-            elif row.startswith(("+", "-")):
-                signature = row[1:]
+            elif row.startswith(("+", "-")) and not row.startswith(("+context|", "-context|")):
+                signature = row.partition("|")[2]
             else:
                 continue
             if match := re.match(declaration, signature.strip().removeprefix("@Override ")[:500]):
@@ -170,8 +170,15 @@ def exclude_upstream(directory, base, previous, head, files):
         return files
 
     def paths(old, new):
-        return set(git(directory, "diff", "--no-renames", "--name-only", "-z",
-                       old, new, "--").decode().split("\0"))
+        fields = iter(git(directory, "diff", "--find-renames", "--name-status", "-z",
+                          old, new, "--").decode().split("\0")[:-1])
+        changed = {}
+        for status in fields:
+            source = next(fields)
+            changed[source] = source
+            if status.startswith("R"):
+                changed[next(fields)] = source
+        return changed
 
     old, new = paths(before, previous), paths(after, head)
     upstream = paths(before, after)
@@ -181,22 +188,22 @@ def exclude_upstream(directory, base, previous, head, files):
         original = file.get("previous_filename", name)
         if original not in old and name not in new:
             continue
-        moved = original != name and original in upstream and name in upstream
-        if moved:
-            status = git(directory, "diff", "--name-status", "-z", "--find-renames",
-                         before, after, "--", ":(literal)" + original, ":(literal)" + name)
-            moved = status.startswith(b"R") and status.decode().split("\0")[1:] == [original, name, ""]
+        # A proposal can rename a file before or after taking target edits.
+        # Recover each snapshot's path in its own merge base first.
+        prior = old.get(original, original)
+        current = new.get(name, name)
+        moved = original != name and upstream.get(name) == original
         if moved and not file["patch"] and not file["binary"]:
             continue
-        if (moved or file["status"] in ("M", "A", "D") and name in upstream) and file["patch"]:
-            file = topic_hunks(directory, base, before, previous, after, head, file)
-            if not file["patch"]:
+        if (prior in upstream or current in upstream) and file["status"] != "T" and file["patch"]:
+            file = topic_hunks(directory, base, before, previous, after, head, file, prior, current)
+            if not file["patch"] and (moved or original == name):
                 continue
         result.append(file)
     return result
 
 
-def topic_hunks(directory, base, before, previous, after, head, file):
+def topic_hunks(directory, base, before, previous, after, head, file, prior, current):
     """Match separate edits against the old and new PR sides in their own coordinates."""
     old_path = file.get("previous_filename", file["filename"])
     new_path = file["filename"]
@@ -214,14 +221,14 @@ def topic_hunks(directory, base, before, previous, after, head, file):
         first = start - int(length > 0)
         return first, first + length
 
-    upstream = hunks(before, after, old_path, new_path)
+    upstream = hunks(before, after, prior, current)
 
-    def inherited(original, snapshot, side, path):
+    def inherited(original, snapshot, side, source, path):
         """Map target-only lines to the reviewed tree, excluding lines edited by the PR."""
         positions = iter(i for h in upstream for i in range(*bounds(h, side)))
         pos = next(positions, None)
         shift = 0
-        for edit in hunks(original, snapshot, path):
+        for edit in hunks(original, snapshot, source, path):
             first, end = bounds(edit, 1)
             while pos is not None and pos < first:
                 yield pos, pos + shift + 1
@@ -234,8 +241,8 @@ def topic_hunks(directory, base, before, previous, after, head, file):
             yield pos, pos + shift + 1
             pos = next(positions, None)
 
-    old = dict(inherited(before, previous, 1, old_path))
-    new = dict(inherited(after, head, 3, new_path))
+    old = dict(inherited(before, previous, 1, prior, old_path))
+    new = dict(inherited(after, head, 3, current, new_path))
     left, right = set(old.values()), set(new.values())
     # If the PR removes one side of a target replacement, the opposite
     # line is evidence of a PR deletion or restoration, not a pure rebase.
@@ -252,29 +259,28 @@ def topic_hunks(directory, base, before, previous, after, head, file):
                 right.discard(new.get(j))
             if j not in new:
                 left.discard(old.get(i))
-    edits = hunks(previous, head, old_path, new_path)
-    check(edits, "Missing changed hunks")
-    keep = []
-    context = []
-    for hunk in edits:
-        removed = {("LEFT", i+1) for i in range(*bounds(hunk, 1))}
-        added = {("RIGHT", i+1) for i in range(*bounds(hunk, 3))}
-        target = {p for p in removed if p[1] in left} | {p for p in added if p[1] in right}
-        if (removed | added) - target:
+    # Classify with the zero-context comparisons above, but display the
+    # original hunks so adjacent statements remain available for review.
+    keep, context = [], []
+    additions = deletions = 0
+    for part in re.split(r"^@@ ", file["patch"], flags=re.M)[1:]:
+        hunk = "@@ " + part
+        changed = changed_lines(hunk)
+        target = {(side, line) for side, line in changed
+                  if line in (left if side == "LEFT" else right)}
+        if changed - target:
             keep.append(hunk)
             context.extend(sorted(target))
-    if len(keep) == len(edits) and not context:
-        return file
+            additions += sum(side == "RIGHT" for side, _ in changed)
+            deletions += sum(side == "LEFT" for side, _ in changed)
     return dict(file, patch="".join(keep), context_only=context,
-                additions=sum(int(HUNK.match(h)[4] or 1) for h in keep),
-                deletions=sum(int(HUNK.match(h)[2] or 1) for h in keep))
+                additions=additions, deletions=deletions)
 
 
-def locations(file):
-    """Preserve both sides of each change, including pure deletions."""
+def changed_lines(patch):
     changed = set()
     left = right = None
-    for row in file["patch"].split("\n"):
+    for row in patch.split("\n"):
         match = HUNK.match(row)
         if match:
             left, right = int(match[1]), int(match[3])
@@ -286,6 +292,12 @@ def locations(file):
                 changed.add(("RIGHT", right))
             left += not row.startswith("+")
             right += not row.startswith("-")
+    return changed
+
+
+def locations(file):
+    """Preserve both sides of each change, including pure deletions."""
+    changed = changed_lines(file["patch"])
     added = sum(side == "RIGHT" for side, _ in changed)
     check(added == file["additions"] and len(changed)-added == file["deletions"], "Incomplete Git patch")
     return changed.difference(map(tuple, file.get("context_only", ())))

@@ -227,6 +227,7 @@ class ScopeTest(unittest.TestCase):
         files = plan.read_diff(self.root, base, new, old)
         self.assertEqual(plan.locations(files[0]), {("LEFT", 20), ("RIGHT", 20)})
         self.assertNotIn("upstream", files[0]["patch"])
+        self.assertEqual(files[0]["patch"].splitlines().count(" stable"), 16)
 
     def test_deletion_beside_rebased_line_in_both_directions(self):
         self.commit({"shared": "old\nguard();\nuse();\n"})
@@ -260,6 +261,7 @@ class ScopeTest(unittest.TestCase):
         head = self.commit({"shared": "header\nkeep\nnew\nfeature\n"})
         files = plan.read_diff(self.root, base, head, old)
         self.assertEqual(plan.locations(files[0]), {("LEFT", 4), ("RIGHT", 4)})
+        self.assertIn(" keep\n", files[0]["patch"])
 
     def test_renamed_by_target(self):
         def contents(first, last):
@@ -276,6 +278,26 @@ class ScopeTest(unittest.TestCase):
         head = self.commit({"new": contents("edited", "upstream")})
         files = plan.read_diff(self.root, base, head, old)
         self.assertEqual(plan.locations(files[0]), {("LEFT", 1), ("RIGHT", 1)})
+
+    def test_renamed_by_proposal_after_target_edit(self):
+        def contents(first, last):
+            return first + "\n" + "stable\n"*30 + last + "\n"
+        self.commit({"old": contents("original", "before")})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"old": contents("feature", "before")})
+        self.git("switch", "-q", "main")
+        base = self.commit({"old": contents("original", "upstream")})
+        self.git("switch", "-q", "-c", "updated")
+        self.git("mv", "old", "new")
+        same = self.commit({"new": contents("feature", "upstream")})
+        rename, = plan.read_diff(self.root, base, same, old)
+        self.assertEqual(rename["previous_filename"], "old")
+        self.assertFalse(plan.locations(rename))
+        head = self.commit({"new": contents("edited", "upstream")})
+        for previous, current in [(old, head), (head, old)]:
+            file, = plan.read_diff(self.root, base, current, previous)
+            self.assertEqual(plan.locations(file), {("LEFT", 1), ("RIGHT", 1)})
+            self.assertNotIn("upstream", file["patch"])
 
     def test_delete_or_restore_replaced_line(self):
         self.commit({"shared": "start\nguard();\nuse();\n"})
@@ -305,6 +327,18 @@ class ScopeTest(unittest.TestCase):
             files = plan.read_diff(self.root, base, head, previous)
             self.assertEqual([plan.locations(f) for f in files], [{(side, 2)}])
             self.assertIn("context|log();", plan.numbered(files[0])["patch"])
+
+    def test_inherited_declaration_does_not_expand_context(self):
+        self.commit({"Caller.py": "Foo.inherited()\n", "Foo.py": "def prior(): pass\ndef edited(): pass\n"})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"feature": "ready\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"Foo.py": "def inherited(): pass\ndef edited(): pass\n"})
+        self.git("switch", "-q", "-c", "updated")
+        head = self.commit({"Foo.py": "def inherited(): pass\ndef edited(): return 1\n", "feature": "ready\n"})
+        file, = plan.read_diff(self.root, base, head, old)
+        self.assertNotIn("related_calls", file)
+        self.assertEqual(plan.locations(file), {("LEFT", 2), ("RIGHT", 2)})
 
     def test_large_target_context(self):
         data = "s" * (plan.LIMIT + 1)
