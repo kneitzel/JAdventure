@@ -1,4 +1,5 @@
 """Offline regression checks for the trusted Sol workflow. No secrets or model calls."""
+import io
 import json
 import os
 from pathlib import Path
@@ -106,6 +107,15 @@ class CoverageTest(unittest.TestCase):
                          {("RIGHT", 12), ("LEFT", 13), ("RIGHT", 14)})
         self.assertTrue(all("xxx" not in c["patch"] for c in chunks))
 
+    def test_optional_call_never_displaces_a_changed_line(self):
+        file = example(1)
+        size = len(next(plan.requests([file], {}, "")).encode())
+        file["related_calls"] = [dict(path="Caller.java", line=3, text="A.check();")]
+        with patch.object(plan, "LIMIT", size):
+            part, = plan.requests([file], {}, "")
+        self.assertNotIn("related_calls", part)
+        self.assertEqual(right_lines(json.loads(part)["changes"][0]), {1})
+
     def test_exact_byte_limit(self):
         file = dict(example(1), filename="ä" * 100, patch="@@ -0,0 +1 @@\n+x\n")
         used = len(next(plan.requests([file], {}, "")).encode())
@@ -147,12 +157,111 @@ class CoverageTest(unittest.TestCase):
             list(plan.requests([dict(example(1), patch="@@ -0,0 +1 @@\n+" + "a" * plan.LIMIT + "\n")], {}, ""))
 
 
+class ScopeTest(unittest.TestCase):
+    """SOL-3. Use real Git trees for repeat pushes, rebases, deletions and context."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.git("init", "-q", "-b", "main")
+        self.base = self.commit({"stable": "base\n"})
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-c", "user.email=check@example.invalid",
+                                        "-c", "user.name=Check", "-c", "core.hooksPath=/dev/null",
+                                        *args], cwd=self.root).decode().strip()
+
+    def commit(self, files):
+        for name, value in files.items():
+            (self.root / name).write_text(value)
+        self.git("add", ".")
+        self.git("commit", "-qm", "snapshot")
+        return self.git("rev-parse", "HEAD")
+
+    def test_scoped_context_and_anchors(self):
+        self.git("switch", "-q", "-c", "topic")
+        initial = "unrelated code\n" + "unchanged\n"*25
+        old = self.commit({"Test.java": "Foo.check(3);\nUnrelated.run();\n",
+                           "Foo.java": initial + "public static void check(int n) {}\n",
+                           "unrelated": "entirely unrelated\n"})
+        self.commit({"Foo.java": initial + "public static boolean check(int n) { return true; }\n"})
+        head = self.commit({"second": "also unreviewed\n"})
+        full = plan.read_diff(self.root, self.base, head)
+        self.assertEqual(len(full), 4)
+        delta = plan.read_diff(self.root, self.base, head, old)
+        self.assertEqual([f["filename"] for f in delta], ["Foo.java", "second"])
+        self.assertEqual(plan.locations(delta[0]), {("RIGHT", 27), ("LEFT", 27)})
+        self.assertEqual(delta[0]["related_calls"], [dict(path="Test.java", line=1, text="Foo.check(3);")])
+        request = next(plan.requests(delta, {}, ""))
+        self.assertNotIn("unrelated", request)
+        self.assertNotIn("Unrelated.run", request)
+        for path, line in [("Test.java", 1), ("Foo.java", 26)]:
+            with self.assertRaisesRegex(ValueError, "Invalid inline"):
+                review.comments(dict(findings=[dict(path=path, line=line, side="RIGHT", key="x")]), {}, delta)
+        self.assertEqual(plan.read_diff(self.root, self.base, head, head), [])
+
+    def test_rewritten_history_and_base_sync(self):
+        self.git("switch", "-q", "-c", "old")
+        previous = self.commit({"prior": "same feature\n", "removed": "no longer needed\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"stable": "upstream only\n"})
+        self.git("switch", "-q", "-c", "new")
+        head = self.commit({"prior": "same feature\n", "later": "new\n"})
+        files = plan.read_diff(self.root, base, head, previous)
+        self.assertEqual([f["filename"] for f in files], ["later", "removed"])
+        self.assertEqual(plan.locations(files[1]), {("LEFT", 1)})
+
+    def test_rebase_within_one_file(self):
+        def contents(first, middle, last):
+            return first + "\n" + "stable\n"*18 + middle + "\n" + "stable\n"*18 + last + "\n"
+        self.commit({"shared": contents("a", "m", "z")})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"shared": contents("feature", "m", "z")})
+        self.git("switch", "-q", "main")
+        base = self.commit({"shared": contents("a", "m", "upstream")})
+        self.git("switch", "-q", "-c", "updated")
+        same = self.commit({"shared": contents("feature", "m", "upstream")})
+        self.assertEqual(plan.read_diff(self.root, base, same, old), [])
+        new = self.commit({"shared": contents("feature", "edit", "upstream")})
+        files = plan.read_diff(self.root, base, new, old)
+        self.assertEqual(plan.locations(files[0]), {("LEFT", 20), ("RIGHT", 20)})
+        self.assertNotIn("upstream", files[0]["patch"])
+
+    def test_checkpoint_history(self):
+        def summary(sha):
+            return dict(commit_id=sha, user={"login":"github-actions[bot]"}, state="COMMENTED",
+                        body=f"[Sol review](https://github.com/demo/app/actions/runs/8) · `gpt-6.2-sol` · `{sha}`"
+                             "\n\nReviewed 326 files in 27 parts. 66 new finding(s).")
+        head = "b"*40
+        latest = summary(head)
+        ignore = [dict(latest, user={"login":"other"}), dict(latest, state="PENDING"),
+                  dict(latest, body="[Sol findings](url)"), dict(latest, body="[other](url)")]
+        with patch.object(review, "REPO", "demo/app"), patch.object(review, "api") as api:
+            api.return_value = ignore
+            self.assertIsNone(review.reviewed_head())
+            api.side_effect = [[summary(self.base)] + [{}]*99, [latest] + ignore]
+            self.assertEqual(review.reviewed_head(), head)
+            api.side_effect = [[dict(latest, commit_id=self.base)]]
+            with self.assertRaisesRegex(ValueError, "checkpoint"):
+                review.reviewed_head()
+
+    def test_first_review_only_checks_total_file_count(self):
+        pr = dict(base={"sha": self.base}, changed_files=326)
+        with patch.object(plan, "load", return_value=[example()]) as load, \
+                patch.object(review, "reviewed_head", side_effect=[None, "a"*40]):
+            with self.assertRaisesRegex(ValueError, "file counts"):
+                review.changes(pr)
+            self.assertEqual(review.changes(pr), ("a"*40, [example()]))
+            self.assertEqual(load.call_args.args[-1], "a"*40)
+
+
 class WorkflowTest(unittest.TestCase):
     def setUp(self):
         self.files = [example()]
         self.finding = dict(side="RIGHT", path="A.java", line=3, key="leak", message="Avoid @mentions")
         self.part = dict(complete=True, findings=[self.finding], fixed=[])
-        self.report = dict(head="a"*40, base="b"*40, digest=plan.digest(self.files),
+        self.report = dict(head="a"*40, base="b"*40, previous=None, digest=plan.digest(self.files),
                            results=[self.part, self.part], count=2)
         scope = patch.multiple(review, NUMBER=7, HEAD=self.report["head"])
         scope.start()
@@ -165,7 +274,7 @@ class WorkflowTest(unittest.TestCase):
         pr = dict(base={"sha":"b"*40}, changed_files=0)
         with tempfile.TemporaryDirectory() as work, patch.object(review, "HERE", Path(work)), \
              patch.object(review, "current", return_value=pr), patch.object(plan, "load", return_value=[]), \
-             patch.object(review, "threads", return_value={}), patch.object(review, "api") as api, \
+             patch.object(review, "threads", return_value={}), patch.object(review, "api", return_value=[]) as api, \
              patch.object(review, "analyze_part") as model, patch.dict(os.environ, GITHUB_EVENT_NAME="test"):
             review.prepare()
             self.report = review.analyze()
@@ -187,6 +296,27 @@ class WorkflowTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.unpack(self.files, "c"*40)
 
+    def test_changed_checkpoint_rejects_even_identical_diff(self):
+        with patch.dict(os.environ, self.values()), self.assertRaisesRegex(ValueError, "current diff"):
+            review.unpack(self.files, self.report["base"], "c"*40)
+
+    def test_incremental_deletion_never_uses_pr_left(self):
+        start = "d"*40
+        removed = dict(example(0), status="D", deletions=1, patch="@@ -3 +2,0 @@\n-guard()\n")
+        removed.update(status="R089", previous_filename="old.java")
+        self.report.update(previous=start, digest=plan.digest([removed]))
+        self.finding["side"] = "LEFT"
+        with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
+             patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
+             patch.object(review, "changes", return_value=(start, [removed])), \
+             patch.object(review, "api", side_effect=[[], {}, {}]) as api:
+            review.publish()
+            posted = api.call_args_list[1].args[1]
+            self.assertNotIn("comments", posted)
+            self.assertIn("LEFT refers to " + start, posted["body"])
+            self.assertIn('"old.java":3', posted["body"])
+            self.assertIn("Compared with " + start, api.call_args.args[1]["body"])
+
     def test_partial_and_outdated(self):
         self.report["count"] = 3
         with patch.dict(os.environ, self.values()), self.assertRaises(ValueError):
@@ -199,7 +329,7 @@ class WorkflowTest(unittest.TestCase):
         self.part["complete"] = False
         with patch.dict(os.environ, {**self.values(), "OUTCOME":"success"}), \
              patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
-             patch.object(review, "changes", return_value=self.files), \
+             patch.object(review, "changes", return_value=(None, self.files)), \
              patch.object(review, "status") as status, patch.object(review, "api") as api:
             with self.assertRaises(ValueError):
                 review.main("publish")
@@ -267,8 +397,8 @@ class WorkflowTest(unittest.TestCase):
         self.report["digest"] = plan.digest(self.files)
         with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
              patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
-             patch.object(review, "changes", return_value=self.files), \
-             patch.object(review, "api", side_effect=[[], urllib.error.HTTPError("",422,"",{},None), {}, {}]) as api:
+             patch.object(review, "changes", return_value=(None, self.files)), \
+             patch.object(review, "api", side_effect=[[], urllib.error.HTTPError("",422,"",{},io.BytesIO()), {}, {}]) as api:
             review.publish()
             self.assertIn('```"Dörfer/a `` b.java":3```', api.call_args_list[2].args[1]["body"])
             self.assertIn("2 parts", api.call_args.args[1]["body"])
@@ -297,14 +427,13 @@ class ResolutionTest(unittest.TestCase):
         if "mutation" in query:
             self.attempted.append(id)
             if id == "T51" and self.attempted.count(id) == 1:
-                raise urllib.error.HTTPError("", 403, "", {}, None)
+                raise urllib.error.HTTPError("", 403, "", {}, io.BytesIO())
             self.done.add(id)
             return dict(resolveReviewThread=dict(thread=dict(id=id, isResolved=True)))
         return dict(node=dict(self.node, isResolved=id in self.done))
 
     def test_publish_resolve_and_retry(self):
         import contextlib
-        import io
         ids = [f"T{i}" for i in range(220)]
         history = {key:dict(path="A.java", key="fix", url="https://example.invalid/"+key, resolved=False, outdated=True,
                             commit="b"*40) for key in ids}
@@ -314,7 +443,7 @@ class ResolutionTest(unittest.TestCase):
         pr = dict(node_id="P", base=dict(sha="c"*40))
         log = io.StringIO()
         with tempfile.TemporaryDirectory() as work, patch.object(review, "current", return_value=pr), \
-             patch.object(review, "changes", return_value=[example()]), patch.object(review, "threads", return_value=history), \
+             patch.object(review, "changes", return_value=(None, [example()])), patch.object(review, "threads", return_value=history), \
              patch.object(review, "unpack", return_value=report), patch.object(review, "api"), \
              patch.object(review, "graphql", side_effect=self.fake), patch.object(review, "analyze_part") as model, \
              patch.dict(os.environ, GITHUB_OUTPUT=work+"/result", OUTCOME="success"):
@@ -340,7 +469,7 @@ class ResolutionTest(unittest.TestCase):
         history = {"T":dict(path="A.java", key="fix", url="u", resolved=False, outdated=True, commit="b"*40)}
         report = dict(count=1, fixed={"T"}, findings=[])
         with patch.object(review, "current", return_value=dict(base=dict(sha="c"*40))), \
-             patch.object(review, "changes", return_value=[example()]), patch.object(review, "threads", return_value=history), \
+             patch.object(review, "changes", return_value=(None, [example()])), patch.object(review, "threads", return_value=history), \
              patch.object(review, "unpack", return_value=report), patch.object(review, "api") as api, \
              patch.object(review, "pack", side_effect=ValueError("budget")):
             with self.assertRaisesRegex(ValueError, "budget"):
@@ -397,7 +526,6 @@ class ResolutionTest(unittest.TestCase):
                 self.assertNotIn("mutation", call.call_args.args[0])
 
     def test_global_rate_limit_stops_following_requests(self):
-        import io
         for code, headers, delay in [(200, {"X-RateLimit-Remaining":"0", "X-RateLimit-Reset":"400"}, 301),
                                      (403, {"X-RateLimit-Remaining":"0"}, 3601), (429, {}, 60),
                                      (403, {"Retry-After":"120"}, 120), (403, {}, 60)]:

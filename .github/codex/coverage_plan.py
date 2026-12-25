@@ -33,10 +33,11 @@ def git(directory, *args, token=None):
                                    cwd=directory, env=env, timeout=180)
 
 
-def load(repo, number, base, head):
+def load(repo, number, base, head, previous=None):
     """Fetch only from the event repository, including GitHub's fork PR ref."""
     check(re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and number > 0
           and all(re.fullmatch("[0-9a-f]{40}", s) for s in (base, head)), "Invalid Git coordinates")
+    check(previous is None or re.fullmatch("[0-9a-f]{40}", previous), "Invalid reviewed revision")
     with tempfile.TemporaryDirectory() as directory:
         git(directory, "init", "-q", "--bare")
         git(directory, "fetch", "-q", "--no-tags", "--no-recurse-submodules",
@@ -44,17 +45,26 @@ def load(repo, number, base, head):
             token=os.environ["GH_TOKEN"])
         check(git(directory, "rev-parse", "refs/heads/proposal").decode().strip() == head,
               "PR changed during fetch")
-        return read_diff(directory, base, head)
+        if previous and previous != head:
+            # A force push can leave the reviewed snapshot outside the fetched history.
+            try:
+                git(directory, "cat-file", "-e", previous + "^{commit}")
+            except subprocess.CalledProcessError:
+                git(directory, "fetch", "-q", "--no-tags", "--no-recurse-submodules",
+                    f"https://github.com/{repo}.git", previous, token=os.environ["GH_TOKEN"])
+        return read_diff(directory, base, head, previous)
 
 
-def read_diff(directory, base, head):
+def read_diff(directory, base, head, previous=None):
     """Pair NUL-delimited paths and stats with patch records in the same Git order."""
-    merge_base = git(directory, "merge-base", base, head).decode().strip()
+    # Compare trees directly even after a rebase. A three-dot diff against
+    # the previous review could bring back every earlier commit.
+    start = previous or git(directory, "merge-base", base, head).decode().strip()
     args = ("--no-ext-diff", "--no-textconv", "--no-color", "--find-renames",
-            "--ignore-submodules=none", merge_base, head, "--")
+            "--ignore-submodules=none", start, head, "--")
     def diff(*options):
         return git(directory, f"--attr-source={base}", "diff", *options, *args).decode("utf-8")
-    counts, statuses, patch_text = diff("--numstat", "-z"), diff("--name-status", "-z"), diff("--patch")
+    counts, statuses, patch_text = diff("--numstat", "-z"), diff("--name-status", "-z"), diff("--patch", "--unified=8")
     if not (counts or statuses or patch_text):
         return []
     check(counts and statuses and patch_text.startswith("diff --git "), "Incomplete Git outputs")
@@ -63,11 +73,11 @@ def read_diff(directory, base, head):
     names = iter(statuses.rstrip("\0").split("\0"))
     files = []
     for kind in names:
-        previous = next(names) if kind.startswith("R") else None
+        old_name = next(names) if kind.startswith("R") else None
         name = next(names)
         plus, minus, path = next(stats).split("\t", 2)
-        if previous is not None:
-            check(not path and previous == next(stats), "Rename mismatch")
+        if old_name is not None:
+            check(not path and old_name == next(stats), "Rename mismatch")
             path = next(stats)
         check(path == name, "Inconsistent Git file order")
         # A type change has one path record but separate deletion and creation patches.
@@ -92,12 +102,119 @@ def read_diff(directory, base, head):
         file = dict(filename=name, status=kind, patch="".join(hunks), binary=binary,
                     additions=int(plus), deletions=int(minus),
                     metadata="".join(headers))
-        if previous is not None:
-            file["previous_filename"] = previous
+        if old_name is not None:
+            file["previous_filename"] = old_name
         locations(file)
         files.append(file)
     check(next(sections, None) is None and next(stats, None) is None, "Unpaired Git output")
+    if previous:
+        files = exclude_upstream(directory, base, previous, head, files)
+    related_calls(directory, head, files)
     return files
+
+
+def related_calls(directory, head, files):
+    """Add bounded examples of qualified calls to edited Java or Python declarations."""
+    targets = {}
+    for file in files:
+        stem, _, ext = file["filename"].rsplit("/", 1)[-1].rpartition(".")
+        if ext not in ("java", "py") or not stem.isidentifier():
+            continue
+        declaration = (r"def\s+(\w+)\s*\(" if ext == "py" else
+                       r"(?:public|protected|static)\s+[\w<>, .\[\]]+?\s+(\w+)\s*\(")
+        for row in file["patch"].split("\n"):
+            if row.startswith("@@"):
+                signature = row[2:].partition("@@")[2]
+            elif row.startswith(("+", "-")):
+                signature = row[1:]
+            else:
+                continue
+            if match := re.match(declaration, signature.strip().removeprefix("@Override ")[:500]):
+                key = f"{stem}.{match[1]}("
+                if len(key) <= 150 and (key in targets or len(targets) < 128):
+                    targets.setdefault(key, {})[file["filename"]] = file
+    if not targets:
+        return
+    patterns = [arg for key in targets for arg in ("-e", key)]
+    try:
+        data = git(directory, "grep", "-n", "-z", "-I", "-m", "4", "-F",
+                   *patterns, head, "--", "*.java", "*.py")
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 1:
+            return
+        raise
+    # Paths may contain newlines. Git -z delimits both path and line number.
+    calls = re.compile(r"\b\w+\.\w+\(")
+    for found in re.finditer(rb"([^\0]+)\0(\d+)\0([^\n]*)\n", data):
+        path = found[1].decode().partition(":")[2]
+        text = found[3].decode(errors="replace").strip()
+        if len(text) > 240 or text.startswith(("#", "//", "*")):
+            continue
+        for key in dict.fromkeys(calls.findall(text)):
+            for file in targets.get(key, {}).values():
+                if path == file["filename"] or not path.endswith("." + file["filename"].rsplit(".", 1)[1]):
+                    continue
+                context = file.setdefault("related_calls", [])
+                entry = dict(path=path, line=int(found[2]), text=text)
+                if len(context) < 4 and entry not in context:
+                    context.append(entry)
+
+
+def exclude_upstream(directory, base, previous, head, files):
+    """Drop paths changed only on the target branch during a merge or rebase."""
+    def fork(commit):
+        return git(directory, "merge-base", base, commit).decode().strip()
+
+    before, after = fork(previous), fork(head)
+    if before == after:
+        return files
+
+    def paths(old, new):
+        return set(git(directory, "diff", "--no-renames", "--name-only", "-z",
+                       old, new, "--").decode().split("\0"))
+
+    old, new = paths(before, previous), paths(after, head)
+    upstream = paths(before, after)
+    result = []
+    for file in files:
+        name = file["filename"]
+        original = file.get("previous_filename", name)
+        if original not in old and name not in new:
+            continue
+        if file["status"] == "M" and name in upstream and file["patch"]:
+            file = topic_hunks(directory, base, name, before, previous, after, head, file)
+            if not file["patch"]:
+                continue
+        result.append(file)
+    return result
+
+
+def topic_hunks(directory, base, path, before, previous, after, head, file):
+    """Match separate edits against the old and new PR sides in their own coordinates."""
+    def hunks(left, right):
+        data = git(directory, f"--attr-source={base}", "diff", "--no-ext-diff", "--no-textconv",
+                   "--no-renames", "--unified=0", left, right, "--", ":(literal)" + path).decode()
+        return ["@@ " + h for h in re.split(r"^@@ ", data, flags=re.M)[1:]]
+
+    def interval(hunk, side):
+        match = HUNK.match(hunk)
+        start, length = int(match[side]), int(match[side+1] or 1)
+        # Represent a deletion by its gap, between the neighbouring lines.
+        return (2*start, 2*(start+length-1)) if length else (2*start+1, 2*start+1)
+
+    def touches(span, ranges):
+        return any(span[0] <= end and start <= span[1] for start, end in ranges)
+
+    old = [interval(h, 3) for h in hunks(before, previous)]
+    new = [interval(h, 3) for h in hunks(after, head)]
+    edits = hunks(previous, head)
+    keep = [h for h in edits if touches(interval(h, 1), old) or touches(interval(h, 3), new)]
+    check(edits, "Missing changed hunks")
+    if len(keep) == len(edits):
+        return file
+    return dict(file, patch="".join(keep),
+                additions=sum(int(HUNK.match(h)[4] or 1) for h in keep),
+                deletions=sum(int(HUNK.match(h)[2] or 1) for h in keep))
 
 
 def locations(file):
@@ -204,6 +321,8 @@ def requests(files, previous, guidance, serialize=str.encode):
     batch = []
     for file in files:
         file = numbered(file)
+        if "related_calls" in file and not fits(file):
+            file.pop("related_calls")
         if not fits(file):
             file["partial_file"] = True
         parts = list(fragments(file, fits))
