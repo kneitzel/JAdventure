@@ -242,8 +242,24 @@ class ScopeTest(unittest.TestCase):
             with self.subTest(side=side):
                 files = plan.read_diff(self.root, base, head, previous)
                 self.assertEqual(len(files), 1)
-                self.assertIn((side, 2), plan.locations(files[0]))
+                self.assertEqual(plan.locations(files[0]), {(side, 2)})
+                self.assertIn("+context|new", plan.numbered(files[0])["patch"])
+                self.assertIn("-context|old", plan.numbered(files[0])["patch"])
+                for version in (files[0], json.loads(next(plan.requests(files, {}, "")))["changes"][0]):
+                    with self.assertRaisesRegex(ValueError, "Invalid inline"):
+                        review.comments(dict(findings=[dict(path="shared", line=1, side=side, key="x")]), {}, [version])
         self.assertEqual(plan.read_diff(self.root, base, new, deleted), [])
+
+    def test_mixed_hunk_after_shift(self):
+        self.commit({"shared": "keep\nold\nsame\n"})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"shared": "header\nkeep\nold\nsame\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"shared": "keep\nnew\nsame\n"})
+        self.git("switch", "-q", "-c", "updated")
+        head = self.commit({"shared": "header\nkeep\nnew\nfeature\n"})
+        files = plan.read_diff(self.root, base, head, old)
+        self.assertEqual(plan.locations(files[0]), {("LEFT", 4), ("RIGHT", 4)})
 
     def test_checkpoint_history(self):
         def summary(sha):
@@ -326,6 +342,7 @@ class WorkflowTest(unittest.TestCase):
         with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
              patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
              patch.object(review, "changes", return_value=(start, [removed])), \
+             patch.object(review, "reviewed_head", return_value=start), \
              patch.object(review, "api", side_effect=[[], {}, {}]) as api:
             review.publish()
             posted = api.call_args_list[1].args[1]
@@ -333,6 +350,18 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("LEFT refers to " + start, posted["body"])
             self.assertIn('"old.java":3', posted["body"])
             self.assertIn("Compared with " + start, api.call_args.args[1]["body"])
+
+    def test_checkpoint_moves_before_writes(self):
+        with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
+             patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
+             patch.object(review, "changes", return_value=(None, self.files)), \
+             patch.object(review, "unpublished", side_effect=lambda notes: notes), \
+             patch.object(review, "reviewed_head", side_effect=[None, "d"*40]), \
+             patch.object(review, "api") as api:
+            with self.assertRaisesRegex(ValueError, "checkpoint moved"):
+                review.publish()
+            api.assert_called_once()
+            self.assertIn("comments", api.call_args.args[1])
 
     def test_partial_and_outdated(self):
         self.report["count"] = 3
@@ -415,6 +444,7 @@ class WorkflowTest(unittest.TestCase):
         with patch.dict(os.environ, self.values()), patch.object(review, "threads", return_value={}), \
              patch.object(review, "current", return_value={"base":{"sha":"b"*40}}), \
              patch.object(review, "changes", return_value=(None, self.files)), \
+             patch.object(review, "reviewed_head", return_value=None), \
              patch.object(review, "api", side_effect=[[], urllib.error.HTTPError("",422,"",{},io.BytesIO()), {}, {}]) as api:
             review.publish()
             self.assertIn('```"Dörfer/a `` b.java":3```', api.call_args_list[2].args[1]["body"])
@@ -462,6 +492,7 @@ class ResolutionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, patch.object(review, "current", return_value=pr), \
              patch.object(review, "changes", return_value=(None, [example()])), patch.object(review, "threads", return_value=history), \
              patch.object(review, "unpack", return_value=report), patch.object(review, "api"), \
+             patch.object(review, "reviewed_head", return_value=None), \
              patch.object(review, "graphql", side_effect=self.fake), patch.object(review, "analyze_part") as model, \
              patch.dict(os.environ, GITHUB_OUTPUT=work+"/result", OUTCOME="success"):
             review.main("publish")

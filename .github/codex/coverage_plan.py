@@ -196,35 +196,49 @@ def topic_hunks(directory, base, path, before, previous, after, head, file):
                    "--no-renames", "--unified=0", left, right, "--", ":(literal)" + path).decode()
         return ["@@ " + h for h in re.split(r"^@@ ", data, flags=re.M)[1:]]
 
-    def interval(hunk, side):
+    def bounds(hunk, side):
         match = HUNK.match(hunk)
         start, length = int(match[side]), int(match[side+1] or 1)
-        # Represent a deletion by its gap, between the neighbouring lines.
-        return (2*start, 2*(start+length-1)) if length else (2*start+1, 2*start+1)
+        # Work with half-open, zero-based intervals. A deletion is an empty range.
+        first = start - int(length > 0)
+        return first, first + length
 
-    def touches(span, ranges):
-        return any(span[0] <= end and start <= span[1] for start, end in ranges)
+    upstream = hunks(before, after)
 
-    def boundary_gaps(span, changes):
-        # A replacement next to a deletion can absorb its gap into the same
-        # hunk. Compare both edges so an unchanged gap on both sides of the
-        # rebase does not by itself bring an upstream edit into scope.
-        return {(gap - edge, h.partition("\n")[2]) for (gap, end), h in changes.items()
-                for edge in span if gap == end and gap % 2 and abs(edge-gap) == 1}
+    def inherited(original, snapshot, side):
+        """Map target-only lines to the reviewed tree, excluding lines edited by the PR."""
+        positions = iter(i for h in upstream for i in range(*bounds(h, side)))
+        pos = next(positions, None)
+        shift = 0
+        for edit in hunks(original, snapshot):
+            first, end = bounds(edit, 1)
+            while pos is not None and pos < first:
+                yield pos + shift + 1
+                pos = next(positions, None)
+            while pos is not None and pos < end:
+                pos = next(positions, None)
+            start, stop = bounds(edit, 3)
+            shift += (stop-start) - (end-first)
+        while pos is not None:
+            yield pos + shift + 1
+            pos = next(positions, None)
 
-    def relevant(hunk):
-        left, right = interval(hunk, 1), interval(hunk, 3)
-        return (touches(left, old) or touches(right, new)
-                or boundary_gaps(left, old) != boundary_gaps(right, new))
-
-    old = {interval(h, 3): h for h in hunks(before, previous)}
-    new = {interval(h, 3): h for h in hunks(after, head)}
+    left = set(inherited(before, previous, 1))
+    right = set(inherited(after, head, 3))
     edits = hunks(previous, head)
-    keep = [h for h in edits if relevant(h)]
     check(edits, "Missing changed hunks")
-    if len(keep) == len(edits):
+    keep = []
+    context = []
+    for hunk in edits:
+        removed = {("LEFT", i+1) for i in range(*bounds(hunk, 1))}
+        added = {("RIGHT", i+1) for i in range(*bounds(hunk, 3))}
+        target = {p for p in removed if p[1] in left} | {p for p in added if p[1] in right}
+        if (removed | added) - target:
+            keep.append(hunk)
+            context.extend(sorted(target))
+    if len(keep) == len(edits) and not context:
         return file
-    return dict(file, patch="".join(keep),
+    return dict(file, patch="".join(keep), context_only=context,
                 additions=sum(int(HUNK.match(h)[4] or 1) for h in keep),
                 deletions=sum(int(HUNK.match(h)[2] or 1) for h in keep))
 
@@ -247,7 +261,7 @@ def locations(file):
             right += not row.startswith("-")
     added = sum(side == "RIGHT" for side, _ in changed)
     check(added == file["additions"] and len(changed)-added == file["deletions"], "Incomplete Git patch")
-    return changed
+    return changed.difference(map(tuple, file.get("context_only", ())))
 
 
 def digest(files):
@@ -303,7 +317,8 @@ def fragments(file, fits):
 
 
 def numbered(file):
-    """Show absolute line numbers without requiring the model to count a hunk."""
+    """Only number eligible lines. Adjacent target changes remain context."""
+    eligible = locations(file)
     rows = []
     left = right = None
     for row in file["patch"].split("\n"):
@@ -312,9 +327,9 @@ def numbered(file):
             left, right = int(match[1]), int(match[3])
         elif row.startswith(("+", "-", " ")):
             if row.startswith("+"):
-                row = f"+{right}|" + row[1:]
+                row = (f"+{right}|" if ("RIGHT", right) in eligible else "+context|") + row[1:]
             elif row.startswith("-"):
-                row = f"-{left}|" + row[1:]
+                row = (f"-{left}|" if ("LEFT", left) in eligible else "-context|") + row[1:]
             left += not row.startswith("+")
             right += not row.startswith("-")
         rows.append(row)

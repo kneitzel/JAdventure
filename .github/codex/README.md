@@ -36,10 +36,11 @@ the last completed review stay together. The same tree needs no model call.
 
 Both jobs independently find the checkpoint in the PR review history.
 If the recorded commit cannot be fetched, or the checkpoint changes between
-analysis and publication, the run fails. Restore access to the snapshot and
+analysis and publication, the run fails. Recheck before each review write. Restore access to the snapshot and
 retry. After a rebase use the two snapshots directly. Exclude files that only
 changed on the target branch. For files modified on both branches, check
-separate hunks against both versions of the PR. The summary names the comparison
+individual lines against both versions of the PR. In a shared hunk, target-only
+lines carry a context label and cannot receive findings. The summary names the comparison
 point. Compare its file count with the incremental change, which can be much
 smaller than the Files changed tab.
 
