@@ -19,6 +19,16 @@ async function check() {
         }
         const admin = await login('admin',process.env.JADV_TEST_ADMIN);
         await admin.getByText('Benutzerverwaltung').click();
+        async function saveWizard(row,enabled) {
+            await row.getByLabel('Magier').setChecked(enabled);
+            const [response] = await Promise.all([
+                admin.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/admin/flags'),
+                row.getByText('Speichern').click()
+            ]);
+            assert.equal(response.status(),303);
+            await admin.goto(url+'/admin');
+            assert.equal(await row.getByLabel('Magier').isChecked(),enabled);
+        }
         if (process.argv[2] === 'wizard') {
             const fs = require('node:fs');
             const player = admin.locator('article').filter({hasText:'Camera'});
@@ -28,9 +38,7 @@ async function check() {
                     if (Date.now()>end) throw Error('timeout');
                     await new Promise(resolve=>setTimeout(resolve,100));
                 }
-                await player.getByLabel('Magier').setChecked(action==='grant');
-                await player.getByText('Speichern').click();
-                await player.getByLabel('Magier').waitFor();
+                await saveWizard(player,action==='grant');
             }
             return;
         }
@@ -42,8 +50,7 @@ async function check() {
         if (process.argv[2] === 'end') {
             await account.getByText('Sitzung beenden',{exact:true}).click();
             await account.getByText('Keine aktiven Sitzungen').waitFor();
-            await account.getByLabel('Magier').check();
-            await account.getByText('Speichern').click();
+            await saveWizard(account,true);
             const wizard = await login('Robin',process.env.JADV_TEST_ROBIN);
             assert.equal(await wizard.locator('a[href="/admin"]').count(),0);
             const response = await wizard.goto(url+'/admin');

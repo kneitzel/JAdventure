@@ -141,6 +141,7 @@ final class WorkshopTools {
                 status.setText("Abschluss unklar. Bitte Beleg prüfen.");
                 return;
             }
+            if (text(request,"mode").equals("start")) active=null;
             if (text(request,"mode").equals("cancel")) status.setText("Abbruch nicht bestätigt. Bitte erneut abbrechen.");
             else form.setDisable(active!=null);
             cancel.setDisable(active==null);

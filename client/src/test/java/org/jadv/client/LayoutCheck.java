@@ -49,12 +49,17 @@ public final class LayoutCheck extends Application {
         var events = new DockableId("events");
         var view = ((MenuBar)stage.getScene().lookup("#gameMenu")).getMenus().getLast();
         if (mode.equals("corrupt") == messages.isEmpty()) throw new AssertionError(messages);
-        if (mode.equals("save")) {
+        if (mode.equals("save") || mode.equals("reset")) {
             view.getItems().stream().filter(i -> "view-events".equals(i.getId())).findFirst().orElseThrow().fire();
             manager.requestTabClose(character);
             if (!(manager.move(events,DockTarget.group(new DockGroupId("gear"))) instanceof ActionResult.Applied)
                     || !(manager.move(bag,DockTarget.floating()) instanceof ActionResult.Applied)) {
                 throw new AssertionError("arrangement");
+            }
+            if (mode.equals("reset")) {
+                if (manager.findDockable(character).isPresent() || manager.layout().windows().size()!=2
+                        || manager.findDockable(events).isEmpty()) throw new AssertionError("reset precondition");
+                view.getItems().stream().filter(i->"view-reset".equals(i.getId())).findFirst().orElseThrow().fire();
             }
         } else if (mode.equals("restore")) {
             if (manager.findDockable(character).isPresent() || manager.layout().windows().size()!=2
@@ -68,6 +73,11 @@ public final class LayoutCheck extends Application {
                     || Screen.getScreensForRectangle(window.getX(),window.getY(),40,30).isEmpty()) {
                 throw new AssertionError("unreachable inventory");
             }
+            var bounds=Screen.getPrimary().getVisualBounds();
+            if (GameWorkspace.usable(bounds,bounds.getMaxX()-1,bounds.getMinY(),440)
+                    || GameWorkspace.usable(bounds,bounds.getMinX(),bounds.getMinY()-23,440)
+                    || !GameWorkspace.usable(bounds,bounds.getMaxX()-96,bounds.getMinY(),440))
+                throw new AssertionError("title bar threshold");
             window.setX(90000);
             window.setY(90000);
             workspace.recoverWindows(List.of(Screen.getPrimary().getVisualBounds()));

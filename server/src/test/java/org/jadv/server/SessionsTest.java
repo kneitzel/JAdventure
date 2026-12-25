@@ -85,7 +85,9 @@ final class SessionsTest {
         time+=331000;
         s.expire();
         assertThrows(SecurityException.class,()->s.resume(resumed));
+        var stale=s.login("player","user-test-password",false).token();
         var takeover=s.take(s.login("player","user-test-password",false).token());
+        assertThrows(SecurityException.class,()->s.take(stale));
         assertEquals(hero.id(),s.active(takeover).selected());
         assertTrue(s.groups.connected(hero.id()));
         assertEquals(hero.id(),s.groups.require(hero.id()).id());

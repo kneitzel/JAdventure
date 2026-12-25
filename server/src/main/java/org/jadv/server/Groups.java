@@ -53,7 +53,7 @@ final class Groups {
         final UUID id=UUID.randomUUID();
         /** Insertion order defines succession. */
         final Map<UUID,Integer> seats=new LinkedHashMap<>();
-        /** Held positions outlive a change of captain. */
+        /** Held positions survive leadership changes and readmission until the original combat ends. */
         final Map<Integer,Lock> locks=new HashMap<>();
         /** Current authority. */
         UUID leader;
@@ -105,7 +105,7 @@ final class Groups {
         if (!actors.containsKey(id)) return;
         absent.remove(id);
         var team=teams.get(id);
-        if (reservations.remove(id) && team!=null) team.locks.remove(team.seats.get(id));
+        reservations.remove(id);
         if (team!=null && reserved(team.leader)) succession(team);
     }
 
@@ -258,7 +258,6 @@ final class Groups {
                     ? new Offer(o.id,o.sender,o.target,founded,false,o.expires) : o);
         }
         cancel(candidate);
-        team.locks.remove(slot);
         team.seats.put(candidate,slot);
         teams.put(candidate,team);
         admitted.accept(candidate,team.id);
@@ -315,13 +314,21 @@ final class Groups {
         admitted.accept(id,null);
         int seat=team.seats.remove(id);
         UUID fight=fighting.get(team.leader);
-        if (!reservations.contains(id) && fight!=null) team.locks.put(seat,new Lock(id,team.leader,fight));
+        if (!reservations.contains(id) && fight!=null) team.locks.putIfAbsent(seat,new Lock(id,team.leader,fight));
         if (team.seats.size()<2) dissolve(team);
         else if (team.leader.equals(id)) succession(team);
     }
 
     /** @param id character explicitly leaving the world */
     synchronized void exit(UUID id) {
+        combat(id,null);
+        withdraw(id);
+    }
+
+    /** End group membership independently of combat.
+     * @param id expired social reservation or retired character. A retained body
+     * still owns its encounter until the simulation reports combat end. */
+    private void withdraw(UUID id) {
         leave(id);
         reservations.remove(id);
         actors.remove(id);
@@ -339,10 +346,10 @@ final class Groups {
             var team=teams.get(id);
             if (now>=until && team!=null && reservations.add(id)) {
                 var fight=fighting.get(team.leader);
-                if (fight!=null) team.locks.put(team.seats.get(id),new Lock(id,team.leader,fight));
+                if (fight!=null) team.locks.putIfAbsent(team.seats.get(id),new Lock(id,team.leader,fight));
                 if (id.equals(team.leader)) succession(team);
             }
-            if (now>=until+300_000) exit(id);
+            if (now>=until+300_000) withdraw(id);
         }
     }
 

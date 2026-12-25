@@ -141,4 +141,16 @@ final class GearTest {
         var before=new ItemStock(Map.of(),bag,Map.of());
         assertThrows(IllegalArgumentException.class,()->Packing.merge(before,"owner",a,b,28,new Packing.Limits(40,0)));
     }
+
+    /** Reservations protect selected pieces and potential displacement candidates. */
+    @Test void trade() {
+        var sword=add("sword");
+        var great=add("greatsword");
+        var guard=new Custody.Guard(false,false,true,null);
+        var worn=equip(stock(),sword);
+        pieces.put(sword,pieces.get(sword).guarded(guard));
+        assertThrows(IllegalArgumentException.class,()->equip(stock(),sword));
+        pieces.put(sword,worn.pieces().get(sword).guarded(guard));
+        assertThrows(IllegalArgumentException.class,()->equip(stock(),great));
+    }
 }

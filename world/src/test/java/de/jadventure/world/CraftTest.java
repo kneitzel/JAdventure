@@ -66,5 +66,17 @@ final class CraftTest {
         assertThrows(IllegalArgumentException.class,()->socket(stock,"hero",sword,ring,true,false));
         assertThrows(IllegalArgumentException.class,()->Gear.move(stock,"hero",ring,null,Packing.DEFAULT));
         assertEquals(original,socket(stock,"hero",sword,ring,true,true));
+        var fragile=parent.crafted(new State("Schwert",COMMON,20,0,10,9,3,Clock.PLAY,100,binding,
+                Extraction.DESTROY,Map.of()));
+        var inserted=stock.pieces().get(ring);
+        var loss=new ItemStock(Map.of(),Map.of(sword,fragile,ring,inserted),Map.of());
+        assertThrows(IllegalArgumentException.class,()->socket(loss,"hero",sword,ring,true,true));
+        assertFalse(socket(loss,"hero",sword,ring,true,true,Custody.Consent.CONFIRMED).pieces().containsKey(ring));
+        for (var guard:java.util.List.of(new Custody.Guard(true,false,false,null),
+                new Custody.Guard(false,true,false,null),new Custody.Guard(false,false,true,null))) {
+            var protectedStock=new ItemStock(Map.of(),Map.of(sword,fragile,ring,inserted.guarded(guard)),Map.of());
+            assertThrows(IllegalArgumentException.class,
+                    ()->socket(protectedStock,"hero",sword,ring,true,true,Custody.Consent.VALUABLE));
+        }
     }
 }

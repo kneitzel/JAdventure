@@ -219,4 +219,50 @@ final class EffectsTest {
         assertEquals(-44,points(effects.advance(300,0,true,true)));
         assertTrue(effects.empty());
     }
+
+    /** Negative clocks are rejected before updating timers. */
+    @Test void negativeClocks() {
+        assertThrows(IllegalArgumentException.class,()->new Effects(a,-1));
+        assertThrows(IllegalArgumentException.class,()->effects.advance(-1,1,true,true));
+        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of()),1));
+    }
+
+    /** One full cohort awaiting pulses leaves all live slots available. */
+    @Test void backlog() {
+        var rapid=new Rule("rapid",1,"rapid","heal",Basis.PLAY,300,1,1,Repeat.INDEPENDENT,
+                Scope.INDEPENDENT,1,true,true,true);
+        for (int i=0;i<256;i++) effects.apply(rapid,a,a);
+        assertEquals(256,points(effects.advance(300,300,true,true)));
+        assertTrue(effects.visible().isEmpty());
+        for (int i=0;i<256;i++) effects.apply(rapid,a,a);
+        assertThrows(IllegalArgumentException.class,()->effects.apply(rapid,a,a));
+        assertEquals(256,points(effects.advance(600,300,true,true)));
+        assertTrue(effects.visible().isEmpty());
+        assertThrows(IllegalArgumentException.class,()->effects.apply(rapid,a,a));
+        var bonus=effects.apply(new Rule("steady",1,"mode","vision",Basis.PLAY,100,0,9,Repeat.REPLACE,
+                Scope.GLOBAL,1,true,true,true),a,a);
+        var periodic=new Rule("blink",1,"mode","vision",Basis.PLAY,100,1,1,Repeat.REPLACE,
+                Scope.GLOBAL,1,true,true,true);
+        assertThrows(IllegalArgumentException.class,()->effects.apply(periodic,a,a));
+        assertEquals(9,effects.bonus("vision"));
+        assertTrue(effects.advance(600,0,true,true).stream().noneMatch(Ended.class::isInstance));
+        effects.remove(bonus,End.CANCELLED);
+        var light=new Rule("shine",1,"shine","vision",Basis.PLAY,100,0,1,Repeat.INDEPENDENT,
+                Scope.INDEPENDENT,1,true,true,true);
+        for (int i=0;i<256;i++) effects.apply(light,a,a);
+        assertEquals(256,effects.bonus("vision"));
+        assertThrows(IllegalArgumentException.class,()->effects.apply(light,a,a));
+        assertEquals(256,points(effects.advance(600,0,true,true)));
+    }
+
+    /** Continuous arbitration ends before the pending final pulse is delivered. */
+    @Test void deadline() {
+        effects.apply(new Rule("weak",1,"light","vision",Basis.PLAY,500,0,2,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),a,a);
+        effects.apply(new Rule("strong",1,"light","vision",Basis.PLAY,300,1,7,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),a,b);
+        effects.advance(300,300,true,true);
+        assertEquals(2,effects.bonus("vision"));
+        assertEquals(44*7,points(effects.advance(300,0,true,true)));
+    }
 }

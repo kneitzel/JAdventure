@@ -101,10 +101,6 @@ final class Conversations {
      * @return private reply */
     Struct respond(UUID hero,UUID speaker,Struct input,long now,java.util.function.Supplier<java.util.Set<UUID>> nearby) {
         String mode=text(input,"mode");
-        if (speaker==null) {
-            menus.remove(hero);
-            throw new IllegalArgumentException("Bauer nicht erreichbar");
-        }
         try {
             var response=db.transaction(c->{
                 var ticket=mode.equals("menu")?UUID.randomUUID():UUID.fromString(text(input,"key"));
@@ -114,6 +110,10 @@ final class Conversations {
                         find.setObject(2,ticket);
                         try (var row=find.executeQuery()) { if (row.next()) return data("message",row.getString(1),"state","done"); }
                     }
+                }
+                if (speaker==null) {
+                    menus.remove(hero);
+                    throw new IllegalArgumentException("Bauer nicht erreichbar");
                 }
                 var prior=menus.get(hero);
                 var run=Quests.open(c,hero,FARM);

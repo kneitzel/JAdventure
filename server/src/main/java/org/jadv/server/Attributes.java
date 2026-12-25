@@ -227,6 +227,12 @@ final class Attributes {
             }
         }
         var value=set==null ? sum.multiply(BigDecimal.ONE.add(percent.movePointLeft(4))).multiply(factor) : set;
+        if (base.type()==Type.INTEGER) {
+            if (low!=null) low=low.setScale(0,RoundingMode.CEILING);
+            if (high!=null) high=high.setScale(0,RoundingMode.FLOOR);
+            if (low!=null && high!=null && low.compareTo(high)>0)
+                throw new IllegalArgumentException("Kein ganzzahliger Wert im Intervall");
+        }
         if (low!=null) value=value.max(low);
         if (high!=null) value=value.min(high);
         return base.type()==Type.INTEGER ? integer(value.setScale(0,RoundingMode.HALF_UP).longValueExact())

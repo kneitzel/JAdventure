@@ -741,6 +741,7 @@ final class Sessions {
         var actor=binding.playing?accounts.heroes.require(binding.user,binding.selected):null;
         binding.stop.run();
         if (actor!=null) groups.enter(actor);
+        offers.values().removeIf(o->o.session().equals(binding.id));
         bindings.remove(previous.getKey());
         binding.until = Long.MAX_VALUE;
         var replacement = new Binding(binding.user,false);

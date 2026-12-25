@@ -172,7 +172,7 @@ final class Market {
             long amount=Prices.unit(item.typeId(),item,Prices.Side.BUY,context);
             if (amount<0) continue;
             units.put(item.id(),amount);
-            list.add(data("id",item.id(),"label","Verkauf · "+(item.craft()==null?Game.ACCOUNT_TYPES.get(item.typeId()).name():item.craft().name())
+            list.add(data("id",item.id(),"label","Verkauf · "+title(item)
                     +" × "+item.units()+" · "+amount+" Kupfer · "+item.id().substring(0,8)));
         }
         var buyback=new Buyback(c,hero,shop,now);
@@ -180,7 +180,7 @@ final class Market {
             var item=entry.piece();
             String code="back/"+item.id();
             units.put(code,entry.copper());
-            String title=item.craft()==null?Game.ACCOUNT_TYPES.get(item.typeId()).name():item.craft().name();
+            String title=title(item)+" · "+item.id().substring(0,8);
             list.add(data("id",code,"label","Rückkauf · "+title+" × "+item.units()+" · "+entry.copper()+" Kupfer"
                     +(entry.materials().isEmpty()?"":" + 1 Erz")+" · bis "+java.time.Instant.ofEpochMilli(entry.until())));
         }
@@ -210,7 +210,10 @@ final class Market {
             if (id.startsWith("back/")) {
                 buyback.returnTo(goods,id.substring(5),count);
                 delta=Math.subtractExact(delta,total);
-                lines.add("Rückkauf für "+total+(buyback.back.getLast().materials().isEmpty()?"":" und 1 Erz"));
+                var claim=buyback.back.getLast();
+                var item=claim.piece();
+                lines.add("Rückkauf "+item.units()+" × "+title(item)+" · "+item.id().substring(0,8)
+                        +" für "+total+(claim.materials().isEmpty()?"":" und 1 Erz"));
             } else if (offer!=null) {
                 var supply=supplies.get(id);
                 if (count>offer.limit || offer.maximum>=0 && count>supply.units)
@@ -230,7 +233,7 @@ final class Market {
                 }
                 var split=buyback.allocate(piece,binding,price,supplies,changes,barter,goods.edition);
                 delta=Math.addExact(delta,total);
-                lines.add("Verkauf "+count+" × "+Game.ACCOUNT_TYPES.get(piece.typeId()).name()+" für "+total+(barter.isEmpty()?"":" und 1 Erz")+split);
+                lines.add("Verkauf "+count+" × "+title(piece)+" · "+id.substring(0,8)+" für "+total+(barter.isEmpty()?"":" und 1 Erz")+split);
             }
         }
         if (purchases.keySet().stream().anyMatch(a->a.type.equals("sword"))) goods.consume("ore",1);
@@ -262,4 +265,11 @@ final class Market {
     /** @param message exact receipt
      * @return terminal response */
     private Struct paid(String message) { return data("state","paid","message","Gebucht · "+message); }
+
+    /** Resolve the name consistently in offers and durable receipts.
+     * @param piece displayed sale or buyback
+     * @return custom name or catalogue name */
+    private static String title(de.jadventure.world.ItemInstance piece) {
+        return piece.craft()==null?Game.ACCOUNT_TYPES.get(piece.typeId()).name():piece.craft().name();
+    }
 }

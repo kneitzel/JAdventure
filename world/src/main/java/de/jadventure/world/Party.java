@@ -355,17 +355,23 @@ public final class Party {
         }
     }
 
+    /** Discard effects tied to the previous combat attempt.
+     * @param target reset body whose previous attempt has ended */
+    private void clearHostile(Npc target) {
+        target.training.active.clear();
+        wounds.removeIf(wound->wound.enemy==target);
+        flames.removeIf(flame->flame.victim==target);
+        blessings.removeIf(blessing->blessing.target==target);
+    }
+
     /** Release temporary NPC state. Leave character consumables untouched. */
     private void restoreBoss() {
-        wounds.removeIf(wound->wound.enemy==patrol);
-        flames.removeIf(flame->flame.victim==patrol);
-        blessings.removeIf(blessing->blessing.target==patrol);
+        clearHostile(patrol);
         attempts.remove(patrol);
         alerted.remove(patrol);
         patrol.relocate(patrol.home(),ticks);
         patrol.book=new Abilities(10,10,10,10);
         patrol.defence=new Damage.Defence(new Damage.Chances(0,0,0),0,0,0,Set.of(),List.of(),0,0);
-        patrol.training.active.clear();
         patrol.wards.clear();
         patrol.links.clear();
         patrol.spells.cancel();
@@ -1057,7 +1063,7 @@ public final class Party {
                 !order.item().equals(String.join("/",action,id,target,""+amount,consent.name())))
             throw new IllegalArgumentException("Ungültiger Auftrag");
         var prior=store.prior(order);
-        if (prior!=null) return prior.message();
+        if (prior!=null) return prior.match(order).message();
         var item=original.pieces().get(id);
         var owner=hero.toString();
         if (item==null || !owner.equals(item.owner()) || Craft.inserted(item)
@@ -1264,6 +1270,7 @@ public final class Party {
             if (credit.target() instanceof Walker w) w.log(message+" · erhalten");
         }
         if (smith!=null && alerted.contains(smith) && smith.alive() && !smith.threat.busy()) {
+            clearHostile(smith);
             attempts.remove(smith);
             smith.animate("idle",ticks,false);
             smith.book.adjust("Leben",smith.book.maximum("Leben"),clock.millis());
@@ -2235,7 +2242,8 @@ public final class Party {
             if (ticks<fire.step) continue;
             if (fire.victim!=null) {
                 if (policy.residual(w,fire.victim)) magicHit(w,fire.victim,"fire",fire.power,false);
-            } else sweep(w,null,23,180,fire.extra,8).stream()
+            } else java.util.stream.Stream.<Npc>of(patrol,smith)
+                    .filter(n->n!=null && policy.allows(w,n) && (n.threat.amount(w)>0 || fire.extra && n==patrol))
                     .filter(n->Navigation.distance(n.position,fire.centre)<=3)
                     .filter(n->new Navigation(geometry,0,List.of()).reached(fire.centre,n.position,3))
                     .limit(5).forEach(n->magicHit(w,n,"fire",fire.power,false));
@@ -2976,6 +2984,7 @@ public final class Party {
         }
         if (!school.has("Abfangen",ticks)) fighter.intercept=null;
         if (!school.has("Ruf",ticks)) fighter.allies=List.of();
+        else fighter.allies=fighter.allies.stream().filter(friend->walkers.get(friend.hero)==friend).toList();
         for (var friend:fighter.allies) if (friend.alive() && (friend==w || policy.allies().test(w.hero,friend.hero)))
             friend.training.begin(fighter.cry,ticks,1);
         for (var target:new Body[]{fighter.watched,fighter.intercept}) {

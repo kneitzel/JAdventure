@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -76,7 +75,7 @@ final class LoginTest {
      */
     @Test void boundedWithoutBlockingPlay() throws Exception {
         arrived=new CountDownLatch(4);
-        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var workers=new ProbeTasks()) {
             var results=new ArrayList<Future<Sessions.Access>>();
             try {
                 for (int i=0;i<8;i++) {
@@ -84,7 +83,7 @@ final class LoginTest {
                     results.add(workers.submit(()->sessions.login("player","user-test-password",web)));
                 }
                 assertTrue(arrived.await(5,TimeUnit.SECONDS));
-                workers.submit(sessions::update).get(2,TimeUnit.SECONDS);
+                workers.submit(()->{ sessions.update(); return null; }).get(2,TimeUnit.SECONDS);
                 var report=sessions.report(admin);
                 assertTrue(report.contains("Pool 0 frei"));
                 assertTrue(report.contains("Anmeldungen 4 Maximum 4"));
@@ -97,7 +96,7 @@ final class LoginTest {
                 assertTrue(interrupted.get(2,TimeUnit.SECONDS));
             } finally { resume.countDown(); }
             int offers=0;
-            for (var access:results) if (access.get().offer()) offers++;
+            for (var access:results) if (workers.read(access).offer()) offers++;
             assertEquals(3,offers);
             assertEquals(1,sessions.list(admin).stream().filter(v->!v.web()).count());
             assertEquals(4,sessions.list(admin).stream().filter(v->v.web() && player.equals(v.user())).count());
@@ -113,15 +112,15 @@ final class LoginTest {
      */
     private void race(Runnable change,Class<? extends RuntimeException> expected) throws Exception {
         arrived=new CountDownLatch(2);
-        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var workers=new ProbeTasks()) {
             var web=workers.submit(()->sessions.login("player","user-test-password",true));
             var game=workers.submit(()->sessions.login("player","user-test-password",false));
             try {
                 assertTrue(arrived.await(5,TimeUnit.SECONDS));
-                workers.submit(change).get(5,TimeUnit.SECONDS);
+                workers.read(workers.submit(()->{ change.run(); return null; }));
             } finally { resume.countDown(); }
             for (var result:java.util.List.of(web,game)) {
-                assertInstanceOf(expected,assertThrows(ExecutionException.class,result::get).getCause());
+                assertInstanceOf(expected,assertThrows(ExecutionException.class,()->workers.read(result)).getCause());
             }
         }
     }
@@ -152,7 +151,7 @@ final class LoginTest {
     /** @throws Exception on unexpected task failure */
     @Test void boundedQueueAndTimeout() throws Exception {
         arrived=new CountDownLatch(4);
-        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var workers=new ProbeTasks()) {
             var active=new ArrayList<Future<Sessions.Access>>();
             var waiting=new ArrayList<Future<Sessions.Access>>();
             try {
@@ -168,12 +167,12 @@ final class LoginTest {
                 assertInstanceOf(IllegalStateException.class,
                         assertThrows(ExecutionException.class,()->excess.get(1,TimeUnit.SECONDS)).getCause());
                 for (var entry:waiting) {
-                    assertInstanceOf(IllegalStateException.class,assertThrows(ExecutionException.class,entry::get).getCause());
+                    assertInstanceOf(IllegalStateException.class,assertThrows(ExecutionException.class,()->workers.read(entry)).getCause());
                 }
                 assertTrue(System.nanoTime()-begin>=TimeUnit.SECONDS.toNanos(5));
                 assertEquals(4,visits.get());
             } finally { resume.countDown(); }
-            for (var check:active) assertFalse(check.get().offer());
+            for (var check:active) assertFalse(workers.read(check).offer());
             assertFalse(sessions.login("player","user-test-password",false).offer());
         }
     }
@@ -181,13 +180,13 @@ final class LoginTest {
     /** @throws Exception on unexpected task failure */
     @Test void changedRole() throws Exception {
         arrived=new CountDownLatch(1);
-        try (var workers=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var workers=new ProbeTasks()) {
             var game=workers.submit(()->sessions.login("player","user-test-password",false));
             try {
                 assertTrue(arrived.await(5,TimeUnit.SECONDS));
                 sessions.flags(admin,player,true,false,false);
             } finally { resume.countDown(); }
-            assertFalse(sessions.user(game.get().token(),false).wizard());
+            assertFalse(sessions.user(workers.read(game).token(),false).wizard());
         }
     }
 }

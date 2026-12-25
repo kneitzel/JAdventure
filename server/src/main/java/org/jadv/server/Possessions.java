@@ -303,6 +303,7 @@ final class Possessions implements Party.Store {
             state = state.advance(next);
             revisions.remove(hero);
         } catch (SQLException failure) {
+            invalidate();
             throw new IllegalStateException("Löschen fehlgeschlagen.",failure);
         }
     }
@@ -393,6 +394,7 @@ final class Possessions implements Party.Store {
             });
             if (change.next()!=null) state = state.advance(change.next());
         } catch (SQLException failure) {
+            if (change.next()!=null) invalidate();
             throw new IllegalStateException("Eingriff nicht gespeichert.",failure);
         }
     }

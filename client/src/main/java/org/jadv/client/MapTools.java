@@ -130,6 +130,7 @@ final class MapTools extends ScrollPane {
     void reload() {
         int now=++serial;
         draft=null;
+        target.setDisable(publishing);
         selected=0;
         comparison.clear();
         reverse.setSelected(false);
@@ -186,18 +187,18 @@ final class MapTools extends ScrollPane {
         serial++;
         reverse.setSelected(false);
         reverse.setDisable(true);
-        refresh();
         comparison.clear();
         refresh();
     }
 
     /** Fetch the exact before and after values of one publication. */
     private void compare() {
-        int now=++serial;
         int n=Integer.parseInt(version.getText().strip());
+        int now=++serial;
         reverse.setSelected(false);
         reverse.setDisable(true);
         comparison.clear();
+        refresh();
         window.send(data("action","editHistory","version",n),reply->{
             if (serial!=now) return;
             selected=n;

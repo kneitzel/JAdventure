@@ -103,7 +103,15 @@ final class RewardsProbe {
                         .anyMatch(r->text(r,"name").contains("bald")));
             }
             var key=row.claims().getFirst().piece().id();
-            rewards.respond(saved.full,data("action","collect","item",key),9100);
+            var stranger=retry.result().shares().stream().map(Rewards.Share::hero)
+                    .filter(h->!h.equals(saved.full) && !h.equals(id)).findFirst().orElseThrow();
+            var before=accounts.possessions.load();
+            assertTrue(de.jadventure.world.Packing.occupied(before,stranger.toString())<40);
+            var claims=rows(rewards.respond(id,read,9100),"items");
+            assertTrue(claims.stream().anyMatch(r->key.equals(text(r,"key"))));
+            rewards.respond(stranger,data("action","collect","item",key),9100);
+            assertEquals(before,accounts.possessions.load());
+            assertEquals(claims,rows(rewards.respond(id,read,9100),"items"));
             var one=data("action","collect","item",key);
             rewards.respond(id,one,9200);
             var current=accounts.possessions.revision(id);

@@ -78,8 +78,7 @@ public final class LoadCheck {
             var preview=socket.belongings(data("action","farmer","mode","preview","id",option,"key",text(menu,"key"))).special();
             var confirm=data("action","farmer","mode","confirm","key",text(preview,"key"));
             var result=socket.belongings(confirm).special();
-            if (!text(result,"state").equals("done") || !text(result,"message").equals(
-                    text(socket.belongings(confirm).special(),"message"))) throw new AssertionError("Lost quest receipt");
+            if (!text(result,"state").equals("done") || !result.equals(socket.belongings(confirm).special())) throw new AssertionError("Lost quest receipt");
         }
 
         /** @throws Exception on an inconsistent transaction */
@@ -116,8 +115,12 @@ public final class LoadCheck {
             int action=0,inspection=0;
             int samples=0;
             boolean pickup=false;
-            while (System.nanoTime()<start+seconds*1_000_000_000L) {
-                java.util.concurrent.locks.LockSupport.parkNanos(next-System.nanoTime());
+            while (next-start<seconds*1_000_000_000L) {
+                for (long wait;(wait=next-System.nanoTime())>0;) {
+                    java.util.concurrent.locks.LockSupport.parkNanos(wait);
+                    if (Thread.interrupted()) throw new InterruptedException();
+                }
+                if (System.nanoTime()-start>=seconds*1_000_000_000L) break;
                 long elapsed=(System.nanoTime()-start)/1_000_000;
                 if (item!=null && index==5 && elapsed>=6500 && !resumed) {
                     reconnect();
@@ -160,7 +163,7 @@ public final class LoadCheck {
                 else if (command!=null && !command.requestId().equals(view.replyId())) throw new AssertionError("Lost command");
                 // A distant pickup can finish in a later frame after walking into reach.
                 if (pickup && "contest".equals(view.replyId())) pickup=false;
-                next=Math.max(next+50_000_000L,System.nanoTime());
+                next=nextSlot(next,System.nanoTime());
             }
             if (RPG && item!=null && (index==6 || index==7) && samples!=15) throw new AssertionError("Group samples");
             if (item!=null && (action!=5 || index==5 && !resumed || index<=2 && inspection<15))
@@ -233,5 +236,14 @@ public final class LoadCheck {
         } finally {
             devices.forEach(Device::close);
         }
+    }
+
+    /** Skip elapsed slots without drifting off the original grid.
+     * @param prior scheduled start in monotonic nanoseconds
+     * @param now time at completion
+     * @return first strictly future slot on the original 50 ms grid */
+    static long nextSlot(long prior,long now) {
+        long period=50_000_000L;
+        return prior+((now-prior)/period+1)*period;
     }
 }

@@ -6,7 +6,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.jadv.protocol.Hero;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +54,7 @@ final class GroupsTest {
     @Test void compete() throws Exception {
         for (int i=1;i<5;i++) join(i);
         var gate=new CyclicBarrier(2);
-        try (var pool=Executors.newFixedThreadPool(2)) {
+        try (var pool=new ProbeTasks()) {
             var decisions=java.util.stream.IntStream.of(5,6).mapToObj(index->{
                 var offer=groups.propose(ids[0],ids[index],false);
                 return pool.submit(()->{
@@ -66,7 +65,7 @@ final class GroupsTest {
                     } catch (IllegalArgumentException denied) { return 0; }
                 });
             }).toList();
-            assertEquals(1,decisions.getFirst().get(5,TimeUnit.SECONDS)+decisions.getLast().get(5,TimeUnit.SECONDS));
+            assertEquals(1,pool.read(decisions.getFirst())+pool.read(decisions.getLast()));
         }
         assertEquals(6,groups.view(ids[0]).members().size());
     }
@@ -177,5 +176,54 @@ final class GroupsTest {
         groups.enter(second);
         assertEquals(first,groups.named("ilse"));
         assertEquals(second,groups.named("I\u0307lse"));
+    }
+
+    /** A retired captain cannot retain the previous encounter or its seat locks. */
+    @Test void exitCombat() {
+        join(1);
+        join(2);
+        groups.combat(ids[0],UUID.randomUUID());
+        groups.leave(ids[1]);
+        groups.exit(ids[0]);
+        assertFalse(groups.fighting(ids[0]));
+        groups.enter(new Hero(ids[0],"Spieler0","human"));
+        assertFalse(groups.fighting(ids[0]));
+    }
+
+    /** A retained fighting body outlives the disconnected leader's group reservation. */
+    @Test void retainedLeader() {
+        for (int i=1;i<=5;i++) join(i);
+        groups.combat(ids[0],UUID.randomUUID());
+        groups.leave(ids[5]);
+        groups.lost(ids[0]);
+        now=330_000;
+        groups.expire();
+        assertTrue(groups.fighting(ids[0]));
+        assertThrows(IllegalArgumentException.class,()->groups.propose(ids[1],ids[6],false));
+        groups.combat(ids[0],null);
+        groups.decide(ids[6],groups.propose(ids[1],ids[6],false).id(),true);
+    }
+
+    /** A returning member cannot pass the original lock to a new recruit. */
+    @Test void seatStillBound() {
+        for (boolean reconnect:new boolean[]{false,true}) {
+            for (int i=1;i<=5;i++) join(i);
+            groups.combat(ids[0],UUID.randomUUID());
+            if (reconnect) {
+                groups.lost(ids[5]);
+                now+=30_000;
+                groups.expire();
+                groups.resume(ids[5]);
+            } else {
+                groups.leave(ids[5]);
+                join(5);
+            }
+            groups.lead(ids[0],"delegate",ids[1]);
+            groups.leave(ids[5]);
+            assertThrows(IllegalArgumentException.class,()->groups.propose(ids[1],ids[6],false));
+            groups.combat(ids[0],null);
+            groups.decide(ids[6],groups.propose(ids[1],ids[6],false).id(),true);
+            for (var id:ids) groups.leave(id);
+        }
     }
 }

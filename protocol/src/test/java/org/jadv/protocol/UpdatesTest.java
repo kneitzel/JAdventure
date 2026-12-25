@@ -111,4 +111,20 @@ final class UpdatesTest {
         for (int i=0; i<256; i++) many.put(new java.util.UUID(0, i).toString(), false);
         assertThrows(IllegalArgumentException.class, () -> new InventoryResult("key","equip",id,6,1,"",many));
     }
+
+    /** A missing delta patch retains terrain. A missing full patch clears it. */
+    @Test void removal() {
+        var sender=new Updates();
+        var receiver=new Updates();
+        var window=new Patch(0,0,"g".repeat(Patch.SIDE*Patch.SIDE));
+        receiver.apply(sender.send(sample(3,true),3,0,window));
+        var delta=sender.send(sample(4,true),4,receiver.sequence(),window);
+        assertNull(delta.patch());
+        assertNotNull(receiver.apply(delta));
+        assertEquals(window,receiver.terrain());
+        var clear=sender.send(sample(5,true),5,receiver.sequence(),null);
+        assertEquals(0,clear.base());
+        assertNotNull(receiver.apply(clear));
+        assertNull(receiver.terrain());
+    }
 }

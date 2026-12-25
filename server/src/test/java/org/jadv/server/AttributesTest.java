@@ -142,4 +142,17 @@ final class AttributesTest {
         definitions.remove("64");
         assertDoesNotThrow(()->new Attributes(definitions));
     }
+
+    /** Fractional constraints apply to the representable result. */
+    @Test void integerBounds() {
+        var stats=graph(1);
+        var min=new Change("a",Op.MINIMUM,new Catalog.Value(Catalog.Type.FLOAT,"2.4"),0,1,false);
+        var max=new Change("b",Op.MAXIMUM,new Catalog.Value(Catalog.Type.FLOAT,"2.6"),0,1,false);
+        stats.replace("x",List.of(min));
+        assertEquals(integer(3),stats.get("x"));
+        stats.replace("x",List.of(max,change("p",Op.ADD,10)));
+        assertEquals(integer(2),stats.get("x"));
+        stats.replace("x",List.of(min,max));
+        assertThrows(IllegalArgumentException.class,()->stats.get("x"));
+    }
 }

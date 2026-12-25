@@ -17,7 +17,8 @@ public final class Updates {
     /** Last sent terrain window, private to this stream. */
     private Patch terrain;
 
-    /** @return most recently sent terrain, absent after leaving */
+    /** Report the last terrain window accepted by this stream.
+     * @return current sent or received terrain, absent after removal or leaving */
     public Patch terrain() { return terrain; }
 
     /** Creates a stream without a baseline. */
@@ -72,7 +73,7 @@ public final class Updates {
      * @return changes or a full baseline including terrain
      */
     public Play send(Frame view,long step,long confirmed,Patch window) {
-        long base=last!=null && confirmed==sequence ? sequence : 0;
+        long base=last!=null && confirmed==sequence && (terrain==null || window!=null) ? sequence : 0;
         var prior=base==0 ? new LinkedHashMap<String,Actor>() : actors(step-tick);
         var changed=new ArrayList<Actor>();
         for (var actor : view.actors()) {
@@ -110,6 +111,7 @@ public final class Updates {
         last=new Frame(data.revision(),List.copyOf(next.values()),change.items()?data.ground():last.ground(),
                 change.items()?data.types():last.types(),change.bag()?data.inventory():last.inventory(),
                 data.gait(),data.notice(),data.replyId());
+        if (full || change.patch()!=null) terrain=change.patch();
         tick=change.tick();
         sequence=change.sequence();
         return last;

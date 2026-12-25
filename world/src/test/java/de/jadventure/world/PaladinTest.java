@@ -127,6 +127,15 @@ final class PaladinTest {
         assertEquals(Damage.Reaction.DODGE,avoided.reaction());
         assertEquals(0,avoided.total());
         assertEquals(1,rolls.get());
+        rolls.set(0);
+        var shared=new java.util.Random(48) {
+            @Override public int nextInt(int bound) { return rolls.getAndIncrement()==0?bound-1:0; }
+        };
+        var landed=Damage.resolve(attack,alert,shared,(k,v)->v);
+        assertEquals(Damage.Reaction.HIT,landed.reaction());
+        assertEquals(2,landed.parts().size());
+        assertTrue(landed.parts().stream().allMatch(part->part.remaining()>0));
+        assertEquals(2,rolls.get()); // One reaction and one critical roll for the entire attack.
     }
 
     /** The protector, judge and light bearer use distinct paths in a shared area. */

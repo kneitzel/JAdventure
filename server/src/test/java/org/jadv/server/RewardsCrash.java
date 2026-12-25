@@ -76,7 +76,12 @@ public final class RewardsCrash {
                         assertEquals(2,prior.result().shares().getFirst().claims().size());
                     } else assertNull(state);
                 } finally { db.release(); }
-            } finally { if (child.isAlive()) child.destroyForcibly(); }
+            } finally {
+            if (child.isAlive()) {
+                child.destroyForcibly();
+                assertTrue(child.waitFor(5,TimeUnit.SECONDS),"Reward child still running after forced stop");
+            }
+        }
         }
     }
 }

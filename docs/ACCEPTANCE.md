@@ -268,7 +268,7 @@ JADV-44, JADV-45, A-20. Run P21. Open surroundings and events, verify Mira is pr
 
 ### P23 Layout
 
-JADV-44, A-21. Run `scripts/check-layout` on macOS. Expect four successful launches. A closed tab stays hidden, a grouped tool returns, off-screen inventory comes back, the live handler rescues it again, reset restores defaults and malformed JSON is ignored. The wizard file must remain absent. A physical monitor change is a separate device check.
+JADV-44, A-21. Run `scripts/check-layout` on macOS. Expect four successful launches. A closed tab stays hidden, a grouped tool returns, off-screen inventory comes back, the live handler rescues it again, reset restores defaults and malformed JSON is ignored. The wizard file must remain absent. A physical monitor change is a separate device check. LayoutCheck must reject a title strip visible by only a few pixels. Change the layout before resetting it from the menu.
 
 ### P24 Displays
 
@@ -484,7 +484,7 @@ JADV-79, A-49. Run scripts/check-database --roleplay GearTest,PackingTest,Attrib
 
 ### P76 Timed effects
 
-JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest. Verify two seven-point pulses per second after refresh through the exact final deadline. Suspend, remove and restore effects. Confirm a 300 pulse batch splits into 256 and 44. On both stores two stationary figures observe an aura for one step. The second step removes the remote figure but leaves previously observed terrain. Apply blindness and verify that the nearby smith cannot be addressed.
+JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest. Verify two seven-point pulses per second after refresh through the exact final deadline. Suspend, remove and restore effects. Confirm a 300 pulse batch splits into 256 and 44. On both stores two stationary figures observe an aura for one step. The second step removes the remote figure but leaves previously observed terrain. Apply blindness and verify that the nearby smith cannot be addressed. In EffectsTest.backlog advance two sets of 256 periodic effects past expiry. All 256 continuous bonuses must still fit and pending pulses must continue to drain.
 
 ### P77 Item variants
 
@@ -540,7 +540,7 @@ JADV-93, A-63. Run SpellsTest, SettlementTest, DamageTest, ActionsTest, Abilitie
 
 ### P90 Combat participation
 
-JADV-94, A-64. Run scripts/check-database --roleplay CombatTest,GroupsTest,SettlementTest,PerceptionTest,SpellsTest,SessionsTest and the account app test. End concurrent links separately. Enter again during recovery. Check both endpoints of the protected road, new allies after area selection, stance at steps 19 and 20 and a reserved seat across delegation. Try a trip at windup and compare status at steps 199 and 200.
+JADV-94, A-64. Run scripts/check-database --roleplay CombatTest,GroupsTest,SettlementTest,PerceptionTest,SpellsTest,SessionsTest and the account app test. End concurrent links separately. Enter again during recovery. Check both endpoints of the protected road, new allies after area selection, stance at steps 19 and 20 and a reserved seat across delegation. Try a trip at windup and compare status at steps 199 and 200. Check GroupsTest.retainedLeader and seatStillBound for leadership transfer, return and a second departure.
 
 ### P91 NPC threat
 
@@ -692,7 +692,7 @@ JADV-131, A-101. Run scripts/check-database --stories AccountWebTest, scripts/ch
 
 ### P128 Role playing load tests
 
-JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release.
+JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case.
 
 ### P129 Complete local rehearsal
 

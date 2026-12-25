@@ -268,7 +268,7 @@ JADV-44, JADV-45, A-20. P21 ausführen. Umgebung und Ereignisse öffnen, Mira pr
 
 ### P23 Layout
 
-JADV-44, A-21. Auf macOS `scripts/check-layout` ausführen. Vier erfolgreiche Starts erwarten. Eine geschlossene Lasche bleibt verborgen, ein gruppiertes Werkzeug kehrt zurück, das Inventar außerhalb der Bildfläche wird beim Start und über die laufende Rückholung erreichbar. Zurücksetzen stellt die Vorgabe her, defektes JSON wird ignoriert. Keine Magierdatei. Ein physischer Monitorwechsel ist eine gesonderte Geräteprüfung.
+JADV-44, A-21. Auf macOS `scripts/check-layout` ausführen. Vier erfolgreiche Starts erwarten. Eine geschlossene Lasche bleibt verborgen, ein gruppiertes Werkzeug kehrt zurück, das Inventar außerhalb der Bildfläche wird beim Start und über die laufende Rückholung erreichbar. Zurücksetzen stellt die Vorgabe her, defektes JSON wird ignoriert. Keine Magierdatei. Ein physischer Monitorwechsel ist eine gesonderte Geräteprüfung. LayoutCheck muss eine nur wenige Pixel sichtbare Titelleiste ablehnen. Das Layout vor dem Zurücksetzen im Menü verändern.
 
 ### P24 Bildschirme
 
@@ -484,7 +484,7 @@ JADV-79, A-49. scripts/check-database --roleplay GearTest,PackingTest,Attributes
 
 ### P76 Befristete Effekte
 
-JADV-80, A-50. scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest ausführen. Nach Auffrischung zwei Impulse zu sieben Punkten pro Sekunde bis zum exakten Endtermin prüfen. Effekte aussetzen, entfernen und wiederherstellen. 300 Impulse in 256 und 44 aufteilen. Auf beiden Datenbanken betrachten zwei unbewegte Figuren eine Aura für einen Schritt. Im zweiten verschwindet die entfernte Figur und das erkundete Gelände bleibt bekannt. Bei Blindheit darf sich auch der nahe Schmied nicht ansprechen lassen.
+JADV-80, A-50. scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest ausführen. Nach Auffrischung zwei Impulse zu sieben Punkten pro Sekunde bis zum exakten Endtermin prüfen. Effekte aussetzen, entfernen und wiederherstellen. 300 Impulse in 256 und 44 aufteilen. Auf beiden Datenbanken betrachten zwei unbewegte Figuren eine Aura für einen Schritt. Im zweiten verschwindet die entfernte Figur und das erkundete Gelände bleibt bekannt. Bei Blindheit darf sich auch der nahe Schmied nicht ansprechen lassen. In EffectsTest.backlog zwei Gruppen mit je 256 periodischen Effekten ablaufen lassen. Alle 256 Dauerboni müssen weiter Platz haben und fällige Impulse weiter eintreffen.
 
 ### P77 Gegenstandsvarianten
 
@@ -540,7 +540,7 @@ JADV-93, A-63. SpellsTest, SettlementTest, DamageTest, ActionsTest, AbilitiesTes
 
 ### P90 Kampfbeteiligung
 
-JADV-94, A-64. scripts/check-database --roleplay CombatTest,GroupsTest,SettlementTest,PerceptionTest,SpellsTest,SessionsTest und den App-Kontotest ausführen. Überlappende Beteiligungen getrennt beenden. Im Nachlauf neu einsteigen. Beide Seiten der Schutzzone, neue Verbündete nach Flächenauswahl, Haltung bei Schritt 19 und 20 sowie reservierten Platz über Leitungswechsel prüfen. Bei Vorbereitung reisen und den Status nach 199 und 200 Schritten vergleichen.
+JADV-94, A-64. scripts/check-database --roleplay CombatTest,GroupsTest,SettlementTest,PerceptionTest,SpellsTest,SessionsTest und den App-Kontotest ausführen. Überlappende Beteiligungen getrennt beenden. Im Nachlauf neu einsteigen. Beide Seiten der Schutzzone, neue Verbündete nach Flächenauswahl, Haltung bei Schritt 19 und 20 sowie reservierten Platz über Leitungswechsel prüfen. Bei Vorbereitung reisen und den Status nach 199 und 200 Schritten vergleichen. Mit GroupsTest.retainedLeader und seatStillBound Leitungswechsel, Rückkehr und erneuten Austritt prüfen.
 
 ### P91 NPC und Bedrohung
 
@@ -692,7 +692,7 @@ JADV-131, A-101. scripts/check-database --stories AccountWebTest, scripts/check-
 
 ### P128 Lastmessung im Rollenspiel
 
-JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen.
+JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen. Mit LoadCheckTest.cadence verspätete Antwort, exakte Grenze und Uhrüberlauf prüfen. Immer den nächsten zukünftigen Termin verlangen.
 
 ### P129 Lokale Gesamtabnahme
 

@@ -174,17 +174,20 @@ final class Effects {
 
     /** @param saved stored causes
      * @param now current wall time
-     * @return restored timers without replaying missed real-time actions */
+     * @return restored timers without replaying missed real-time actions
+     * @throws IllegalArgumentException for negative clocks, invalid entries or exceeded capacity */
     static Effects restore(Snapshot saved,long now) {
         var state=new Effects(saved.target,saved.utc);
+        if (saved.play<0 || saved.world<0) throw new IllegalArgumentException("Negative Laufzeit");
         state.play=saved.play;
         state.world=saved.world;
         for (var entry:saved.entries) {
             if (entry.rule.dependent || entry.rule.basis==Basis.VOLATILE || entry.stacks<1
-                    || entry.stacks>entry.rule.cap || state.entries.size()>=256
+                    || entry.stacks>entry.rule.cap || state.entries.size()>=LIVE+PERIODIC
                     || state.entries.putIfAbsent(entry.id,entry)!=null)
                 throw new IllegalArgumentException("Ungültige Effektquelle");
         }
+        if (state.live()>LIVE || state.periodic()>PERIODIC) throw new IllegalArgumentException("Zu viele Effekte");
         state.pending.addAll(state.advance(now,0,false,false));
         return state;
     }
@@ -199,14 +202,35 @@ final class Effects {
     private final List<GameEvents.Signal> pending=new ArrayList<>();
     /** Real time. */
     private long utc;
+    /** Maximum simultaneous applications per target. */
+    private static final int LIVE=256;
+    /** Reserve a delivery slot for each periodic source until its last pulse has drained. */
+    private static final int PERIODIC=512;
     /** Active character time. */
     private long play;
     /** Active instance time. */
     private long world;
 
     /** @param target character or NPC
-     * @param utc current UTC milliseconds */
-    Effects(UUID target,long utc) { this.target=target; this.utc=utc; }
+     * @param utc current UTC milliseconds
+     * @throws IllegalArgumentException for times before the epoch */
+    Effects(UUID target,long utc) {
+        if (utc<0) throw new IllegalArgumentException("UTC vor Epoche");
+        this.target=target;
+        this.utc=utc;
+    }
+
+    /** Count occupied live slots independently of pulse backlog.
+     * @return number of live applications including suppressed and suspended ones */
+    private long live() {
+        return entries.values().stream().filter(e->e.end>time(e.rule)).count();
+    }
+
+    /** Count periodic sources that still require delivery capacity.
+     * @return pulse reservations, including those of expired timers */
+    private long periodic() {
+        return entries.values().stream().filter(e->e.rule.interval>0).count();
+    }
 
     /** @param rule definition
      * @return reading of the associated clock */
@@ -237,11 +261,14 @@ final class Effects {
     /** @param rule versioned rule
      * @param caster original actor
      * @param source actual source of this effect
-     * @return application UUID or null when immune */
+     * @return application UUID or null when immune
+     * @throws IllegalArgumentException when the live or periodic limit is exhausted
+     * @throws ArithmeticException when the deadline cannot be represented */
     UUID apply(Rule rule,UUID caster,UUID source) {
         if (protections.containsKey(rule.category)) return null;
         long now=time(rule);
         long end=Math.addExact(now,rule.duration);
+        Entry replaced=null;
         long next=rule.interval==0 || rule.interval>Long.MAX_VALUE-now ? 0 : now+rule.interval;
         for (var entry:entries.values()) {
             if (entry.end<=time(entry.rule) || !competes(entry,rule,caster,source)) continue;
@@ -250,7 +277,7 @@ final class Effects {
             if (rule.repeat==Repeat.INDEPENDENT || rule.repeat==Repeat.STRONGEST && !entry.source.equals(source)) continue;
             if (rule.repeat==Repeat.IGNORE) return entry.id;
             if (rule.repeat==Repeat.REPLACE) {
-                remove(entry.id,End.REPLACED);
+                replaced=entry;
                 break;
             }
             if (!entry.rule.equals(rule)) throw new IllegalArgumentException("Effektversion");
@@ -262,7 +289,10 @@ final class Effects {
             entries.put(entry.id,new Entry(entry.id,rule,entry.caster,entry.source,end,entry.next,count,entry.paused));
             return entry.id;
         }
-        if (entries.size()>=256) throw new IllegalArgumentException("Zu viele Effekte");
+        if (replaced==null && live()>=LIVE) throw new IllegalArgumentException("Zu viele Effekte");
+        if (rule.interval>0 && (replaced==null || replaced.rule.interval==0) && periodic()>=PERIODIC)
+            throw new IllegalArgumentException("Zu viele Impulsquellen");
+        if (replaced!=null) remove(replaced.id,End.REPLACED);
         var id=UUID.randomUUID();
         entries.put(id,new Entry(id,rule,caster,source,end,next,1,false));
         return id;
@@ -281,7 +311,7 @@ final class Effects {
         if (time(entry.rule)>=entry.end) return State.EXPIRED;
         if (entry.paused) return State.SUSPENDED;
         if (blocked(entry)) return State.SUPPRESSED;
-        return suppressedUntil(entry)>=time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
+        return suppressedUntil(entry)>time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
     }
 
     /** @param entry effect with a single clock shared by its competitors
@@ -311,9 +341,11 @@ final class Effects {
      * @param elapsed simulated milliseconds
      * @param present whether the target participates
      * @param running whether the simulation is active
-     * @return ordered pulse and termination notifications */
+     * @return ordered pulse and termination notifications
+     * @throws IllegalArgumentException if UTC or elapsed time is negative
+     * @throws ArithmeticException if a running clock would overflow */
     List<GameEvents.Signal> advance(long utcNow,long elapsed,boolean present,boolean running) {
-        if (elapsed<0) throw new IllegalArgumentException("Zeitschritt");
+        if (utcNow<0 || elapsed<0) throw new IllegalArgumentException("Zeitschritt");
         utc=Math.max(utc,utcNow);
         if (running) world=Math.addExact(world,elapsed);
         if (present && running) play=Math.addExact(play,elapsed);

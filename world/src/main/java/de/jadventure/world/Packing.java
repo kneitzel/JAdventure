@@ -144,7 +144,8 @@ public final class Packing {
      * @param b incoming piece
      * @return true only for the same material, version and individual properties */
     private static boolean matches(ItemInstance a, ItemInstance b) {
-        return !Custody.stored(a) && !Custody.stored(b) && java.util.Objects.equals(a.guard(),b.guard())
+        return !Custody.trading(a) && !Custody.trading(b)
+                && !Custody.stored(a) && !Custody.stored(b) && java.util.Objects.equals(a.guard(),b.guard())
                 && a.lot()!=null && b.lot()!=null && a.typeId().equals(b.typeId())
                 && a.lot().edition()==b.lot().edition() && a.lot().properties().equals(b.lot().properties());
     }

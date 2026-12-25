@@ -61,7 +61,11 @@ final class Workshop {
         trades.expire(hero,now);
         if (mode.equals("cancel")) { cancel(hero); return data("message","Abgebrochen"); }
         try {
-            var reply=trades.db.transaction(c->{
+            /** Publish only after a successful transaction.
+             * @param value private response
+             * @param start work to register, if any */
+            record Outcome(Struct value,Work start) {}
+            Outcome reply=trades.db.transaction(c->{
                 var old=ItemLedger.load(c);
                 var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
                 var book=Trades.read(c,hero);
@@ -79,7 +83,7 @@ final class Workshop {
                             }
                         }
                     }
-                    return menu(goods,book,last);
+                    return new Outcome(menu(goods,book,last),null);
                 }
                 var key=UUID.fromString(text(input,"key"));
                 int unit=index(input,"unit");
@@ -89,7 +93,7 @@ final class Workshop {
                 var intent=recipe+"/"+item;
                 var order=new Party.Order(hero,"forge-"+key+"-"+unit,"manage",intent,-1);
                 var prior=ItemActions.find(c,hero,order.request());
-                if (prior!=null) return data("message",prior.match(order).message());
+                if (prior!=null) return new Outcome(data("message",prior.match(order).message()),null);
                 if (unit>1) {
                     var previous=ItemActions.find(c,hero,"forge-"+key+"-"+(unit-1));
                     if (previous==null || !previous.order().action().equals("manage") || !previous.order().item().equals(intent)) throw new IllegalArgumentException("Serienlücke");
@@ -107,13 +111,11 @@ final class Workshop {
                 var ids=old.stock().pieces().values().stream().filter(p->!p.equals(goods.pieces.get(p.id())))
                         .map(ItemInstance::id).sorted().toList();
                 var terms="Einheit "+unit+" · "+result+" · "+ids;
-                if (mode.equals("preview")) return data("message",terms,"revision",Long.toString(revision));
+                if (mode.equals("preview")) return new Outcome(data("message",terms,"revision",Long.toString(revision)),null);
                 if (mode.equals("start")) {
                     if (original!=null || trades.tasks.containsKey(hero) || ids.stream().anyMatch(trades.repo.events.reserved::contains)
                             || revision!=Long.parseLong(text(input,"revision"))) throw new IllegalArgumentException("Erneut prüfen");
-                    active.put(hero,new Work(key,unit,recipe,item,revision,ids,now+2000));
-                    trades.repo.events.reserved.addAll(ids);
-                    return data("message","In Arbeit · "+unit);
+                    return new Outcome(data("message","In Arbeit · "+unit),new Work(key,unit,recipe,item,revision,ids,now+2000));
                 }
                 if (!release || !ids.equals(original.ids)) throw new IllegalArgumentException("Material geändert");
                 Trades.save(c,hero,book);
@@ -125,12 +127,16 @@ final class Workshop {
                 } finally {
                     trades.repo.events.reserved.addAll(original.ids);
                 }
-                return data("message",terms);
+                return new Outcome(data("message",terms),null);
             });
+            if (reply.start()!=null) {
+                active.put(hero,reply.start());
+                trades.repo.events.reserved.addAll(reply.start().ids);
+            }
             if (mode.equals("finish") && held!=null && held.key.toString().equals(text(input,"key"))
                     && held.unit==index(input,"unit") && held.recipe.equals(text(input,"recipe"))
                     && held.item.equals(text(input,"item"))) cancel(hero);
-            return reply;
+            return reply.value();
         } catch (SQLException failure) { throw new IllegalStateException("Herstellung nicht bestätigt",failure); }
         finally { if (mode.equals("finish")) trades.repo.invalidate(); }
     }

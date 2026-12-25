@@ -249,18 +249,38 @@ public final class Craft {
      * @param jewel independent accessory
      * @param remove whether extracting
      * @param smith verified smith operation
-     * @return atomic socket proposal */
+     * @return atomic socket proposal
+     * @throws IllegalArgumentException for invalid placement, missing authority or unconfirmed loss */
     public static ItemStock socket(ItemStock stock,String owner,String id,String jewel,boolean remove,boolean smith) {
+        return socket(stock,owner,id,jewel,remove,smith,Custody.Consent.NONE);
+    }
+
+    /** Apply a socket change with explicit consent for destructive extraction.
+     * @param stock source
+     * @param owner controlling actor
+     * @param id socketed equipment
+     * @param jewel independent accessory
+     * @param remove whether extracting
+     * @param smith verified smith operation
+     * @param consent confirmation for destructive extraction
+     * @return atomic socket proposal
+     * @throws IllegalArgumentException for invalid placement, missing authority or unconfirmed loss */
+    public static ItemStock socket(ItemStock stock,String owner,String id,String jewel,boolean remove,boolean smith,
+                                   Custody.Consent consent) {
         var parent=stock.pieces().get(id);
         var item=stock.pieces().get(jewel);
-        if (parent==null || item==null || Custody.stored(parent) || Custody.stored(item) || parent.craft()==null || parent.craft().extraction==null
+        if (parent==null || item==null || Custody.trading(parent) || Custody.trading(item)
+                || Custody.stored(parent) || Custody.stored(item) || parent.craft()==null || parent.craft().extraction==null
                 || !owner.equals(parent.owner()) || !owner.equals(item.owner()) || item.equipped()
                 || (remove ? !("gem:"+id).equals(item.place()) : inserted(item)))
             throw new IllegalArgumentException("Sockelzuordnung");
         var policy=parent.craft().extraction;
         if (remove && policy==Extraction.SMITH && !smith) throw new IllegalArgumentException("Schmied erforderlich");
         var next=new HashMap<>(stock.pieces());
-        if (remove && policy==Extraction.DESTROY) next.remove(jewel);
+        if (remove && policy==Extraction.DESTROY) {
+            Custody.requireLoss(item,consent);
+            next.remove(jewel);
+        }
         else next.put(jewel,item.placed(false,remove ? null : "gem:"+id));
         var result=new ItemStock(stock.spawns(),next,stock.vacant());
         Packing.verify(stock,result,owner,Packing.DEFAULT);

@@ -68,4 +68,26 @@ final class CustodyTest {
         assertEquals(original,bank(result,hero,key,false,true,false,80,Packing.DEFAULT));
         assertThrows(IllegalArgumentException.class,()->bank(result,hero,key,false,true,false,80,new Packing.Limits(0,10)));
     }
+
+    /** Even the first deposit rejects a capacity the stock cannot represent. */
+    @Test void capacityLimit() {
+        assertThrows(IllegalArgumentException.class,()->bank(stock(item),hero,key,true,true,false,PLACES+1,Packing.DEFAULT));
+    }
+
+    /** The world must detect conflicting intent even with a store keyed only by request. */
+    @Test void reusedRequest() {
+        var request=new Party.Order(hero,"one","manage","destroy/"+key+"//1/CONFIRMED",1);
+        var saved=new Party.Receipt(request,2,100,"ok",Map.of(),Map.of());
+        var party=new Party(java.time.Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return stock(item); }
+            @Override public Party.Receipt prior(Party.Order order) { return saved; }
+            @Override public boolean commit(ItemStock value,UUID actor,String id) { fail(); return false; }
+            @Override public void delete(UUID account,UUID actor,ItemStock value) { fail(); }
+        },"drachenwiese",new ChunkMap(256,4,(x,y)->'g'),new Point(14,15),new Point(90,15));
+        party.enter(new org.jadv.protocol.Hero(hero,"Ida","human"),
+                new org.jadv.protocol.Race("human","Mensch","",180,43,100,100,"human",true),null);
+        assertEquals("ok",party.manage(request,"destroy",key,"",1,Consent.CONFIRMED,false));
+        var conflict=new Party.Order(hero,"one","manage","drop/"+key+"//1/CONFIRMED",1);
+        assertThrows(IllegalArgumentException.class,()->party.manage(conflict,"drop",key,"",1,Consent.CONFIRMED,false));
+    }
 }

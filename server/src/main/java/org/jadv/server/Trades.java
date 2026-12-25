@@ -99,7 +99,16 @@ final class Trades {
      * @param type tool category
      * @return first usable instance in stable order */
     static ItemInstance tool(Merchandise goods,String type) {
-        return goods.pieces.values().stream().filter(p->type.equals(p.typeId()) && goods.owner.toString().equals(p.owner())
+        return tool(goods,type,null);
+    }
+
+    /** Select a tool or revalidate a specific prepared piece.
+     * @param goods verified stock
+     * @param type tool category
+     * @param prepared exact tool reserved at start, or null when choosing a tool
+     * @return eligible tool, preserving the original identity on completion */
+    private static ItemInstance tool(Merchandise goods,String type,ItemInstance prepared) {
+        return goods.pieces.values().stream().filter(p->(prepared==null || prepared.equals(p)) && type.equals(p.typeId()) && goods.owner.toString().equals(p.owner())
                 && !Custody.stored(p) && !Custody.protectedItem(p) && !p.equipped() && p.craft()!=null
                 && p.craft().durability()>0).min(java.util.Comparator.comparing(ItemInstance::id))
                 .orElseThrow(()->new IllegalArgumentException("Werkzeug fehlt oder beschädigt"));
@@ -130,13 +139,17 @@ final class Trades {
             var op=text(input,"mode");
             var key=UUID.fromString(text(input,"key"));
             String type=text(input,"type");
-            var result=db.transaction(c->{
+            /** Publish only after a successful transaction.
+             * @param value private response
+             * @param start work to register, if any */
+            record Outcome(String value,Task start) {}
+            Outcome result=db.transaction(c->{
                 var old=ItemLedger.load(c);
                 var book=read(c,hero);
                 var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
                 var order=new Party.Order(hero,"job-"+key,"manage",op+"/"+type,-1);
                 var prior=ItemActions.find(c,hero,order.request());
-                if (prior!=null) return prior.match(order).message();
+                if (prior!=null) return new Outcome(prior.match(order).message(),null);
                 String message;
                 switch (op) {
                     case "train" -> {
@@ -158,18 +171,16 @@ final class Trades {
                     }
                     case "start","gather" -> {
                         var site=SITES.stream().filter(s->s.material.equals(type)).findFirst().orElseThrow(IllegalArgumentException::new);
-                        var tool=tool(goods,site.tool);
+                        var task=tasks.get(hero);
+                        var tool=tool(goods,site.tool,op.equals("gather") && task!=null?task.tool:null);
                         if (book.practice.getOrDefault(site.job,0)<10) throw new IllegalArgumentException("Beruf fehlt");
                         var rule=new Market.Offer("site-"+type,1,10000,false,1);
                         var supply=Market.supply(c,rule,hero,now);
                         if (supply.units()<1) throw new IllegalArgumentException("Fundstelle leer");
                         if (op.equals("start")) {
-                            var current=tasks.get(hero);
-                            if (current!=null && current.key.equals(key) && current.site.equals(site)) return "Vorbereitet";
-                            tasks.put(hero,new Task(key,site,tool,now+2000));
-                            return "Vorbereitet";
+                            if (task!=null && task.key.equals(key) && task.site.equals(site)) return new Outcome("Vorbereitet",null);
+                            return new Outcome("Vorbereitet",new Task(key,site,tool,now+2000));
                         }
-                        var task=tasks.get(hero);
                         if (task==null || !task.key.equals(key) || !task.site.equals(site) || !task.tool.equals(tool)
                                 || now<task.ready || now>=task.ready+30000) throw new IllegalArgumentException("Neu vorbereiten");
                         Market.put(c,Market.pool(rule,hero),new Market.Supply(0,now));
@@ -184,11 +195,12 @@ final class Trades {
                 var next=goods.result();
                 save(c,hero,book);
                 ItemActions.apply(c,old,next,order,now,message,repo.events,repo.limits(next,hero.toString()));
-                return message;
+                return new Outcome(message,null);
             });
+            if (result.start()!=null) tasks.put(hero,result.start());
             if (op.equals("gather"))
                 tasks.computeIfPresent(hero,(id,task)->task.key.equals(key) && task.site.material.equals(type)?null:task);
-            return data("message",result);
+            return data("message",result.value());
         } catch (SQLException failure) { throw new IllegalStateException("Ausbildung nicht bestätigt",failure); }
         finally { repo.invalidate(); }
     }

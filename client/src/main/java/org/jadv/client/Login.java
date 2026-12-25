@@ -594,7 +594,8 @@ public final class Login extends Application {
                     game.wizard().setVisible(response.wizard());
                     if (!response.wizard() && wizard!=null) wizard.close();
                     additions.forEach(game::material);
-                    game.terrain(response.play().patch());
+                    if (response.play().base()==0 || response.play().patch()!=null)
+                        game.terrain(response.play().patch());
                     game.update(response.play().frame());
                     if (query != null) {
                         var result = response.play().result();
@@ -665,10 +666,9 @@ public final class Login extends Application {
         pulse.stop();
         connection.close();
         connection = null;
-        password.clear();
-        replacement.clear();
-        form.setDisable(true);
-        status.setText(warning+"Verbindung unterbrochen. Wiederanschluss für bis zu 30 Sekunden …");
+        heading("Wiederanschluss",warning+"Verbindung unterbrochen. Wiederanschluss für bis zu 30 Sekunden …");
+        form.getChildren().add(status);
+        form.setDisable(false);
         deadline.setOnFinished(event -> entry(warning+"Frist abgelaufen. Bitte erneut anmelden."));
         deadline.playFromStart();
         retry(warning);
@@ -694,7 +694,9 @@ public final class Login extends Application {
                         if ("account".equals(reply.operation()) && !reply.token().isEmpty()) {
                             account(reply,false);
                             form.setDisable(false);
-                            status.setText(warning+"Verbindung wiederhergestellt.");
+                            String restored=warning+"Verbindung wiederhergestellt.";
+                            if (game==null) status.setText(restored);
+                            else game.toast(restored);
                         } else entry(warning+"Sitzung beendet. Bitte erneut anmelden.");
                     });
                 } catch (IOException | RuntimeException unavailable) {

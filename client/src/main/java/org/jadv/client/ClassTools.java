@@ -136,7 +136,13 @@ final class ClassTools {
         var path=pending;
         pending=null;
         contents.setDisable(false);
-        if (packet==null || packet.special()==null) { preview.setText("Klasse nicht verfügbar"); return; }
+        if (packet==null || packet.special()==null) {
+            for (var button:java.util.List.of(trial,save,restore,allocate,confirm)) button.setDisable(true);
+            moves.getChildren().clear();
+            exercise.setText("");
+            preview.setText("Klasse nicht verfügbar");
+            return;
+        }
         if (!selected().equals(path) || requested!=attributes.getSelectionModel().getSelectedIndex()) { send(false); return; }
         var body=packet.special();
         if (body.containsFields("message")) {

@@ -154,11 +154,15 @@ public final class Abilities {
      * @param key currency
      * @param cost thousandths
      * @param cooldown real milliseconds
-     * @param now server clock */
+     * @param now server clock
+     * @throws IllegalArgumentException for negative cooldowns or rejected charges
+     * @throws ArithmeticException if the deadline overflows */
     void spend(String scope,String key,int cost,long cooldown,long now) {
+        if (cooldown<0) throw new IllegalArgumentException("Negative Abklingzeit");
+        long deadline=Math.addExact(now,cooldown);
         checkSpend(scope,key,cost,now);
         if (cost!=0) charge(key,cost,now);
-        if (cooldown>0) deadlines.put(scope,now+cooldown);
+        if (cooldown>0) deadlines.put(scope,deadline);
     }
 
     /** @param scope shared timer

@@ -190,7 +190,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Death and rewards
 
-**After death.** Open Kampf to read and accept or decline an offer. Wait for help or choose the local start after ten seconds when unlocked. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability. If the list fails to load, refresh before accepting a new offer.
+**After death.** Open Kampf to read and accept or decline an offer. Wait for help or choose the local start after ten seconds if no applicable combat lock prevents the return. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability. If the list fails to load, refresh before accepting a new offer.
 
 **Loot rights.** Beute gesperrt identifies an enemy already claimed by others. You may help. To earn rewards, contribute effectively during an eligible attempt. Mere presence does not qualify. Death and disconnection retain your contribution.
 
@@ -214,7 +214,7 @@ In the wizard window open Spielinhalte. Enter a lowercase identifier, property, 
 
 In Spielinhalte load Regeln und Abhängigkeiten. Edit the named fields and select Regelpaket prüfen. A message such as class.mage identifies the missing or incompatible weapon. Correct the field before proceeding.
 
-In Spielinhalte choose Testfiguren erproben. For a local copy use Lokale Kopie schreiben. The file is .jadventure/spielinhalt.json in your home directory. Compare it before selecting Vergleich als Entwurf übernehmen. Publication is a separate action.
+In Spielinhalte choose Testfiguren erproben. For a local copy use Lokale Kopie schreiben. The file is .jadventure/spielinhalt.json in your home directory. Choose Lokale Kopie vergleichen before selecting Vergleich als Entwurf übernehmen. Publication is a separate action.
 
 In Spielinhalte check the draft and select Geprüften Entwurf für neue Vorgänge aktivieren. To restore an earlier revision, enter its number, load it as a draft, check it and activate again. Existing quest rewards stay unchanged.
 

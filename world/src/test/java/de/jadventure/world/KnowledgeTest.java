@@ -56,6 +56,9 @@ final class KnowledgeTest {
     /** The wall may be learned, the cell behind it cannot. */
     @Test void cover() {
         var terrain=new ChunkMap(128,4,(x,y)->x==31?'#':x==32?'d':'g');
+        assertEquals(128,terrain.height());
+        assertTrue(terrain.opaque(31,30));
+        assertFalse(terrain.opaque(32,30));
         var map=new Knowledge(Map.of());
         map.observe(terrain,new Point(30.5,30.5),new Sight(100));
         assertEquals('#',map.known(31,30));

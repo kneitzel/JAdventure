@@ -9,6 +9,13 @@ import time
 from test_operator import Operator
 
 
+def replace_once(text, target, replacement):
+    """Refuse a stale load fixture before benchmarking a different scenario."""
+    if text.count(target) != 1:
+        raise ValueError(f'Expected exactly one occurrence of {target!r}')
+    return text.replace(target, replacement)
+
+
 def install(target, linear, roleplay):
     """Compile the deterministic NPC provider only into a temporary copy of the server."""
     shutil.copytree('server/target/quarkus-app', target)
@@ -36,9 +43,9 @@ def install(target, linear, roleplay):
         # Only the disposable test copy includes the meadow meeting point and periodic effects.
         worlds = target / 'Worlds.java'
         text = Path('server/src/main/java/org/jadv/server/Worlds.java').read_text()
-        text = text.replace('boolean smith() { return "drachenwiese".equals(level); }',
+        text = replace_once(text, 'boolean smith() { return "drachenwiese".equals(level); }',
                             'boolean smith() { return original; }')
-        text = text.replace('active.put(hero.id(),area);', """
+        text = replace_once(text, 'active.put(hero.id(),area);', """
         active.put(hero.id(),area);
         var timed=accounts.possessions.effects(hero.id(),clock.millis());
         for (String kind:List.of("heal","group.position"))

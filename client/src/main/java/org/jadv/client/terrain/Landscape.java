@@ -65,10 +65,11 @@ public final class Landscape extends Group {
         getChildren().addAll(ground,new AmbientLight(Color.web("#828a91")),sun);
     }
 
-    /** @param next replacement terrain from the active connection */
+    /** Replace the displayed terrain and invalidate obsolete geometry.
+     * @param next replacement terrain, or null to clear a full snapshot */
     public void accept(Patch next) {
-        if (next.equals(patch)) return;
-        if (patch==null || patch.left()!=next.left() || patch.top()!=next.top()) batches.clear();
+        if (java.util.Objects.equals(next,patch)) return;
+        if (next==null || patch==null || patch.left()!=next.left() || patch.top()!=next.top()) batches.clear();
         else batches.keySet().removeIf(k -> changed(next,k%Patch.SIZE*BLOCK,k/Patch.SIZE*BLOCK));
         patch=next;
         ground.getChildren().setAll(batches.values());

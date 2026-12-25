@@ -231,4 +231,35 @@ final class WarriorTest {
         assertTrue(fighter.links.isEmpty());
         assertTrue(fighter.recipients.isEmpty());
     }
+
+    /** A new body with the same hero ID cannot inherit the original shout. */
+    @Test void detached() {
+        var id=UUID.randomUUID();
+        var victim=UUID.randomUUID();
+        var party=new Party(Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return new ItemStock(Map.of(),Map.of(),Map.of()); }
+            @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+        },"grenzland",map,new Point(84,15.5),new Point(85.5,15.5));
+        party.rolls=new java.util.Random(23);
+        var race=new Race("human","Mensch","",180,43,100,100,"human",true);
+        party.enter(new Hero(id,"Alva","human","warrior"),race,null);
+        party.enter(new Hero(victim,"Berta","human"),race,null);
+        party.train(id,"WARRIOR",15,"Verteidiger",stats);
+        party.abilities(id,unit.book);
+        unit.book.adjust("Wut",20000,0);
+        party.rules(p->false,(a,b)->true,false,(a,b)->{});
+        party.technique(id,UUID.randomUUID(),"Schlachtruf","","",false);
+        var dragon=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        party.command(id,new org.jadv.protocol.Command("once","live",Long.toString(dragon.reference()),0,0));
+        for (int i=0;i<17;i++) party.tick();
+        var caster=party.credits.stream().flatMap(c->java.util.stream.Stream.of(c.source(),c.target()))
+                .filter(b->id.equals(b.hero)).findFirst().orElseThrow();
+        var shout=caster.training.warrior;
+        assertEquals(2,shout.allies.size());
+        party.leave(victim);
+        party.enter(new Hero(victim,"Berta","human"),race,null);
+        party.tick();
+        assertEquals(List.of(caster),shout.allies);
+    }
 }

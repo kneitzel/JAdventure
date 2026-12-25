@@ -98,9 +98,24 @@ public final class Custody {
      * @return verified removable piece */
     private static ItemInstance confirmed(ItemStock stock,UUID hero,String id,Consent consent) {
         var item=require(stock,hero,id);
+        requireLoss(item,consent);
+        return item;
+    }
+
+    /** Check whether a trade owns the reservation.
+     * @param item piece under consideration
+     * @return whether its identity and place are reserved for a trade */
+    static boolean trading(ItemInstance item) {
+        return item.guard()!=null && item.guard().trading;
+    }
+
+    /** Protect an item before an irreversible loss.
+     * @param item owned piece that would be lost
+     * @param consent explicit acknowledgement of the loss
+     * @throws IllegalArgumentException for protected items or insufficient confirmation */
+    static void requireLoss(ItemInstance item,Consent consent) {
         if (stored(item) || protectedItem(item) || consent==null || consent.ordinal()<warning(item).ordinal())
             throw new IllegalArgumentException("Geschützt oder Bestätigung fehlt");
-        return item;
     }
 
     /** @param stock current placement
@@ -141,13 +156,13 @@ public final class Custody {
      * @param deposit true to store
      * @param contact server-checked local access
      * @param combat whether actor is in combat
-     * @param capacity available personal places
+     * @param capacity available personal places from zero to {@link #PLACES}
      * @param limits result carrying limits
      * @return proposed inventory and storage */
     public static ItemStock bank(ItemStock stock,UUID hero,String id,boolean deposit,boolean contact,boolean combat,
                                  int capacity,Packing.Limits limits) {
         var item=require(stock,hero,id);
-        if (!contact || combat || stored(item)==deposit || capacity<0)
+        if (!contact || combat || stored(item)==deposit || capacity<0 || capacity>PLACES)
             throw new IllegalArgumentException("Lager nicht verfügbar");
         if (deposit && stock.pieces().values().stream().filter(i->item.owner().equals(i.owner()) && stored(i)).count()>=capacity)
             throw new IllegalArgumentException("Lager voll");

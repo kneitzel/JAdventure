@@ -70,6 +70,7 @@ final class ChatTest {
             assertEquals(0,received(chat,c));
             assertEquals(0,received(chat,b));
             chat.send(b,data("action","ignore","name","STRASSE"));
+            assertThrows(IllegalArgumentException.class,()->chat.send(b,data("action","typo","name","STRASSE")));
             chat.disconnect(b);
             assertTrue(chat.muted(b,"Straße"));
             chat.forget(b);

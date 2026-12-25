@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 
 import static org.jadv.protocol.Wizard.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,14 +51,31 @@ final class TradesProbe {
             assertFalse(work.tasks.containsKey(id));
             work.respond(id,job("start","ore",id),1000);
         }
+        // A newly acquired tool sorts first but did not start either job.
+        var extra=new java.util.HashMap<UUID,String>();
+        db.transaction(c->{
+            var old=ItemLedger.load(c);
+            var proposed=old.stock();
+            for (var id:List.of(a,b)) {
+                var goods=new Merchandise(proposed,id,CatalogStore.current(c));
+                var original=work.tasks.get(id).tool();
+                String key=new UUID(0,extra.size()+1).toString();
+                extra.put(id,key);
+                goods.add(new de.jadventure.world.ItemInstance(key,"pick",null,null,id.toString(),false).crafted(original.craft()));
+                assertEquals(key,Trades.tool(goods,"pick").id());
+                proposed=goods.result();
+            }
+            ItemLedger.update(c,old,proposed);
+            return null;
+        });
         var signal=new CountDownLatch(1);
         UUID winner;
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new ProbeTasks()) {
             var left=pool.submit(()->mine(signal,work,a));
             var right=pool.submit(()->mine(signal,work,b));
             signal.countDown();
-            boolean first=left.get();
-            assertNotEquals(first,right.get());
+            boolean first=pool.read(left);
+            assertNotEquals(first,pool.read(right));
             winner=first?a:b;
         }
         work.respond(winner,job("gather","ore",winner),3100);
@@ -68,6 +84,7 @@ final class TradesProbe {
         var stock=new Possessions(db).load();
         for (var id:List.of(a,b)) {
             var goods=new Merchandise(stock,id,1);
+            assertEquals(20,goods.pieces.remove(extra.get(id)).craft().durability());
             assertEquals(id.equals(winner)?19:20,Trades.tool(goods,"pick").craft().durability());
             assertEquals(1,goods.pieces.values().stream().filter(p->id.toString().equals(p.owner()) && p.typeId().equals("manual")).count());
             assertEquals(id.equals(winner)?1:0,goods.pieces.values().stream().filter(p->id.toString().equals(p.owner()) && p.typeId().equals("ore")).count());

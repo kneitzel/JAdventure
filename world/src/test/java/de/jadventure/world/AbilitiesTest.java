@@ -118,4 +118,12 @@ final class AbilitiesTest {
         assertFalse(book.save(2,false).pools().containsKey("Kombopunkte"));
         assertFalse(book.save(2,false).pools().containsKey("Energie"));
     }
+
+    /** Invalid deadlines cannot consume resources. */
+    @Test void deadline() {
+        int before=book.amount("Mana");
+        assertThrows(ArithmeticException.class,()->book.spend("cast","Mana",1,2,Long.MAX_VALUE-1));
+        assertThrows(IllegalArgumentException.class,()->book.spend("cast","Mana",1,-1,1));
+        assertEquals(before,book.amount("Mana"));
+    }
 }

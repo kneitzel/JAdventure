@@ -132,7 +132,7 @@ public final class RecoveryCheck {
     private static void invalid(URI uri) throws Exception {
         var received=new CompletableFuture<String>();
         try (var client=HttpClient.newHttpClient()) {
-            var socket=client.newWebSocketBuilder().buildAsync(uri.resolve("/account"),new WebSocket.Listener() {
+            var opening=client.newWebSocketBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).buildAsync(uri.resolve("/account"),new WebSocket.Listener() {
                 /** Bounded message assembled across demand callbacks. */
                 final java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
                 @Override public java.util.concurrent.CompletionStage<?> onBinary(WebSocket ws,ByteBuffer data,boolean last) {
@@ -146,9 +146,15 @@ public final class RecoveryCheck {
                     } catch (Exception failure) { received.completeExceptionally(failure); }
                     return null;
                 }
-            }).join();
+            });
+            WebSocket socket;
+            try { socket=opening.get(5,TimeUnit.SECONDS); }
+            catch (Exception failure) {
+                if (!opening.cancel(true)) opening.thenAccept(WebSocket::abort);
+                throw failure;
+            }
             try {
-                socket.sendBinary(ByteBuffer.wrap(new byte[]{0}),true).join();
+                socket.sendBinary(ByteBuffer.wrap(new byte[]{0}),true).get(5,TimeUnit.SECONDS);
                 verify(received.get(5,TimeUnit.SECONDS).equals("error"),"malformed input");
             } finally { socket.abort(); }
         }

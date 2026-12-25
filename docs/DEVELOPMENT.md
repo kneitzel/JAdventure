@@ -26,6 +26,7 @@ Complete the [rights review](RIGHTS.md) before making changes. After building, r
 16. [Wizard commands](#wizard-commands)
 17. [Editor and terrain](#editor-and-terrain)
 18. [Operational tests](#operational-tests)
+19. [Independent verification](#independent-verification)
 
 ## Build
 <!-- doc: id=package.implementation kind=implementation audience=developer -->
@@ -100,7 +101,7 @@ A* searches eight neighbours on a 0.5 grid and simplifies bends with clear strai
 
 ## Terrain and camera
 <!-- doc: id=terrain.implementation kind=implementation audience=developer -->
-<!-- relates: JADV-08 JADV-09 JADV-12 -->
+<!-- relates: JADV-08 JADV-09 JADV-12 JADV-53 -->
 
 World (x,y) becomes JavaFX (X,0,Z) with X=x and Z=y. Model height points toward negative JavaFX Y. A larger map y appears higher on the screen. `Field.project` and `unproject` share pitch 48°, lens factor 6 and the current zoom (0.5–1.5). Ground clicks intersect height zero. Include projected labels in the hit list. Change both functions together and repeat the pond round trip in [PlayCheck](../client/src/test/java/org/jadv/client/PlayCheck.java).
 
@@ -530,8 +531,10 @@ P64. After packaging, run `python3 -B scripts/check-accounts.py --login-errors`.
 P65. On macOS after packaging run `python3 -B scripts/check-accounts.py --group-failure`. A single client opens the 3D world and waits for a deliberately absent peer. The child must fail on group size, stop JavaFX, then exit with status 1. The script must succeed. It rejects a native report, a different failure or a missing shutdown marker. Compare P34 with both clients. AccountCheck, PlayCheck, PeerCheck and EditorCheck use the same error shutdown path. Exercise ordinary closure with scripts/check-play and scripts/check-editor.
 
 ## Independent verification
+<!-- doc: id=verification.implementation kind=implementation audience=developer -->
+<!-- relates: JADV-44 JADV-65 JADV-132 JADV-133 -->
 
-Build a reviewed source snapshot without developer caches. On an Apple Silicon Mac, select the required Temurin with `bash scripts/install-temurin`, source `.mvn/temurin.sh` and run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify`. Check the image with `python3 scripts/check-macos.py` and `bash scripts/check-no-brew`. Use a fresh profile and synthetic accounts. On Linux with JDK 25 run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify`. Run `bash scripts/check-database` separately on the development Mac for disposable PostgreSQL. Record skipped tests, tool versions and the tested revision. A second physical display needs a separate check.
+Build a reviewed source snapshot without developer caches. On an Apple Silicon Mac, select the required Temurin with `bash scripts/install-temurin`, source `.mvn/temurin.sh` and run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify`. Check the image with `python3 scripts/check-macos.py` and `bash scripts/check-no-brew`. Use a fresh profile and synthetic accounts. On Linux with JDK 25 run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify`. Run `bash scripts/check-database` separately on the development Mac for disposable PostgreSQL. Record skipped tests, tool versions and the tested revision. A second physical display needs a separate check. Verify that both role-playing fixture edits match exactly once. Check role changes by reloading the saved account. Use bounded task groups, request deadlines and a confirmed child exit before removing temporary databases.
 
 ---
 

@@ -60,6 +60,14 @@ final class AccountWebTest {
         database.release();
     }
 
+    /** Bound each local web exchange.
+     * @param path local path
+     * @return request builder with a finite response deadline */
+    private HttpRequest.Builder builder(String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+web.port()+path))
+                .timeout(java.time.Duration.ofSeconds(15));
+    }
+
     /**
      * @param path request path
      * @param body form or null for GET
@@ -68,7 +76,7 @@ final class AccountWebTest {
      * @throws Exception on transport failure
      */
     private String request(String path,String body,int status) throws Exception {
-        var req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+web.port()+path));
+        var req = builder(path);
         if (body != null) req.header("Content-Type","application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString("csrf="+csrf+"&"+body));
         var response = client.send(req.build(),HttpResponse.BodyHandlers.ofString());
@@ -94,7 +102,7 @@ final class AccountWebTest {
         request("/register","login=test&password=password-test",303);
         request("/login","login=root&password=root-test-password",303);
         assertTrue(request("/",null,200).contains("Einmalpasswort"));
-        var cross=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+web.port()+"/logout"))
+        var cross=builder("/logout")
                 .header("Content-Type","application/x-www-form-urlencoded").header("Origin","https://other.invalid")
                 .POST(HttpRequest.BodyPublishers.ofString("csrf="+csrf)).build();
         assertEquals(403,client.send(cross,HttpResponse.BodyHandlers.discarding()).statusCode());
@@ -192,7 +200,7 @@ final class AccountWebTest {
     void boundForm() throws Exception {
         String token=sessions.login("root","root-test-password",true).token();
         String fake=Passwords.token();
-        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+web.port()+"/logout"))
+        var request=builder("/logout")
                 .header("Content-Type","application/x-www-form-urlencoded")
                 .header("Cookie","jadv-session="+token+"; jadv-form="+fake)
                 .POST(HttpRequest.BodyPublishers.ofString("csrf="+fake)).build();

@@ -79,7 +79,7 @@ public final class SpatialIndex<T> {
                 if (bucket==null) continue;
                 bucket.forEach((id,p) -> {
                     double dx=p.x()-centre.x(),dy=p.y()-centre.y();
-                    if (dx*dx+dy*dy<=range*range) result.add(id);
+                    if (Math.hypot(dx,dy)<=range) result.add(id);
                 });
             }
         }

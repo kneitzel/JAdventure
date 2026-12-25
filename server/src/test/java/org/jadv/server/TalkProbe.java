@@ -37,6 +37,8 @@ final class TalkProbe {
         var two=preview(chats,b,npc,"help");
         var result=chats.respond(a,npc,one,200);
         assertEquals(result,new Conversations(db).respond(a,npc,one,210));
+        assertEquals(result,new Conversations(db).respond(a,null,one,211));
+        assertThrows(IllegalArgumentException.class,()->new Conversations(db).respond(b,null,one,211));
         chats.respond(b,npc,two,200);
         assertEquals("smith",db.transaction(c->Quests.open(c,a,Conversations.FARM)).phase());
         assertEquals("mill",db.transaction(c->Quests.open(c,b,Conversations.FARM)).phase());

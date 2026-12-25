@@ -130,6 +130,8 @@ final class GroupTools {
         waiting=false;
         if (result==null || result.special()==null) {
             status.setText(result==null?"Verbindung prüfen.":result.message());
+            offers.getChildren().clear();
+            invitations.clear();
             toast.accept(status.getText());
             chat.append(status.getText());
             field.signal(null,"","");

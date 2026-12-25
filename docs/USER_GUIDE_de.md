@@ -164,7 +164,7 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 **Trefferwert.** Der persönliche Trefferwert berücksichtigt die eigene Abwehr des Ziels. Schilde und Umleitung können den tatsächlichen Verlust noch verändern. Kritische Treffer tragen einen Texthinweis. Ein feuerfester Gegner kann weiterhin körperlichen Schaden erleiden.
 
-**Im Kampf.** Ein Meter um den Übergang ist in beide Richtungen geschützt. Im Kampf und im Nachlauf ist die reguläre Reise gesperrt. Beende den Angriff und warte vor dem Verlassen zehn ruhige Sekunden ab. Bei abgewiesenem Verlassen bleibt die Ansicht geöffnet. Ein Verbindungsabbruch lässt die kämpfende Figur in der Welt.
+**Im Kampf.** Ein Meter um den Übergang ist in beide Richtungen geschützt. Im Kampf und im Nachlauf ist die reguläre Reise gesperrt. Beende den Angriff und warte vor dem Verlassen zehn ruhige Sekunden ab. Bei abgewiesenem Verlassen bleibt die Ansicht geöffnet. Bei einem Verbindungsabbruch bleibt die kämpfende Figur in der Welt. Der Client versucht, die Verbindung wiederherzustellen.
 
 **Gegenwehr.** Ein getroffener Gegner kann sich nähern und zurückschlagen. Andere NPCs in der Nähe können den Angriff bemerken. Wirksame Heilung und Schilde können Aufmerksamkeit auf dich ziehen. Bei Sichtverlust kann die Verfolgung nach einer Frist enden.
 

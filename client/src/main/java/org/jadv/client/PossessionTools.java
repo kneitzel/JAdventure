@@ -107,11 +107,14 @@ final class PossessionTools {
         send(data("action",active?"read":"effects"));
     }
 
-    /** @param input one operation */
-    private void send(Struct input) {
-        if (channel==null || waiting) { toast.accept("Bitte Antwort abwarten."); return; }
+    /** Dispatch at most one inventory request at a time.
+     * @param input one operation
+     * @return whether the channel accepted the operation */
+    private boolean send(Struct input) {
+        if (channel==null || waiting) { toast.accept("Bitte Antwort abwarten."); return false; }
         waiting=true;
         channel.accept(input);
+        return true;
     }
 
     /** @return current confirmed rows */
@@ -154,8 +157,9 @@ final class PossessionTools {
     /** @param item current piece
      * @param action verb
      * @param target optional bag or stack key
-     * @param amount stack quantity */
-    private void act(Struct item,String action,String target,int amount) {
+     * @param amount stack quantity
+     * @return whether the action was sent */
+    private boolean act(Struct item,String action,String target,int amount) {
         String consent="NONE";
         String revision=text(state,"version");
         if (action.equals("drop") || action.equals("destroy")) {
@@ -163,9 +167,9 @@ final class PossessionTools {
             String verb=action.equals("drop")?"auf den Boden legen":"endgültig zerstören";
             var prompt=new Alert(Alert.AlertType.CONFIRMATION,text(item,"name")+" ×"+amount+" "+verb+"?");
             prompt.setHeaderText(consent.equals("VALUABLE")?"Achtung, individuelles Stück!":"Verlust bestätigen");
-            if (prompt.showAndWait().orElse(ButtonType.CANCEL)!=ButtonType.OK) return;
+            if (prompt.showAndWait().orElse(ButtonType.CANCEL)!=ButtonType.OK) return false;
         }
-        send(data("action",action,"id",text(item,"id"),"units",amount,"target",target,
+        return send(data("action",action,"id",text(item,"id"),"units",amount,"target",target,
                 "consent",consent,"version",revision,"request",UUID.randomUUID().toString()));
     }
 
@@ -257,10 +261,11 @@ final class PossessionTools {
                 if (dragging==null) return;
                 String destination=number==0?"":items().stream().filter(i->title.equals(text(i,"bag")))
                         .map(i->text(i,"id")).findFirst().orElse(null);
+                boolean sent=false;
                 if (destination==null) notice.setText("Tasche nicht angelegt.");
-                else if (items().contains(dragging)) act(dragging,"move",destination,1);
+                else if (items().contains(dragging)) sent=act(dragging,"move",destination,1);
                 else notice.setText("Auswahl veraltet.");
-                event.setDropCompleted(destination!=null && items().contains(dragging));
+                event.setDropCompleted(sent);
                 event.consume();
             });
         }

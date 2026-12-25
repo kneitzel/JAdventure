@@ -170,8 +170,7 @@ final class GameWorkspace implements AutoCloseable {
             if (scene==null) continue;
             var window = scene.getWindow();
             if (window==null || !window.isShowing() || !seen.add(window)) continue;
-            if (available.stream().anyMatch(screen -> screen.intersects(window.getX(),window.getY(),
-                    window.getWidth(),24))) continue;
+            if (available.stream().anyMatch(screen -> usable(screen,window.getX(),window.getY(),window.getWidth()))) continue;
             var screen = available.getFirst();
             window.setX(screen.getMinX()+16);
             window.setY(screen.getMinY()+16);
@@ -265,5 +264,16 @@ final class GameWorkspace implements AutoCloseable {
 
     @Override public void close() {
         manager.requestManagerClose();
+    }
+
+    /** Require a reachable drag area on one display.
+     * @param screen usable display area
+     * @param x left edge
+     * @param y title bar top
+     * @param width window width
+     * @return true if at least 96 by 24 pixels of the title strip fit, or its entire narrower width */
+    static boolean usable(Rectangle2D screen,double x,double y,double width) {
+        return width>0 && y>=screen.getMinY() && y+24<=screen.getMaxY()
+                && Math.min(x+width,screen.getMaxX())-Math.max(x,screen.getMinX())>=Math.min(width,96);
     }
 }

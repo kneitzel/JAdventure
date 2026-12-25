@@ -466,7 +466,7 @@ final class Field extends Pane {
 
     /** @param patch replacement from the current socket */
     void terrain(Patch patch) {
-        if (landscape!=null && patch!=null) landscape.accept(patch);
+        if (landscape!=null) landscape.accept(patch);
     }
 
     /**

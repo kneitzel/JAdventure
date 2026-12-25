@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("JADV-105")
 final class MageTest {
     /** Open hall with a wall crossing one proposed blink. */
-    private final ChunkMap map=new ChunkMap(256,20,(x,y)->x==20?'#':'g');
+    private final ChunkMap map=new ChunkMap(256,20,(x,y)->x==20 || this.closed && x==15?'#':'g');
     /** Human mage profile. */
     private final List<Integer> stats=List.of(6,10,8,16,12,8);
     /** Caster. */
@@ -171,5 +171,57 @@ final class MageTest {
         party.technique(id,UUID.randomUUID(),"Geist hält inne","","",false);
         run(580);
         assertTrue(party.view(id).actors().stream().noneMatch(a->a.name().startsWith("Geist · ")));
+    }
+
+    /** Temporary wall between origin and reserved ground target. */
+    private boolean closed;
+
+    /** A newly obstructed field must release its reservation without casting. */
+    @Test void obstructed() {
+        party.technique(id,UUID.randomUUID(),"Flammenfeld","","",false,new Point(16,15));
+        assertEquals(148000,owner.book.available("Mana"));
+        closed=true;
+        map.invalidate();
+        run(60);
+        assertEquals(172000,owner.book.available("Mana"));
+        assertEquals(172000,owner.book.amount("Mana"));
+        assertTrue(party.credits.isEmpty());
+    }
+
+    /** Disengagement clears the previous attempt's burn before its first pulse. */
+    @Test void smithReset() {
+        party.technique(id,UUID.randomUUID(),"Feuerball 1",reference(),"",false);
+        run(30);
+        var hit=party.credits.stream().filter(c->id.equals(c.source().hero)).findFirst().orElseThrow();
+        var smith=(Npc)hit.target();
+        smith.threat.forget(hit.source());
+        run(1);
+        assertEquals(smith.book.maximum("Leben"),smith.book.amount("Leben"));
+        run(39);
+        assertFalse(party.credits.stream().anyMatch(c->id.equals(c.source().hero)));
+    }
+
+    /** Moving the caster behind a distant wall cannot move the field. */
+    @Test void fixedField() {
+        var centre=new Point(16,15);
+        party.technique(id,UUID.randomUUID(),"Flammenfeld","","",true,centre);
+        run(59);
+        party.intervene("teleport",id.toString(),new Point(60,15),"",change->{});
+        party.intervene("relocate","dragon",centre,"",change->{});
+        run(1);
+        assertTrue(party.credits.stream().anyMatch(c->id.equals(c.source().hero)));
+    }
+
+    /** Disengagement also clears temporary control effects. */
+    @Test void smithFrost() {
+        party.train(id,"MAGE",50,"Frostmagier",stats);
+        party.technique(id,UUID.randomUUID(),"Frostpfeil",reference(),"",false);
+        run(30);
+        var hit=party.credits.stream().filter(c->id.equals(c.source().hero)).findFirst().orElseThrow();
+        var smith=(Npc)hit.target();
+        assertTrue(smith.training.has("Eis",party.step()));
+        smith.threat.forget(hit.source());
+        run(1);
+        assertFalse(smith.training.has("Eis",party.step()));
     }
 }

@@ -113,4 +113,13 @@ final class PackingTest {
         var bound=new ItemStock(Map.of(),Map.of(piece.id(),piece),Map.of());
         assertThrows(IllegalArgumentException.class,()->Packing.transfer(bound,piece.id(),owner,other,1,Packing.DEFAULT));
     }
+
+    /** Equal guards do not permit merging reserved quantities. */
+    @Test void trade() {
+        var guard=new Custody.Guard(false,false,true,null);
+        var x=potions(2,"A").guarded(guard);
+        var y=potions(3,"A").guarded(guard);
+        var stock=new ItemStock(Map.of(),Map.of(x.id(),x,y.id(),y),Map.of());
+        assertThrows(IllegalArgumentException.class,()->Packing.merge(stock,"A",x.id(),y.id(),2));
+    }
 }

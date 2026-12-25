@@ -26,6 +26,7 @@ Vor Änderungen die [Rechteprüfung](RIGHTS_de.md) durchführen. Nach dem Bau mi
 16. [Magierbefehle](#magierbefehle)
 17. [Editor und Gelände](#editor-und-gelände)
 18. [Betriebstests](#betriebstests)
+19. [Unabhängige Prüfung](#unabhängige-prüfung)
 
 ## Bauen
 
@@ -495,7 +496,7 @@ P65. Auf macOS nach dem Paketbau `python3 -B scripts/check-accounts.py --group-f
 
 ## Unabhängige Prüfung
 
-Geprüfte Quellen ohne lokale Entwickler-Caches bauen. Auf einem Mac mit Apple Silicon das vorgesehene Temurin mit `bash scripts/install-temurin` bereitstellen, `. .mvn/temurin.sh` und dann `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify` ausführen. Das Image mit `python3 scripts/check-macos.py` und `bash scripts/check-no-brew` prüfen. Ein frisches Profil und synthetische Konten verwenden. Unter Linux mit JDK 25 `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify` ausführen. Eine temporäre PostgreSQL-Instanz separat mit `bash scripts/check-database` auf dem Entwicklungs-Mac prüfen. Ausgelassene Tests, Werkzeugversionen und geprüften Stand vermerken. Ein zweiter physischer Bildschirm erfordert eine eigene Prüfung.
+Geprüfte Quellen ohne lokale Entwickler-Caches bauen. Auf einem Mac mit Apple Silicon das vorgesehene Temurin mit `bash scripts/install-temurin` bereitstellen, `. .mvn/temurin.sh` und dann `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify` ausführen. Das Image mit `python3 scripts/check-macos.py` und `bash scripts/check-no-brew` prüfen. Ein frisches Profil und synthetische Konten verwenden. Unter Linux mit JDK 25 `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify` ausführen. Eine temporäre PostgreSQL-Instanz separat mit `bash scripts/check-database` auf dem Entwicklungs-Mac prüfen. Ausgelassene Tests, Werkzeugversionen und geprüften Stand vermerken. Ein zweiter physischer Bildschirm erfordert eine eigene Prüfung. Für den Rollenspiel-Lastlauf müssen beide Änderungen am Testaufbau genau einmal passen. Rollenänderungen durch Neuladen des gespeicherten Kontos prüfen. Arbeitsgruppen und Anfragen zeitlich begrenzen. Vor dem Löschen temporärer Datenbanken das Ende der Kindprozesse bestätigen.
 
 ---
 

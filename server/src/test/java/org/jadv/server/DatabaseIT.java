@@ -765,6 +765,7 @@ final class DatabaseIT {
         builder.environment().keySet().removeIf(key -> key.equals("JADV_ACCOUNT_LEVEL") || key.startsWith("JADV_DB_"));
         builder.environment().putAll(settings);
         builder.environment().put("JADV_WEB_PORT","0");
+        builder.environment().put("JADV_WEB_HOST","127.0.0.1");
         Process process = builder.start();
         try {
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);

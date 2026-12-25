@@ -100,6 +100,8 @@ final class Chat {
         String target=text(request,"name").strip();
         if (target.length()>64) throw new IllegalArgumentException("Name zu lang.");
         if (!text(request,"action").equals("chat")) {
+            if (!Set.of("ignore","unignore").contains(text(request,"action")))
+                throw new IllegalArgumentException("Unbekannte Chataktion");
             if (target.isBlank()) throw new IllegalArgumentException("Name fehlt.");
             var list=ignored.get(id);
             String key=Heroes.nameKey(target);

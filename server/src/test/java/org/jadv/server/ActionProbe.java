@@ -69,6 +69,16 @@ final class ActionProbe {
         assertEquals(receipt, restarted.prior(order));
         assertEquals(2, restarted.revision(hero));
         assertEquals(wearing, restarted.load());
+        var rival=new Possessions(db);
+        var latest=rival.load();
+        assertTrue(rival.commit(latest,null,null));
+        assertThrows(IllegalStateException.class,()->restarted.delete(account.id(),hero,original));
+        assertTrue(restarted.commit(restarted.reconcile(wearing),null,null));
+        var competitor=new Possessions(db);
+        assertTrue(competitor.commit(competitor.load(),null,null));
+        var intervention=new de.jadventure.world.Intervention("removeItem",id,null,null,"","",original);
+        assertThrows(IllegalStateException.class,()->restarted.intervene(account.id(),1,intervention));
+        restarted.reconcile(wearing);
         restarted.delete(account.id(), hero, original);
         assertNull(restarted.prior(order));
     }

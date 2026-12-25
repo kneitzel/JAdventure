@@ -25,6 +25,7 @@ final class SpatialIndexTest {
         index.put(1,edge);
         index.put(2,edge);
         index.put(3,new Point(29,28));
+        assertTrue(index.within(new Point(1e200,1e200),1e200).isEmpty());
         assertEquals(Set.of(1,2),Set.copyOf(index.within(edge,0)));
         assertEquals(3,index.within(edge,5).size());
         index.put(1,new Point(4095.5,4095));
@@ -63,6 +64,11 @@ final class SpatialIndexTest {
         var terrain=new Editions(map);
         for (int x:new int[]{0,31,32,31,95,4095}) for (int y:new int[]{31,32,33,4095})
             assertEquals(map.opaque(x,y),terrain.opaque(x,y));
+        assertEquals(4096,map.height());
+        assertFalse(terrain.opaque(32,31));
+        assertTrue(terrain.opaque(32,32));
+        assertFalse(terrain.opaque(32,33));
+        assertThrows(IndexOutOfBoundsException.class,()->terrain.opaque(32,map.height()));
         assertTrue(terrain.opaque(31,1));
         wall.set(0);
         map.invalidate();

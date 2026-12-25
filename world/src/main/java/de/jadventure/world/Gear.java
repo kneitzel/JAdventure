@@ -93,7 +93,7 @@ public final class Gear {
      * @return checked instance */
     private static ItemInstance require(ItemStock stock,String owner,String id) {
         var item=stock.pieces().get(id);
-        if (owner==null || item==null || Custody.stored(item) || !owner.equals(item.owner())) throw new IllegalArgumentException("Stück fehlt");
+        if (owner==null || item==null || Custody.trading(item) || Custody.stored(item) || !owner.equals(item.owner())) throw new IllegalArgumentException("Stück fehlt");
         return item;
     }
 
@@ -190,10 +190,12 @@ public final class Gear {
                 throw new IllegalArgumentException("Platz oder Kampfstatus unzulässig");
             occupied.values().removeIf(item.id()::equals);
         }
-        // An occupied bag containing items cannot be a displacement candidate.
+        // Keep filled bags and reserved equipment in their slots.
         var fixed=new HashSet<String>();
-        for (var item:stock.pieces().values()) if (inside(item) && !selected.containsKey(item.id()))
-            fixed.add(item.place());
+        for (var item:stock.pieces().values()) {
+            if (inside(item) && !selected.containsKey(item.id())) fixed.add(item.place());
+            if (item.equipped() && Custody.trading(item)) fixed.add(item.id());
+        }
         selected.replaceAll((id,choices)->choices.stream().filter(s->s.stream()
                 .noneMatch(slot->fixed.contains(occupied.get(slot)))).toList());
         var best=new Plan((layout,displaced)->{
