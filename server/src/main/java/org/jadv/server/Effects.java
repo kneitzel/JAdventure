@@ -127,7 +127,8 @@ final class Effects {
      * @param id application
      * @param reason specific termination */
     record Ended(UUID target,UUID id,End reason) implements GameEvents.Signal {}
-    /** @param id application
+    /** Track activation and the pending pulse independently of refreshes.
+     * @param id application
      * @param rule immutable version
      * @param caster original actor
      * @param source concrete source

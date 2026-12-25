@@ -15,7 +15,8 @@ final class DeliveryProbe {
     /** Test functions. */
     private DeliveryProbe() {}
 
-    /** @param key request ID
+    /** Build a request for the daily quest.
+     * @param key request ID
      * @param run personal identity
      * @param mode operation
      * @return request */
@@ -23,7 +24,8 @@ final class DeliveryProbe {
         return data("story",DAILY,"key",key.toString(),"mode",mode,"run",run.toString());
     }
 
-    /** @param db server
+    /** Check repeated handovers, deadlines and settlement races.
+     * @param db server
      * @param pair verified characters
      * @throws Exception on storage failure */
     static void run(Database db,QuestProbe pair) throws Exception {
@@ -89,7 +91,8 @@ final class DeliveryProbe {
         respond(a,hero,request(next,next,"daily"),DAY+62000);
     }
 
-    /** @param db disposable store
+    /** Exercise banked items and personal locks across quest completion.
+     * @param db disposable store
      * @throws Exception on storage failure */
     static void storage(Database db) throws Exception {
         var a=new Accounts(db);

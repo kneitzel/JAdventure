@@ -22,11 +22,13 @@ final class Delivery {
     /** No state outside the ledger. */
     private Delivery() {}
 
-    /** @param at event instant
+    /** Find the next UTC midnight for a daily attempt.
+     * @param at event instant
      * @return exclusive UTC deadline */
     static long midnight(long at) { return Math.multiplyExact(Math.addExact(Math.floorDiv(at,DAY),1),DAY); }
 
-    /** @param type mandatory material
+    /** Bind a protected item to its owner and quest attempt.
+     * @param type mandatory material
      * @param run personal origin
      * @param edition current material release
      * @return new piece */
@@ -35,14 +37,16 @@ final class Delivery {
                 new Packing.Lot(edition,1,"run/"+run.id())).guarded(new Custody.Guard(false,true,false,null));
     }
 
-    /** @param c decision transaction
+    /** Reserve the letter for personal collection.
+     * @param c decision transaction
      * @param chosen confirmed story
      * @throws SQLException on conflicting identity */
     static void letter(Connection c,Run chosen) throws SQLException {
         Rewards.reserve(c,chosen.hero(),new Rewards.Claim(piece("letter",chosen,CatalogStore.current(c)),0));
     }
 
-    /** @param story requested definition
+    /** Check the speaker required for this particular village action.
+     * @param story requested definition
      * @param mode requested action
      * @param farmer whether the farmer is available
      * @param smith whether the smith is available
@@ -57,7 +61,8 @@ final class Delivery {
         return farmer && Set.of(DAILY,Adventure.WATCH,Adventure.HOME).contains(story);
     }
 
-    /** @param service server
+    /** Settle a request once and return the recorded response on replay.
+     * @param service server
      * @param hero verified owner
      * @param request private command
      * @param now effective time
@@ -106,7 +111,8 @@ final class Delivery {
         finally { service.possessions.invalidate(); }
     }
 
-    /** @param c active transaction
+    /** Fail the expired attempt and remove its quest protection.
+     * @param c active transaction
      * @param run expired attempt
      * @param goods retained pieces become disposable
      * @throws SQLException on write failure */
@@ -115,7 +121,8 @@ final class Delivery {
         release(run,goods);
     }
 
-    /** @param run finished attempt
+    /** Release obsolete quest guards without removing independent locks.
+     * @param run finished attempt
      * @param goods release even surplus banked pieces from older attempts */
     private static void release(Run run,Merchandise goods) {
         if (!run.definition().id().equals(DAILY)) return;
@@ -129,7 +136,8 @@ final class Delivery {
         });
     }
 
-    /** @param c owning transaction
+    /** Apply collection, visits or a handover to the active quest.
+     * @param c owning transaction
      * @param goods inventory proposal
      * @param run original objective
      * @param mode verified interaction
@@ -171,7 +179,8 @@ final class Delivery {
         return "Abgegeben · "+units;
     }
 
-    /** @param c settlement transaction
+    /** Issue the selected reward in the transaction that finishes the quest.
+     * @param c settlement transaction
      * @param run earned entitlement
      * @param mode selected award
      * @param now server time

@@ -3120,7 +3120,8 @@ public final class Party {
             return null;
         }
 
-        /** @return current weapon definition with instance binding */
+        /** Read the effective main hand again before advancing the swing.
+         * @return current weapon definition with instance binding */
         Actions.Weapon weapon() {
             return Actions.melee(stock==null?null:hand(this,"main"));
         }
