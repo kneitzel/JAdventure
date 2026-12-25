@@ -35,7 +35,7 @@ final class Justice {
 
     /** @param c event transaction
      * @param report positive identified evidence
-     * @return existing or created identity, null for unverified acts
+     * @return existing or created identity, null for unverified acts or a permanently removed offender
      * @throws SQLException on write failure */
     static UUID report(Connection c,Party.Offence report) throws SQLException {
         if (!report.effective() || report.authorized() || report.witnesses()<1 || report.actor()==null
@@ -44,7 +44,8 @@ final class Justice {
                 .getBytes(StandardCharsets.UTF_8));
         try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
             lock.setObject(1,report.actor());
-            try (var row=lock.executeQuery()) { if (!row.next()) throw new IllegalArgumentException("Figur fehlt"); }
+            // The incident may outlive its owner after a failed write. SQL errors still abort the retry.
+            try (var row=lock.executeQuery()) { if (!row.next()) return null; }
         }
         try (var find=c.prepareStatement("SELECT id FROM game_world.incident WHERE id=?")) {
             find.setObject(1,id);

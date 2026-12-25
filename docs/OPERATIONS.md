@@ -386,7 +386,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-121 · Daily deliveries.** Schema 32 indexes deadlines and registers letter and acorn types. Preserve claims, original run identifiers and inventory receipts on restore. Check delivery time before resolving a missed deadline.
 
-**JADV-122 · Local restitution.** Schema 33 stores incident and reparation. Restore their original UTC deadlines. Expiry removes only the temporary restriction. Confirm the remaining reputation before investigating a continued service refusal. Only a witnessed attack consumes the incident for this actor and attempt. Earlier healing or unseen damage cannot prevent identification. A visible challenge counts even without injury. A living witness can identify the attacker after a lethal first hit.
+**JADV-122 · Local restitution.** Schema 33 stores incident and reparation. Restore their original UTC deadlines. Expiry removes only the temporary restriction. Confirm the remaining reputation before investigating a continued service refusal. Only a witnessed attack consumes the incident for this actor and attempt. Earlier healing or unseen damage cannot prevent identification. A visible challenge counts even without injury. A living witness can identify the attacker after a lethal first hit. Personal reports require identity even when appearance suffices for combat. Retry storage failures. Skip a queued report only once the database confirms its owner is gone.
 
 **JADV-123 · Private journal.** When a command fails inspect contact, deadline, carried origin and balance. Reopen personal chapters before resubmitting. Removing a pin has no effect on a run.
 

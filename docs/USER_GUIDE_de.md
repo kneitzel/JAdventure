@@ -160,7 +160,7 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 ### Aktionen und Kampf
 
-Eine wirksame Provokation kann deiner Gruppe das erste Beuterecht sichern. Wer den Schmied vor Zeugen wirksam provoziert, kann auch ohne Schaden bestraft werden. Beim Doppelschlag zählt der Schadensbereich jeder Waffe. Wer einen Angreifer heilt und danach selbst den Schmied angreift, muss mit der Verfolgung der eigenen Tat rechnen.
+Eine wirksame Provokation kann deiner Gruppe das erste Beuterecht sichern. Wer den Schmied vor Zeugen wirksam provoziert, kann auch ohne Schaden bestraft werden. Ein Zeuge muss dich für eine persönliche Meldung identifizieren können. Beim Doppelschlag zählt der Schadensbereich jeder Waffe. Wer einen Angreifer heilt und danach selbst den Schmied angreift, muss mit der Verfolgung der eigenen Tat rechnen.
 
 Halte die Waffe in der Haupthand instand. Der Streitkolben des Paladins reicht 1,5 Meter weit. Ist er defekt, gelten beim normalen Schlag Reichweite und Schaden der bloßen Hand. Ein stärkerer Heileffekt lässt bereits fällige Heilimpulse bestehen. Repariere für den **Doppelschlag** beide Waffen. Beim Pfadwechsel erlischt die **Waldläufermarke**. Wenn der Priester außer Sicht gerät, bleib in der Gruppe und im **Heilkreis** mit freier Linie zur Mitte, um weiter Heilung zu erhalten.
 

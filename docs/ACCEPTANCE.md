@@ -652,7 +652,7 @@ JADV-121, A-91. Run scripts/check-database --stories. Hand over two acorns, repe
 
 ### P118 Local restitution
 
-JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attack with two witnesses, reject an unidentified event, settle one incident with a daily deed, then race payment against expiry on a second case. In ContributionTest.witnessedChallenge and witnessedFatalHit verify a single report for a taunt followed by damage and a report from the farmer on a lethal first hit.
+JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attack with two witnesses, reject an unidentified event, settle one incident with a daily deed, then race payment against expiry on a second case. In ContributionTest.witnessedChallenge and witnessedFatalHit verify a single report for a taunt followed by damage and a report from the farmer on a lethal first hit. In ContributionTest.appearanceOnly approach until one witness recognises the attacker. In SessionsTest.deletedOffender interrupt a report, delete its owner and verify delivery of the next one.
 
 ### P119 Private journal
 

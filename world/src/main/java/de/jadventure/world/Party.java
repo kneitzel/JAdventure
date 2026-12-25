@@ -147,7 +147,8 @@ public final class Party {
         if (npc!=smith) return;
         int seen=0;
         for (var witness:residents) if (witness.alive() && !(witness instanceof Spells.Spirit)
-                && (witness==smith || identifies(witness,smith)) && identifies(witness,offender)) seen++;
+                && (witness==smith || appearance(witness,smith))
+                && detail(witness,offender)==Sight.Detail.IDENTITY) seen++;
         if (history.reportAttack(id,seen))
             offences.addLast(new Offence(id,"smith","attack",history.identity(),clock.millis(),seen,true,false));
     }
@@ -1374,17 +1375,24 @@ public final class Party {
      * @param other combat participant
      * @return own line of sight without inspecting a hidden actor's current public label */
     private boolean sees(Npc observer,Body other) {
-        return policy.allows(observer,other) && identifies(observer,other);
+        return policy.allows(observer,other) && appearance(observer,other);
+    }
+
+    /** Compare visible shapes independently of permission to attack.
+     * @param observer observing resident
+     * @param other subject at the scene
+     * @return whether the observer can distinguish the subject's appearance */
+    private boolean appearance(Npc observer,Body other) {
+        return detail(observer,other).ordinal()>=Sight.Detail.APPEARANCE.ordinal();
     }
 
     /** Check visual identification even when the victim has just died.
      * @param observer living witness
      * @param other subject at the scene
-     * @return whether the witness can distinguish the subject's appearance */
-    private boolean identifies(Npc observer,Body other) {
+     * @return exact detail available for combat or personal identification */
+    private Sight.Detail detail(Npc observer,Body other) {
         var size=other instanceof Walker w?apparent(w,observer.position):other==patrol?Perception.DRAGON:GUARD;
-        return observer.vision.detail(geometry,observer.position,other.position,
-                size,false).ordinal()>=Sight.Detail.APPEARANCE.ordinal();
+        return observer.vision.detail(geometry,observer.position,other.position,size,false);
     }
 
     /** @param credit confirmed support or damage */

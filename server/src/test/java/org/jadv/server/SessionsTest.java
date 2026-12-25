@@ -644,6 +644,40 @@ final class SessionsTest {
         assertEquals(101L,(long)db.transaction(c->Rewards.money(c,hero.id(),0)));
     }
 
+    /** A failed write is retried, but deletion cannot block later incidents.
+     * @throws Exception if the simulated storage fault cannot be installed */
+    @Test @Tag("JADV-122") void deletedOffender() throws Exception {
+        var sessions=setup();
+        try {
+            var token=sessions.login("player","user-test-password",false).token();
+            var owner=sessions.current(token,false).id();
+            var world=sessions.worlds.load("drachenwiese").party();
+            var race=fixture.heroes.races().stream().filter(r->r.id().equals("human")).findFirst().orElseThrow();
+            for (var label:java.util.List.of("Robin","Mira")) {
+                var hero=fixture.heroes.create(owner,label,"human","warrior");
+                var id=hero.id();
+                world.enter(hero,race,new de.jadventure.world.Party.Location("drachenwiese",new org.jadv.protocol.Point(16.2,15)));
+                world.train(id,"WARRIOR",50,"",java.util.List.of(12,7,13,7,11,10));
+                var book=new de.jadventure.world.Abilities(13,7,11,12);
+                book.physical(true);
+                world.abilities(id,book);
+                var smith=world.view(id).actors().stream().filter(a->a.name().equals(org.jadv.protocol.Game.SMITH)).findFirst().orElseThrow();
+                world.technique(id,java.util.UUID.randomUUID(),"Provokation",Long.toString(smith.reference()),"",false);
+                world.detach(id);
+                if (label.equals("Robin")) {
+                    LostReply.rejectRead(db,"SELECT id FROM game_world.hero WHERE id=? FOR UPDATE");
+                    assertThrows(IllegalStateException.class,sessions.worlds::finish);
+                    assertEquals(id,world.offence().actor());
+                    world.delete(owner,id);
+                } else {
+                    sessions.worlds.finish();
+                    assertNull(world.offence());
+                    assertEquals(1,(int)db.transaction(c->Justice.active(c,id,time).size()));
+                }
+            }
+        } finally { db.release(); }
+    }
+
     /** Failed career loading must leave no actor in either world index.
      * @throws Exception if the simulated failure cannot be installed */
     @Test @Tag("JADV-48") @Tag("JADV-103") void admissionFailure() throws Exception {

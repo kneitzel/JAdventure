@@ -176,7 +176,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Actions and combat
 
-A successful taunt can secure the first claim for your group. Provoking the smith in view of a witness can incur a penalty without doing damage. With Doppelschlag each weapon uses its own damage range. Healing an attacker does not excuse a later attack on the smith.
+A successful taunt can secure the first claim for your group. Provoking the smith in view of a witness can incur a penalty without doing damage. A witness must identify you to report you personally. With Doppelschlag each weapon uses its own damage range. Healing an attacker does not excuse a later attack on the smith.
 
 Keep your main weapon in repair. A paladin’s mace reaches 1.5 metres. When it breaks, a normal swing uses unarmed reach and damage. A stronger healing effect leaves earlier healing pulses intact. For **Doppelschlag**, repair both weapons. Changing your path removes **Waldläufermarke**. When the priest moves out of sight, stay in the group and inside the **Heilkreis** with a clear path to its centre to keep receiving healing.
 

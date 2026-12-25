@@ -122,6 +122,27 @@ final class ContributionTest {
         assertEquals(1,world.offence().witnesses());
     }
 
+    /** Appearance permits combat observation but cannot identify an offender.
+     * @throws ReflectiveOperationException if the fixture changes */
+    @Test @Tag("JADV-56") @Tag("JADV-122") void appearanceOnly() throws ReflectiveOperationException {
+        var id=enter(false);
+        var actor=(Body)((Map<?,?>)fixture("walkers")).get(id);
+        var smith=(Npc)fixture("smith");
+        var farmer=(Npc)fixture("farmer");
+        actor.position=actor.before=new Point(4,15);
+        assertTrue(world.detects(smith,id));
+        assertTrue(world.detects(farmer,id));
+        hit(actor,smith,5);
+        world.tick();
+        assertNull(world.offence());
+        actor.position=actor.before=new Point(7,15);
+        hit(actor,smith,5);
+        world.tick();
+        assertNotNull(world.offence());
+        assertEquals(id,world.offence().actor());
+        assertEquals(1,world.offence().witnesses());
+    }
+
     /** A healer's first witnessed attack is independent of previous support.
      * @throws ReflectiveOperationException if the fixture changes */
     @Test @Tag("JADV-122") void witnessedAfterSupport() throws ReflectiveOperationException {

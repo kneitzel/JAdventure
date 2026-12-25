@@ -652,7 +652,7 @@ JADV-121, A-91. scripts/check-database --stories ausführen. Zwei Eicheln abgebe
 
 ### P118 Örtliche Wiedergutmachung
 
-JADV-122, A-92. scripts/check-database --stories ausführen. Erkannten Angriff mit zwei Zeugen wiederholen, unerkannte Tat ablehnen, einen Vorfall durch Tagesabschluss ausgleichen und bei einem zweiten Zahlung und Fristablauf gleichzeitig prüfen. In ContributionTest.witnessedChallenge und witnessedFatalHit eine einzelne Meldung bei Provokation mit Folgeschaden und eine Meldung des Bauern beim tödlichen Ersttreffer prüfen.
+JADV-122, A-92. scripts/check-database --stories ausführen. Erkannten Angriff mit zwei Zeugen wiederholen, unerkannte Tat ablehnen, einen Vorfall durch Tagesabschluss ausgleichen und bei einem zweiten Zahlung und Fristablauf gleichzeitig prüfen. In ContributionTest.witnessedChallenge und witnessedFatalHit eine einzelne Meldung bei Provokation mit Folgeschaden und eine Meldung des Bauern beim tödlichen Ersttreffer prüfen. In ContributionTest.appearanceOnly annähern, bis ein Zeuge den Täter erkennt. In SessionsTest.deletedOffender die Speicherung unterbrechen, die Figur löschen und die nächste Meldung prüfen.
 
 ### P119 Persönliches Questbuch
 
