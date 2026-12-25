@@ -37,6 +37,23 @@ class Isolation(unittest.TestCase):
             self.assertTrue(folder.is_dir())
             folder.rmdir()
 
+    def test_nested_interrupted_shutdown(self):
+        for outer in (None, Mock()):
+            if outer is not None:
+                outer.poll.return_value = None
+                outer.terminate.side_effect = OSError('still running')
+            child = Mock()
+            child.poll.return_value = None
+            child.wait.side_effect = KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt) as failure, disposable_profile() as profile:
+                try:
+                    stop_all(child)
+                finally:
+                    stop_all(outer, terminal=-1)
+            self.assertTrue(profile.is_dir())
+            profile.rmdir()
+            self.assertEqual(1 if outer is None else 2, len(failure.exception.__notes__))
+
     def test_layout_deadline(self):
         from test_processes import bounded
         with unittest.mock.patch('subprocess.Popen') as start:

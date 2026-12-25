@@ -16,6 +16,7 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
     """Stop each child even if a sibling cannot be reaped. Always release the terminal."""
     # An outer finally may close the terminal after a separate child cleanup failed.
     previous = sys.exception()
+    nested = _uncertain.get() and isinstance(previous, (KeyboardInterrupt, SystemExit))
     interrupted = None
     errors = []
     try:
@@ -44,12 +45,15 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
             except OSError as failure:
                 if interrupted is not None:
                     interrupted.add_note(f'Terminal cleanup failed: {failure}')
-                elif not errors:
+                elif not errors and not nested:
                     if isinstance(previous, ShutdownError):
                         raise ShutdownError('Incomplete nested shutdown', [previous, failure]) from previous
                     raise
                 errors.append(failure)
-    if errors:
+    if nested:
+        for error in errors:
+            previous.add_note(f'Nested cleanup failed: {error}')
+    elif errors:
         raise ShutdownError('Incomplete test process shutdown', errors)
 
 
