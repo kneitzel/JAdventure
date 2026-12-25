@@ -1,9 +1,13 @@
 JAdventure 0.1-SNAPSHOT / macOS arm64 / private review
 
 Keep the accompanying sources directory beside the server and client.
-The original third-party sources corresponding to the 105 server libraries
-belong in sources/libraries/ in the companion directory. The accompanying
-sources/libraries.tsv maps each binary to its primary source and digest.
+The companion directory sources/libraries/ contains 110 library source archives.
+The primary inventory sources/libraries.tsv maps 106 distinct binaries to
+their sources and digests. It covers the 105 server libraries plus NeitzelLib
+fx 1.0.13 for the desktop. Of the 10 desktop entries, five are shared with
+the server and four linked JavaFX inputs are checked separately.
+Add the four OnGres source archives listed below for the embedded driver
+code. These supplement the 106 primary archives and are part of the 110.
 Extract a source JAR as a ZIP file. Original source headers and license
 terms remain in force. No account or network is needed for these copies.
 

@@ -143,6 +143,15 @@ final class AttributesTest {
         assertDoesNotThrow(()->new Attributes(definitions));
     }
 
+    /** Integral definition limits apply even with no modifiers. */
+    @Test void definitionBounds() {
+        var stats=new Attributes(Map.of("x",new Definition(integer(5),0,1L,2L,Set.of(),null),
+                "y",new Definition(integer(0),0,1L,2L,Set.of(),null)));
+        assertEquals(integer(2),stats.get("x"));
+        assertEquals(integer(1),stats.get("y"));
+        assertThrows(IllegalArgumentException.class,()->new Definition(integer(5),0,3L,2L,Set.of(),null));
+    }
+
     /** Fractional constraints apply to the representable result. */
     @Test void integerBounds() {
         var stats=graph(1);

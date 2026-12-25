@@ -41,6 +41,8 @@ final class ClientStateCheck {
         var group=new GroupTools(workspace,field,notice->{});
         var journal=new JournalTools(workspace);
         var loot=new LootTools(workspace);
+        var notices=new ArrayList<String>();
+        var fight=new FightTools(workspace,field,notices::add);
         var skills=new SkillTools(workspace,field);
         var trade=new TradeTools(workspace);
         var checks=new BookingChecks();
@@ -71,14 +73,10 @@ final class ClientStateCheck {
                 throw new AssertionError("unconfirmed journal");
             workspace.show(new DockableId("loot"));
             scene.getRoot().applyCss();
-            var reward=(Label)scene.lookup("#rewardStatus");
-            var item=data("name","Erz","key","1");
-            for (boolean more:List.of(true,false)) {
-                loot.answer(response(data("items",List.of(item),"history",List.of(),"balance","0","level","1","minimum",0,"more",more)));
-                if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("lost continuation notice");
-            }
-            loot.answer(response(data("items",List.of(),"history",List.of(),"balance","0","level","1","minimum",0)));
-            if (reward.getText().contains("Weitere Beute")) throw new AssertionError("stale continuation notice");
+            loot(loot,scene);
+            workspace.show(new DockableId("battle"));
+            scene.getRoot().applyCss();
+            revival(fight,scene,notices);
             workspace.show(new DockableId("skills"));
             scene.getRoot().applyCss();
             skills(skills,scene);
@@ -96,12 +94,89 @@ final class ClientStateCheck {
         } finally {
             group.stop();
             loot.stop();
+            fight.stop();
             skills.stop();
             workshop.stop();
             trade.stop();
             field.stop();
             workspace.close();
             stage.close();
+        }
+    }
+
+    /** JADV-102. A queued collection must not change the meaning of the outstanding read.
+     * @param loot personal loot tool
+     * @param scene temporary scene */
+    private static void loot(LootTools loot,Scene scene) {
+        var requests=new ArrayList<Struct>();
+        loot.channel=requests::add;
+        var reward=(Label)scene.lookup("#rewardStatus");
+        var all=(Button)scene.lookup("#collectAll");
+        var selection=(javafx.scene.control.ListView<?>)scene.lookup("#rewardItems");
+        var first=data("name","Erz","key",UUID.randomUUID().toString());
+        var second=data("name","Holz","key",UUID.randomUUID().toString());
+        var items=List.of(first,second);
+        var partial=claims(items,true);
+        all.fire();
+        if (!text(requests.getLast(),"item").equals("all")) throw new AssertionError("missing bulk collection");
+        loot.answer(partial);
+        if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("missing continuation notice");
+        loot.poll();
+        selection.getSelectionModel().selectFirst();
+        ((Button)scene.lookup("#collectSelected")).fire();
+        if (!loot.queued() || !text(requests.getLast(),"action").equals("loot")) throw new AssertionError("missing loot poll");
+        loot.answer(claims(items,false));
+        if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("lost continuation during poll");
+        var request=requests.getLast();
+        if (loot.queued() || !text(request,"action").equals("collect") || !text(request,"item").equals(text(first,"key")))
+            throw new AssertionError("missing individual collection");
+        loot.answer(claims(List.of(second),false));
+        if (reward.getText().contains("Weitere Beute")) throw new AssertionError("stale notice after collection");
+        all.fire();
+        loot.answer(claims(List.of(data("name","Stein","key",UUID.randomUUID().toString())),true));
+        if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("missing second continuation notice");
+        loot.poll();
+        loot.answer(claims(List.of(),false));
+        if (reward.getText().contains("Weitere Beute")) throw new AssertionError("stale notice after empty list");
+    }
+
+    /** @param items current visible claims
+     * @param more continuation flag of this reply
+     * @return personal loot view */
+    private static AccountPacket claims(List<Struct> items,boolean more) {
+        return response(data("items",items,"history",List.of(),"balance","0","level","1","minimum",0,"more",more));
+    }
+
+    /** JADV-98. Recheck a queued choice against the exact offer.
+     * @param fight private combat tool
+     * @param scene temporary scene
+     * @param notices captured player feedback */
+    private static void revival(FightTools fight,Scene scene,List<String> notices) {
+        var requests=new ArrayList<Struct>();
+        fight.channel=requests::add;
+        var original=response(data("status","","reference","","target","","lines",List.of(),
+                "offers",List.of(data("key","old","label","Hilfe"))));
+        var replacement=response(data("status","","reference","","target","","lines",List.of(),
+                "offers",List.of(data("key","new","label","Hilfe"))));
+        fight.answer(original);
+        for (String action:List.of("revive","decline")) for (var reply:java.util.Arrays.asList(replacement,null,original)) {
+            fight.poll();
+            String label=action.equals("revive")?"Annehmen":"Ablehnen";
+            var button=scene.lookup("#battleOffers").lookupAll(".button").stream()
+                    .filter(n->n instanceof Button b && b.getText().equals(label)).map(Button.class::cast).findFirst().orElseThrow();
+            button.fire();
+            if (!fight.queued() || requests.size()!=1 || !text(requests.getFirst(),"action").equals("battle"))
+                throw new AssertionError("revival sent before refresh");
+            fight.answer(reply);
+            if (fight.queued()) throw new AssertionError("revival still queued");
+            if (reply==original) {
+                if (!notices.isEmpty() || requests.size()!=2 || !text(requests.getLast(),"choice").equals("old")
+                        || !text(requests.getLast(),"action").equals(action)) throw new AssertionError("confirmed revival");
+            } else if (requests.size()!=1 || notices.size()!=1 || !notices.getFirst().contains("nicht gesendet"))
+                throw new AssertionError("lost revival choice");
+            fight.answer(original);
+            requests.clear();
+            notices.clear();
         }
     }
 

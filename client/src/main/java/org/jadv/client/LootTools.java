@@ -34,18 +34,19 @@ final class LootTools {
     private List<Struct> shown=List.of();
     /** Avoid feedback on server refresh. */
     private boolean updating;
-    /** Current request in flight. */
-    private boolean waiting;
+    /** Action awaiting a reply, independent of later queued requests. */
+    private String inFlight;
     /** Ordered explicit mutations waiting for an earlier reply. */
     private final java.util.ArrayDeque<Struct> queued=new java.util.ArrayDeque<>();
-    /** Automatic collection runs only on a fresh timer read. */
-    private boolean polling;
     /** Retain the continuation notice through background refreshes. */
     private boolean more;
     /** Poll visible windows only. */
-    private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->{
-        if (status.getScene()!=null && !waiting) send(data("action","loot"));
-    }));
+    private final Timeline timer=new Timeline(new KeyFrame(Duration.seconds(1),e->poll()));
+
+    /** Refresh an attached window when no earlier action is outstanding. */
+    void poll() {
+        if (status.getScene()!=null && inFlight==null) send(data("action","loot"));
+    }
 
     /** @param workspace per-character docking */
     LootTools(GameWorkspace workspace) {
@@ -61,6 +62,7 @@ final class LootTools {
         items.setPrefHeight(145);
         history.setPrefHeight(125);
         var take=new Button("Auswahl nehmen");
+        take.setId("collectSelected");
         take.setOnAction(e->{
             int i=items.getSelectionModel().getSelectedIndex();
             if (i>=0 && i<shown.size()) collect(text(shown.get(i),"key"));
@@ -81,26 +83,28 @@ final class LootTools {
     /** @param request private intent */
     private void send(Struct request) {
         if (channel==null) return;
-        if (waiting) {
+        if (inFlight!=null) {
             if (queued.size()<32) queued.addLast(request);
             else status.setText("Warteschlange voll. Bitte erneut versuchen.");
             return;
         }
-        polling=text(request,"action").equals("loot");
-        waiting=true;
+        inFlight=text(request,"action");
         channel.accept(request);
     }
 
     /** @param reply personal state or unavailable */
     void answer(AccountPacket reply) {
-        waiting=false;
+        var action=inFlight;
+        inFlight=null;
         if (reply==null || reply.special()==null) {
             status.setText("Abholung nicht bestätigt. Platz und Verbindung prüfen.");
             automatic.setSelected(false);
         } else {
             var body=reply.special();
             var entries=rows(body,"items");
-            more=!entries.isEmpty() && (more || body.containsFields("more") && body.getFieldsOrThrow("more").getBoolValue());
+            if (entries.isEmpty()) more=false;
+            else if ("collect".equals(action))
+                more=body.containsFields("more") && body.getFieldsOrThrow("more").getBoolValue();
             status.setText(text(body,"balance")+" Kupfer · "+text(body,"level")
                     +(more?" · Weitere Beute wartet. Erneut abholen.":""));
             if (queued.isEmpty()) {
@@ -113,7 +117,7 @@ final class LootTools {
                 items.getItems().setAll(shown.stream().map(row->text(row,"name")).toList());
             }
             history.getItems().setAll(rows(body,"history").stream().map(row->text(row,"line")).toList());
-            if (polling && !automatic.isDisabled() && status.getScene()!=null && automatic.isSelected() && !shown.isEmpty() && queued.isEmpty()) collect("all");
+            if ("loot".equals(action) && !automatic.isDisabled() && status.getScene()!=null && automatic.isSelected() && !shown.isEmpty() && queued.isEmpty()) collect("all");
         }
         if (!queued.isEmpty()) send(queued.removeFirst());
     }

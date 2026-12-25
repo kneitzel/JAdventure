@@ -556,7 +556,7 @@ JADV-97, A-67. Run the packaged account check with two profiles. Observe the blo
 
 ### P94 Death and recovery
 
-JADV-98, A-68. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent. SettlementTest.choices excludes the start point after ten seconds when only the combat clock is still active.
+JADV-98, A-68. Run the packaged offline check in P64. Queue a choice during a refresh. A replacement offer or a failed refresh must produce a notice and no submission. An unchanged offer must receive exactly one submission. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent. SettlementTest.choices excludes the start point after ten seconds when only the combat clock is still active.
 
 ### P95 Contribution and eligibility
 
@@ -572,7 +572,7 @@ JADV-101, A-71. Run LootTest, CraftTest and GearTest. Verify 1040 gold marks for
 
 ### P98 Victory and collection
 
-JADV-102, A-72. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
+JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
 
 ### P99 Choosing a class
 

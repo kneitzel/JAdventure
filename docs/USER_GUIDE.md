@@ -202,11 +202,11 @@ After ten seconds you still need to leave combat before returning to the start. 
 
 Death and disconnection preserve an earned share. Permanently deleting the character before settlement forfeits it. For the daily quest, stored acorns count towards the three allowed. Withdraw them before handing them in.
 
-**After death.** Open Kampf to read and accept or decline an offer. Wait for help or choose the local start after ten seconds if no applicable combat lock prevents the return. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability. If the list fails to load, refresh before accepting a new offer. If a victory notice is missing after an interruption, check **Beute** and your balance.
+**After death.** Open Kampf to read and accept or decline an offer. If the offer disappears or cannot be checked during a refresh, a message confirms that your choice was not sent. Review any new offer separately. Wait for help or choose the local start after ten seconds if no applicable combat lock prevents the return. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability. If the list fails to load, refresh before accepting a new offer. If a victory notice is missing after an interruption, check **Beute** and your balance.
 
 **Loot rights.** Beute gesperrt identifies an enemy already claimed by others. You may help. To earn rewards, contribute effectively during an eligible attempt. Mere presence does not qualify. Death and disconnection retain your contribution.
 
-**Beute.** Open Beute to check your minimum grade, purse, claims and last rewards. Choose Keine Ausrüstung to decline equipment only. A change affects future decisions. Select one item or choose Alles nehmen for up to ten claims at once. Repeat if more remain. Enable automatic collection and keep the tool open, docked or floating. It can run in a background tab while attached to a scene and no other collection request is pending. Check the deadline in UTC. The final day carries a warning.
+**Beute.** Open Beute to check your minimum grade, purse, claims and last rewards. Choose Keine Ausrüstung to decline equipment only. A change affects future decisions. Select one item or choose Alles nehmen for up to ten claims at once. Repeat if more remain. The reminder survives automatic refreshes until you collect again or the list is empty. Check the list after collecting a single item. Enable automatic collection and keep the tool open, docked or floating. It can run in a background tab while attached to a scene and no other collection request is pending. Check the deadline in UTC. The final day carries a warning.
 
 ### Smith and trading
 

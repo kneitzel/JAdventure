@@ -486,6 +486,7 @@ final class SessionsTest {
             return "confirmed";
         });
         assertEquals("confirmed",result);
+        assertFalse(fault.failClose,"The confirmed write must consume the injected close failure");
         db.transaction(c->{
             try (var query=c.createStatement();var rows=query.executeQuery("SELECT n FROM game_world.sample")) {
                 assertTrue(rows.next());

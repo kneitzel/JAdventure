@@ -22,6 +22,8 @@ import static org.jadv.protocol.Wizard.*;
 final class FightTools {
     /** Current map. */
     private final Field field;
+    /** Feedback that survives combat status refreshes. */
+    private final Consumer<String> toast;
     /** Personal display. */
     private final Label status=new Label();
     /** May only refer to the current grant. */
@@ -59,9 +61,12 @@ final class FightTools {
     private String detail="";
 
     /** @param workspace profile
-     * @param field observation view */
-    FightTools(GameWorkspace workspace,Field field) {
+     * @param field observation view
+     * @param toast transient feedback */
+    FightTools(GameWorkspace workspace,Field field,Consumer<String> toast) {
         this.field=field;
+        this.toast=toast;
+        offers.setId("battleOffers");
         status.setId("battleStatus");
         status.setWrapText(true);
         target.setId("battleTarget");
@@ -84,7 +89,7 @@ final class FightTools {
     }
 
     /** Fetch only when the relevant window is attached. */
-    private void poll() {
+    void poll() {
         if (waiting || channel==null || status.getScene()==null && lines.getScene()==null) return;
         waiting=true;
         channel.accept(data("action","battle","reference",reference()));
@@ -114,6 +119,7 @@ final class FightTools {
             shown=java.util.List.of();
             offers.getChildren().clear();
             status.setText("Kampfstatus nicht verfügbar");
+            if (choice!=null) toast.accept("Angebot nicht überprüfbar. Auswahl nicht gesendet.");
             target.setText("");
             return;
         }
@@ -133,8 +139,10 @@ final class FightTools {
                 offers.getChildren().addAll(terms,new javafx.scene.layout.HBox(4,accept,reject));
             }
         }
-        if (choice!=null && next.stream().anyMatch(o->text(o,"key").equals(choice.key())))
-            choose(choice.action(),choice.key());
+        if (choice!=null) {
+            if (next.stream().anyMatch(o->text(o,"key").equals(choice.key()))) choose(choice.action(),choice.key());
+            else toast.accept("Angebot nicht mehr verfügbar. Auswahl nicht gesendet.");
+        }
         detail=text(body,"reference");
         target.setText(detail.equals(reference())?text(body,"target"):"");
         for (var entry:rows(body,"lines")) {
