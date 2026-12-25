@@ -111,7 +111,7 @@ With a database server, open the printed Web address. Choose **Neues Konto erste
 <!-- doc: id=login.task kind=task audience=user -->
 <!-- relates: JADV-37 JADV-38 JADV-40 JADV-42 JADV-46 JADV-47 JADV-48 JADV-49 JADV-50 JADV-51 JADV-52 JADV-53 JADV-54 JADV-55 JADV-56 JADV-57 JADV-58 JADV-68 JADV-69 JADV-76 JADV-77 JADV-78 JADV-79 JADV-80 JADV-81 JADV-82 JADV-83 JADV-85 JADV-86 JADV-87 JADV-88 JADV-89 JADV-90 JADV-91 JADV-94 JADV-95 JADV-96 JADV-97 JADV-98 JADV-99 JADV-102 JADV-103 JADV-104 JADV-105 JADV-106 JADV-107 JADV-108 JADV-111 JADV-112 JADV-113 JADV-115 JADV-119 JADV-123 JADV-124 JADV-125 JADV-126 JADV-127 JADV-128 JADV-129 -->
 
-If loading fails, try entering again. Retry a waiting takeover before the original offer expires. The automatic reconnect interval stays at 30 seconds.
+If loading fails, try entering again. Retry a waiting takeover before the original offer expires. The automatic reconnect interval stays at 30 seconds. Movement stops on disconnect even during a pending revival.
 
 Start the application directly while the database server is running. Select or type the game address, such as `ws://127.0.0.1:8787`. Enter a private login and password. **Neues Konto erstellen** registers the account if permitted. Enter the password again and select **Anmelden**. Replace temporary credentials under **Passwort ändern**. Use **Abmelden** to return. Open **Spielfiguren** to see your list. The meadow launchers still open local profiles.
 
@@ -176,7 +176,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Actions and combat
 
-A successful taunt can secure the first claim for your group. With Doppelschlag each weapon uses its own damage range. Healing an attacker does not excuse a later attack on the smith.
+A successful taunt can secure the first claim for your group. Provoking the smith in view of a witness can incur a penalty without doing damage. With Doppelschlag each weapon uses its own damage range. Healing an attacker does not excuse a later attack on the smith.
 
 Keep your main weapon in repair. A paladin’s mace reaches 1.5 metres. When it breaks, a normal swing uses unarmed reach and damage. A stronger healing effect leaves earlier healing pulses intact. For **Doppelschlag**, repair both weapons. Changing your path removes **Waldläufermarke**. When the priest moves out of sight, stay in the group and inside the **Heilkreis** with a clear path to its centre to keep receiving healing.
 

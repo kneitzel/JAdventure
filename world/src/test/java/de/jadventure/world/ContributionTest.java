@@ -93,6 +93,35 @@ final class ContributionTest {
         }
     }
 
+    /** A successful challenge is an attack even before any injury.
+     * @throws ReflectiveOperationException if the fixture changes */
+    @Test @Tag("JADV-122") void witnessedChallenge() throws ReflectiveOperationException {
+        var id=enter(false);
+        var smith=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+        assertThrows(IllegalArgumentException.class,()->world.technique(id,UUID.randomUUID(),"Provokation","0","",false));
+        assertNull(world.offence());
+        world.technique(id,UUID.randomUUID(),"Provokation",Long.toString(smith.reference()),"",false);
+        assertNotNull(world.offence());
+        assertEquals(id,world.offence().actor());
+        world.reported();
+        hit((Body)((Map<?,?>)fixture("walkers")).get(id),(Body)fixture("smith"),5);
+        world.tick();
+        assertNull(world.offence());
+    }
+
+    /** The nearby farmer can identify the attacker even when the victim dies.
+     * @throws ReflectiveOperationException if the fixture changes */
+    @Test @Tag("JADV-122") void witnessedFatalHit() throws ReflectiveOperationException {
+        var id=enter(false);
+        var smith=(Body)fixture("smith");
+        hit((Body)((Map<?,?>)fixture("walkers")).get(id),smith,100000);
+        world.tick();
+        assertFalse(smith.alive());
+        assertNotNull(world.offence());
+        assertEquals(id,world.offence().actor());
+        assertEquals(1,world.offence().witnesses());
+    }
+
     /** A healer's first witnessed attack is independent of previous support.
      * @throws ReflectiveOperationException if the fixture changes */
     @Test @Tag("JADV-122") void witnessedAfterSupport() throws ReflectiveOperationException {

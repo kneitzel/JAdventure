@@ -117,18 +117,8 @@ public final class Party {
     private void participation() {
         for (var credit:credits) if (credit.amount()>0 && credit.kind().equals("damage")
                 && credit.target() instanceof Npc npc && (npc==patrol || npc==smith)) {
-            var id=credit.source().responsible().hero;
-            if (id!=null) {
-                var history=trial(npc);
-                if (npc==smith) {
-                    var offender=credit.source().responsible();
-                    int seen=0;
-                    for (var witness:residents) if (witness.alive() && !(witness instanceof Spells.Spirit)
-                            && (witness==smith || sees(witness,smith)) && sees(witness,offender)) seen++;
-                    if (history.reportAttack(id,seen)) offences.addLast(new Offence(id,"smith","attack",history.identity(),clock.millis(),seen,true,false));
-                }
-                history.credit(ticks,id,team.apply(id),"damage",credit.amount(),true);
-            }
+            var offender=credit.source().responsible();
+            if (offender.hero!=null) hostile(npc,offender,"damage",credit.amount());
         }
         for (var credit:credits) if (credit.amount()>0 && !credit.kind().equals("damage")) {
             UUID actor=credit.source().responsible().hero;
@@ -143,6 +133,23 @@ public final class Party {
         }
         practiceCredits();
         for (var w:walkers.values()) if (!w.alive()) attempts.values().forEach(p->p.death(w.hero));
+    }
+
+    /** Credit a confirmed attack and identify its owner independently of combat target eligibility.
+     * @param npc attacked resident
+     * @param offender responsible character
+     * @param kind successful hostile action
+     * @param amount effective contribution */
+    private void hostile(Npc npc,Body offender,String kind,long amount) {
+        var history=trial(npc);
+        var id=offender.hero;
+        history.credit(ticks,id,team.apply(id),kind,amount,true);
+        if (npc!=smith) return;
+        int seen=0;
+        for (var witness:residents) if (witness.alive() && !(witness instanceof Spells.Spirit)
+                && (witness==smith || identifies(witness,smith)) && identifies(witness,offender)) seen++;
+        if (history.reportAttack(id,seen))
+            offences.addLast(new Offence(id,"smith","attack",history.identity(),clock.millis(),seen,true,false));
     }
 
     /** Publish only after the encounter decision has had a chance to reset the attempt. */
@@ -826,10 +833,12 @@ public final class Party {
 
     /** @param id disconnected or transferred character */
     public void stop(UUID id) {
-        walkers.get(id).spells.cancel();
-        abilities(id).cancel();
-        walkers.get(id).actions.cancel();
-        walkers.get(id).stop();
+        // A pending revival in this instance must never delay local cancellation.
+        var walker=walkers.get(id);
+        walker.spells.cancel();
+        walker.book.cancel();
+        walker.actions.cancel();
+        walker.stop();
     }
 
     /** @param actor current visitor
@@ -1365,8 +1374,16 @@ public final class Party {
      * @param other combat participant
      * @return own line of sight without inspecting a hidden actor's current public label */
     private boolean sees(Npc observer,Body other) {
+        return policy.allows(observer,other) && identifies(observer,other);
+    }
+
+    /** Check visual identification even when the victim has just died.
+     * @param observer living witness
+     * @param other subject at the scene
+     * @return whether the witness can distinguish the subject's appearance */
+    private boolean identifies(Npc observer,Body other) {
         var size=other instanceof Walker w?apparent(w,observer.position):other==patrol?Perception.DRAGON:GUARD;
-        return policy.allows(observer,other) && observer.vision.detail(geometry,observer.position,other.position,
+        return observer.vision.detail(geometry,observer.position,other.position,
                 size,false).ordinal()>=Sight.Detail.APPEARANCE.ordinal();
     }
 
@@ -2919,7 +2936,7 @@ public final class Party {
         engage(enemy,actor);
         alerted.add(enemy);
         if (enemy==patrol || enemy==smith)
-            trial(enemy).credit(ticks,actor.hero,team.apply(actor.hero),"taunt",1,true);
+            hostile(enemy,actor,"taunt",1);
     }
 
     /** @param w warrior

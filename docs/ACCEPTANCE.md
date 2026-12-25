@@ -230,7 +230,7 @@ JADV-37–39, A-18. Run P12. The two simultaneous creators must produce one admi
 
 ### P14 Sessions
 
-JADV-40. Run `./mvnw -pl server -am test`. In SessionsTest expect a single winning takeover, resume at 29,999 ms, release at 30,000 ms and immediate revocation on logout or suspension. Callbacks stand in for characters. Run SessionsTest.admissionFailure, handoffFailure and mandatoryTakeover. Reject one career or roster read, then retry with the original session. Verify a single actor and the mandatory password form.
+JADV-40. Run `./mvnw -pl server -am test`. In SessionsTest expect a single winning takeover, resume at 29,999 ms, release at 30,000 ms and immediate revocation on logout or suspension. Callbacks stand in for characters. Run SessionsTest.admissionFailure, handoffFailure and mandatoryTakeover. Reject one career or roster read, then retry with the original session. Verify a single actor and the mandatory password form. In SessionsTest.handoffDeadline, fail each read after 29 seconds and reject a retry at 30 seconds. In PriestTest.lostAcknowledgement, stop a second player before recovery and check the position afterwards.
 
 ### P15 Browser
 
@@ -652,7 +652,7 @@ JADV-121, A-91. Run scripts/check-database --stories. Hand over two acorns, repe
 
 ### P118 Local restitution
 
-JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attack with two witnesses, reject an unidentified event, settle one incident with a daily deed, then race payment against expiry on a second case.
+JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attack with two witnesses, reject an unidentified event, settle one incident with a daily deed, then race payment against expiry on a second case. In ContributionTest.witnessedChallenge and witnessedFatalHit verify a single report for a taunt followed by damage and a report from the farmer on a lethal first hit.
 
 ### P119 Private journal
 

@@ -244,6 +244,8 @@ final class PriestTest {
         var b=party.choices(fourth).getFirst().id();
         var receipt=new java.util.concurrent.atomic.AtomicReference<UUID>();
         var offline=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var origin=party.point(first);
+        party.follow(first,new Point(81,15.5),0);
         assertThrows(IllegalStateException.class,()->party.revive(victim,a,(p,state)->{
             receipt.set(state.revival().accepted());
             throw new IllegalStateException("ack");
@@ -252,8 +254,11 @@ final class PriestTest {
             return a.equals(receipt.get());
         }));
         assertThrows(IllegalStateException.class,()->party.revive(fourth,b,(p,s)->fail()));
+        assertDoesNotThrow(()->party.stop(first));
         offline.set(false);
         assertFalse(party.revive(victim,a,(p,s)->fail()));
+        run(3);
+        assertEquals(origin,party.point(first));
         assertTrue(party.living(victim));
         assertTrue(party.choices(fourth).isEmpty());
         assertThrows(IllegalArgumentException.class,()->party.revive(fourth,b,(p,s)->fail()));

@@ -158,7 +158,7 @@ public final class Login extends Application {
         stage.show();
     }
 
-    /**
+    /** Replace the form heading, clear both passwords and set the status.
      * @param title form purpose
      * @param message initial status
      */
@@ -169,7 +169,7 @@ public final class Login extends Application {
         status.setText(message);
     }
 
-    /**
+    /** Bind a form button to one server operation and optionally make it the default.
      * @param id stable control key
      * @param label visible action
      * @param op protocol operation
@@ -207,7 +207,7 @@ public final class Login extends Application {
         action("accountCancel","Abbrechen","logout",false);
     }
 
-    /**
+    /** Enter an already selected character or show account actions subject to mandatory password change.
      * @param reply current server account
      * @param changed whether a password change just succeeded
      */
@@ -229,7 +229,7 @@ public final class Login extends Application {
         watch();
     }
 
-    /**
+    /** Add a button that invokes a local action on this form.
      * @param key control name
      * @param label visible caption
      * @param work action on the current form
@@ -242,7 +242,7 @@ public final class Login extends Application {
         form.getChildren().add(button);
     }
 
-    /**
+    /** Disable the form for one request and discard late roster responses after a screen change.
      * @param op character operation, never automatically repeated
      * @param request public fields
      */
@@ -496,7 +496,8 @@ public final class Login extends Application {
         poll(expected,new Materials());
     }
 
-    /**
+    /** Poll only for the owning view generation. A due receipt precedes queued commands and travel.
+     * On waiting, poll again without replaying the rejected command. On resync, recover the session.
      * @param expected current game generation, invalidated on exit or transport loss
      * @param materials only the current ordinary view's surfaces
      */
@@ -740,7 +741,7 @@ public final class Login extends Application {
         });
     }
 
-    /**
+    /** Route the reply to its form, retaining the takeover offer while waiting.
      * @param op original action
      * @param reply correlated server response
      */
@@ -796,7 +797,8 @@ public final class Login extends Application {
         disconnect();
     }
 
-    /** @param entries untrusted server history
+    /** Filter invalid and repeated addresses before displaying the history.
+     * @param entries untrusted server history
      * @return the first ten distinct validated addresses in visit order */
     static List<String> recent(List<String> entries) {
         var addresses=new java.util.LinkedHashSet<String>();

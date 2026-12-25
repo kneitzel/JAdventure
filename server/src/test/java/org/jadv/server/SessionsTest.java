@@ -21,6 +21,8 @@ final class SessionsTest {
     private long time;
     /** Store for observing independent checkpoints. */
     private Database db;
+    /** Repository owner shared with the sessions under test. */
+    private Accounts fixture;
     /** Test directory. */
     @TempDir Path temp;
 
@@ -34,6 +36,7 @@ final class SessionsTest {
         db = new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",temp.resolve("test").toString()));
         db.initialize();
         var accounts = new Accounts(db);
+        fixture=accounts;
         accounts.create("root","root-test-password",false,true,false);
         accounts.create("player","user-test-password",false,false,true);
         return new Sessions(accounts,new Clock() {
@@ -653,6 +656,7 @@ final class SessionsTest {
             LostReply.rejectRead(db,"SELECT learned FROM game_world.career");
             assertThrows(IllegalStateException.class,()->sessions.roster(token,"enter",enter));
             assertFalse(party.present(hero.id()));
+            assertFalse(fixture.possessions.strengths.containsKey(hero.id()));
             assertFalse(sessions.worlds.locations().containsKey(hero.id()));
             assertEquals(hero.id(),sessions.roster(token,"enter",enter).selected());
             assertEquals(1,party.population());
@@ -689,6 +693,30 @@ final class SessionsTest {
                 assertNotEquals(token,reply.token());
                 token=reply.token();
             }
+        } finally { db.release(); }
+    }
+
+    /** Failed reads in the last second cannot extend either deadline.
+     * @throws Exception if the simulated failure cannot be installed */
+    @Test @Tag("JADV-42") void handoffDeadline() throws Exception {
+        var sessions=setup();
+        try {
+            var token=sessions.login("player","user-test-password",false).token();
+            var hero=sessions.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("mage")).heroes().getFirst();
+            sessions.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()));
+            var offer=sessions.login("player","user-test-password",false).token();
+            time=29000;
+            LostReply.rejectRead(db,"SELECT h.id,h.name,h.race_id");
+            assertThrows(IllegalStateException.class,()->sessions.take(offer));
+            time=30000;
+            assertThrows(SecurityException.class,()->sessions.take(offer));
+            assertEquals(hero.id(),sessions.active(token).selected());
+            sessions.lost(token);
+            time=59000;
+            LostReply.rejectRead(db,"SELECT h.id,h.name,h.race_id");
+            assertThrows(IllegalStateException.class,()->sessions.resume(token));
+            time=60000;
+            assertThrows(SecurityException.class,()->sessions.resume(token));
         } finally { db.release(); }
     }
 

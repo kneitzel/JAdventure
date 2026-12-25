@@ -230,7 +230,7 @@ JADV-37–39, A-18. P12 durchführen. Die zwei gleichzeitigen Initialisierungen 
 
 ### P14 Sitzungen
 
-JADV-40. `./mvnw -pl server -am test` ausführen. SessionsTest erwartet genau einen Übernahmegewinner, Wiederaufnahme bei 29.999 ms, Freigabe bei 30.000 ms und sofortigen Entzug bei Abmeldung oder Sperre. Rückrufe vertreten die Spielfiguren. SessionsTest.admissionFailure, handoffFailure und mandatoryTakeover ausführen. Einen Ausbildungs- oder Figurenabruf unterbrechen und mit der ursprünglichen Sitzung wiederholen. Eine einzige Figur und das Pflichtformular zum Passwortwechsel prüfen.
+JADV-40. `./mvnw -pl server -am test` ausführen. SessionsTest erwartet genau einen Übernahmegewinner, Wiederaufnahme bei 29.999 ms, Freigabe bei 30.000 ms und sofortigen Entzug bei Abmeldung oder Sperre. Rückrufe vertreten die Spielfiguren. SessionsTest.admissionFailure, handoffFailure und mandatoryTakeover ausführen. Einen Ausbildungs- oder Figurenabruf unterbrechen und mit der ursprünglichen Sitzung wiederholen. Eine einzige Figur und das Pflichtformular zum Passwortwechsel prüfen. In SessionsTest.handoffDeadline jeden Leseversuch nach 29 Sekunden abbrechen und die Wiederholung bei 30 Sekunden ablehnen. In PriestTest.lostAcknowledgement eine zweite Figur vor der Klärung stoppen und die Position danach prüfen.
 
 ### P15 Browser
 
@@ -652,7 +652,7 @@ JADV-121, A-91. scripts/check-database --stories ausführen. Zwei Eicheln abgebe
 
 ### P118 Örtliche Wiedergutmachung
 
-JADV-122, A-92. scripts/check-database --stories ausführen. Erkannten Angriff mit zwei Zeugen wiederholen, unerkannte Tat ablehnen, einen Vorfall durch Tagesabschluss ausgleichen und bei einem zweiten Zahlung und Fristablauf gleichzeitig prüfen.
+JADV-122, A-92. scripts/check-database --stories ausführen. Erkannten Angriff mit zwei Zeugen wiederholen, unerkannte Tat ablehnen, einen Vorfall durch Tagesabschluss ausgleichen und bei einem zweiten Zahlung und Fristablauf gleichzeitig prüfen. In ContributionTest.witnessedChallenge und witnessedFatalHit eine einzelne Meldung bei Provokation mit Folgeschaden und eine Meldung des Bauern beim tödlichen Ersttreffer prüfen.
 
 ### P119 Persönliches Questbuch
 
