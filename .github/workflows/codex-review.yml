@@ -60,7 +60,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      candidates: ${{ steps.review.outputs.candidates }}
+      batches: ${{ steps.review.outputs.batches }}
+      candidate_count: ${{ steps.review.outputs.candidate_count }}
+      candidates_0: ${{ steps.review.outputs.candidates_0 }}
+      candidates_1: ${{ steps.review.outputs.candidates_1 }}
+      candidates_2: ${{ steps.review.outputs.candidates_2 }}
+      candidates_3: ${{ steps.review.outputs.candidates_3 }}
     permissions:
       contents: read
       pull-requests: write
@@ -84,9 +89,15 @@ jobs:
 
   resolve:
     needs: publish
-    if: needs.publish.outputs.candidates != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: needs.publish.outputs.candidate_count != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        start: ${{ fromJSON(needs.publish.outputs.batches) }}
+    # Include room for an hourly reset while holding the serial slot.
+    timeout-minutes: 150
     permissions:
       # GitHub requires this for resolveReviewThread. Only run trusted base code.
       contents: write
@@ -100,5 +111,10 @@ jobs:
       - name: Recheck threads and resolve confirmed fixes
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATES: ${{ needs.publish.outputs.candidates }}
+          BATCH_START: ${{ matrix.start }}
+          CANDIDATE_COUNT: ${{ needs.publish.outputs.candidate_count }}
+          CANDIDATES_0: ${{ needs.publish.outputs.candidates_0 }}
+          CANDIDATES_1: ${{ needs.publish.outputs.candidates_1 }}
+          CANDIDATES_2: ${{ needs.publish.outputs.candidates_2 }}
+          CANDIDATES_3: ${{ needs.publish.outputs.candidates_3 }}
         run: python3 -I .github/codex/review.py resolve
