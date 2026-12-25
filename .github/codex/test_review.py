@@ -261,6 +261,45 @@ class ScopeTest(unittest.TestCase):
         files = plan.read_diff(self.root, base, head, old)
         self.assertEqual(plan.locations(files[0]), {("LEFT", 4), ("RIGHT", 4)})
 
+    def test_renamed_by_target(self):
+        def contents(first, last):
+            return first + "\n" + "stable\n"*30 + last + "\n"
+        self.commit({"old": contents("original", "before")})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"old": contents("feature", "before")})
+        self.git("switch", "-q", "main")
+        self.git("mv", "old", "new")
+        base = self.commit({"new": contents("original", "upstream")})
+        self.git("switch", "-q", "-c", "updated")
+        same = self.commit({"new": contents("feature", "upstream")})
+        self.assertEqual(plan.read_diff(self.root, base, same, old), [])
+        head = self.commit({"new": contents("edited", "upstream")})
+        files = plan.read_diff(self.root, base, head, old)
+        self.assertEqual(plan.locations(files[0]), {("LEFT", 1), ("RIGHT", 1)})
+
+    def test_delete_or_restore_replaced_line(self):
+        self.commit({"shared": "start\nguard();\nuse();\n"})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"feature": "ready\n"})
+        deleted = self.commit({"shared": "start\nuse();\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"shared": "start\nstrongerGuard();\nuse();\n"})
+        self.git("switch", "-q", "-c", "updated")
+        restored = self.commit({"feature": "ready\n"})
+        new = self.commit({"shared": "start\nuse();\n"})
+        for previous, head, side in [(old, new, "LEFT"), (deleted, restored, "RIGHT")]:
+            files = plan.read_diff(self.root, base, head, previous)
+            self.assertEqual([plan.locations(f) for f in files], [{(side, 2)}])
+
+    def test_large_target_context(self):
+        data = "s" * (plan.LIMIT + 1)
+        file = dict(filename="mixed", status="M", binary=False, additions=2, deletions=1,
+                    patch=f"@@ -1 +1,2 @@\n-{data}\n+{data}\n+edited\n",
+                    context_only=[("LEFT", 1), ("RIGHT", 1)])
+        parts = [json.loads(p)["changes"][0] for p in plan.requests([file], {}, "")]
+        self.assertEqual([plan.locations(p) for p in parts], [{("RIGHT", 2)}])
+        self.assertFalse(parts[0].get("context_only"))
+
     def test_checkpoint_history(self):
         def summary(sha):
             return dict(commit_id=sha, user={"login":"github-actions[bot]"}, state="COMMENTED",

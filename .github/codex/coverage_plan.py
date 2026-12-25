@@ -181,19 +181,30 @@ def exclude_upstream(directory, base, previous, head, files):
         original = file.get("previous_filename", name)
         if original not in old and name not in new:
             continue
-        if file["status"] == "M" and name in upstream and file["patch"]:
-            file = topic_hunks(directory, base, name, before, previous, after, head, file)
+        moved = original != name and original in upstream and name in upstream
+        if moved:
+            status = git(directory, "diff", "--name-status", "-z", "--find-renames",
+                         before, after, "--", ":(literal)" + original, ":(literal)" + name)
+            moved = status.startswith(b"R") and status.decode().split("\0")[1:] == [original, name, ""]
+        if moved and not file["patch"] and not file["binary"]:
+            continue
+        if (moved or file["status"] in ("M", "A", "D") and name in upstream) and file["patch"]:
+            file = topic_hunks(directory, base, before, previous, after, head, file)
             if not file["patch"]:
                 continue
         result.append(file)
     return result
 
 
-def topic_hunks(directory, base, path, before, previous, after, head, file):
+def topic_hunks(directory, base, before, previous, after, head, file):
     """Match separate edits against the old and new PR sides in their own coordinates."""
-    def hunks(left, right):
+    old_path = file.get("previous_filename", file["filename"])
+    new_path = file["filename"]
+
+    def hunks(left, right, *paths):
         data = git(directory, f"--attr-source={base}", "diff", "--no-ext-diff", "--no-textconv",
-                   "--no-renames", "--unified=0", left, right, "--", ":(literal)" + path).decode()
+                   "--find-renames", "--unified=0", left, right, "--",
+                   *(":(literal)" + p for p in dict.fromkeys(paths))).decode()
         return ["@@ " + h for h in re.split(r"^@@ ", data, flags=re.M)[1:]]
 
     def bounds(hunk, side):
@@ -203,29 +214,38 @@ def topic_hunks(directory, base, path, before, previous, after, head, file):
         first = start - int(length > 0)
         return first, first + length
 
-    upstream = hunks(before, after)
+    upstream = hunks(before, after, old_path, new_path)
 
-    def inherited(original, snapshot, side):
+    def inherited(original, snapshot, side, path):
         """Map target-only lines to the reviewed tree, excluding lines edited by the PR."""
         positions = iter(i for h in upstream for i in range(*bounds(h, side)))
         pos = next(positions, None)
         shift = 0
-        for edit in hunks(original, snapshot):
+        for edit in hunks(original, snapshot, path):
             first, end = bounds(edit, 1)
             while pos is not None and pos < first:
-                yield pos + shift + 1
+                yield pos, pos + shift + 1
                 pos = next(positions, None)
             while pos is not None and pos < end:
                 pos = next(positions, None)
             start, stop = bounds(edit, 3)
             shift += (stop-start) - (end-first)
         while pos is not None:
-            yield pos + shift + 1
+            yield pos, pos + shift + 1
             pos = next(positions, None)
 
-    left = set(inherited(before, previous, 1))
-    right = set(inherited(after, head, 3))
-    edits = hunks(previous, head)
+    old = dict(inherited(before, previous, 1, old_path))
+    new = dict(inherited(after, head, 3, new_path))
+    left, right = set(old.values()), set(new.values())
+    # If the PR removes one side of a target replacement, the opposite
+    # line is evidence of a PR deletion or restoration, not a pure rebase.
+    for hunk in upstream:
+        for i, j in zip(range(*bounds(hunk, 1)), range(*bounds(hunk, 3))):
+            if i not in old:
+                right.discard(new.get(j))
+            if j not in new:
+                left.discard(old.get(i))
+    edits = hunks(previous, head, old_path, new_path)
     check(edits, "Missing changed hunks")
     keep = []
     context = []
@@ -287,6 +307,12 @@ def fragments(file, fits):
         piece = dict(file, patch=header + "".join(rows),
                      additions=sum(r.startswith("+") for r in rows),
                      deletions=sum(r.startswith("-") for r in rows))
+        if "context_only" in piece:
+            piece["context_only"] = [(side, line) for side, line in file["context_only"]
+                                     if (old <= line < old + removed if side == "LEFT"
+                                         else new <= line < new + inserted)]
+            if not locations(piece):
+                return
         if fits(piece):
             yield piece
             return
