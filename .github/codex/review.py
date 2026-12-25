@@ -50,27 +50,55 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def rate_limit(headers):
+    """Keep the one active matrix slot through the cooldown before failing this slice."""
+    if int(os.environ.get("CANDIDATE_COUNT", "0")) > BATCH_SIZE:
+        delay = 60
+        retry = headers.get("Retry-After", "")
+        reset = headers.get("X-RateLimit-Reset", "")
+        if retry.isdecimal():
+            delay = max(delay, int(retry))
+        if headers.get("X-RateLimit-Remaining") == "0":
+            delay = max(delay, int(reset) - int(time.time()) + 1 if reset.isdecimal() else 3601)
+        print(f"::warning::GitHub rate limit. Holding the serial resolver slot for {delay}s.", flush=True)
+        time.sleep(delay)
+    raise RuntimeError("GitHub rate limit. Retry only the failed resolve slice after cooldown.")
+
+
 def api(path, body=None, *, resolver=False):
     data = None if body is None else json.dumps(body).encode()
     token = os.environ["GH_TOKEN"]
     request = urllib.request.Request("https://api.github.com" + path, data=data, headers={
         "Authorization": "Bearer " + token,
         "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(request, timeout=8 if resolver else 40) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=8 if resolver else 40) as response:
+            result = json.load(response)
+            headers = response.headers
+    except urllib.error.HTTPError as error:
+        headers = error.headers or {}
+        if resolver and (error.code == 429 or headers.get("Retry-After")
+                         or error.code == 403 and (headers.get("X-RateLimit-Remaining") == "0"
+                                                   or b"secondary rate limit" in error.read(8192).lower())):
+            error.close()
+            rate_limit(headers)
+        raise
+    if resolver and any(error.get("type") == "RATE_LIMITED"
+                        or "secondary rate limit" in str(error.get("message", "")).lower()
+                        for error in result.get("errors") or []):
+        rate_limit(headers)
+    return result
 
 
 def graphql(query, *, resolver=False, **variables):
     result = api("/graphql", {"query": query, "variables": variables}, resolver=resolver)
-    if resolver and any(error.get("type") == "RATE_LIMITED" for error in result.get("errors") or []):
-        raise RuntimeError("GitHub GraphQL rate limit. Retry resolve after cooldown.")
     require(not result.get("errors"), "GitHub GraphQL request failed")
     return result["data"]
 
 
-def current():
+def current(*, resolver=False):
     require(NUMBER > 0 and re.fullmatch("[a-f0-9]{40}", HEAD), "Supply PR number and head SHA")
-    pr = api(PULL)
+    pr = api(PULL, resolver=resolver)
     require(pr["state"] == "open" and pr["head"]["sha"] == HEAD
             and pr["base"]["ref"] == os.environ["BASE_BRANCH"], "Closed, retargeted or outdated PR")
     return pr
@@ -459,10 +487,6 @@ def resolve(candidates, pull_id):
                 print(f"::warning::Failed {thread_id} ({type(error).__name__}). Retry only resolve.")
                 if isinstance(error, urllib.error.HTTPError):
                     error.close()
-                    headers = error.headers or {}
-                    if (error.code == 429 or headers.get("Retry-After")
-                            or error.code == 403 and headers.get("X-RateLimit-Remaining") == "0"):
-                        raise RuntimeError("GitHub rate limit. Retry resolve after cooldown.") from error
     print(f"Resolved {resolved}, skipped {len(candidates)-resolved-failures}, failed {failures}")
     require(not failures, "Some threads failed. Re-run only the resolve job.")
 
@@ -506,7 +530,7 @@ def main(mode):
             raise
         status("success")
     elif mode == "resolve":
-        pr = current()
+        pr = current(resolver=True)
         ids = read_candidates()
         offset = int(os.environ["BATCH_START"])
         require(offset in range(0, len(ids), BATCH_SIZE), "Invalid resolver batch")

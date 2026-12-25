@@ -96,7 +96,8 @@ jobs:
       max-parallel: 1
       matrix:
         start: ${{ fromJSON(needs.publish.outputs.batches) }}
-    timeout-minutes: 60
+    # Include room for an hourly reset while holding the serial slot.
+    timeout-minutes: 150
     permissions:
       # GitHub requires this for resolveReviewThread. Only run trusted base code.
       contents: write

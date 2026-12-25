@@ -397,14 +397,29 @@ class ResolutionTest(unittest.TestCase):
                 self.assertNotIn("mutation", call.call_args.args[0])
 
     def test_global_rate_limit_stops_following_requests(self):
-        for response in (dict(errors=[dict(type="RATE_LIMITED")]),
-                         urllib.error.HTTPError("", 403, "", {"X-RateLimit-Remaining":"0"}, None),
-                         urllib.error.HTTPError("", 429, "", {}, None),
-                         urllib.error.HTTPError("", 403, "", {"Retry-After":"30"}, None)):
-            with patch.object(review, "api", side_effect=[response]) as api:
+        import io
+        for code, headers, delay in [(200, {"X-RateLimit-Remaining":"0", "X-RateLimit-Reset":"400"}, 301),
+                                     (403, {"X-RateLimit-Remaining":"0"}, 3601), (429, {}, 60),
+                                     (403, {"Retry-After":"120"}, 120), (403, {}, 60)]:
+            if code == 200:
+                response = io.BytesIO(b'{"errors":[{"type":"RATE_LIMITED"}]}')
+                response.headers = headers
+            else:
+                response = urllib.error.HTTPError("", code, "", headers, io.BytesIO(b"secondary rate limit"))
+            with patch.dict(os.environ, GH_TOKEN="test", CANDIDATE_COUNT="6001"), \
+                 patch.object(review.time, "time", return_value=100), \
+                 patch.object(review.urllib.request, "urlopen", side_effect=[response]) as api:
+                review.time.sleep.reset_mock()
                 with self.assertRaisesRegex(RuntimeError, "rate limit"):
                     review.resolve(["T", "U"], "P")
                 api.assert_called_once()
+                review.time.sleep.assert_called_once_with(delay)
+
+    def test_one_slice_stops_immediately_on_rate_limit(self):
+        with patch.dict(os.environ, CANDIDATE_COUNT="1"):
+            with self.assertRaisesRegex(RuntimeError, "rate limit"):
+                review.rate_limit({})
+            review.time.sleep.assert_not_called()
 
     def test_partial_read_does_not_skip_next_thread(self):
         with patch.object(review, "graphql", side_effect=[review.http.client.IncompleteRead(b""),

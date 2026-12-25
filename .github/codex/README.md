@@ -98,6 +98,10 @@ reuses the publisher outputs. Only the selected slice is checked again. The job 
 It has no model key and makes no model request. Do not select the whole
 workflow or the analysis job for this recovery. A retry uses the original
 workflow revision and cannot recover candidates omitted by an older version.
-Allow one second between writes and up to 60 minutes per slice. GitHub quotas
+Allow one second between writes and up to 150 minutes per slice. In a
+multi-slice run, a resolver detecting a rate limit holds the serial slot for
+at least one minute and respects longer retry or exhausted quota reset
+deadlines before failing. This wait consumes runner time. If the job is
+cancelled or times out, check the quota before retrying. GitHub quotas
 and permissions still apply. If the outputs are incomplete, inspect the
 publisher log and handle remaining conversations manually.
