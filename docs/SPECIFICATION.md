@@ -17,6 +17,8 @@ Version `0.1-SNAPSHOT`. Robin and Mira enter the same meadow. If Robin reaches t
 
 ## Architecture decisions
 
+**SOL-3 · Repository review.** On the first review check the proposed changes since the merge base. For later reviews use the last published Sol summary on that PR. The summary must identify the reviewed commit. Treat nearby code and direct calls only as context. Findings require a change by the PR, including in sections also changed on the target branch. A missing recorded revision or a moving comparison point stops publication. This assumes only the trusted workflow publishes matching bot summaries. See [review procedures](../.github/codex/README.md) and [checks](VERIFICATION.md).
+
 | Decision | Reason | Consequence |
 | --- | --- | --- |
 | Direct WebSockets | Two sessions in one process need no relay. | The hub invokes the zone directly. See [flow and boundaries](ARCHITECTURE.md). |

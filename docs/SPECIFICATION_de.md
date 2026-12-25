@@ -17,6 +17,8 @@ Version `0.1-SNAPSHOT`. Robin und Mira betreten dieselbe Wiese. Erreicht Robin z
 
 ## Architekturentscheidungen
 
+**SOL-3 · Prüfung im Repository.** Beim ersten Review die Änderungen seit dem gemeinsamen Vorfahren prüfen. Danach gilt die letzte veröffentlichte Sol-Zusammenfassung desselben PRs mit passender Commit-ID. Benachbarter Code und direkte Aufrufe dienen als Kontext. Auch in gemeinsam geänderten Abschnitten sind Befunde nur an Änderungen des PR erlaubt. Fehlt der verzeichnete Stand oder wechselt der Vergleichspunkt, endet die Veröffentlichung. Voraussetzung ist, dass nur der vertraute Workflow passende Bot-Zusammenfassungen veröffentlicht. Siehe [Prüfverfahren](../.github/codex/README.md) und [Nachweise](VERIFICATION_de.md).
+
 | Entscheidung | Grund | Folge |
 | --- | --- | --- |
 | Direkte WebSockets | Zwei Sitzungen in einem Prozess brauchen keinen Vermittler. | Der Hub ruft die Zone direkt auf. Siehe [Ablauf und Grenzen](ARCHITECTURE_de.md). |

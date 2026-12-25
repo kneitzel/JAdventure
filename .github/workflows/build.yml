@@ -25,6 +25,7 @@ jobs:
       - run: python3 scripts/check-docs.py
       - run: python3 scripts/check-rights.py inputs
       - run: python3 scripts/test-rights.py
+      - run: python3 -IB .github/codex/test_review.py
 
   build:
     name: Verify the server and macOS ARM64 client
