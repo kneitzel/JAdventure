@@ -291,6 +291,21 @@ class ScopeTest(unittest.TestCase):
             files = plan.read_diff(self.root, base, head, previous)
             self.assertEqual([plan.locations(f) for f in files], [{(side, 2)}])
 
+    def test_removal_in_expanded_replacement(self):
+        self.commit({"shared": "start\nguard();\nuse();\n"})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"feature": "ready\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"shared": "start\nlog();\nstrongerGuard();\nuse();\n"})
+        self.git("switch", "-q", "-c", "updated")
+        same = self.commit({"feature": "ready\n"})
+        self.assertEqual(plan.read_diff(self.root, base, same, old), [])
+        new = self.commit({"shared": "start\nlog();\nuse();\n"})
+        for previous, head, side in [(old, new, "LEFT"), (new, old, "RIGHT")]:
+            files = plan.read_diff(self.root, base, head, previous)
+            self.assertEqual([plan.locations(f) for f in files], [{(side, 2)}])
+            self.assertIn("context|log();", plan.numbered(files[0])["patch"])
+
     def test_large_target_context(self):
         data = "s" * (plan.LIMIT + 1)
         file = dict(filename="mixed", status="M", binary=False, additions=2, deletions=1,

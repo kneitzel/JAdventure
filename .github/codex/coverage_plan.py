@@ -240,7 +240,14 @@ def topic_hunks(directory, base, before, previous, after, head, file):
     # If the PR removes one side of a target replacement, the opposite
     # line is evidence of a PR deletion or restoration, not a pure rebase.
     for hunk in upstream:
-        for i, j in zip(range(*bounds(hunk, 1)), range(*bounds(hunk, 3))):
+        removed, added = range(*bounds(hunk, 1)), range(*bounds(hunk, 3))
+        if not removed or not added:
+            continue
+        # Git supplies no one-to-one pairing. Associate a replacement's
+        # remaining lines with the last line on its shorter side.
+        for offset in range(max(len(removed), len(added))):
+            i = removed[min(offset, len(removed) - 1)]
+            j = added[min(offset, len(added) - 1)]
             if i not in old:
                 right.discard(new.get(j))
             if j not in new:
