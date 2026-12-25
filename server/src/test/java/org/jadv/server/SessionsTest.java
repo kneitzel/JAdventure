@@ -43,6 +43,49 @@ final class SessionsTest {
         });
     }
 
+    /** Failed admission must leave legacy characters free to choose a different class. */
+    @Test @Tag("JADV-103") void rejectedLegacyEntry() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var owner=s.current(token,false).id();
+        var accounts=new Accounts(db);
+        var hero=accounts.heroes.create(owner,"Legacy","human");
+        var enter=org.jadv.protocol.Roster.command("","",hero.id());
+        s.worlds.lock(accounts.level(),true);
+        assertThrows(IllegalArgumentException.class,()->s.roster(token,"enter",enter.choose("mage")));
+        assertNull(accounts.classes.read(hero.id()));
+        s.worlds.lock(accounts.level(),false);
+        assertThrows(IllegalStateException.class,()->accounts.heroes.adopt(owner,hero,"mage",(state,path)->{
+            throw new IllegalStateException("Training failed");
+        }));
+        assertNull(accounts.classes.read(hero.id()));
+        var admitted=s.roster(token,"enter",enter.choose("paladin"));
+        assertEquals("paladin",admitted.heroes().getFirst().vocation());
+        assertEquals("paladin",accounts.heroes.require(owner,hero.id()).vocation());
+    }
+
+    /** Bound the slow reader across fragments, including an exact full reply.
+     * @throws Exception on unhandled transport failure */
+    @Test @Tag("JADV-132") void fragments() throws Exception {
+        var aborted=new java.util.concurrent.atomic.AtomicBoolean();
+        var socket=(java.net.http.WebSocket)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{java.net.http.WebSocket.class},(proxy,method,args)->{
+                    if (method.getName().equals("abort")) aborted.set(true);
+                    else assertEquals("request",method.getName());
+                    return null;
+                });
+        var complete=new SlowProbe();
+        complete.onBinary(socket,java.nio.ByteBuffer.allocate(262143),false);
+        complete.onBinary(socket,java.nio.ByteBuffer.allocate(1),true);
+        assertEquals(262144,complete.first.get(1,java.util.concurrent.TimeUnit.SECONDS).length);
+        assertFalse(aborted.get());
+        var oversized=new SlowProbe();
+        oversized.onBinary(socket,java.nio.ByteBuffer.allocate(262144),false);
+        oversized.onBinary(socket,java.nio.ByteBuffer.allocate(1),true);
+        assertTrue(aborted.get());
+        assertTrue(oversized.first.isCompletedExceptionally());
+    }
+
     /** Creation validates the class before reserving the name. */
     @Test @Tag("JADV-103") void classChoice() {
         var s=setup();

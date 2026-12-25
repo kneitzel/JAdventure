@@ -123,6 +123,7 @@ final class Buyback {
     /** @param c same transaction as the committed inventory
      * @throws SQLException on missing or conflicting rows */
     void commit(Connection c) throws SQLException {
+        if (sold.size()>50) throw new IllegalArgumentException("Zu viele neue Rückkäufe");
         int lost=overflow();
         try (var delete=c.prepareStatement("DELETE FROM game_world.buyback WHERE piece=? AND hero_id=?");
              var restore=c.prepareStatement("UPDATE game_world.binding SET edition=?,patch=?,revision=? WHERE id=?");

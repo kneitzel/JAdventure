@@ -99,8 +99,8 @@ public final class Updates {
         boolean full=change.base()==0;
         if (data==null || change.sequence()<=sequence || change.tick()<tick
                 || full && (!change.items() || !change.bag() || !change.removed().isEmpty())
-                || !full && (last==null || change.base()!=sequence || change.sequence()!=sequence+1
-                || data.revision()<last.revision())) return null;
+                || last!=null && data.revision()<last.revision()
+                || !full && (last==null || change.base()!=sequence || change.sequence()!=sequence+1)) return null;
         var next=full ? new LinkedHashMap<String,Actor>() : actors(change.tick()-tick);
         for (String key : change.removed()) if (next.remove(key)==null) return null;
         var changed=new java.util.HashSet<>(change.removed());

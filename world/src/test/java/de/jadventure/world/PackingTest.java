@@ -48,6 +48,9 @@ final class PackingTest {
         var next=Packing.transfer(stock,y.id(),"B","A",10,Packing.DEFAULT);
         assertEquals(20,next.pieces().get(x.id()).units());
         assertEquals(7,next.pieces().get(y.id()).units());
+        var held=next.pieces().get(y.id()).guarded(new Custody.Guard(false,false,true,null));
+        var reserved=new ItemStock(Map.of(),Map.of(held.id(),held),Map.of());
+        assertThrows(IllegalArgumentException.class,()->Packing.transfer(reserved,held.id(),"A","A",3,Packing.DEFAULT));
         var split=Packing.transfer(next,y.id(),"A","A",3,Packing.DEFAULT);
         var key=split.pieces().keySet().stream().filter(k->!stock.pieces().containsKey(k)).findFirst().orElseThrow();
         assertEquals(4,split.pieces().get(y.id()).units());

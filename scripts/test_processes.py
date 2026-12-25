@@ -27,7 +27,12 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
                 errors.append(failure)
     finally:
         if terminal is not None:
-            os.close(terminal)
+            try:
+                os.close(terminal)
+            except OSError as failure:
+                if not errors:
+                    raise
+                errors.append(failure)
     if errors:
         raise ShutdownError('Incomplete test process shutdown', errors)
 
@@ -57,6 +62,8 @@ def require_fresh_cluster(port, marker, password):
     query = """SELECT system_identifier, NOT EXISTS (
         SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND LEFT(nspname,3)<>'pg_'
         UNION ALL SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
+        UNION ALL SELECT 1 FROM pg_depend WHERE refclassid='pg_namespace'::regclass
+            AND refobjid='public'::regnamespace
     ) FROM pg_control_system()"""
     actual = subprocess.check_output(
         ['psql', '-XAtw', '-h', '127.0.0.1', '-p', str(port), '-U', 'jadv', '-d', 'jadv_test', '-c', query],

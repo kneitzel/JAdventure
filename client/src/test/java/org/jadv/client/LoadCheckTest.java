@@ -1,27 +1,57 @@
 package org.jadv.client;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
 /** Deterministic pacing without scheduler jitter. */
+@Tag("JADV-132")
 final class LoadCheckTest {
     /** Isolated clock scenario. */
     LoadCheckTest() {}
 
     /** Late requests retain the original cadence, even across a nanoTime wrap. */
-    @org.junit.jupiter.api.Test void cadence() {
+    @Test void cadence() {
         long start=Long.MAX_VALUE-10;
         for (long late:new long[]{0,49_999_999,50_000_000,129_000_000}) {
             long next=LoadCheck.nextSlot(start,start+late);
-            org.junit.jupiter.api.Assertions.assertEquals((late/50_000_000+1)*50_000_000,next-start);
+            assertEquals((late/50_000_000+1)*50_000_000,next-start);
         }
     }
 
-    /** Expired budgets fail at either barrier and interrupt a worker waiting for peers. */
-    @org.junit.jupiter.api.Tag("JADV-132")
-    @org.junit.jupiter.api.Test void stalled() {
-        var gate=new java.util.concurrent.CountDownLatch(1);
+    /** Missing requests and late final replies are separate losses in the delivered rate. */
+    @Test void coverage() {
+        assertEquals("device=2 planned=300 missed=0 completed=300 late=0 polls/s=20.00 workload=FULL",
+                LoadCheck.coverage(2,300,300));
+        assertEquals("device=1 planned=300 missed=294 completed=5 late=1 polls/s=0.33 workload=REDUCED",
+                LoadCheck.coverage(1,6,5));
+        assertTrue(LoadCheck.coverage(1,300,299).endsWith("workload=REDUCED"));
+        assertTrue(LoadCheck.coverage(1,299,299).endsWith("workload=REDUCED"));
+        assertThrows(AssertionError.class,()->LoadCheck.coverage(1,301,301));
+    }
+
+    /** Expired budgets fail at either barrier and interrupt a worker waiting for peers.
+     * @throws InterruptedException if the test thread is interrupted */
+    @Test void stalled() throws InterruptedException {
+        var gate=new CountDownLatch(1);
+        var ready=new CountDownLatch(1);
+        var interrupted=new CountDownLatch(1);
         try (var group=new LoadTasks(0)) {
-            var pending=group.submit(()->{ gate.await(10,java.util.concurrent.TimeUnit.SECONDS); return 1; });
-            org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.TimeoutException.class,()->group.await(gate));
-            org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.TimeoutException.class,()->group.read(pending));
+            var pending=group.submit(()->{
+                ready.countDown();
+                try { return gate.await(10,TimeUnit.SECONDS); }
+                catch (InterruptedException stopped) {
+                    interrupted.countDown();
+                    throw stopped;
+                }
+            });
+            assertTrue(ready.await(3,TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class,()->group.await(gate));
+            assertThrows(TimeoutException.class,()->group.read(pending));
         }
+        assertEquals(0,interrupted.getCount());
     }
 }

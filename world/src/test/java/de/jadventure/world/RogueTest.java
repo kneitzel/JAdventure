@@ -206,4 +206,18 @@ final class RogueTest {
         party.command(id,new org.jadv.protocol.Command("sprint","new","",0,0));
         assertTrue(party.posture(id).startsWith("Sichtbar"));
     }
+
+    /** Losing the path removes both the timed bonus and its target. */
+    @Test void unlearnMark() {
+        var state=new Body(map,"Ida",new Point(17,15),.3).training;
+        var enemy=new Body(map,"Wolf",new Point(18,15),.3);
+        state.load("ROGUE",50,"Waldläufer",stats);
+        state.rogue.marked=enemy;
+        state.begin("Waldläufermarke",0,200);
+        assertEquals(12100,state.rogue.ratio("Gezielter Schuss",enemy,1));
+        state.load("ROGUE",50,"",stats);
+        assertNull(state.rogue.marked);
+        assertFalse(state.has("Waldläufermarke",2));
+        assertEquals(11000,state.rogue.ratio("Gezielter Schuss",enemy,2));
+    }
 }

@@ -153,12 +153,27 @@ final class Rewards {
      * @return committed result
      * @throws SQLException on storage failure */
     private static Booking book(Connection c,Participation.Victory victory,long copper,long now,RandomGenerator rng,Loot.Table boss) throws SQLException {
-        try (var find=c.prepareStatement("SELECT body FROM game_world.victory WHERE attempt=?")) {
-            find.setObject(1,victory.attempt());
-            try (var row=find.executeQuery()) {
-                if (row.next()) return new Booking(CatalogStore.decode(row.getString(1),Result.class),false);
+        // Reserve the attempt before locking participants, including victories with no remaining heroes.
+        // On PostgreSQL a duplicate key aborts the statement's transaction until rolled back to a savepoint.
+        var reservation=c.setSavepoint();
+        try (var insert=c.prepareStatement("INSERT INTO game_world.victory VALUES(?,?,?)")) {
+            insert.setObject(1,victory.attempt());
+            insert.setLong(2,now);
+            insert.setString(3,CatalogStore.encode(new Result(victory.attempt(),victory.enemy(),List.of())));
+            insert.executeUpdate();
+        } catch (SQLException failure) {
+            if (!"23505".equals(failure.getSQLState())) throw failure;
+            c.rollback(reservation);
+            c.releaseSavepoint(reservation);
+            try (var find=c.prepareStatement("SELECT body FROM game_world.victory WHERE attempt=?")) {
+                find.setObject(1,victory.attempt());
+                try (var row=find.executeQuery()) {
+                    if (row.next()) return new Booking(CatalogStore.decode(row.getString(1),Result.class),false);
+                    throw failure;
+                }
             }
         }
+        c.releaseSavepoint(reservation);
         if (copper<0) throw new IllegalArgumentException("Kupfer");
         // The attempt outlives sessions and even roster deletions. Lock in UUID order
         // until objectives, shares and the receipt agree on the same roster.
@@ -199,11 +214,10 @@ final class Rewards {
             shares.add(new Share(id,coins,xp,List.copyOf(claims)));
         }
         var result=new Result(victory.attempt(),victory.enemy(),List.copyOf(shares));
-        try (var insert=c.prepareStatement("INSERT INTO game_world.victory VALUES(?,?,?)")) {
-            insert.setObject(1,victory.attempt());
-            insert.setLong(2,now);
-            insert.setString(3,CatalogStore.encode(result));
-            insert.executeUpdate();
+        try (var update=c.prepareStatement("UPDATE game_world.victory SET body=? WHERE attempt=?")) {
+            update.setString(1,CatalogStore.encode(result));
+            update.setObject(2,victory.attempt());
+            if (update.executeUpdate()!=1) throw new SQLException("Sieg nicht reserviert");
         }
         for (var row:shares) {
             try (var insert=c.prepareStatement("INSERT INTO game_world.reward VALUES(?,?,?,?)")) {

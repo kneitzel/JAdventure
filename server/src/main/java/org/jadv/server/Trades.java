@@ -149,7 +149,10 @@ final class Trades {
                 var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
                 var order=new Party.Order(hero,"job-"+key,"manage",op+"/"+type,-1);
                 var prior=ItemActions.find(c,hero,order.request());
-                if (prior!=null) return new Outcome(prior.match(order).message(),null);
+                if (prior!=null) {
+                    var expected=op.equals("start") ? new Party.Order(hero,order.request(),"manage","gather/"+type,-1) : order;
+                    return new Outcome(prior.match(expected).message(),null);
+                }
                 String message;
                 switch (op) {
                     case "train" -> {

@@ -147,7 +147,13 @@ final class EffectsTest {
     /** @param db disposable account store used by the real simulation adapter */
     static void visibility(Database db) {
         var store=new Possessions(db);
-        var party=new Party(Clock.systemUTC(),store);
+        long[] now={0};
+        var clock=new Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return Clock.fixed(instant(),zone); }
+            @Override public java.time.Instant instant() { return java.time.Instant.ofEpochMilli(now[0]); }
+        };
+        var party=new Party(clock,store);
         var id=UUID.randomUUID();
         var other=UUID.randomUUID();
         var race=new Race("human","Mensch","",180,43,1,100,"human",true);
@@ -157,18 +163,21 @@ final class EffectsTest {
         assertFalse(party.knowledge(id).current(20,15));
         var location=party.locations().get(id);
         var source=UUID.randomUUID();
-        store.aura(party,location.point(),1,source,aura(99),target->true,0);
+        store.aura(party,location.point(),1,source,aura(99),target->true,clock.millis());
+        now[0]+=50;
         party.tick();
         assertTrue(party.knowledge(id).current(20,15));
         assertTrue(party.view(id).actors().stream().anyMatch(actor->actor.name().equals("Ben")));
         assertFalse(party.knowledge(other).current(17,15));
+        now[0]+=50;
         party.tick();
         assertEquals(location,party.locations().get(id));
         assertFalse(party.knowledge(id).current(20,15));
         assertNotEquals('?',party.knowledge(id).known(20,15));
         assertFalse(party.view(id).actors().stream().anyMatch(actor->actor.name().equals("Ben")));
         var blind=new Rule("dark",1,"dark","blind",Basis.PLAY,100,0,1,Repeat.IGNORE,Scope.GLOBAL,1,true,true,true);
-        store.effects(id,0).apply(blind,id,source);
+        store.effects(id,clock.millis()).apply(blind,id,source);
+        now[0]+=50;
         party.tick();
         assertEquals(1,party.view(id).actors().size());
         assertFalse(party.canSpeak(id));
@@ -224,7 +233,7 @@ final class EffectsTest {
     @Test void negativeClocks() {
         assertThrows(IllegalArgumentException.class,()->new Effects(a,-1));
         assertThrows(IllegalArgumentException.class,()->effects.advance(-1,1,true,true));
-        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of()),1));
+        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of()),1));
     }
 
     /** One full cohort awaiting pulses leaves all live slots available. */
@@ -289,5 +298,40 @@ final class EffectsTest {
         assertEquals(90,points(last));
         assertFalse(last.stream().anyMatch(event->event instanceof Pulse p && p.due()>600 && p.due()<=603));
         assertTrue(effects.empty());
+    }
+
+    /** Already due pulses keep the eligibility of their original time, including through a save.
+     * @throws Exception on failed serialization */
+    @Test void delayedResume() throws Exception {
+        for (var basis:List.of(Basis.PLAY,Basis.INSTANCE)) {
+            var active=new Effects(a,0);
+            var id=active.apply(new Rule("weak",1,"mode","heal",basis,610,1,1,Repeat.STRONGEST,
+                    Scope.GLOBAL,1,false,true,false),a,a);
+            assertEquals(256,points(active.advance(600,600,true,true)));
+            active.apply(new Rule("strong",1,"mode","heal",basis,3,0,7,Repeat.STRONGEST,
+                    Scope.GLOBAL,1,false,true,false),b,b);
+            assertEquals(256,points(active.advance(605,5,true,true)));
+            var restored=Effects.restore(CatalogStore.decode(CatalogStore.encode(active.snapshot()),Snapshot.class),605);
+            restored.suspend(id,true);
+            var events=restored.advance(608,3,true,true);
+            assertEquals(90,points(events));
+            assertFalse(events.stream().anyMatch(event->event instanceof Pulse p && p.due()>600 && p.due()<=603));
+            restored.suspend(id,false);
+            assertEquals(2,points(restored.advance(610,2,true,true)));
+        }
+    }
+
+    /** Suspending a winner cannot resurrect suppressed pulses or suppress a former gap. */
+    @Test void delayedSuspension() {
+        effects.apply(new Rule("weak",1,"mode","heal",Basis.PLAY,1000,1,1,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),a,a);
+        assertEquals(256,points(effects.advance(900,900,true,true)));
+        var strong=effects.apply(new Rule("strong",1,"mode","heal",Basis.PLAY,100,0,7,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),b,b);
+        assertEquals(256,points(effects.advance(910,10,true,true)));
+        effects.suspend(strong,true);
+        assertEquals(256,points(effects.advance(920,10,true,true)));
+        effects.suspend(strong,false);
+        assertEquals(142,points(effects.advance(930,10,true,true)));
     }
 }

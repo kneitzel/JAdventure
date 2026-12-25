@@ -121,4 +121,16 @@ final class SightTest {
         assertEquals(HIDDEN,EYES.detail(map,START,START,HUMAN,false));
         assertEquals(IDENTITY,EYES.detail(plain,START,START,HUMAN,false));
     }
+
+    /** Grid-edge traversal touches both sides, including the first cell but never beyond the map. */
+    @Test void edgeRays() {
+        var terrain=new ChunkMap(64,8,(x,y)->x==3 && y==3?'#':'g');
+        for (var ray:new Point[][]{{new Point(.5,4),new Point(5.5,4)},
+                {new Point(4,.5),new Point(4,5.5)},{new Point(4,3.5),new Point(4,5.5)}}) {
+            assertEquals(HIDDEN,EYES.detail(terrain,ray[0],ray[1],HUMAN,false));
+            assertEquals(HIDDEN,EYES.detail(terrain,ray[1],ray[0],HUMAN,false));
+        }
+        assertEquals(IDENTITY,EYES.detail(terrain,new Point(.5,0),new Point(5.5,0),HUMAN,false));
+        assertTrue(EYES.sees(terrain,new Point(.5,3.5),3,3));
+    }
 }

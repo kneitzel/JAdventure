@@ -17,7 +17,7 @@ final class WorkshopTools {
     /** Current transport. */
     Consumer<Struct> channel;
     /** Server verifies the interval independently. */
-    private final PauseTransition timer=new PauseTransition(Duration.millis(2100));
+    final PauseTransition timer=new PauseTransition(Duration.millis(2100));
     /** Results and material breakdown. */
     private final Label status=new Label("Beim Dorfschmied Grundkurs beginnen.");
     /** Editable selections. */
@@ -83,9 +83,11 @@ final class WorkshopTools {
         confirm.setDisable(true);
         confirm.setOnAction(e->work("start"));
         cancel.setDisable(true);
+        cancel.setId("craftCancel");
         cancel.setOnAction(e->{
             if (active==null) return;
             timer.pause();
+            if (text(active,"mode").equals("start")) checks.job=BookingChecks.completion(active);
             send(data("action",text(active,"action"),"mode","cancel","key",text(active,"key")));
         });
         retry.setDisable(checks.job==null);
@@ -136,6 +138,16 @@ final class WorkshopTools {
         var request=pending;
         if (reply==null || reply.special()==null) {
             status.setText("Nicht bestätigt. Standort, Vorrat und letzte Buchung prüfen.");
+            if (text(request,"mode").equals("cancel")) {
+                if (reply!=null && timer.getStatus()==javafx.animation.Animation.Status.PAUSED) {
+                    checks.job=null;
+                    cancel.setDisable(false);
+                    status.setText("Abbruch abgelehnt. Auftrag läuft weiter.");
+                    timer.play();
+                    return;
+                }
+                if (reply==null) timer.stop();
+            }
             if (checks.job!=null) {
                 retry.setDisable(false);
                 status.setText("Abschluss unklar. Bitte Beleg prüfen.");

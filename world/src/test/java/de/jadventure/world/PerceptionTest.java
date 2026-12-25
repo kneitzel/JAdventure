@@ -233,6 +233,7 @@ final class PerceptionTest {
         var dragon=stream.read(eye,true).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
         String key=Long.toString(dragon.reference());
         assertTrue(party.battle(eye.id(),key).target().contains("Bedrohung"));
+        assertEquals(key,party.battle(eye.id(),key).reference());
         party.command(eye.id(),new Command("attack","visible",key,0,0));
         assertTrue(party.view(eye.id()).actors().stream().anyMatch(a->a.action().equals("attack")));
         wall=85;
@@ -280,5 +281,73 @@ final class PerceptionTest {
         var actor=new Body(map,"Probe",new Point(22,15.5),.3);
         assertNotNull(eyes.actor(map,start,actor,new Sight.Target(1800,100),0,java.util.Set.of()));
         assertNull(eyes.actor(map,start,actor,new Sight.Target(100,1),0,java.util.Set.of()));
+    }
+
+    /** The home step settles a pending lethal hit before healing, then publishes one victory. */
+    @Test @Tag("JADV-91") void lastHitAtHome() {
+        liveStrike();
+        var credit=party.credits.getFirst();
+        var dragon=(Npc)credit.target();
+        dragon.book.adjust("Leben",1000-dragon.book.amount("Leben"),0);
+        dragon.threat.anchor(dragon.position);
+        dragon.threat.returning=true;
+        long value=2*Damage.ONE;
+        var hit=new Damage.Hit(Damage.Reaction.HIT,false,
+                java.util.List.of(new Damage.Portion("slash",value,0,value)),value);
+        party.health.hit(credit.source(),dragon,hit,0);
+        party.tick();
+        assertFalse(dragon.alive());
+        assertEquals(party.attempt(),party.victory().attempt());
+        party.delivered(party.attempt());
+        party.tick();
+        assertNull(party.victory());
+    }
+
+    /** The original circle still heals a member after a wall isolates the caster. */
+    @Test @Tag("JADV-106") void fixedCircle() {
+        var priest=UUID.randomUUID();
+        party.enter(new Hero(priest,"Ari","human","priest"),
+                new Race("human","Mensch","",180,43,100,100,"human",true),
+                new Party.Location("grenzland",new Point(14.5,15.5)));
+        var ally=enter("Cara",100,19.5).id();
+        party.rules(p->false,(a,b)->true,false,(a,b)->{});
+        party.train(priest,"PRIEST",50,"Heiler",java.util.List.of(7,8,11,11,15,8));
+        party.abilities(priest,new Abilities(11,11,15,7));
+        party.abilities(ally).adjust("Leben",-140000,0);
+        int before=party.abilities(ally).amount("Leben");
+        party.technique(priest,UUID.randomUUID(),"Heilkreis","","",false,new Point(19.5,15.5));
+        party.tick();
+        wall=16;
+        map.invalidate();
+        for (int i=0;i<20;i++) party.tick();
+        int after=party.abilities(ally).amount("Leben");
+        assertTrue(after>before);
+        party.rules(p->false,(a,b)->false,false,(a,b)->{});
+        for (int i=0;i<20;i++) party.tick();
+        assertEquals(after,party.abilities(ally).amount("Leben"));
+    }
+
+    /** Capacity may change on successive steps with exactly the same inventory revision. */
+    @Test @Tag("JADV-89") void strengthChange() {
+        var id=UUID.randomUUID();
+        var ore=new ItemInstance(UUID.randomUUID().toString(),"ore",null,null,id.toString(),false,
+                new Packing.Lot(1,40,"standard"),null);
+        var pieces=new ItemStock(Map.of(),Map.of(ore.id(),ore),Map.of());
+        var strength=new java.util.concurrent.atomic.AtomicInteger(10);
+        var world=new Party(Clock.systemUTC(),new Party.Store() {
+            @Override public ItemStock load() { return pieces; }
+            @Override public Packing.Limits limits(ItemStock current,String owner) { return new Packing.Limits(40,strength.get()); }
+            @Override public boolean commit(ItemStock value,UUID actor,String request) { fail(); return false; }
+            @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+        },"grenzland",map,start,new Point(85.5,15.5));
+        world.enter(new Hero(id,"Alva","human"),new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        world.command(id,new Command("move","go","",24.5,15.5));
+        world.tick();
+        var before=world.point(id);
+        assertTrue(before.x()>start.x());
+        strength.set(0);
+        world.tick();
+        assertEquals(before,world.point(id));
+        assertEquals("Zu schwer",world.view(id).notice());
     }
 }

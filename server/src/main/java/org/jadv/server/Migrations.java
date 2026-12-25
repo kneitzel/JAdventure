@@ -110,7 +110,8 @@ final class Migrations {
             List.of("CREATE INDEX IF NOT EXISTS quest_deadline ON game_world.quest(status,deadline)"),
             Justice.SCHEMA,
             Releases.SCHEMA,
-            Evidence.SCHEMA);
+            Evidence.SCHEMA,
+            List.of("CREATE INDEX IF NOT EXISTS chat_record_sent_id ON accounts.chat_record(sent,id)"));
 
     /** No state outside the database. */
     private Migrations() {}

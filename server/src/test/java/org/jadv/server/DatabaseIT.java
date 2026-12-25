@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.jadv.protocol.Wizard.*;
 
 /** Exercises both JDBC profiles via packaged server restarts and independent transactions. */
-@Tag("JADV-77") @Tag("JADV-76") @Tag("JADV-73") @Tag("JADV-72") @Tag("JADV-71") @Tag("JADV-70") @Tag("JADV-48") @Tag("JADV-40") @Tag("JADV-42") @Tag("JADV-41") @Tag("JADV-37") @Tag("JADV-38") @Tag("JADV-39")
+@Tag("JADV-51") @Tag("JADV-77") @Tag("JADV-76") @Tag("JADV-73") @Tag("JADV-72") @Tag("JADV-71") @Tag("JADV-70") @Tag("JADV-48") @Tag("JADV-40") @Tag("JADV-42") @Tag("JADV-41") @Tag("JADV-37") @Tag("JADV-38") @Tag("JADV-39")
 final class DatabaseIT {
     /** Each test owns its file database, log and sentinel save. */
     @TempDir Path directory;
@@ -93,6 +93,18 @@ final class DatabaseIT {
         var wrong=new java.util.HashMap<>(check);
         wrong.put("JADV_TEST_PG_CLUSTER","0");
         assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(wrong,true));
+        LoadSeed.disposable(check,true);
+        try (var connection=java.sql.DriverManager.getConnection(settings.get("JADV_DB_URL"),
+                settings.get("JADV_DB_USER"),settings.get("JADV_DB_PASSWORD"));
+             var sql=connection.createStatement()) {
+            sql.execute("CREATE FUNCTION public.probe() RETURNS integer LANGUAGE SQL AS 'SELECT 1'");
+            assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(check,true));
+            sql.execute("DROP FUNCTION public.probe()");
+            LoadSeed.disposable(check,true);
+            sql.execute("CREATE TYPE public.probe AS ENUM ('probe')");
+            assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(check,true));
+            sql.execute("DROP TYPE public.probe");
+        }
         LoadSeed.disposable(check,true);
         exercise(settings);
         assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(check,true));
@@ -269,7 +281,18 @@ final class DatabaseIT {
                     assertEquals(34, rows.getInt(1));
                     assertTrue(rows.next());
                     assertEquals(35, rows.getInt(1));
+                    assertTrue(rows.next());
+                    assertEquals(36, rows.getInt(1));
                     assertFalse(rows.next());
+                }
+                var columns=new java.util.TreeMap<Integer,String>();
+                var metadata=connection.getMetaData();
+                boolean upper=metadata.storesUpperCaseIdentifiers();
+                try (var rows=metadata.getIndexInfo(null,upper?"ACCOUNTS":"accounts",
+                        upper?"CHAT_RECORD":"chat_record",false,false)) {
+                    while (rows.next()) if ("chat_record_sent_id".equalsIgnoreCase(rows.getString("INDEX_NAME")))
+                        columns.put(rows.getInt("ORDINAL_POSITION"),rows.getString("COLUMN_NAME").toLowerCase(java.util.Locale.ROOT));
+                    assertEquals(Map.of(1,"sent",2,"id"),columns);
                 }
                 try (var rows = sql.executeQuery("SELECT login, admin, wizard FROM accounts.account WHERE login IN ('original','first','second')")) {
                     assertTrue(rows.next());
@@ -787,7 +810,7 @@ final class DatabaseIT {
             assertFalse(output.contains("Spielstand " + directory));
             assertEquals(success, process.isAlive());
             if (success) {
-                assertTrue(output.contains("JAdventure DB · Schema 35"));
+                assertTrue(output.contains("JAdventure DB · Schema 36"));
                 var endpoint = java.util.regex.Pattern.compile("Listening on: http://127[.]0[.]0[.]1:([0-9]+)").matcher(output);
                 assertTrue(endpoint.find());
                 var address=java.net.URI.create("ws://127.0.0.1:"+endpoint.group(1));
@@ -1057,6 +1080,11 @@ final class DatabaseIT {
         world.play(token,request,projection);
         assertEquals(content,text(world.resource(token,get,projection),"bytes"));
         assertEquals(def,world.resource(token,data("action","definition","symbol",code),projection));
+        world.roster(token,"leave",Roster.command("","",hero));
+        world.roster(token,"enter",Roster.command("","",hero));
+        assertThrows(IllegalArgumentException.class,()->world.resource(token,get,projection));
+        world.play(token,request,projection);
+        assertEquals(content,text(world.resource(token,get,projection),"bytes"));
         world.logout(token);
         assertThrows(SecurityException.class,()->world.resource(token,get,projection));
     }

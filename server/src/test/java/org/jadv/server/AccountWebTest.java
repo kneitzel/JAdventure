@@ -55,9 +55,11 @@ final class AccountWebTest {
     /** Releases listener and client threads. */
     @AfterEach
     void close() {
-        if (web != null) web.close();
-        client.close();
-        database.release();
+        try (client; var listener=web) {
+            // Close the listener before its client, retaining suppressed cleanup failures.
+        } finally {
+            if (database!=null) database.release();
+        }
     }
 
     /** Bound each local web exchange.
@@ -198,6 +200,7 @@ final class AccountWebTest {
      * @throws Exception on transport failure */
     @Test
     void boundForm() throws Exception {
+        assertTrue(Long.getLong("sun.net.httpserver.maxRspTime",0L)>0);
         String token=sessions.login("root","root-test-password",true).token();
         String fake=Passwords.token();
         var request=builder("/logout")

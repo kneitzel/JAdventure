@@ -1,0 +1,152 @@
+package org.jadv.client;
+
+import com.google.protobuf.Struct;
+import de.neitzel.fx.docking.DockableId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import javafx.animation.Animation;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
+import org.jadv.protocol.AccountPacket;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.Welcome;
+import static org.jadv.protocol.Wizard.*;
+
+/** Offline FX checks for stale, rejected or ambiguous responses in the packaged client. */
+final class ClientStateCheck {
+    /** Test utilities only. */
+    private ClientStateCheck() {}
+
+    /** Wrap a simulated server response for a tool.
+     * @param message synthetic response
+     * @return data packet for the chosen tool */
+    private static AccountPacket response(Struct message) {
+        return AccountPacket.command(1,"reply","","","","").special(message);
+    }
+
+    /** Exercise the private tools within one FX event, before timers can poll a real server. */
+    static void run() {
+        var stage=new Stage();
+        var scene=new Scene(new StackPane(),1000,700);
+        stage.setScene(scene);
+        var field=new Field(new Welcome(Game.VERSION,Game.CONTENT,"Arno","meadow","drachenwiese","Test",
+                UUID.randomUUID(),null,Game.ACCOUNT_TYPES),cmd->{},false);
+        var workspace=new GameWorkspace(stage,new Label("Test"),stage::close,notice->{},ToolLayout.GAME,UUID.randomUUID());
+        var group=new GroupTools(workspace,field,notice->{});
+        var skills=new SkillTools(workspace,field);
+        var checks=new BookingChecks();
+        var workshop=new WorkshopTools(workspace,checks);
+        try {
+            workspace.start();
+            workspace.show(new DockableId("group"));
+            scene.getRoot().applyCss();
+            group(group,scene);
+            workspace.show(new DockableId("skills"));
+            scene.getRoot().applyCss();
+            skills(skills,scene);
+            workspace.show(new DockableId("workshop"));
+            scene.getRoot().applyCss();
+            workshop(workshop,checks,scene);
+            studio();
+        } finally {
+            group.stop();
+            skills.stop();
+            workshop.stop();
+            field.stop();
+            workspace.close();
+            stage.close();
+        }
+    }
+
+    /** JADV-84, JADV-85, JADV-86.
+     * @param group local member controls
+     * @param scene temporary scene */
+    private static void group(GroupTools group,Scene scene) {
+        var member=data("seat",1,"name","Arno","role","lead","race","Mensch","state","active");
+        var packet=response(data("logging","","messages",List.of(),"following","Arno","pins",List.of(),
+                "symbol","","members",List.of(member),"offers",List.of()));
+        group.connect(request->{});
+        group.answer(packet);
+        var following=(Label)scene.lookup("#following");
+        if (scene.lookup("#group-seat1")==null || following.getText().isEmpty()) throw new AssertionError("no seat");
+        group.answer(null);
+        if (scene.lookup("#group-seat1")!=null || !following.getText().isEmpty()) throw new AssertionError("stale seat");
+        group.answer(packet);
+        if (scene.lookup("#group-seat1")==null) throw new AssertionError("seat not restored");
+        var draft=(TextField)group.chat.lookup("#chatBody");
+        var submit=(Button)group.chat.lookup("#chatSend");
+        for (int i=0;i<10;i++) {
+            draft.setText("Nachricht");
+            submit.fire();
+            if (draft.getText().isEmpty()!=(i<9)) throw new AssertionError("chat queue "+i);
+        }
+    }
+
+    /** JADV-83, JADV-90.
+     * @param skills skill list
+     * @param scene temporary scene */
+    private static void skills(SkillTools skills,Scene scene) {
+        Button original=null;
+        for (int wait:List.of(0,1000)) {
+            var grant=data("selection","rank","name","Test","passive",false,"wait",wait,"cost","");
+            skills.answer(response(data("resources","","message","","preparing","","skills",List.of(grant))));
+            if (wait==0) {
+                var button=(Button)scene.lookup("#skill-0");
+                if (button==null) throw new AssertionError("missing rank");
+                original=button;
+            }
+        }
+        if (original==scene.lookup("#skill-0") || !"rank".equals(skills.dragKey(original)))
+            throw new AssertionError("lost rank");
+        skills.answer(response(data("resources","","message","","preparing","","skills",List.of())));
+        if (skills.dragKey(original)!=null) throw new AssertionError("retired rank");
+    }
+
+    /** JADV-114, JADV-115.
+     * @param workshop private order controls
+     * @param checks retained queries
+     * @param scene temporary scene */
+    private static void workshop(WorkshopTools workshop,BookingChecks checks,Scene scene) {
+        workshop.channel=request->{};
+        ((Button)scene.lookup("#craftCollect")).fire();
+        workshop.answer(response(data("message","start")));
+        var cancel=(Button)scene.lookup("#craftCancel");
+        cancel.fire();
+        if (workshop.timer.getStatus()!=Animation.Status.PAUSED) throw new AssertionError("unpaused job");
+        workshop.answer(AccountPacket.command(1,"error","","","",""));
+        if (checks.job!=null || workshop.timer.getStatus()!=Animation.Status.RUNNING) throw new AssertionError("stuck job");
+        cancel.fire();
+        workshop.answer(null);
+        if (workshop.timer.getStatus()!=Animation.Status.STOPPED || !text(checks.job,"mode").equals("receipt"))
+            throw new AssertionError("uncertain cancellation");
+    }
+
+    /** JADV-127. Complete only the active upload and drop callbacks after disposal. */
+    private static void studio() {
+        var callbacks=new ArrayList<Consumer<Struct>>();
+        var studio=new StudioTools((req,accept)->callbacks.add(accept));
+        var button=(Button)studio.form.lookup("#studioCompare");
+        studio.compare("a".repeat(2404));
+        studio.compare("b");
+        if (callbacks.size()!=1 || !button.isDisabled()) throw new AssertionError("overlapping upload");
+        studio.endUpload();
+        if (button.isDisabled()) throw new AssertionError("failed comparison remains blocked");
+        studio.compare("c".repeat(2404));
+        callbacks.getFirst().accept(data("message","Weiter"));
+        if (callbacks.size()!=2) throw new AssertionError("abandoned comparison");
+        callbacks.getLast().accept(data("message","Weiter"));
+        if (callbacks.size()!=3) throw new AssertionError("missing chunk");
+        callbacks.getLast().accept(data("message","OK"));
+        if (button.isDisabled()) throw new AssertionError("completed comparison remains blocked");
+        studio.compare("d".repeat(2404));
+        studio.discard();
+        callbacks.getLast().accept(data("message","Weiter"));
+        if (callbacks.size()!=4) throw new AssertionError("upload after closing");
+    }
+}

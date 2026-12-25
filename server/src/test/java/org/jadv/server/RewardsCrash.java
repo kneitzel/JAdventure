@@ -67,14 +67,38 @@ public final class RewardsCrash {
                 try {
                     assertEquals(after?101L:0L,db.transaction(c->Rewards.money(c,hero,0)).longValue());
                     var state=db.transaction(c->Progress.read(c,hero));
+                    var stored=db.transaction(c->{
+                        var claims=new java.util.HashMap<UUID,Rewards.Claim>();
+                        try (var sql=c.prepareStatement("SELECT piece,expires,body FROM game_world.claim WHERE hero_id=?")) {
+                            sql.setObject(1,hero);
+                            try (var rows=sql.executeQuery()) {
+                                while (rows.next()) {
+                                    var item=CatalogStore.decode(rows.getString(3),de.jadventure.world.ItemInstance.class);
+                                    claims.put(rows.getObject(1,UUID.class),new Rewards.Claim(item,rows.getLong(2)));
+                                }
+                            }
+                        }
+                        return claims;
+                    });
                     if (after) {
                         assertEquals(2,state.level());
                         var trial=new Participation(key,false);
                         trial.credit(10,hero,null,"damage",1,true);
-                        var prior=new Accounts(db).rewards.book(trial.finish("dragon"),2000);
+                        var accounts=new Accounts(db);
+                        var prior=accounts.rewards.book(trial.finish("dragon"),2000);
                         assertFalse(prior.fresh());
-                        assertEquals(2,prior.result().shares().getFirst().claims().size());
-                    } else assertNull(state);
+                        var share=prior.result().shares().getFirst();
+                        assertEquals(hero,share.hero());
+                        assertEquals(2,share.claims().size());
+                        assertEquals(share.claims().stream().collect(java.util.stream.Collectors.toMap(
+                                claim->UUID.fromString(claim.piece().id()),claim->claim)),stored);
+                        accounts.rewards.respond(hero,org.jadv.protocol.Wizard.data("action","collect","item","all"),2001);
+                        var owned=accounts.possessions.load().pieces();
+                        for (var claim:stored.values()) assertEquals(claim.piece(),owned.get(claim.piece().id()));
+                    } else {
+                        assertNull(state);
+                        assertTrue(stored.isEmpty());
+                    }
                 } finally { db.release(); }
             } finally {
             if (child.isAlive()) {

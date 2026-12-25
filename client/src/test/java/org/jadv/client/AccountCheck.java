@@ -1382,6 +1382,7 @@ public final class AccountCheck {
         String next = System.getenv("JADV_TEST_NEXT");
         until(()->find("Login")!=null && !find("Login").isDisabled(),"Login form");
         if (scenario.equals("errors")) {
+            fx(()->{ ClientStateCheck.run(); return null; });
             for (String endpoint:java.util.List.of("broken","ws://127.0.0.1:65536",address)) {
                 fx(()->{
                     ((ComboBox<?>)find("Server")).getEditor().setText(endpoint);

@@ -181,8 +181,9 @@ public final class GameEvents {
      * @param target original assignment
      * @param signal expiration
      * @param parent event scheduling the alarm
-     * @param budget shared by the root and all descendant alarms */
-    private record Timer(long due, Listener target, Alarm signal, Event parent, Budget budget) {}
+     * @param budget shared by the root and all descendant alarms
+     * @param order stable enqueue order for otherwise identical alarms */
+    private record Timer(long due, Listener target, Alarm signal, Event parent, Budget budget, long order) {}
 
     /** A chain owns its allowance until the last timer is consumed or discarded. */
     private static final class Budget {
@@ -212,7 +213,9 @@ public final class GameEvents {
     /** Bounded scheduled work. */
     private final PriorityQueue<Timer> timers = new PriorityQueue<>(Comparator.comparingLong(Timer::due)
             .thenComparing(timer -> timer.target.key.actor).thenComparing(timer -> timer.target.key.id)
-            .thenComparing(timer -> timer.signal.key));
+            .thenComparing(timer -> timer.signal.key).thenComparingLong(Timer::order));
+    /** Enqueue order, independent of event delivery IDs. */
+    private long timerOrder;
     /** Logical clock. */
     private long step;
     /** Event sequence. */
@@ -441,7 +444,7 @@ public final class GameEvents {
                         budget.remaining--;
                         if (response.proposal.next instanceof Alarm alarm) {
                             if (timers.size() >= 4096) fault(work.listener, "Timerlimit");
-                            else timers.add(new Timer(step + response.delay, work.listener, alarm,event,budget));
+                            else timers.add(new Timer(step + response.delay, work.listener, alarm,event,budget,++timerOrder));
                         } else {
                             var next = new Event(event.origin, event.id, ++sequence, event.depth+1, response.proposal.next);
                             queue.addLast(new Delivery(next, Set.of(actor), null));

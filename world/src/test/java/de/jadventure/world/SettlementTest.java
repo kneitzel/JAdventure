@@ -194,4 +194,16 @@ final class SettlementTest {
         step.finish(1,50);
         assertEquals(125000,a.book.amount("Leben"));
     }
+
+    /** A dead protector cannot absorb or displace a weaker live link. */
+    @Test void deadProtector() {
+        var dead=new Body(map,"Wolf",new Point(13,10),.3);
+        dead.book.adjust("Leben",-150000,0);
+        a.links.add(new Settlement.Link(dead,5000,0));
+        a.links.add(new Settlement.Link(b,3000,1));
+        step.hit(c,a,hit(100),0);
+        step.finish(1,50);
+        assertEquals(80000,a.book.amount("Leben"));
+        assertEquals(120000,b.book.amount("Leben"));
+    }
 }

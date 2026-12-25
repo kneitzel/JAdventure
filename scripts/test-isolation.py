@@ -24,6 +24,19 @@ class Isolation(unittest.TestCase):
         self.assertTrue(preserved.is_dir())
         preserved.rmdir()
 
+    def test_failed_close_does_not_hide_unreaped_child(self):
+        stuck = Mock()
+        stuck.poll.return_value = None
+        stuck.wait.side_effect = subprocess.TimeoutExpired('stuck', 1)
+        with self.assertRaises(ShutdownError) as failure, disposable_profile() as profile:
+            stop_all(stuck, terminal=-1)
+        self.assertTrue(profile.is_dir())
+        profile.rmdir()
+        self.assertIsInstance(failure.exception.exceptions[0], subprocess.TimeoutExpired)
+        self.assertIsInstance(failure.exception.exceptions[1], OSError)
+        with self.assertRaises(OSError):
+            stop_all(terminal=-1)
+
     def test_cluster(self):
         with unittest.mock.patch('subprocess.check_output', side_effect=['42|t', '43|t', '42|f']):
             require_fresh_cluster(5432, '42', 'synthetic')

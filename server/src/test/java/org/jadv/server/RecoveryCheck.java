@@ -106,7 +106,8 @@ public final class RecoveryCheck {
             verify(point.x()==(crash?300.5:400.5) && point.y()==15,"committed teleport");
             var memory=new Knowledge(accounts.positions.memory(id,Frontier.ID));
             verify(memory.known(17,15)!='?',"known start");
-            verify((memory.known(300,15)=='?')==crash && (memory.known(400,15)=='?')==crash,"memory checkpoint");
+            verify((memory.known(300,15)=='?')==crash,"memory checkpoint at 300,15");
+            verify((memory.known(400,15)=='?')==crash,"memory checkpoint at 400,15");
             var dueFile=TEMP.resolve("due");
             if (phase.equals("refilled")) {
                 verify(items.vacant().isEmpty() && items.pieces().values().stream()

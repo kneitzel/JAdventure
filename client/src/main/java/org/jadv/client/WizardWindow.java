@@ -105,7 +105,7 @@ final class WizardWindow implements AutoCloseable {
         workspace.tool("actions","Eingriffe",actions(),"gear",true);
         shelf=new SurfaceShelf(this,connection);
         edits=new MapTools(this);
-        studio=new StudioTools(this);
+        studio=new StudioTools(this::send);
         workspace.tool("studio","Spielinhalte",studio,"bag",false);
         workspace.tool("edits","Welteditor",edits,"bag",false);
         workspace.tool("types","Geländetypen",shelf,"gear",false);
@@ -422,6 +422,9 @@ final class WizardWindow implements AutoCloseable {
                                 if (next==id) next=-1;
                             }
                             case "palette" -> shelf.rejected();
+                            case "studio" -> {
+                                if (text(request,"mode").equals("compare")) studio.endUpload();
+                            }
                             case "enable" -> close();
                         }
                     }

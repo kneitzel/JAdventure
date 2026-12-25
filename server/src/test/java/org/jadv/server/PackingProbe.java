@@ -37,7 +37,13 @@ final class PackingProbe {
         assertTrue(repo.commit(stock,null,null));
         var order=new Party.Order(a,"fill","take",y,0);
         var filled=stock.take(ground,a.toString(),1000);
+        var stale=new Possessions(db);
+        var before=stale.load();
+        assertEquals(0,stale.revision(a));
         assertTrue(repo.transfer(filled,order,1000,"Aufgenommen"));
+        var retry=new Party.Order(a,"again","take",y,-1);
+        assertThrows(IllegalStateException.class,()->stale.transfer(before.take(ground,a.toString(),1000),retry,1000,"Noch einmal"));
+        assertEquals(1,stale.revision(a));
         assertFalse(repo.transfer(filled,order,1001,"Aufgenommen"));
         assertEquals(Map.of(x,20),repo.prior(order).amounts());
         var split=Packing.transfer(filled,x,a.toString(),b.toString(),7,Packing.DEFAULT);

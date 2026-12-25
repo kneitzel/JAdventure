@@ -191,4 +191,52 @@ final class PriestTest {
         run(20);
         assertFalse(party.posture(first).contains("Schutz 50"));
     }
+
+    /** A late receipt consumes the group recall without restoring a departed body to the index. */
+    @Test @Tag("JADV-98") void departedDuringRecovery() {
+        encounter();
+        pray(first,"Rückruf","Cara");
+        pray(second,"Rückruf","Dana");
+        run(80);
+        var choice=party.choices(victim).getFirst().id();
+        var point=party.point(victim);
+        var unavailable=new java.util.concurrent.atomic.AtomicBoolean(true);
+        assertThrows(IllegalStateException.class,()->party.revive(victim,choice,(p,state)->{
+            assertEquals(choice,state.revival().accepted());
+            throw new IllegalStateException("ack");
+        },()->{
+            if (unavailable.get()) throw new IllegalStateException("read");
+            return true;
+        }));
+        party.leave(victim);
+        unavailable.set(false);
+        party.tick();
+        assertFalse(party.within(point,20).contains(victim));
+        assertTrue(party.choices(fourth).isEmpty());
+    }
+
+    /** Uncertain commit followed by a failed lookup must block the other group offer until reconciliation. */
+    @Test void lostAcknowledgement() {
+        encounter();
+        pray(first,"Rückruf","Cara");
+        pray(second,"Rückruf","Dana");
+        run(80);
+        var a=party.choices(victim).getFirst().id();
+        var b=party.choices(fourth).getFirst().id();
+        var receipt=new java.util.concurrent.atomic.AtomicReference<UUID>();
+        var offline=new java.util.concurrent.atomic.AtomicBoolean(true);
+        assertThrows(IllegalStateException.class,()->party.revive(victim,a,(p,state)->{
+            receipt.set(state.revival().accepted());
+            throw new IllegalStateException("ack");
+        },()->{
+            if (offline.get()) throw new IllegalStateException("read");
+            return a.equals(receipt.get());
+        }));
+        assertThrows(IllegalStateException.class,()->party.revive(fourth,b,(p,s)->fail()));
+        offline.set(false);
+        assertFalse(party.revive(victim,a,(p,s)->fail()));
+        assertTrue(party.living(victim));
+        assertTrue(party.choices(fourth).isEmpty());
+        assertThrows(IllegalArgumentException.class,()->party.revive(fourth,b,(p,s)->fail()));
+    }
 }

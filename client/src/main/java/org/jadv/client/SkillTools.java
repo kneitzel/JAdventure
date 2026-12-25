@@ -62,13 +62,12 @@ final class SkillTools {
         pane.setFitToWidth(true);
         workspace.tool("skills","Fähigkeiten",pane,"left",false);
         shortcut.setOnDragOver(e->{
-            if (e.getGestureSource() instanceof Button source && choices.getChildren().contains(source))
-                e.acceptTransferModes(TransferMode.COPY);
+            if (dragKey(e.getGestureSource())!=null) e.acceptTransferModes(TransferMode.COPY);
             e.consume();
         });
         shortcut.setOnDragDropped(e->{
-            var key=e.getDragboard().getString();
-            boolean found=grants.stream().anyMatch(g->text(g,"selection").equals(key));
+            var key=dragKey(e.getGestureSource());
+            boolean found=key!=null && key.equals(e.getDragboard().getString());
             if (found) { bound=key; render(); }
             e.setDropCompleted(found);
             e.consume();
@@ -80,7 +79,17 @@ final class SkillTools {
     }
 
     /** Stop before changing character. */
-    void stop() { timer.stop(); channel=null; }
+    void stop() { timer.stop(); channel=null; grants=List.of(); }
+
+    /** Resolve the gesture against the latest training view.
+     * @param source original gesture source, possibly detached by a cooldown refresh
+     * @return the same active grant in this visit, or null if lost or from another tool */
+    String dragKey(Object source) {
+        if (source instanceof Button button && button.getProperties().get(this) instanceof String key
+                && grants.stream().anyMatch(g->text(g,"selection").equals(key)
+                && !g.getFieldsOrThrow("passive").getBoolValue())) return key;
+        return null;
+    }
 
     /** Read while needed. */
     private void read() {
@@ -138,6 +147,7 @@ final class SkillTools {
             button.setId("skill-"+choices.getChildren().size());
             button.setDisable(passive || left>0);
             button.setOnAction(e->cast(key));
+            button.getProperties().put(this,key);
             button.setOnDragDetected(e->{
                 var content=new ClipboardContent();
                 content.putString(key);

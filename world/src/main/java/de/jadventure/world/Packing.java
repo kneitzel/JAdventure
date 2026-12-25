@@ -178,7 +178,7 @@ public final class Packing {
     public static ItemStock transfer(ItemStock stock, String id, String owner, String recipient, int units, Limits limits) {
         var item=stock.pieces().get(id);
         if (item==null || !owner.equals(item.owner()) || item.equipped() || Craft.inserted(item) || Custody.stored(item)
-                || !owner.equals(recipient) && (Custody.protectedItem(item)
+                || Custody.trading(item) || !owner.equals(recipient) && (Custody.protectedItem(item)
                 || item.craft()!=null && item.craft().binding().key()!=null) || units<1 || units>item.units()
                 || recipient==null || recipient.isBlank() || (owner.equals(recipient) && units==item.units()))
             throw new IllegalArgumentException("Ungültige Übergabe");

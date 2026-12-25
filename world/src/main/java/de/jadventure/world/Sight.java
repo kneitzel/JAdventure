@@ -112,7 +112,10 @@ public final class Sight {
         int x=(int)from.x(),y=(int)from.y(),endX=(int)to.x(),endY=(int)to.y();
         if (from.x()<0 || from.y()<0 || to.x()<0 || to.y()<0) return false;
         if (endX>=map.width() || endY>=map.height() || x>=map.width() || y>=map.height()) return false;
-        if ((!surface || x!=endX || y!=endY) && map.opaque(x,y)) return false;
+        boolean vertical=dx==0 && dy!=0 && x>0 && from.x()==x;
+        boolean horizontal=dy==0 && dx!=0 && y>0 && from.y()==y;
+        if ((!surface || x!=endX || y!=endY) && (map.opaque(x,y)
+                || vertical && map.opaque(x-1,y) || horizontal && map.opaque(x,y-1))) return false;
         for (var o:map.obstacles()) {
             if (!o.kind().equals("rock") && !o.kind().equals("pine")) continue;
             if (surface && (int)o.x()==endX && (int)o.y()==endY) continue;
@@ -130,7 +133,8 @@ public final class Sight {
             if (order==0 && (map.opaque(x+sx,y) || map.opaque(x,y+sy))) return false;
             if (order<=0) { x+=sx; nx++; }
             if (order>=0) { y+=sy; ny++; }
-            if ((!surface || x!=endX || y!=endY) && map.opaque(x,y)) return false;
+            if ((!surface || x!=endX || y!=endY) && (map.opaque(x,y)
+                    || vertical && map.opaque(x-1,y) || horizontal && map.opaque(x,y-1))) return false;
         }
         return true;
     }

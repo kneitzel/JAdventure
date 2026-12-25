@@ -16,16 +16,22 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The listener requests only the initial rejection and then stops consuming replies. */
 final class SlowProbe implements WebSocket.Listener {
     /** First complete message. */
-    private final CompletableFuture<byte[]> first = new CompletableFuture<>();
+    final CompletableFuture<byte[]> first = new CompletableFuture<>();
     /** One small version diagnostic. */
     private final java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
 
     /** Constructed only for a disposable server. */
-    private SlowProbe() {}
+    SlowProbe() {}
 
     @Override public void onOpen(WebSocket socket) { socket.request(1); }
 
     @Override public CompletionStage<?> onBinary(WebSocket socket, ByteBuffer bytes, boolean last) {
+        if (first.isDone()) return null;
+        if (bytes.remaining()>262144-body.size()) {
+            first.completeExceptionally(new java.io.IOException("Oversized version reply"));
+            socket.abort();
+            return null;
+        }
         while (bytes.hasRemaining()) body.write(bytes.get());
         if (last) first.complete(body.toByteArray());
         else socket.request(1);

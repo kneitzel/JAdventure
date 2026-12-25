@@ -53,33 +53,60 @@ final class AdventureProbe {
             send(a,id,Adventure.WATCH,"adventure",400);
             assertThrows(IllegalArgumentException.class,()->send(a,id,Adventure.WATCH,"deliver",500));
         }
-        var jobs=a.trades;
-        jobs.respond(smith,TradesProbe.job("train","",UUID.randomUUID()),500000);
-        jobs.respond(smith,TradesProbe.job("study","shortsword",UUID.randomUUID()),500010);
-        long now=510000;
-        for (String type:List.of("ore","wood","ore")) {
-            UUID id=UUID.randomUUID();
-            jobs.respond(smith,TradesProbe.job("start",type,id),now);
-            jobs.respond(smith,TradesProbe.job("gather",type,id),now+2000);
-            now+=12000;
-        }
-        var forge=WorkshopProbe.start(a.workshop,smith,UUID.randomUUID(),1,"white","",550000);
-        assertEquals("forge",db.transaction(c->open(c,smith,Adventure.WATCH)).phase());
-        a.workshop.respond(smith,forge,552000);
-        assertEquals("dragon",db.transaction(c->open(c,smith,Adventure.WATCH)).phase());
+        forge(a,db,smith,500000);
         var ledger=new Participation(UUID.randomUUID(),false);
         var team=UUID.randomUUID();
         ledger.credit(1,smith,team,"damage",22,true);
         ledger.credit(40,healer,team,"heal",3,false);
         a.rewards.book(ledger.finish("dragon"),560000);
         assertEquals("forge",db.transaction(c->open(c,healer,Adventure.WATCH)).phase());
-        send(a,smith,Adventure.WATCH,"coins",570000);
-        assertEquals(Adventure.HOME,db.transaction(c->Adventure.offer(c,smith)));
-        send(a,smith,Adventure.HOME,"adventure",580000);
-        a.talks.respond(smith,speaker,TalkProbe.preview(a.talks,smith,speaker,"räuber"),160);
-        send(a,smith,Adventure.HOME,"return",590000);
-        send(a,smith,Adventure.HOME,"coins",600000);
-        assertEquals("",db.transaction(c->Adventure.offer(c,smith)));
-        assertThrows(IllegalArgumentException.class,()->send(a,smith,Adventure.HOME,"adventure",700000));
+        finish(a,db,smith,speaker,570000);
+        forge(a,db,healer,620000);
+        var second=new Participation(UUID.randomUUID(),false);
+        second.credit(1,healer,null,"damage",22,true);
+        a.rewards.book(second.finish("dragon"),680000);
+        finish(a,db,healer,speaker,690000);
+    }
+
+    /** Exercise gathering and forging independently for each quest branch.
+     * @param a account services
+     * @param db shared store
+     * @param hero visitor
+     * @param start simulated start time
+     * @throws Exception on storage failure */
+    private static void forge(Accounts a,Database db,UUID hero,long start) throws Exception {
+        var jobs=a.trades;
+        jobs.respond(hero,TradesProbe.job("train","",UUID.randomUUID()),start);
+        jobs.respond(hero,TradesProbe.job("study","shortsword",UUID.randomUUID()),start+10);
+        long now=start+10000;
+        for (String type:List.of("ore","wood","ore")) {
+            UUID id=UUID.randomUUID();
+            jobs.respond(hero,TradesProbe.job("start",type,id),now);
+            jobs.respond(hero,TradesProbe.job("gather",type,id),now+2000);
+            now+=12000;
+        }
+        var forge=WorkshopProbe.start(a.workshop,hero,UUID.randomUUID(),1,"white","",start+50000);
+        assertEquals("forge",db.transaction(c->open(c,hero,Adventure.WATCH)).phase());
+        a.workshop.respond(hero,forge,start+52000);
+        assertEquals("dragon",db.transaction(c->open(c,hero,Adventure.WATCH)).phase());
+    }
+
+    /** Exercise the last two settlements and verify a single completion.
+     * @param a account services
+     * @param db shared store
+     * @param hero visitor
+     * @param speaker personal dialogue contact
+     * @param now simulated settlement time
+     * @throws Exception on storage failure */
+    private static void finish(Accounts a,Database db,UUID hero,UUID speaker,long now) throws Exception {
+        send(a,hero,Adventure.WATCH,"coins",now);
+        assertEquals(Adventure.HOME,db.transaction(c->Adventure.offer(c,hero)));
+        send(a,hero,Adventure.HOME,"adventure",now+10000);
+        a.talks.respond(hero,speaker,TalkProbe.preview(a.talks,hero,speaker,"räuber"),160);
+        send(a,hero,Adventure.HOME,"return",now+20000);
+        send(a,hero,Adventure.HOME,"coins",now+30000);
+        assertEquals("",db.transaction(c->Adventure.offer(c,hero)));
+        assertThrows(IllegalArgumentException.class,()->send(a,hero,Adventure.HOME,"adventure",now+40000));
+        assertEquals(Boolean.TRUE,db.transaction(c->completed(c,hero,Adventure.HOME)));
     }
 }

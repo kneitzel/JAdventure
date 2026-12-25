@@ -115,7 +115,14 @@ final class WorkshopProbe {
         var aborted=start(w,hero,UUID.fromString(text(last,"key")),3,"white","",22000);
         w.respond(hero,last,23000);
         assertEquals(3,w.active.get(hero).unit());
-        w.cancel(hero);
+        var held=w.active.get(hero);
+        w.active.put(hero,new Workshop.Work(held.key(),held.unit(),held.recipe(),held.item(),
+                held.revision()-1,held.ids(),held.due()));
+        assertThrows(IllegalArgumentException.class,()->w.respond(hero,
+                request(UUID.randomUUID(),1,"white","","finish",""),24000));
+        assertTrue(w.active.containsKey(hero));
+        assertThrows(IllegalArgumentException.class,()->w.respond(hero,aborted,24000));
+        assertFalse(w.active.containsKey(hero));
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,aborted,24000));
         var green=start(w,hero,UUID.randomUUID(),1,"green","",25000);
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,green,26999));

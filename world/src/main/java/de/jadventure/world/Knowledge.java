@@ -150,7 +150,7 @@ public final class Knowledge {
             });
             char symbol=map.cell(x,y);
             if (cells[i]!=symbol) {
-                if (routing(symbol) || routing(cells[i])) barriers++;
+                if (routing(symbol) || routing(cells[i]) || cells[i]=='?' && fixture(x,y)!=0) barriers++;
                 cells[i]=symbol;
                 dirty.add(k);
             }

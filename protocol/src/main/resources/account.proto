@@ -96,7 +96,7 @@ message InventoryResult {
   string message = 6;
   repeated string carried = 7; // at most 256 UUIDs across both lists
   repeated string equipped = 8;
-  map<string,uint32> amounts = 9; // carried materials only
+  map<string,uint32> amounts = 9; // UUIDs from carried or equipped, including equipped ammunition
 }
 message TerrainWindow {
   uint32 left = 1;

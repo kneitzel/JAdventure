@@ -118,6 +118,8 @@ final class Sessions {
         Dialogue.Menu menu;
         /** Present only while controlling a character. */
         boolean playing;
+        /** Origin of the last successfully projected terrain, valid until the next transfer. */
+        String windowLevel;
         /** Explicit rather than implicit special access. */
         boolean inspecting;
         /** Incomplete image, scoped to this activation. */
@@ -195,13 +197,35 @@ final class Sessions {
                     throw new IllegalArgumentException("Zuerst die Welt verlassen.");
                 }
                 if (op.equals("enter") && !binding.playing) {
-                    var chosen=hero.vocation().isEmpty()?heroes.adopt(owner,hero,command.vocation()):hero;
+                    boolean legacy=hero.vocation().isEmpty();
+                    if (legacy) org.jadv.protocol.Vocation.require(command.vocation());
+                    var chosen=legacy?new org.jadv.protocol.Hero(hero.id(),hero.name(),hero.race(),command.vocation()):hero;
                     if (!command.vocation().isEmpty() && !chosen.vocation().equals(command.vocation()))
                         throw new IllegalArgumentException("Klasse dauerhaft festgelegt");
-                    var race = heroes.races().stream().filter(r -> r.id().equals(hero.race())).findFirst().orElseThrow();
+                    var races=heroes.races();
+                    var race=races.stream().filter(r -> r.id().equals(hero.race())).findFirst().orElseThrow();
                     UUID id = hero.id();
+                    var roster=heroes.list(owner).stream().map(h->h.id().equals(id)?chosen:h).toList();
                     worlds.enter(chosen,race);
-                    groups.enter(chosen);
+                    Roster admitted;
+                    try {
+                        var party=worlds.area(id).party();
+                        admitted=new Roster("","",id,roster,races,party.level(),"",heroes.limit);
+                        if (legacy) {
+                            var skills=party.abilities(id);
+                            heroes.adopt(owner,hero,chosen.vocation(),(state,path)->{
+                                worlds.entryStats(id,skills,state);
+                                Classes.train(party,id,state,path);
+                                groups.enter(chosen);
+                            });
+                        } else groups.enter(chosen);
+                    } catch (RuntimeException failure) {
+                        groups.exit(id);
+                        worlds.leave(id);
+                        throw failure;
+                    }
+                    binding.selected=id;
+                    binding.windowLevel=null;
                     binding.menu=null;
                     binding.playing=true;
                     binding.stop=() -> { accounts.academy.trials.remove(id); accounts.talks.menus.remove(id); accounts.workshop.cancel(id); accounts.trades.tasks.remove(id); accounts.exchange.cancel(id); chat.disconnect(id); worlds.area(id).tactics().cancel(id); worlds.party(id).stop(id); };
@@ -211,6 +235,7 @@ final class Sessions {
                         chat.disconnect(id);
                         worlds.leave(id);
                     };
+                    return admitted;
                 }
                 binding.selected=hero.id();
             }
@@ -221,6 +246,7 @@ final class Sessions {
                 var source=worlds.area(binding.selected);
                 worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
                 if (worlds.area(binding.selected)==source) break;
+                binding.windowLevel=null;
                 accounts.academy.trials.remove(binding.selected);
                 accounts.talks.menus.remove(binding.selected);
                 accounts.workshop.cancel(binding.selected);
@@ -483,8 +509,10 @@ final class Sessions {
             }
         }
         long current = accounts.possessions.revision(binding.selected);
-        return updates.send(view,party.step(),request.play()==null?0:request.play().base(),window)
+        var frame=updates.send(view,party.step(),request.play()==null?0:request.play().base(),window)
                 .inventory(current, null, result);
+        binding.windowLevel=party.level();
+        return frame;
     }
 
     /**
@@ -620,7 +648,8 @@ final class Sessions {
         if (binding==null || !binding.playing || binding.until!=Long.MAX_VALUE) throw expired();
         int symbol=index(request,"symbol");
         var window=updates.terrain();
-        boolean seen=window!=null && window.cells().indexOf(symbol)>=0;
+        boolean seen=window!=null && worlds.area(binding.selected).party().level().equals(binding.windowLevel)
+                && window.cells().indexOf(symbol)>=0;
         if (!org.jadv.protocol.Surface.dynamic(symbol)
                 || !seen && !(binding.inspecting && user(token,false).wizard()))
             throw new IllegalArgumentException("Gelände nicht verfügbar.");

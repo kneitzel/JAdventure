@@ -22,6 +22,26 @@ public final class LoadCheck {
     /** Additional workload in a separate disposable deployment. */
     private static final boolean RPG="yes".equals(System.getenv("JADV_TEST_RPG"));
 
+    /** Duration of the measured phase, excluding warm-up. */
+    private static final int SECONDS=15;
+    /** Nanoseconds per scheduled request. */
+    private static final long PERIOD=50_000_000;
+    /** Number of scheduled requests per simulated connection. */
+    private static final int PLANNED=(int)(SECONDS*1_000_000_000L/PERIOD);
+
+    /** Report missed and late requests separately for each peer.
+     * @param index simulated device
+     * @param replies ordinary requests that received a reply, including a final late one
+     * @param completed replies received inside the sample window
+     * @return delivered load and comparison against the complete request grid */
+    static String coverage(int index,int replies,int completed) {
+        if (completed<0 || completed>replies || replies>PLANNED) throw new AssertionError("Invalid poll count");
+        return String.format(java.util.Locale.ROOT,
+                "device=%d planned=%d missed=%d completed=%d late=%d polls/s=%.2f workload=%s",
+                index,PLANNED,PLANNED-replies,completed,replies-completed,completed/(double)SECONDS,
+                completed==PLANNED?"FULL":"REDUCED");
+    }
+
     /** One independent device. */
     private static final class Device implements AutoCloseable {
         /** Loopback deployment address. */
@@ -40,6 +60,8 @@ public final class LoadCheck {
         Frame view;
         /** Measured ordinary response times in nanoseconds. */
         final List<Long> times=new ArrayList<>();
+        /** Ordinary request replies received before the measurement deadline. */
+        int completed;
 
         /**
          * @param address isolated test server
@@ -156,7 +178,11 @@ public final class LoadCheck {
                 }
                 long before=System.nanoTime();
                 var reply=command==null?socket.send("frame"):socket.play(command);
-                if (item!=null) times.add(System.nanoTime()-before);
+                if (item!=null) {
+                    long end=System.nanoTime();
+                    times.add(end-before);
+                    if (end-start<seconds*1_000_000_000L) completed++;
+                }
                 view=reply.play().frame();
                 if (command!=null && command.op().equals("take")) pickup=true;
                 else if (command!=null && !command.requestId().equals(view.replyId())) throw new AssertionError("Lost command");
@@ -215,7 +241,7 @@ public final class LoadCheck {
                 if (i>1000) throw new AssertionError("No start signal");
                 Thread.sleep(10);
             }
-            run(devices,15,sword);
+            run(devices,SECONDS,sword);
             if (devices.stream().filter(d->d.view.inventory().contains(sword)).count()!=1)
                 throw new AssertionError("Ownership divergence");
             long resumed=devices.stream().filter(d->d.resumed).count();
@@ -228,6 +254,11 @@ public final class LoadCheck {
                     n,all.get((n*50-1)/100)/1e6,all.get((n*95-1)/100)/1e6,all.get((n*99-1)/100)/1e6,resumed);
             if (RPG) System.out.println("OK: party=30 purchase=1 stale=1 quest=3 replay=4");
             Files.createFile(sync.resolve("sample"));
+            for (var device:devices)
+                System.out.println(coverage(device.index,device.times.size(),device.completed));
+            System.out.printf("workload=%s reducedDevices=%d/%d%n",
+                    devices.stream().allMatch(d->d.completed==PLANNED)?"FULL":"REDUCED",
+                    devices.stream().filter(d->d.completed<PLANNED).count(),devices.size());
             for (int i=0;!Files.exists(sync.resolve("done"));i++) {
                 if (i>1500) throw new AssertionError("No final sample");
                 Thread.sleep(10);
@@ -242,7 +273,6 @@ public final class LoadCheck {
      * @param now time at completion
      * @return first strictly future slot on the original 50 ms grid */
     static long nextSlot(long prior,long now) {
-        long period=50_000_000L;
-        return prior+((now-prior)/period+1)*period;
+        return prior+((now-prior)/PERIOD+1)*PERIOD;
     }
 }

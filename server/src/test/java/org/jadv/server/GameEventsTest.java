@@ -25,6 +25,8 @@ final class GameEventsTest {
     private static final class Farmer implements Behavior {
         /** Private observations. */
         final List<String> seen = new ArrayList<>();
+        /** Parent event for each delivered alarm. */
+        final List<Long> parents=new ArrayList<>();
         /** Fault injection. */
         boolean broken;
         /** Number of interrupted actions. */
@@ -33,6 +35,7 @@ final class GameEventsTest {
         Farmer() {}
 
         @Override public List<Reaction> onEvent(NpcContext context, Event event) {
+            if (event.signal() instanceof Alarm) parents.add(event.cause());
             if (broken) throw new IllegalStateException("broken");
             String crop = context.parameters().get("crop").toString();
             seen.add(crop + ":" + event.depth());
@@ -230,5 +233,18 @@ final class GameEventsTest {
         world.advance(1);
         assertEquals(257,farmer.seen.size());
         assertTrue(world.report().contains("Kettenlimit"));
+    }
+
+    /** Tied alarms remain in enqueue order. */
+    @Test void tiedAlarms() {
+        var world=new GameEvents(()->0L);
+        var farmer=new Farmer();
+        var type=world.approve(Farmer.class,1,()->farmer,
+                Map.of("crop",new Parameter(String.class,"Korn",0,0)),Set.of(Named.class,Alarm.class));
+        UUID a=UUID.randomUUID();
+        world.attach(a,new Assignment("field",type,40,Map.of()));
+        for (int i=0;i<5;i++) world.emit(new Named("farm:start"),Set.of(a));
+        world.advance(2);
+        assertEquals(List.of(1L,2L,3L,4L,5L),farmer.parents);
     }
 }

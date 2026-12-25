@@ -119,7 +119,7 @@ Choose **Neue Figur**. Check **Mensch**, choose your permanent class and review 
 
 On the account meadow, you can share a spot with other players and walk under the flying dragon. It waits to land until the ground is clear. On the ground it blocks your route. If you see **Weg blockiert**, wait for it to leave and click again.
 
-Your green ring and name remain visible in a crowd. **+2** means two more players share your spot. Click the label and choose a name. The chosen name appears beside yours while grouped. Use **Umgebung** to see everyone nearby. Click outside the list to close it. Click open ground to mark a destination immediately. Your character waits for server confirmation before moving.
+Your green ring and name remain visible in a crowd. **+2** means two more players share your spot. Click the label and choose a name. The chosen name appears beside yours while you share the same spot. Use **Umgebung** to see everyone nearby. Click outside the list to close it. Click open ground to mark a destination immediately. Your character waits for server confirmation before moving.
 
 [First steps in the village](#first-steps-in-the-village) · [Character and specializations](#character-and-specializations) · [Belongings and equipment](#belongings-and-equipment) · [Group and travel](#group-and-travel) · [Actions and combat](#actions-and-combat) · [Death and rewards](#death-and-rewards) · [Smith and trading](#smith-and-trading) · [Manage game content](#manage-game-content) · [Sessions and character deletion](#sessions-and-character-deletion)
 
@@ -134,11 +134,13 @@ Your green ring and name remain visible in a crowd. **+2** means two more player
 
 ### Character and specializations
 
+If a closed or full area turns away an older character without a class, you can still choose a class on your next attempt.
+
 A warrior remains a warrior when switching specialization. Leave combat before changing between unlocked paths. The wizard permission for editing content is separate from the mage class.
 
 **Class.** A character without a class chooses once before entering. Collect the gifts under Beute. In Klasse und Entwicklung select an attribute and confirm one permanent point. Preview a direction and press Richtung wechseln after training from level ten. Grundklasse deactivates the direction. You must be alive and out of combat.
 
-**Warrior.** In Fähigkeiten use Deckung with a shield and press again to lower it. Halve movement speed and suspend normal attacks while guarding. Choose Offensiv, Defensiv or Ausgeglichen once per second. Select an enemy before Schwerer Schlag or an ally before Bewachen. Additional hostile targets require explicit opt-in.
+**Warrior.** In Fähigkeiten use Deckung with a shield and press again to lower it. Deckung halves your movement speed and suspends normal attacks. Choose Offensiv, Defensiv or Ausgeglichen once per second. Select an enemy before Schwerer Schlag or an ally before Bewachen. Additional hostile targets require explicit opt-in.
 
 **Mage.** In Fähigkeiten choose a fireball rank after selecting an enemy. Stand still until release. Control-click on visible ground for Blinzeln or Flammenfeld. Watch the reservation, school restrictions, barrier and spirit timer. The spirit can follow, attack an approved target or wait.
 
@@ -164,21 +166,21 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Group and travel
 
-**Meet the group.** Choose **Ansicht → Gruppe**. Enter the full character name or right-click an identified player and choose **Einladen**. Accept within 60 seconds. Select a member and choose **Folgen**. You stop following if you move your own character or lose access to the other member’s position. Choose a meaning and Shift-click the field for a 15-second pin. Use the numbered diamonds to mark the visible young dragon. A hidden target loses the symbol until you see that same enemy again. Only an explicit mapping effect makes shared terrain permanent.
+**Meet the group.** Choose **Ansicht → Gruppe**. Enter the full character name or right-click an identified player and choose **Einladen**. Accept within 60 seconds. Select a member and choose **Folgen**. You stop following if you move your own character or lose access to the other member’s position. Choose a meaning and Shift-click the field for a 15-second pin. Use the numbered diamonds to mark the visible young dragon. A hidden target loses the symbol until you see that same enemy again. Only an explicit mapping effect makes shared terrain permanent. If the member list and follow status disappear after an error, wait for the next update before choosing a member again.
 
-**Chat.** Open **Ansicht → Chat** independently of **Gruppe**. Read the logging notice. Choose **Gruppe**, **Sagen** for nearby listeners who recognize you, or **Flüstern** with a full name. Press Enter to send. Your own whisper line does not confirm delivery. For **Ignorieren** and **Zulassen**, fill in the character name. System notices remain visible. Messages missed while offline cannot be retrieved.
+**Chat.** Open **Ansicht → Chat** independently of **Gruppe**. Read the logging notice. Choose **Gruppe**, **Sagen** for nearby listeners who recognize you, or **Flüstern** with a full name. Press Enter to send. Your own whisper line does not confirm delivery. For **Ignorieren** and **Zulassen**, fill in the character name. System notices remain visible. Messages missed while offline cannot be retrieved. If the queue is full your text stays in the input field. Try sending again later.
 
 **Travel locally.** On the meadow or frontier, approach 17.5 / 15 within two metres. Leave wizard mode and choose **Reisen**. The first crossing is free. Check the new window title before moving. Your party stays together, each character crosses separately. Following stops. If entry is blocked, remain on the source side. After a lost connection check the confirmed map at sign-in.
 
 ### Actions and combat
 
-Keep your main weapon in repair. A paladin’s mace reaches 1.5 metres. When it breaks, a normal swing uses unarmed reach and damage. A stronger healing effect leaves earlier healing pulses intact.
+Keep your main weapon in repair. A paladin’s mace reaches 1.5 metres. When it breaks, a normal swing uses unarmed reach and damage. A stronger healing effect leaves earlier healing pulses intact. For **Doppelschlag**, repair both weapons. Changing your path removes **Waldläufermarke**. When the priest moves out of sight, stay in the group and inside the **Heilkreis** with a clear path to its centre to keep receiving healing.
 
 **Target and focus.** Open **Ansicht → Ziel und Fokus**. Click a figure or a visible party member. For overlapping figures use the list or Up, Down and Enter. With the map focused, Tab and Shift+Tab cycle enemies, S selects yourself and Escape clears the target. Press F to pin or Shift+F to recall. Right-click for actions. Only disable **Freundliche NPCs schützen** if you intend to attack a friendly NPC. Double-click can then initiate an attack. Keep protection enabled to talk safely. Text entry takes priority. Each account character restores its own game windows.
 
 **Timed actions.** In **Ziel und Fokus** choose **Sprint** before moving. Choose **Gehen** or **Laufen** to stop sprinting. Target a visible enemy and press **Angriff**. Your character can approach for up to five seconds. Disable **Angriff wiederholen** before attacking to strike once. Use **Angriff beenden** to stop. Changing selection leaves a prepared strike on its original target.
 
-**Abilities.** Open **Ansicht → Fähigkeiten**. Check current, maximum and reserved amounts. Filter by name, rank or source. Click **Atemholen 1** to spend ten mana for up to twenty stamina after 400 ms. A worn ring adds a more expensive second rank and a passive bonus. Drag an active rank to the ability button for this session. Missing ranks stay unavailable. Wait five seconds between uses. Both maps pause regeneration while signed out.
+**Abilities.** Open **Ansicht → Fähigkeiten**. Check current, maximum and reserved amounts. Filter by name, rank or source. Click **Atemholen 1** to spend ten mana for up to twenty stamina after 400 ms. A worn ring adds a more expensive second rank and a passive bonus. Drag an active rank to the ability button for this session. Missing ranks stay unavailable. Wait five seconds between uses. Both maps pause regeneration while signed out. You can finish dragging while the cooldown changes. Removing the source cancels the link in progress.
 
 **Hit value.** The private hit value reflects the target’s own defence. Shields and redirection can still change the final loss. A critical hit has a text marker. A fireproof opponent can still take physical damage.
 
@@ -202,6 +204,8 @@ Death and disconnection preserve an earned share. Permanently deleting the chara
 
 ### Smith and trading
 
+Withdraw an offer before splitting a stack. If the inventory changed during forging, prepare the unit again. The old reservation ends when the smith detects that change.
+
 On the account meadow approach **Dorfschmied · NPC** within three metres. Choose **Dorfschmied ansprechen**, or right-click the smith on the map and select **Sprechen**. With friendly protection enabled, double-click also works. Select **Vorstellen**. Wait for the greeting and **Besondere Waren**. This option explains the smith’s work. It does not buy anything. Use **Gespräch beenden** to close. Reopen the menu if an offer expires or a reply is lost. After a successful introduction the smith remembers this character.
 
 **Trading.** Stand near the village smith outside combat. Open Handel and load offers. Select each line, set Menge and choose Hinzufügen. Check Warenkorb prüfen for material costs and the final balance. Only Verbindlich buchen confirms the terms. A changed offer needs a fresh confirmation. After a failed preview, load a fresh quote before confirming. If the outcome is unclear, choose **Buchung prüfen**. This only checks your receipt. Check the result and reload offers before starting another purchase.
@@ -210,7 +214,7 @@ On the account meadow approach **Dorfschmied · NPC** within three metres. Choos
 
 **Direct trade.** Both players open Spielertausch nearby outside combat. Invite by full character name. Select an item and amount or clear the item, enter copper and replace your offer. Read both sides before confirming. An empty side means a gift. After any change both players must approve again. Refresh keeps your selected item if still available. If it disappears, choose another explicitly. Finish or cancel workshop orders to release reserved items. A message headed Letzter abgeschlossener Tausch describes a previous transaction.
 
-Near the village smith open Werkstatt, take the basic course, read the manual and gather each material. Load stock and targets, choose a recipe and quantity, then check and approve each unit. Stay nearby for two seconds. Repair costs one ore. Enchant a sword with one crystal for five strength without changing its colour. Salvage destroys its enhancements. If the completion reply is missing, choose **Abschluss erneut prüfen** to read the result of that unit or gathering request. This works after automatic reconnect. No new work starts.
+Near the village smith open Werkstatt, take the basic course, read the manual and gather each material. Load stock and targets, choose a recipe and quantity, then check and approve each unit. Stay nearby for two seconds. Repair costs one ore. Enchant a sword with one crystal for five strength without changing its colour. Salvage destroys its enhancements. If the completion reply is missing, choose **Abschluss erneut prüfen** to read the result of that unit or gathering request. This works after automatic reconnect. No new work starts. If cancellation is refused, wait for the work to finish. If the reply is lost, use **Abschluss erneut prüfen**. A missing receipt leaves the outcome open.
 
 ### Manage game content
 
@@ -218,7 +222,7 @@ In the wizard window open Spielinhalte. Enter a lowercase identifier, property, 
 
 In Spielinhalte load Regeln und Abhängigkeiten. Edit the named fields and select Regelpaket prüfen. A message such as class.mage identifies the missing or incompatible weapon. Correct the field before proceeding.
 
-In Spielinhalte choose Testfiguren erproben. For a local copy use Lokale Kopie schreiben. The file is .jadventure/spielinhalt.json in your home directory. Choose Lokale Kopie vergleichen before selecting Vergleich als Entwurf übernehmen. Publication is a separate action.
+In Spielinhalte choose Testfiguren erproben. For a local copy use Lokale Kopie schreiben. The file is .jadventure/spielinhalt.json in your home directory. Choose Lokale Kopie vergleichen before selecting Vergleich als Entwurf übernehmen. Publication is a separate action. During upload **Lokale Kopie vergleichen** is disabled. After a failure start the comparison again.
 
 In Spielinhalte check the draft and select Geprüften Entwurf für neue Vorgänge aktivieren. To restore an earlier revision, enter its number, load it as a draft, check it and activate again. Existing quest rewards stay unchanged.
 
@@ -226,7 +230,7 @@ In Spielinhalte check the draft and select Geprüften Entwurf für neue Vorgäng
 
 Check the address and certificate on failure. Use a matching client and server for a version error. The last ten successful addresses are kept in `~/.jadventure/servers.txt`. Remove the file while the application is closed to forget them. No password is stored there.
 
-Choose **Abbrechen** to keep playing in the previous window or **Sitzung übernehmen** to end that session. After a disconnect, wait up to 30 seconds for **Verbindung wiederhergestellt**. After expiry, takeover or administrative logout, sign in again. If a password change was interrupted, try the new password first. The client never resends the change.
+When you sign in to the game a second time with the same account, choose **Abbrechen** to keep playing in the previous window or **Sitzung übernehmen** to end that session. After a disconnect, wait up to 30 seconds for **Verbindung wiederhergestellt**. After expiry, takeover or administrative logout, sign in again. If a password change was interrupted, try the new password first. The client never resends the change.
 
 If two game windows sign in together, only one receives control directly. Check which window is active before accepting a takeover. Browser sessions can stay open. If a password changes while you sign in, retry with the current password. If the service is busy, wait a moment before retrying.
 

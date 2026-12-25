@@ -150,10 +150,18 @@ final class Classes {
      * @param state progression after a confirmed change */
     void apply(de.jadventure.world.Party world,UUID id,Progress.State state) {
         try {
-            var learned=db.transaction(c->path(c,id));
-            world.train(id,state.job().name(),state.level(),learned.current(),state.stats());
-            world.mastery(id,state.practice());
+            train(world,id,state,db.transaction(c->path(c,id)));
         } catch (SQLException failure) { throw new IllegalStateException("Ausbildung fehlt",failure); }
+    }
+
+    /** Install the class, learned path and practice together.
+     * @param world admitted instance
+     * @param id character
+     * @param state development
+     * @param learned career from the same assignment */
+    static void train(de.jadventure.world.Party world,UUID id,Progress.State state,Path learned) {
+        world.train(id,state.job().name(),state.level(),learned.current(),state.stats());
+        world.mastery(id,state.practice());
     }
 
     /** @param c current transaction

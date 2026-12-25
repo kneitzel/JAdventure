@@ -60,6 +60,7 @@ final class AccountWeb implements AutoCloseable {
     AccountWeb(Sessions sessions, Map<String,String> settings,Runnable stop) {
         // The pinned Temurin 25 listener converts seconds to milliseconds at startup.
         System.getProperties().putIfAbsent("sun.net.httpserver.maxReqTime","10");
+        System.getProperties().putIfAbsent("sun.net.httpserver.maxRspTime","10");
         System.getProperties().putIfAbsent("jdk.httpserver.maxConnections","64");
         this.stop=stop;
         this.sessions = sessions;

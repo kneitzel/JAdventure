@@ -262,4 +262,52 @@ final class WarriorTest {
         party.tick();
         assertEquals(List.of(caster),shout.allies);
     }
+
+    /** A broken off-hand cannot pay for a second strike. A new smith starts free of the old slow. */
+    @Test void dualStrikeAndRespawn() {
+        var id=UUID.randomUUID();
+        var blade=new ItemInstance(UUID.randomUUID().toString(),"sword",null,null,id.toString(),true);
+        var binding=new Craft.Binding(Craft.Trigger.EQUIP,Craft.Target.CHARACTER,null);
+        var state=new Craft.State("Dolch",Craft.Quality.COMMON,20,0,10,9,3,Craft.Clock.PLAY,0,binding,null,Map.of());
+        var dagger=new ItemInstance(UUID.randomUUID().toString(),"dagger",null,null,id.toString(),true,null,"off");
+        for (boolean broken:new boolean[]{true,false}) {
+            var off=dagger.crafted(broken?state.spend(9,0):state);
+            var stock=new ItemStock(Map.of(),Map.of(blade.id(),blade,off.id(),off),Map.of());
+            var world=new Party(Clock.systemUTC(),new Party.Store() {
+                @Override public ItemStock load() { return stock; }
+                @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
+                @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
+                @Override public boolean smith() { return true; }
+            },"drachenwiese",map,new Point(16.2,15),new Point(90,15));
+            world.rolls=new java.util.Random(23);
+            world.enter(new Hero(id,"Alva","human","warrior"),new Race("human","Mensch","",180,43,100,100,"human",true),null);
+            world.train(id,"WARRIOR",50,"Berserker",stats);
+            world.abilities(id,unit.book);
+            unit.book.adjust("Wut",50000,0);
+            var target=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+            var ref=Long.toString(target.reference());
+            if (broken) {
+                var error=assertThrows(IllegalArgumentException.class,()->world.technique(id,UUID.randomUUID(),"Doppelschlag",ref,"",false));
+                assertEquals("Voraussetzung fehlt",error.getMessage());
+                continue;
+            }
+            world.technique(id,UUID.randomUUID(),"Doppelschlag",ref,"",false);
+            world.tick();
+            var credit=world.credits.getFirst();
+            var smith=(Npc)credit.target();
+            smith.training.begin("Verlangsamung",1,1000);
+            long value=300*Damage.ONE;
+            var hit=new Damage.Hit(Damage.Reaction.HIT,false,List.of(new Damage.Portion("slash",value,0,value)),value);
+            world.health.hit(credit.source(),smith,hit,0);
+            world.tick();
+            assertFalse(smith.alive());
+            smith.wards.add(new Settlement.Ward(smith,1,1000,java.util.Set.of(),10));
+            smith.links.add(new Settlement.Link(credit.source(),3000,0));
+            for (int i=0;i<600;i++) world.tick();
+            assertTrue(smith.alive());
+            assertFalse(smith.training.has("Verlangsamung",602));
+            assertTrue(smith.wards.isEmpty());
+            assertTrue(smith.links.isEmpty());
+        }
+    }
 }

@@ -94,6 +94,16 @@ final class Heroes {
      * @param key chosen class
      * @return updated profile after successful grant */
     Hero adopt(UUID owner,Hero hero,String key) {
+        adopt(owner,hero,key,(state,path)->{});
+        return require(owner,hero.id());
+    }
+
+    /** Complete the provisional entry before the permanent choice commits.
+     * @param owner authenticated owner
+     * @param hero legacy character
+     * @param key chosen vocation
+     * @param prepare in-memory setup without another database connection */
+    void adopt(UUID owner,Hero hero,String key,java.util.function.BiConsumer<Progress.State,Classes.Path> prepare) {
         execute(c->{
             try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? AND owner_id=? FOR UPDATE")) {
                 lock.setObject(1,hero.id());
@@ -101,9 +111,9 @@ final class Heroes {
                 try (var row=lock.executeQuery()) { if (!row.next()) throw new IllegalArgumentException("Figur fehlt"); }
             }
             Classes.assign(c,hero.id(),key,true);
+            prepare.accept(Progress.read(c,hero.id()),Classes.path(c,hero.id()));
             return null;
         });
-        return require(owner,hero.id());
     }
 
     /** @param owner account id

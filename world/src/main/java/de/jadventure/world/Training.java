@@ -88,6 +88,8 @@ final class Training {
             active.remove("Kampfrausch");
             warrior.clear();
             paladin.bridge=null;
+            rogue.marked=null;
+            active.remove("Waldläufermarke");
             paladin.marked=null;
             active.remove("Schutzgelöbnis");
         }

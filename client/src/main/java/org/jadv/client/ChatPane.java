@@ -1,7 +1,7 @@
 package org.jadv.client;
 
 import com.google.protobuf.Struct;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import org.jadv.protocol.Wizard;
@@ -19,8 +19,9 @@ final class ChatPane extends VBox {
     /** Message composer. */
     private final TextField body=new TextField();
 
-    /** @param submit serialized private channel */
-    ChatPane(Consumer<Struct> submit) {
+    /** Keep unsent text when the local queue rejects a message.
+     * @param submit private channel returning local acceptance */
+    ChatPane(Predicate<Struct> submit) {
         setMinSize(0,0);
         setPadding(new javafx.geometry.Insets(6));
         setSpacing(5);
@@ -46,8 +47,8 @@ final class ChatPane extends VBox {
         body.setPromptText("Nachricht · Eingabetaste zum Senden");
         var mute=new Button("Ignorieren");
         var allow=new Button("Zulassen");
-        mute.setOnAction(e->submit.accept(Wizard.data("action","ignore","name",name.getText())));
-        allow.setOnAction(e->submit.accept(Wizard.data("action","unignore","name",name.getText())));
+        mute.setOnAction(e->submit.test(Wizard.data("action","ignore","name",name.getText())));
+        allow.setOnAction(e->submit.test(Wizard.data("action","unignore","name",name.getText())));
         var send=new Button("Senden");
         send.setId("chatSend");
         send.setOnAction(e->{
@@ -57,8 +58,8 @@ final class ChatPane extends VBox {
                 case 1 -> "SAY";
                 default -> "WHISPER";
             };
-            submit.accept(Wizard.data("action","chat","channel",selected,"name",name.getText(),"body",body.getText()));
-            body.clear();
+            if (submit.test(Wizard.data("action","chat","channel",selected,"name",name.getText(),"body",body.getText())))
+                body.clear();
         });
         send.disableProperty().bind(body.disableProperty());
         body.setDisable(true);

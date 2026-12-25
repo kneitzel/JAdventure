@@ -78,7 +78,10 @@ final class TradesProbe {
             assertNotEquals(first,pool.read(right));
             winner=first?a:b;
         }
-        work.respond(winner,job("gather","ore",winner),3100);
+        var completed=work.respond(winner,job("gather","ore",winner),3100);
+        assertEquals(completed,work.respond(winner,job("start","ore",winner),3200));
+        assertFalse(work.tasks.containsKey(winner));
+        assertThrows(IllegalArgumentException.class,()->work.respond(winner,job("start","wood",winner),3200));
         var query=data("action","occupation","mode","receipt","key",winner.toString());
         assertEquals("paid",org.jadv.protocol.Wizard.text(accounts.workshop.receipt(winner,query),"state"));
         var stock=new Possessions(db).load();

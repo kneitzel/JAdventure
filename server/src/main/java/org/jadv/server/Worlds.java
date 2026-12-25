@@ -76,7 +76,8 @@ final class Worlds {
      * @param offer exact offer for this life
      * @return true on first recovery */
     boolean revive(UUID id,UUID offer) {
-        return party(id).revive(id,offer,(where,state)->accounts.possessions.life(id,where,state,clock.millis()));
+        return party(id).revive(id,offer,(where,state)->accounts.possessions.life(id,where,state,clock.millis()),
+                ()->offer.equals(accounts.skills.load(id,clock.millis()).life().saved().accepted()));
     }
 
     /** @param id actor awaiting a death checkpoint */
@@ -207,6 +208,15 @@ final class Worlds {
         return target;
     }
 
+    /** Apply class resources and carrying strength on entry.
+     * @param id admitted character
+     * @param skills loaded resources
+     * @param growth permanent or provisional class values */
+    void entryStats(UUID id,de.jadventure.world.Abilities skills,Progress.State growth) {
+        growth.resize(skills,false);
+        accounts.possessions.strengths.put(id,growth.stats().getFirst());
+    }
+
     /** @param hero verified character
      * @param race server attributes */
     void enter(Hero hero,Race race) {
@@ -217,10 +227,7 @@ final class Worlds {
         var area=admit(key);
         var skills=accounts.skills.load(hero.id(),clock.millis());
         var growth=hero.vocation().isEmpty()?null:accounts.classes.read(hero.id());
-        if (growth!=null) {
-            growth.resize(skills,false);
-            accounts.possessions.strengths.put(hero.id(),growth.stats().get(0));
-        }
+        if (growth!=null) entryStats(hero.id(),skills,growth);
         boolean fallen=skills.amount("Leben")==0;
         area.party.enter(hero,race,fallen?null:saved,accounts.positions.memory(hero.id(),key));
         area.party.abilities(hero.id(),skills);
@@ -356,6 +363,8 @@ final class Worlds {
         private ItemStock full;
         /** Cached local subset. */
         private ItemStock local;
+        /** Owners whose effective strength can change without a new inventory revision. */
+        private final Set<String> timedGear=new java.util.HashSet<>();
 
         /** @param repo ledger
          * @param level stable key
@@ -381,6 +390,10 @@ final class Worlds {
                 var pieces=new HashMap<>(current.pieces());
                 pieces.values().removeIf(item->!here(item));
                 local=new ItemStock(original?current.spawns():Map.of(),pieces,original?current.vacant():Map.of());
+                timedGear.clear();
+                for (var item:pieces.values()) if (item.equipped() && item.craft()!=null
+                        && (item.craft().deadline()!=0 || item.craft().enhancements().values().stream().anyMatch(e->e.expires()!=0)))
+                    timedGear.add(item.owner());
                 full=current;
             }
             return local;
@@ -405,6 +418,9 @@ final class Worlds {
         @Override public Party.Receipt prior(Party.Order order) { return repo.prior(order); }
         @Override public boolean transfer(ItemStock next,Party.Order order,long now,String notice) {
             return repo.transfer(combine(next),order,now,notice);
+        }
+        @Override public Integer stableStrength(ItemStock stock,UUID owner) {
+            return stock!=local || timedGear.contains(owner.toString())?null:repo.strengths.getOrDefault(owner,10);
         }
         @Override public Packing.Limits limits(ItemStock stock,String owner) { return repo.limits(stock,owner); }
         @Override public ItemStock bind(ItemStock next,Command cmd) { return repo.bind(next,cmd); }

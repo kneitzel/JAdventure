@@ -111,11 +111,14 @@ final class GroupTools {
     /** Detach all outstanding controls. */
     void stop() { polls.stop(); channel=null; queue.clear(); }
 
-    /** @param request one discrete action */
-    private void send(Struct request) {
-        if (queue.size()>=8) { toast.accept("Gruppe beschäftigt."); return; }
+    /** Submit a group action and report local acceptance.
+     * @param request one discrete action
+     * @return whether the request entered the local queue */
+    private boolean send(Struct request) {
+        if (channel==null || queue.size()>=8) { toast.accept("Gruppe beschäftigt."); return false; }
         queue.add(request);
         poll();
+        return true;
     }
 
     /** Coalesce reads while awaiting the server. */
@@ -132,6 +135,9 @@ final class GroupTools {
             status.setText(result==null?"Verbindung prüfen.":result.message());
             offers.getChildren().clear();
             invitations.clear();
+            seats.getChildren().clear();
+            seatButtons.clear();
+            tracking.setText("");
             toast.accept(status.getText());
             chat.append(status.getText());
             field.signal(null,"","");

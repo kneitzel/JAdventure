@@ -33,11 +33,16 @@ final class StudioTools extends ScrollPane {
     /** Additional definition panels. */
     final VBox form=new VBox(5);
     /** Privileged channel. */
-    final WizardWindow window;
+    private final java.util.function.BiConsumer<Struct,java.util.function.Consumer<Struct>> channel;
+    /** One sequential upload may own the server's comparison buffer. */
+    private final Button compare=new Button("Lokale Kopie vergleichen");
+    /** Reject callbacks after cancellation or window disposal. */
+    private long uploadId;
 
-    /** @param window active wizard */
-    StudioTools(WizardWindow window) {
-        this.window=window;
+    /** Bind the editor to the active wizard session.
+     * @param channel active wizard request and response delivery */
+    StudioTools(java.util.function.BiConsumer<Struct,java.util.function.Consumer<Struct>> channel) {
+        this.channel=channel;
         status.setId("studioStatus");
         status.setWrapText(true);
         list.setId("studioList");
@@ -84,14 +89,14 @@ final class StudioTools extends ScrollPane {
         var export=new Button("Lokale Kopie schreiben");
         export.setId("studioExport");
         export.setOnAction(e->send(data("action","studio","mode","export")));
-        var compare=new Button("Lokale Kopie vergleichen");
         compare.setId("studioCompare");
         compare.setOnAction(e->{
             try {
                 var file=local();
                 if (!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)
                         || java.nio.file.Files.size(file)>96000) throw new java.io.IOException();
-                upload(java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file)),0);
+                String encoded=java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file));
+                compare(encoded);
             } catch (java.io.IOException failure) { status.setText("Lokales Paket fehlt oder ist zu groß."); }
         });
         var adopt=new Button("Vergleich als Entwurf übernehmen");
@@ -114,14 +119,25 @@ final class StudioTools extends ScrollPane {
     /** @return data-only path in this local profile */
     private java.nio.file.Path local() { return ToolLayout.WIZARD.file().resolveSibling("spielinhalt.json"); }
 
+    /** Keep a comparison pending until a definitive reply or rejection.
+     * @param encoded bounded local package to submit once */
+    void compare(String encoded) {
+        if (compare.isDisabled()) return;
+        compare.setDisable(true);
+        upload(encoded,0,++uploadId);
+    }
+
     /** @param encoded bounded upload
-     * @param offset acknowledged prefix */
-    private void upload(String encoded,int offset) {
+     * @param offset acknowledged prefix
+     * @param id comparison owning this callback */
+    private void upload(String encoded,int offset,long id) {
         int end=Math.min(encoded.length(),offset+2400);
-        window.send(data("action","studio","mode","compare","offset",offset,"part",encoded.substring(offset,end),
+        channel.accept(data("action","studio","mode","compare","offset",offset,"part",encoded.substring(offset,end),
                 "last",end==encoded.length()?1:0),body->{
+            if (id!=uploadId) return;
             status.setText(text(body,"message"));
-            if (status.getText().equals("Weiter") && end<encoded.length()) upload(encoded,end);
+            if (status.getText().equals("Weiter") && end<encoded.length()) upload(encoded,end,id);
+            else endUpload();
         });
     }
 
@@ -136,7 +152,7 @@ final class StudioTools extends ScrollPane {
 
     /** @param request validated server operation */
     void send(Struct request) {
-        window.send(request,body->{
+        channel.accept(request,body->{
             status.setText(text(body,"message"));
             if (body.containsFields("file")) {
                 try {
@@ -166,8 +182,16 @@ final class StudioTools extends ScrollPane {
         });
     }
 
+    /** Finish or abandon the comparison before accepting new input. */
+    void endUpload() {
+        uploadId++;
+        compare.setDisable(false);
+    }
+
     /** Revoke cached editor data. */
     void discard() {
+        uploadId++;
+        compare.setDisable(true);
         entries=List.of();
         list.getItems().clear();
         rules.clear();

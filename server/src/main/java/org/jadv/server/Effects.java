@@ -146,10 +146,25 @@ final class Effects {
      * @param utc real time at save
      * @param play active character clock
      * @param world active instance clock
-     * @param entries permanent application records */
-    record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries) {
+     * @param entries permanent application records
+     * @param gaps suppression intervals still relevant to undelivered pulses */
+    record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries,List<Gap> gaps) {
         /** Freeze before storage. */
-        Snapshot { entries=List.copyOf(entries); }
+        Snapshot {
+            entries=List.copyOf(entries);
+            gaps=gaps==null?List.of():List.copyOf(gaps);
+        }
+    }
+
+    /** Preserve an interval of ineligible pulses across a checkpoint.
+     * @param id receiver of the suppression
+     * @param after exclusive start
+     * @param through inclusive end */
+    record Gap(UUID id,long after,long through) {
+        /** Reject empty or backward gaps. */
+        Gap {
+            if (after<0 || after>=through) throw new IllegalArgumentException("Impulslücke");
+        }
     }
 
     /** @return approved live timers, independent of persistence and without origin keys */
@@ -170,8 +185,14 @@ final class Effects {
 
     /** @return restorable independent timers without live aura or equipment sources */
     Snapshot snapshot() {
-        return new Snapshot(target,utc,play,world,entries.values().stream()
-                .filter(e->!e.rule.dependent && e.rule.basis!=Basis.VOLATILE).toList());
+        var saved=entries.values().stream()
+                .filter(e->!e.rule.dependent && e.rule.basis!=Basis.VOLATILE).toList();
+        var gaps=new ArrayList<Gap>();
+        for (var entry:saved) {
+            var windows=suppressed.get(entry.id);
+            if (windows!=null) windows.forEach((start,end)->gaps.add(new Gap(entry.id,start,end)));
+        }
+        return new Snapshot(target,utc,play,world,saved,gaps);
     }
 
     /** @param saved stored causes
@@ -190,6 +211,12 @@ final class Effects {
                 throw new IllegalArgumentException("Ungültige Effektquelle");
         }
         if (state.live()>LIVE || state.periodic()>PERIODIC) throw new IllegalArgumentException("Zu viele Effekte");
+        for (var gap:saved.gaps) {
+            var entry=state.entries.get(gap.id);
+            if (entry==null || entry.next==0 || gap.through<entry.next || gap.through>entry.end
+                    || gap.through>state.time(entry.rule)) throw new IllegalArgumentException("Impulslücke");
+            state.suppressed.computeIfAbsent(gap.id,key->new java.util.TreeMap<>()).put(gap.after,gap.through);
+        }
         state.pending.addAll(state.advance(now,0,false,false));
         return state;
     }
@@ -315,7 +342,7 @@ final class Effects {
         if (time(entry.rule)>=entry.end) return State.EXPIRED;
         if (entry.paused) return State.SUSPENDED;
         if (blocked(entry)) return State.SUPPRESSED;
-        return suppressedUntil(entry,Long.MAX_VALUE)>time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
+        return winnerEnd(entry)>time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
     }
 
     /** Compare source priority independently of the due instant.
@@ -329,40 +356,30 @@ final class Effects {
                 && other.id.compareTo(entry.id)<0);
     }
 
-    /** Retain only the part of a departing winner's history needed by queued pulses.
-     * @param winner removed source */
-    private void remember(Entry winner) {
-        if (winner.rule.repeat!=Repeat.STRONGEST) return;
-        for (var entry:entries.values()) {
-            long end=Math.min(Math.min(winner.end,entry.end),time(entry.rule));
-            long start=Math.max(winner.started,entry.next-1);
-            if (entry.next==0 || end<=start || !wins(entry,winner)) continue;
-            var windows=suppressed.computeIfAbsent(entry.id,key->new java.util.TreeMap<>());
-            var earlier=windows.floorEntry(start);
-            if (earlier!=null && earlier.getValue()>=start) start=earlier.getKey();
-            var later=windows.floorEntry(end);
-            if (later!=null) end=Math.max(end,later.getValue());
-            windows.subMap(start,true,end,true).clear();
-            windows.put(start,end);
-        }
+    /** Find when the strongest competing source stops suppressing this effect.
+     * @param entry effect on its own clock
+     * @return last inclusive deadline among currently eligible stronger causes */
+    private long winnerEnd(Entry entry) {
+        long end=-1;
+        if (entry.rule.repeat==Repeat.STRONGEST)
+            for (var other:entries.values()) if (wins(entry,other)) end=Math.max(end,other.end);
+        return end;
     }
 
-    /** Find the last instant of an applicable suppression interval.
-     * @param entry effect with a single clock shared by its competitors
-     * @param due pulse instant, or the largest long for a continuous modifier
-     * @return last inclusive suppression instant, or minus one */
-    private long suppressedUntil(Entry entry,long due) {
-        long end=-1;
-        if (entry.rule.repeat==Repeat.STRONGEST) {
-            var windows=suppressed.get(entry.id);
-            if (windows!=null) {
-                var range=windows.lowerEntry(due);
-                if (range!=null) end=range.getValue();
-            }
-            for (var other:entries.values())
-                if (other.started<due && wins(entry,other)) end=Math.max(end,other.end);
-        }
-        return end;
+    /** Record eligibility only for newly elapsed time, before the bounded delivery pass.
+     * @param entry periodic source
+     * @param previous clock before advancement
+     * @param present whether the recipient can receive new pulses */
+    private void remember(Entry entry,long previous,boolean present) {
+        long last=Math.min(time(entry.rule),entry.end);
+        long start=Math.max(previous,entry.next-1);
+        if (start>=last) return;
+        long end=!present || entry.paused || blocked(entry)?last:Math.min(last,winnerEnd(entry));
+        if (start>=end) return;
+        var windows=suppressed.computeIfAbsent(entry.id,key->new java.util.TreeMap<>());
+        var tail=windows.lastEntry();
+        if (tail!=null && tail.getValue()==start) start=tail.getKey();
+        windows.put(start,end);
     }
 
     /** @param category continuous modifier group
@@ -383,13 +400,24 @@ final class Effects {
      * @throws ArithmeticException if a running clock would overflow */
     List<GameEvents.Signal> advance(long utcNow,long elapsed,boolean present,boolean running) {
         if (utcNow<0 || elapsed<0) throw new IllegalArgumentException("Zeitschritt");
+        long oldUtc=utc,oldPlay=play,oldWorld=world;
         utc=Math.max(utc,utcNow);
         if (running) world=Math.addExact(world,elapsed);
         if (present && running) play=Math.addExact(play,elapsed);
         int budget=256;
         var schedule=new java.util.PriorityQueue<Entry>(Comparator
                 .comparingLong((Entry e)->e.next-time(e.rule)).thenComparing(Entry::id));
-        schedule.addAll(entries.values());
+        for (var entry:entries.values()) {
+            if (entry.next>0 && entry.next<=time(entry.rule)) {
+                long previous=switch (entry.rule.basis) {
+                    case REAL -> oldUtc;
+                    case PLAY -> oldPlay;
+                    case INSTANCE,VOLATILE -> oldWorld;
+                };
+                remember(entry,previous,present && running);
+            }
+            schedule.add(entry);
+        }
         var expired=new ArrayList<UUID>();
         while (!schedule.isEmpty()) {
             var entry=schedule.remove();
@@ -398,7 +426,11 @@ final class Effects {
             long cursor=entry.next;
             long last=Math.min(now,entry.end);
             if (rule.interval>0 && cursor>0 && cursor<=last) {
-                long skip=!running || !present || entry.paused || blocked(entry)?last:Math.min(last,suppressedUntil(entry,cursor));
+                var history=suppressed.get(entry.id);
+                var gap=history==null?null:history.lowerEntry(cursor);
+                long skip=gap==null?-1:gap.getValue();
+                if ((!running || !present) && rule.basis==Basis.REAL) skip=last;
+                else if ((!running || !present) && cursor>skip) continue;
                 if (cursor<=skip) {
                     cursor+=((skip-cursor)/rule.interval)*rule.interval;
                 } else {
@@ -459,7 +491,6 @@ final class Effects {
         var removed=entries.remove(id);
         if (removed!=null) {
             suppressed.remove(id);
-            remember(removed);
             pending.add(new Ended(target,id,reason));
         }
     }

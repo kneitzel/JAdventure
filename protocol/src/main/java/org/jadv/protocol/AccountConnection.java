@@ -198,9 +198,12 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
         var complete=updates.apply(reply.play());
         if (complete==null) {
             String query=request.play()==null?null:request.play().query();
-            reply=checked(AccountPacket.command(++sequence,"frame","","","","")
-                    .withPlay(Play.request(null,0).looking(camera).inventory(null,query,null)));
-            validateReceipt(request,reply);
+            if (query==null && reply.play().result()!=null) query=reply.play().result().request();
+            var recovery=AccountPacket.command(++sequence,"frame","","","","")
+                    .withPlay(Play.request(null,0).looking(camera).inventory(null,query,null));
+            reply=checked(recovery);
+            validateReceipt(recovery,reply);
+            if (request.play()!=null && request.play().intention()!=null) validateReceipt(request,reply);
             if (reply.play()==null || reply.play().base()!=0 || (complete=updates.apply(reply.play()))==null) {
                 throw new IOException("Spielstand nicht synchron.");
             }
@@ -295,9 +298,17 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
     /** @param request original intention
      * @param reply prospective frame
      * @throws IOException on an unsolicited or unrelated receipt */
-    private static void validateReceipt(AccountPacket request,AccountPacket reply) throws IOException {
-        if (reply.play()!=null && reply.play().result()!=null && (request.play()==null
-                || !reply.play().result().request().equals(request.play().query())))
-            throw new IOException("Unerwarteter Beleg.");
+    static void validateReceipt(AccountPacket request,AccountPacket reply) throws IOException {
+        if (reply.play()==null || reply.play().result()==null) return;
+        var result=reply.play().result();
+        var play=request.play();
+        if (play!=null) {
+            var intent=play.intention();
+            if (intent==null && request.operation().equals("frame") && result.request().equals(play.query())) return;
+            if (intent!=null && request.operation().equals("play") && play.query()==null
+                    && result.request().equals(intent.requestId()) && result.action().equals(intent.op())
+                    && result.item().equals(intent.item())) return;
+        }
+        throw new IOException("Unerwarteter Beleg.");
     }
 }

@@ -112,6 +112,45 @@ final class UpdatesTest {
         assertThrows(IllegalArgumentException.class, () -> new InventoryResult("key","equip",id,6,1,"",many));
     }
 
+    /** Full and incremental views must agree on monotonicity within one visit. */
+    @Test void fullRollback() {
+        var sender=new Updates();
+        var receiver=new Updates();
+        var window=new Patch(0,0,"g".repeat(Patch.SIDE*Patch.SIDE));
+        receiver.apply(sender.send(sample(10,true),10,0,window));
+        var old=sender.send(sample(9,false),11,0,null);
+        assertNull(receiver.apply(old));
+        assertEquals(1,receiver.sequence());
+        assertEquals(window,receiver.terrain());
+        assertEquals(sample(10,true),receiver.apply(sender.send(sample(10,true),12,0,window)));
+        receiver.clear();
+        assertEquals(sample(9,false),receiver.apply(old));
+    }
+
+    /** Validate correlation for both direct and requested receipts.
+     * @throws IOException if a matching direct or historical result is rejected */
+    @Test @Tag("JADV-73")
+    void correlatedReceipt() throws IOException {
+        var id=java.util.UUID.randomUUID().toString();
+        var other=java.util.UUID.randomUUID().toString();
+        var frame=AccountPacket.command(1,"frame","","","","");
+        var play=AccountPacket.command(1,"play","","","","");
+        for (String action:List.of("take","equip","unequip")) {
+            var receipt=new InventoryResult("key",action,id,4,42,"",Map.of(id,action.equals("equip")));
+            var reply=frame.withPlay(new Updates().send(sample(5,true),5,0).inventory(4L,null,receipt));
+            var intent=Play.request(new Command(action,"key",id,0,0),1);
+            AccountConnection.validateReceipt(play.withPlay(intent),reply);
+            AccountConnection.validateReceipt(frame.withPlay(Play.request(null,0).inventory(null,"key",null)),reply);
+            for (var wrong:List.of(new Command(action,"wrong",id,0,0),new Command(action,"key",other,0,0),
+                    new Command(action.equals("equip")?"unequip":"equip","key",id,0,0),
+                    new Command("move","key","",1,1)))
+                assertThrows(IOException.class,()->AccountConnection.validateReceipt(play.withPlay(Play.request(wrong,1)),reply));
+            assertThrows(IOException.class,()->AccountConnection.validateReceipt(frame.withPlay(Play.request(null,0)),reply));
+            assertThrows(IOException.class,()->AccountConnection.validateReceipt(
+                    frame.withPlay(Play.request(null,0).inventory(null,"wrong",null)),reply));
+        }
+    }
+
     /** A missing delta patch retains terrain. A missing full patch clears it. */
     @Test void removal() {
         var sender=new Updates();

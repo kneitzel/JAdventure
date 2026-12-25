@@ -59,10 +59,48 @@ public final class Login extends Application {
 
     /** One outstanding status check or recovery attempt at a time. */
     private final PauseTransition pulse = new PauseTransition(Duration.seconds(2));
+    /** Shared budget for the countdown and transport checks. */
+    private static final int RECOVERY_SECONDS=30;
     /** Upper bound on recovery, independent of a blocked network request. */
-    private final PauseTransition deadline = new PauseTransition(Duration.seconds(30));
+    private final PauseTransition deadline = new PauseTransition(Duration.seconds(RECOVERY_SECONDS));
+    /** Monotonic end of the current recovery, even when FX is busy. */
+    private long resumeUntil;
+    /** Pending connection, cancelled before showing sign-in again. */
+    private Recovery recovery;
     /** Invalidates old callbacks when the account changes. */
     private long generation;
+
+    /** One candidate, including the time spent opening its transport. */
+    static final class Recovery {
+        /** Cancellation also applies when the socket has not yet opened. */
+        private boolean cancelled;
+        /** Closing the socket interrupts hello or resume without blocking FX. */
+        private Runnable abort;
+
+        /** Create a pending attempt. */
+        Recovery() {}
+
+        /** Close a late connection if cancellation won the race.
+         * @param close candidate transport cleanup */
+        synchronized void opened(Runnable close) {
+            if (cancelled) close.run();
+            else abort=close;
+        }
+
+        /** Cancel before another login can reuse the screen. */
+        synchronized void cancel() {
+            cancelled=true;
+            if (abort!=null) abort.run();
+            abort=null;
+        }
+
+        /** Determine whether this attempt may still send the resume credential.
+         * @param until end of the recovery window in monotonic nanoseconds
+         * @throws IOException if sending any more data would exceed the active attempt */
+        synchronized void check(long until) throws IOException {
+            if (cancelled || System.nanoTime()-until>=0) throw new IOException("Wiederanschluss beendet.");
+        }
+    }
 
     /** Reused main stage. */
     private Stage window;
@@ -597,7 +635,7 @@ public final class Login extends Application {
                     if (response.play().base()==0 || response.play().patch()!=null)
                         game.terrain(response.play().patch());
                     game.update(response.play().frame());
-                    if (query != null) {
+                    if (query != null || response.play().result()!=null) {
                         var result = response.play().result();
                         game.toast(result == null ? "Kein Beleg. Inventar prüfen."
                                 : "Bestätigt · " + result.message() + " · Stand " + result.revision());
@@ -666,10 +704,11 @@ public final class Login extends Application {
         pulse.stop();
         connection.close();
         connection = null;
-        heading("Wiederanschluss",warning+"Verbindung unterbrochen. Wiederanschluss für bis zu 30 Sekunden …");
+        heading("Wiederanschluss",warning+"Verbindung unterbrochen. Wiederanschluss für bis zu "+RECOVERY_SECONDS+" Sekunden …");
         form.getChildren().add(status);
         form.setDisable(false);
         deadline.setOnFinished(event -> entry(warning+"Frist abgelaufen. Bitte erneut anmelden."));
+        resumeUntil=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(RECOVERY_SECONDS);
         deadline.playFromStart();
         retry(warning);
     }
@@ -680,15 +719,27 @@ public final class Login extends Application {
             long expected = generation;
             String previous = token;
             URI endpoint = address;
+            long until=resumeUntil;
+            var attempt=new Recovery();
+            recovery=attempt;
             Thread.startVirtualThread(() -> {
                 AccountConnection candidate = null;
                 try {
+                    attempt.check(until);
                     candidate = new AccountConnection(endpoint);
+                    attempt.opened(candidate::close);
+                    attempt.check(until);
                     if (!"ready".equals(candidate.send("hello").operation())) throw new IOException();
+                    attempt.check(until);
                     var reply = candidate.send("resume","","","",previous);
                     AccountConnection resumed = candidate;
                     Platform.runLater(() -> {
                         if (generation != expected) { resumed.close(); return; }
+                        if (System.nanoTime()-until>=0) {
+                            entry(warning+"Frist abgelaufen. Bitte erneut anmelden.");
+                            return;
+                        }
+                        recovery=null;
                         deadline.stop();
                         connection = resumed;
                         if ("account".equals(reply.operation()) && !reply.token().isEmpty()) {
@@ -799,6 +850,8 @@ public final class Login extends Application {
         generation++;
         pulse.stop();
         deadline.stop();
+        if (recovery!=null) recovery.cancel();
+        recovery=null;
         token = "";
         if (connection != null) connection.close();
         connection = null;

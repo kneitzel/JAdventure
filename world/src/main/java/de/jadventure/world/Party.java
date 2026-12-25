@@ -140,7 +140,12 @@ public final class Party {
         }
         practiceCredits();
         for (var w:walkers.values()) if (!w.alive()) attempts.values().forEach(p->p.death(w.hero));
+    }
+
+    /** Publish only after the encounter decision has had a chance to reset the attempt. */
+    private void finishDefeated() {
         for (var npc:List.copyOf(attempts.keySet())) if (!npc.alive()) {
+            if (npc==patrol && encounter.status()!=Encounter.Status.WON) continue;
             victories.addLast(attempts.remove(npc).finish(npc==patrol?"dragon":"smith"));
             respawns.put(npc,ticks+(npc==patrol?3600:600));
             npc.actions.cancel();
@@ -158,6 +163,7 @@ public final class Party {
                 restoreBoss();
                 boss(lockBoss);
             } else {
+                clearHostile(npc);
                 npc.position=npc.before=npc.threat.home();
                 npc.threat.anchor(npc.position);
                 npc.book=new Abilities(10,10,10,10);
@@ -182,7 +188,7 @@ public final class Party {
     public record Battle(String status,String target,String reference,List<Line> events) {}
 
     /** @param id verified hero
-     * @param reference decimal private observation
+     * @param reference decimal actor reference from this viewer’s projection
      * @return private view without participant keys, raw formulas or positions */
     public Battle battle(UUID id,String reference) {
         var w=walkers.get(id);
@@ -200,12 +206,13 @@ public final class Party {
                 " · "+book.primary()+" "+book.available(book.primary())/1000+" · Ausdauer "+stamina(id)/1000+
                 (book.pending()==null?"":"\nVorbereitung · "+book.pending().grant().name());
         String detail="";
-        var target=w.resolve(reference);
+        var selected=w.selection(reference);
+        var target=selected==null?null:selected.body;
         if (target instanceof Npc npc) detail=target.name+" · Leben "+target.book.amount("Leben")/1000+
                 " · Bedrohung "+npc.threat.amount(w)/Damage.ONE;
         if (target instanceof Npc npc && attempts.containsKey(npc) && attempts.get(npc).locked(ticks,id))
             detail+=" · Beute gesperrt";
-        return new Battle(status,detail,detail.isEmpty()?"":reference,List.copyOf(w.history));
+        return new Battle(status,detail,detail.isEmpty()?"":Long.toString(selected.reference),List.copyOf(w.history));
     }
 
     /** Default open encounter, optional locked deployment. */
@@ -249,6 +256,7 @@ public final class Party {
     /** @param id current character
      * @return local point and offers */
     public List<Revival.Offer> choices(UUID id) {
+        reconcileRevival();
         var w=walkers.get(id);
         return w.book.life.choices(clock.millis(),sealed(),w.combat.session()!=null,start).stream()
                 .filter(o->o.route()!=Revival.Route.RECALL || mayAccept(w,o.id())).toList();
@@ -259,6 +267,29 @@ public final class Party {
      * @param commit atomic location and resource save
      * @return true on first success, false for a lost response */
     public boolean revive(UUID id,UUID choice,java.util.function.BiConsumer<Location,Abilities.State> commit) {
+        return revive(id,choice,commit,()->false);
+    }
+
+    /** At most one uncertain transaction in the serialised instance. */
+    private Runnable pendingRevival;
+
+    /** Resolve the durable offer receipt before another decision, simulation step or checkpoint. */
+    private void reconcileRevival() {
+        if (pendingRevival!=null) {
+            pendingRevival.run();
+            pendingRevival=null;
+        }
+    }
+
+    /** Apply a resurrection once, reconciling any uncertain earlier save first.
+     * @param id authenticated recipient
+     * @param choice unique offer
+     * @param commit atomic location, accepted offer and resource save
+     * @param confirmed re-read the accepted offer from the durable state after an uncertain write
+     * @return true on first success, false for a duplicate request */
+    public boolean revive(UUID id,UUID choice,java.util.function.BiConsumer<Location,Abilities.State> commit,
+                          java.util.function.BooleanSupplier confirmed) {
+        reconcileRevival();
         var w=walkers.get(id);
         if (choice.equals(w.book.life.saved().accepted())) return false;
         var offer=choices(id).stream().filter(o->choice.equals(o.id())).findFirst()
@@ -268,14 +299,27 @@ public final class Party {
         var point=w.navigation(patrol.blocksPlayers() && patrol.alive()?List.of(patrol):List.of()).freeSpawn(offer.point());
         long now=clock.millis();
         var next=w.book.life.restore(w.book,offer,now);
-        commit.accept(new Location(level,point),next.save(now,false));
-        if (offer.route()==Revival.Route.RECALL) spentRecalls.add(recalls.get(choice).group());
-        w.position=w.before=point;
-        members.put(id,point);
-        w.knowledge.observe(geometry,point,w.eyes.sight);
-        w.book=next;
-        refreshLife(w);
-        w.log("Wiederbelebt");
+        var recall=offer.route()==Revival.Route.RECALL?recalls.get(choice):null;
+        Runnable install=()->{
+            if (recall!=null && recall.attempt.equals(attempt())) spentRecalls.add(recall.group);
+            // A confirmed recall is spent even if its recipient left or entered with a new body.
+            if (walkers.get(id)!=w) return;
+            w.position=w.before=point;
+            members.put(id,point);
+            w.book=next;
+            refreshLife(w);
+            w.knowledge.observe(geometry,point,w.eyes.sight);
+            w.log("Wiederbelebt");
+        };
+        try {
+            commit.accept(new Location(level,point),next.save(now,false));
+        } catch (IllegalStateException failure) {
+            pendingRevival=()->{ if (confirmed.getAsBoolean()) install.run(); };
+            reconcileRevival();
+            if (w.book!=next) throw failure;
+            return true;
+        }
+        install.run();
         return true;
     }
 
@@ -318,7 +362,7 @@ public final class Party {
      * @param target original receiver */
     private void released(Body source,Body target) {
         var hero=source.responsible().hero;
-        if (target==smith && hero!=null) trial(smith);
+        if (target!=null && target==smith && hero!=null) trial(smith);
         if (target!=patrol || hero==null) return;
         if (encounter.status()!=Encounter.Status.ACTIVE) { recalls.clear(); spentRecalls.clear(); }
         if (encounter.attack(hero,walkers.keySet()) && sealed())
@@ -359,6 +403,9 @@ public final class Party {
      * @param target reset body whose previous attempt has ended */
     private void clearHostile(Npc target) {
         target.training.active.clear();
+        target.wards.clear();
+        target.links.clear();
+        target.spells.cancel();
         wounds.removeIf(wound->wound.enemy==target);
         flames.removeIf(flame->flame.victim==target);
         blessings.removeIf(blessing->blessing.target==target);
@@ -372,9 +419,6 @@ public final class Party {
         patrol.relocate(patrol.home(),ticks);
         patrol.book=new Abilities(10,10,10,10);
         patrol.defence=new Damage.Defence(new Damage.Chances(0,0,0),0,0,0,Set.of(),List.of(),0,0);
-        patrol.wards.clear();
-        patrol.links.clear();
-        patrol.spells.cancel();
         for (var actor:walkers.values()) {
             actor.eyes.forget(patrol);
             actor.combat.end(ticks,patrol);
@@ -513,6 +557,12 @@ public final class Party {
          * @param owner player or NPC key
          * @return derived carrying capacity */
         default Packing.Limits limits(ItemStock stock,String owner) { return Packing.DEFAULT; }
+
+        /** Allow stable carrying limits to be reused while the inventory is unchanged.
+         * @param stock current local stock revision
+         * @param owner player identity
+         * @return stable base strength while this stock is unchanged, or null for time-dependent limits */
+        default Integer stableStrength(ItemStock stock,UUID owner) { return null; }
 
         /** @param utc server time
          * @param active current participants */
@@ -781,7 +831,7 @@ public final class Party {
 
     /** @param actor current visitor
      * @return authoritative position for permission checks */
-    public Point point(UUID actor) { return walkers.get(actor).position; }
+    public Point point(UUID actor) { reconcileRevival(); return walkers.get(actor).position; }
 
     /** @param id verified follower
      * @param target freshly permitted point in this world
@@ -1113,6 +1163,7 @@ public final class Party {
 
     /** Refresh a possibly committed inventory before any retry. */
     public void reconcile() {
+        reconcileRevival();
         if (stock != null) stock = store.reconcile(stock);
     }
 
@@ -1122,6 +1173,7 @@ public final class Party {
     /** @param durable whether storage is available
      * @param beforeMotion refresh permissions after expiring effects */
     public void tick(boolean durable,Runnable beforeMotion) {
+        reconcileRevival();
         ticks++;
         if (!recalls.isEmpty()) recalls.values().removeIf(t->t.until<=clock.millis());
         if (!respawns.isEmpty()) respawn();
@@ -1160,9 +1212,12 @@ public final class Party {
                 if (!planner.canMove(w.position,w.path.getFirst()) && !w.replan(planner)) continue;
                 w.checked=w.path.getFirst();
             }
-            if (w.burden==null || w.weighed.get()!=stock || ticks%20==0) {
+            Integer strength=store.stableStrength(stock,entry.getKey());
+            if (strength==null || !strength.equals(w.strength) || w.weighed.get()!=stock) {
                 String owner=entry.getKey().toString();
-                w.burden=store.limits(stock,owner).load(Packing.grams(stock,owner));
+                if (w.weighed.get()!=stock) w.grams=Packing.grams(stock,owner);
+                w.burden=store.limits(stock,owner).load(w.grams);
+                w.strength=strength;
                 w.weighed=new java.lang.ref.WeakReference<>(stock);
             }
             if (w.burden==Packing.Load.IMMOBILE) {
@@ -1249,6 +1304,7 @@ public final class Party {
         participation();
         fallen();
         resolveEncounter();
+        finishDefeated();
         for (var credit:credits) if (credit.amount()>0) {
             inform(credit);
             if (credit.kind().equals("damage")) credit.target().training.rogue.reveal();
@@ -1268,6 +1324,11 @@ public final class Party {
             String message=kind+" "+(credit.amount()+Damage.ONE/2)/Damage.ONE;
             if (credit.source() instanceof Walker w) w.log(message+" · bewirkt");
             if (credit.target() instanceof Walker w) w.log(message+" · erhalten");
+        }
+        if (alerted.contains(patrol) && patrol.alive() && !patrol.threat.busy()) {
+            patrol.animate("idle",ticks,false);
+            patrol.book.adjust("Leben",patrol.book.maximum("Leben"),clock.millis());
+            alerted.remove(patrol);
         }
         if (smith!=null && alerted.contains(smith) && smith.alive() && !smith.threat.busy()) {
             clearHostile(smith);
@@ -1339,10 +1400,6 @@ public final class Party {
             if (npc.path.isEmpty()) npc.path=plan.route(npc.position,npc.threat.home(),0);
             if (npc.path.isEmpty()) {
                 npc.threat.returning=false;
-                if (npc==smith) return;
-                npc.animate("idle",ticks,false);
-                npc.book.adjust("Leben",npc.book.maximum("Leben"),clock.millis());
-                alerted.remove(npc);
                 return;
             }
         } else if (target==null) {
@@ -1734,8 +1791,22 @@ public final class Party {
      * @param skip primary target or null
      * @return stable lowest relative health, then distance */
     private List<Walker> recipients(Walker w,Point centre,double radius,int max,Walker skip) {
-        return walkers.values().stream().filter(p->p!=skip && p.alive() && member(w,p,radius+Navigation.distance(w.position,centre))
-                && new Navigation(geometry,0,List.of()).reached(centre,p.position,radius))
+        return recipients(w,centre,radius,max,skip,false);
+    }
+
+    /** Find eligible healing targets from the selected origin.
+     * @param w caster
+     * @param centre selection origin
+     * @param radius around the origin
+     * @param max recipients
+     * @param skip excluded primary target
+     * @param ground whether only the fixed centre supplies line of effect
+     * @return eligible members in order of need and proximity */
+    private List<Walker> recipients(Walker w,Point centre,double radius,int max,Walker skip,boolean ground) {
+        var reach=new Navigation(geometry,0,List.of());
+        return walkers.values().stream().filter(p->p!=skip && p.alive()
+                && (ground ? p==w || policy.allies().test(w.hero,p.hero) : member(w,p,radius+Navigation.distance(w.position,centre)))
+                && reach.reached(centre,p.position,radius))
                 .sorted(java.util.Comparator.comparingDouble((Walker p)->(double)p.book.amount("Leben")/p.book.maximum("Leben"))
                         .thenComparingDouble(p->Navigation.distance(centre,p.position))).limit(max).toList();
     }
@@ -1986,7 +2057,7 @@ public final class Party {
             if (walkers.get(w.hero)!=w && !(target instanceof Walker) || target!=null && (!target.alive()
                     || target.hero!=null && walkers.get(target.hero)!=target)) { blessings.remove(b); continue; }
             if (ticks<b.due) continue;
-            if (target==null) for (var p:recipients(w,b.point,4,5,null)) health.heal(w,p,b.power);
+            if (target==null) for (var p:recipients(w,b.point,4,5,null,true)) health.heal(w,p,b.power);
             else if (target instanceof Npc npc) magicHit(w,npc,"shadow",b.power,false);
             else health.heal(w,target,b.power);
             blessings.remove(b);
@@ -2292,7 +2363,7 @@ public final class Party {
 
     /** @param id verified hero
      * @return current personal resources */
-    public Abilities abilities(UUID id) { return walkers.get(id).book; }
+    public Abilities abilities(UUID id) { reconcileRevival(); return walkers.get(id).book; }
 
     /** @param id verified hero
      * @param book restored personal state */
@@ -2805,7 +2876,7 @@ public final class Party {
             throw new IllegalArgumentException("Außer Reichweite");
         if (name.equals("Schildstoß") && !wears(w,"shield") || name.equals("Gegenangriff") && !school.has("Konter",ticks)
                 || name.equals("Hinrichten") && (long)target.book.amount("Leben")*5>target.book.maximum("Leben")
-                || name.equals("Doppelschlag") && equippedWeapons(w)<2)
+                || name.equals("Doppelschlag") && !dualWielding(w))
             throw new IllegalArgumentException("Voraussetzung fehlt");
         if (charge) {
             if (Navigation.distance(w.position,target.position)<4 || target.altitude>w.height+weapon.reach())
@@ -2842,10 +2913,13 @@ public final class Party {
     }
 
     /** @param w warrior
-     * @return actual occupied weapon hands */
-    private long equippedWeapons(Walker w) {
-        return stock.pieces().values().stream().filter(p->p.equipped() && w.hero.toString().equals(p.owner())
-                && Set.of("sword","mace","dagger").contains(p.typeId())).count();
+     * @return whether both hands hold distinct usable weapons */
+    private boolean dualWielding(Walker w) {
+        var main=hand(w,"main");
+        var off=hand(w,"off");
+        var weapons=Set.of("sword","mace","dagger");
+        return main!=null && off!=null && !main.id().equals(off.id())
+                && weapons.contains(main.typeId()) && weapons.contains(off.typeId());
     }
 
     /** @param w warrior
@@ -3036,6 +3110,10 @@ public final class Party {
     private final class Walker extends Body {
         /** Revision for the cached movement penalty. */
         private java.lang.ref.WeakReference<ItemStock> weighed=new java.lang.ref.WeakReference<>(null);
+        /** Last base strength or null while equipment effects may expire. */
+        private Integer strength;
+        /** Total weight for the stock revision. */
+        private long grams;
         /** Mobility for the current possessions. */
         private Packing.Load burden;
 
@@ -3108,14 +3186,28 @@ public final class Party {
         /** Explicit sprint until exhaustion or a different pace. */
         boolean sprint;
 
-        /** @param key personal observation
+        /** Pair the actual opponent with its freshly verified reference.
+         * @param body currently identified opponent
+         * @param reference fresh actor reference for this viewer */
+        private record Selection(Body body,long reference) {}
+
+        /** Look up an opponent only while this observer can identify it.
+         * @param key decimal actor reference
          * @return the same still identified NPC or null */
         Body resolve(String key) {
+            var result=selection(key);
+            return result==null?null:result.body;
+        }
+
+        /** Refresh visibility before accepting a client target reference.
+         * @param key decimal actor reference
+         * @return revalidated actor and its current reference or null */
+        private Selection selection(String key) {
             if (key==null || key.isBlank()) return null;
             for (var candidate:new Body[]{patrol,smith}) {
                 if (candidate==null || !policy.allows(this,candidate)) continue;
                 var actor=eyes.actor(geometry,position,candidate,candidate==patrol?Perception.DRAGON:GUARD,ticks,Set.of());
-                if (actor!=null && actor.attitude()!=0 && key.equals(Long.toString(actor.reference()))) return candidate;
+                if (actor!=null && actor.attitude()!=0 && key.equals(Long.toString(actor.reference()))) return new Selection(candidate,actor.reference());
             }
             return null;
         }

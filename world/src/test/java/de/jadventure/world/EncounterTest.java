@@ -93,4 +93,12 @@ final class EncounterTest {
         history.member(6,first,null);
         assertTrue(history.finish("smith").records().get(first).eligible());
     }
+
+    /** A killing hit on the exact reset deadline wins even when nobody survives. */
+    @Test void deadlineVictory() {
+        fight.attack(first,all);
+        fight.decide(1,10,100,Set.of());
+        fight.decide(301,0,100,Set.of());
+        assertEquals(Encounter.Status.WON,fight.status());
+    }
 }

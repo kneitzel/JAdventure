@@ -276,7 +276,7 @@ final class Possessions implements Party.Store {
             }
             return result.applied();
         } catch (SQLException failure) {
-            uncertain = true;
+            invalidate();
             throw new IllegalStateException("Buchung prüfen.", failure);
         }
     }

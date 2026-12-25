@@ -104,4 +104,23 @@ final class KnowledgeTest {
         assertEquals('~',knowledge.routeMap(terrain).cell(x,y));
         assertEquals('~',new Knowledge(knowledge.changes()).routeMap(terrain).cell(x,y));
     }
+
+    /** First sight of a rock on grass changes the route revision once. */
+    @Test void grassFixture() {
+        var terrain=new org.jadv.protocol.Terrain() {
+            @Override public int width() { return 64; }
+            @Override public int height() { return 64; }
+            @Override public char cell(double x,double y) { return 'g'; }
+            @Override public java.util.List<org.jadv.protocol.Obstacle> obstacles() {
+                return java.util.List.of(new org.jadv.protocol.Obstacle("rock",14.5,12.5,.4));
+            }
+        };
+        var map=new Knowledge(Map.of());
+        assertTrue(map.routeMap(terrain).obstacles().isEmpty());
+        map.observe(terrain,new Point(14.5,13.5),new Sight(100));
+        assertEquals(1,map.barriers());
+        assertEquals(1,map.routeMap(terrain).obstacles().size());
+        map.observe(terrain,new Point(15.5,13.5),new Sight(100));
+        assertEquals(1,map.barriers());
+    }
 }

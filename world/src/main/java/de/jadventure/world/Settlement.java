@@ -187,7 +187,7 @@ final class Settlement {
      * @param policy live harmful permissions */
     private void apply(Strike strike,long step,Combat.Policy policy) {
         var target=strike.target;
-        var link=target.links.stream().filter(l->l.protector!=target && policy.allows(strike.source,l.protector))
+        var link=target.links.stream().filter(l->l.protector!=target && l.protector.alive() && policy.allows(strike.source,l.protector))
                 .min(Comparator.comparingInt(Link::share).reversed().thenComparingLong(Link::started)).orElse(null);
         boolean applied=false;
         for (var part:strike.hit.parts()) {

@@ -54,6 +54,10 @@ final class BuybackProbe {
             assertEquals(1,ItemLedger.load(c).stock().pieces().get(arrows.id()).units());
             var reserved=new Buyback(c,hero,"barter",100002);
             assertEquals(3,reserved.active.size());
+            var previous=List.copyOf(reserved.active);
+            reserved.sold.addAll(java.util.Collections.nCopies(51,reserved.active.getFirst()));
+            assertThrows(IllegalArgumentException.class,()->reserved.commit(c));
+            assertEquals(previous,new Buyback(c,hero,"barter",100002).active);
             assertEquals(5,Market.supply(c,Market.OFFERS.get(1),hero,100002).units());
             return reserved.active.stream().filter(e->e.piece().typeId().equals("arrow")).findFirst().orElseThrow().piece();
         });

@@ -101,9 +101,16 @@ final class Workshop {
                 boolean release=mode.equals("finish");
                 long revision=ItemActions.revision(c,hero);
                 var original=active.get(hero);
-                if (release && (original==null || !key.equals(original.key) || original.unit!=unit
-                        || !recipe.equals(original.recipe) || !item.equals(original.item) || revision!=original.revision
-                        || now<original.due || now>=original.due+30000)) throw new IllegalArgumentException("Auftrag veraltet");
+                if (release) {
+                    if (original==null || !key.equals(original.key) || original.unit!=unit
+                            || !recipe.equals(original.recipe) || !item.equals(original.item))
+                        throw new IllegalArgumentException("Auftrag veraltet");
+                    if (revision!=original.revision) {
+                        cancel(hero);
+                        throw new IllegalArgumentException("Inventar geändert. Auftrag neu vorbereiten.");
+                    }
+                    if (now<original.due || now>=original.due+30000) throw new IllegalArgumentException("Auftrag veraltet");
+                }
                 String result=produce(goods,book,recipe,item);
                 var next=goods.result();
                 var limits=trades.repo.limits(next,hero.toString());

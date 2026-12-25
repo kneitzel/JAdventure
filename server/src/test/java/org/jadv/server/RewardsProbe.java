@@ -54,9 +54,21 @@ final class RewardsProbe {
             assertEquals(0L,db.transaction(c->Rewards.money(c,id,0)).longValue());
             assertEquals(0L,db.transaction(c->Progress.read(c,id)).rest());
         }
-        var booked=db.transaction(c->Rewards.book(c,victory,101,2000,new java.util.Random(7)));
-        assertTrue(booked.fresh());
-        var result=booked.result();
+        Rewards.Result result;
+        try (var pool=new ProbeTasks()) {
+            var start=new java.util.concurrent.CyclicBarrier(2);
+            java.util.concurrent.Callable<Rewards.Booking> attempt=()->{
+                start.await(5,java.util.concurrent.TimeUnit.SECONDS);
+                return db.transaction(c->Rewards.book(c,victory,101,2000,new java.util.Random(7)));
+            };
+            var first=pool.submit(attempt);
+            var second=pool.submit(attempt);
+            var left=pool.read(first);
+            var right=pool.read(second);
+            assertNotEquals(left.fresh(),right.fresh());
+            result=left.result();
+            assertEquals(result,right.result());
+        }
         assertEquals(4,result.shares().size());
         assertTrue(result.shares().stream().noneMatch(row->row.hero().equals(gone)));
         assertTrue(result.shares().stream().anyMatch(row->row.hero().equals(ids.get(1))));

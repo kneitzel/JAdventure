@@ -13,6 +13,15 @@ final class BookingChecks {
     /** Initially no booking requires verification. */
     BookingChecks() {}
 
+    /** Request the receipt without starting or cancelling work.
+     * @param request active gathering task or forge unit
+     * @return read-only query safe to retain across an uncertain cancellation */
+    static Struct completion(Struct request) {
+        String action=text(request,"action"),key=text(request,"key");
+        return action.equals("workshop") ? data("action",action,"mode","receipt","key",key,"unit",index(request,"unit"))
+                : data("action",action,"mode","receipt","key",key);
+    }
+
     /** @param request original intent before transport, on the application thread */
     void track(Struct request) {
         String action=text(request,"action");
@@ -20,8 +29,7 @@ final class BookingChecks {
         String key=text(request,"key");
         switch (text(request,"mode")) {
             case "confirm" -> cart=data("action",action,"mode","receipt","key",key);
-            case "finish" -> job=data("action",action,"mode","receipt","key",key,"unit",index(request,"unit"));
-            case "gather" -> job=data("action",action,"mode","receipt","key",key);
+            case "finish","gather" -> job=completion(request);
             default -> { /* A query cannot replace an uncertain result. */ }
         }
     }

@@ -118,6 +118,8 @@ Dein grüner Ring und dein Name bleiben im Gedränge sichtbar. **+2** bedeutet, 
 
 ### Figur und Spezialisierungen
 
+Wird eine ältere Figur ohne Klasse an einem gesperrten oder vollen Gebiet abgewiesen, kannst du beim nächsten Versuch weiterhin eine Klasse wählen.
+
 Ein Krieger bleibt beim Wechsel der Spezialisierung Krieger. Wechsle zwischen freigeschalteten Richtungen außerhalb des Kampfes. Die Berechtigung zur Bearbeitung von Spielinhalten ist unabhängig von der Klasse Magier.
 
 **Klasse.** Eine Figur ohne Klasse wählt vor dem Betreten einmalig. Hole die Startgaben unter Beute ab. Wähle unter Klasse und Entwicklung ein Attribut und bestätige einen Punkt dauerhaft. Prüfe eine Richtung und drücke nach Ausbildung ab Stufe zehn Richtung wechseln. Grundklasse schaltet die Richtung aus. Du musst leben und außerhalb des Kampfes sein.
@@ -148,21 +150,21 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 ### Gruppe und Reisen
 
-**Mit der Gruppe verabreden.** Öffne **Ansicht → Gruppe**. Trage den vollständigen Figurennamen ein oder wähle eine erkannte Figur per Rechtsklick. Drücke **Einladen**. Die andere Figur kann 60 Sekunden lang annehmen. Wähle ein Mitglied und drücke **Folgen**. Eigene Bewegung oder Verlust der Position beendet das Folgen. Wähle eine Bedeutung und klicke mit gedrückter Umschalttaste ins Feld. Der Hinweis bleibt 15 Sekunden. Die nummerierten Rauten markieren den sichtbaren Jungdrachen. Ein verborgenes Ziel verliert sein Symbol bis zur erneuten Sicht auf denselben Gegner. Nur ein ausdrücklicher Kartografieeffekt macht geteiltes Gelände dauerhaft bekannt.
+**Mit der Gruppe verabreden.** Öffne **Ansicht → Gruppe**. Trage den vollständigen Figurennamen ein oder wähle eine erkannte Figur per Rechtsklick. Drücke **Einladen**. Die andere Figur kann 60 Sekunden lang annehmen. Wähle ein Mitglied und drücke **Folgen**. Eigene Bewegung oder Verlust der Position beendet das Folgen. Wähle eine Bedeutung und klicke mit gedrückter Umschalttaste ins Feld. Der Hinweis bleibt 15 Sekunden. Die nummerierten Rauten markieren den sichtbaren Jungdrachen. Ein verborgenes Ziel verliert sein Symbol bis zur erneuten Sicht auf denselben Gegner. Nur ein ausdrücklicher Kartografieeffekt macht geteiltes Gelände dauerhaft bekannt. Verschwinden nach einem Fehler Mitgliederliste und Folgestatus, warte vor der nächsten Auswahl auf die Aktualisierung.
 
-**Chat.** Öffne **Ansicht → Chat** unabhängig von **Gruppe**. Beachte den Protokollhinweis. Wähle **Gruppe**, **Sagen** für nahe Figuren, die dich erkennen, oder **Flüstern** mit vollständigem Namen. Sende per Eingabetaste. Deine eigene Flüsterzeile bestätigt keine Zustellung. Trage für **Ignorieren** und **Zulassen** den Figurennamen ein. Systemmeldungen bleiben sichtbar. Während der Abwesenheit verpasste Nachrichten kannst du nicht nachladen.
+**Chat.** Öffne **Ansicht → Chat** unabhängig von **Gruppe**. Beachte den Protokollhinweis. Wähle **Gruppe**, **Sagen** für nahe Figuren, die dich erkennen, oder **Flüstern** mit vollständigem Namen. Sende per Eingabetaste. Deine eigene Flüsterzeile bestätigt keine Zustellung. Trage für **Ignorieren** und **Zulassen** den Figurennamen ein. Systemmeldungen bleiben sichtbar. Während der Abwesenheit verpasste Nachrichten kannst du nicht nachladen. Bei voller Warteschlange bleibt der Text im Eingabefeld. Versuche ihn später erneut zu senden.
 
 **Lokal reisen.** Gehe auf Drachenwiese oder Grenzland bis auf zwei Meter an 17,5 / 15 heran. Beende den Magiermodus und wähle **Reisen**. Der erste Übergang ist kostenlos. Prüfe vor dem Weitergehen den neuen Fenstertitel. Die Gruppe bleibt zusammen, jede Figur reist einzeln. Folgen endet. Bei einer Sperre bleibst du auf der Ausgangsseite. Prüfe nach Verbindungsverlust bei der Anmeldung die bestätigte Karte.
 
 ### Aktionen und Kampf
 
-Halte die Waffe in der Haupthand instand. Der Streitkolben des Paladins reicht 1,5 Meter weit. Ist er defekt, gelten beim normalen Schlag Reichweite und Schaden der bloßen Hand. Ein stärkerer Heileffekt lässt bereits fällige Heilimpulse bestehen.
+Halte die Waffe in der Haupthand instand. Der Streitkolben des Paladins reicht 1,5 Meter weit. Ist er defekt, gelten beim normalen Schlag Reichweite und Schaden der bloßen Hand. Ein stärkerer Heileffekt lässt bereits fällige Heilimpulse bestehen. Repariere für den **Doppelschlag** beide Waffen. Beim Pfadwechsel erlischt die **Waldläufermarke**. Wenn der Priester außer Sicht gerät, bleib in der Gruppe und im **Heilkreis** mit freier Linie zur Mitte, um weiter Heilung zu erhalten.
 
 **Ziel und Fokus.** Öffne **Ansicht → Ziel und Fokus**. Klicke eine Figur oder ein sichtbares Gruppenmitglied an. Bei Überlagerung nutze die Liste oder die Pfeiltasten auf und ab und Enter. Auf der aktiven Karte wechseln Tab und Umschalt+Tab zwischen Gegnern. S wählt dich selbst, Escape hebt die Auswahl auf. F merkt das Ziel, Umschalt+F ruft es zurück. Rechtsklick öffnet die Aktionen. Schalte **Freundliche NPCs schützen** nur für einen beabsichtigten Angriff ab. Dann kann ein Doppelklick den Angriff starten. Lass den Schutz zum sicheren Ansprechen an. Texteingabe hat Vorrang. Jede Kontospielfigur stellt ihre eigenen Spielfenster wieder her.
 
 **Zeitgesteuerte Aktionen.** Wähle vor dem Losgehen **Sprint** unter **Ziel und Fokus**. Mit **Gehen** oder **Laufen** beendest du den Sprint. Wähle einen sichtbaren Gegner und drücke **Angriff**. Deine Figur kann sich bis zu fünf Sekunden annähern. Für einen einzelnen Schlag deaktiviere vorher **Angriff wiederholen**. Mit **Angriff beenden** brichst du ab. Ein Zielwechsel lenkt einen vorbereiteten Schlag nicht um.
 
-**Fähigkeiten.** Öffne **Ansicht → Fähigkeiten**. Prüfe Stand, Maximum und Reservierung. Filtere nach Name, Rang oder Quelle. **Atemholen 1** wandelt nach 400 ms zehn Mana in bis zu zwanzig Ausdauer um. Ein angelegter Ring verleiht den teureren zweiten Rang und einen passiven Bonus. Ziehe einen aktiven Rang für diese Sitzung auf die Fähigkeitsschaltfläche. Fehlende Ränge bleiben gesperrt. Warte zwischen zwei Anwendungen fünf Sekunden. Auf beiden Karten ruht die Regeneration während der Abmeldung.
+**Fähigkeiten.** Öffne **Ansicht → Fähigkeiten**. Prüfe Stand, Maximum und Reservierung. Filtere nach Name, Rang oder Quelle. **Atemholen 1** wandelt nach 400 ms zehn Mana in bis zu zwanzig Ausdauer um. Ein angelegter Ring verleiht den teureren zweiten Rang und einen passiven Bonus. Ziehe einen aktiven Rang für diese Sitzung auf die Fähigkeitsschaltfläche. Fehlende Ränge bleiben gesperrt. Warte zwischen zwei Anwendungen fünf Sekunden. Auf beiden Karten ruht die Regeneration während der Abmeldung. Du kannst den Rang auch während einer Änderung der Abklingzeit ablegen. Fällt die Quelle weg, endet der Versuch ohne neue Belegung.
 
 **Trefferwert.** Der persönliche Trefferwert berücksichtigt die eigene Abwehr des Ziels. Schilde und Umleitung können den tatsächlichen Verlust noch verändern. Kritische Treffer tragen einen Texthinweis. Ein feuerfester Gegner kann weiterhin körperlichen Schaden erleiden.
 
@@ -186,6 +188,8 @@ Tod und Verbindungsabbruch erhalten einen verdienten Anteil. Löschst du die Fig
 
 ### Schmied und Handel
 
+Nimm ein Angebot vor dem Teilen eines Stapels zurück. Hat sich das Inventar beim Schmieden geändert, bereite das Stück erneut vor. Die Reservierung endet, sobald der Schmied die Änderung erkennt.
+
 Auf der Kontowiese bis auf drei Meter an **Dorfschmied · NPC** herangehen. **Dorfschmied ansprechen** wählen oder auf der Karte rechts auf den Schmied klicken und **Sprechen** wählen. Bei aktivem Angriffsschutz geht auch ein Doppelklick. **Vorstellen** wählen. Begrüßung und **Besondere Waren** abwarten. Die Option erklärt die Arbeit des Schmieds. Sie löst keinen Kauf aus. Mit **Gespräch beenden** schließen. Nach Ablauf oder Antwortverlust das Menü neu öffnen. Nach erfolgreicher Vorstellung erkennt der Schmied diese Figur wieder.
 
 **Handeln.** Stelle dich außerhalb des Kampfes zum Dorfschmied. Öffne Handel und lade Angebote. Wähle je Position Menge und Hinzufügen. Kontrolliere über Warenkorb prüfen Materialbedarf und Restguthaben. Erst Verbindlich buchen bestätigt die Bedingungen. Ein geändertes Angebot erfordert eine neue Bestätigung. Nach einer fehlgeschlagenen Vorschau vor der Bestätigung ein neues Angebot abrufen. Bei unklarem Ausgang **Buchung prüfen** wählen. Das liest nur den Beleg. Ergebnis prüfen und vor einem weiteren Kauf die Angebote neu laden.
@@ -194,7 +198,7 @@ Auf der Kontowiese bis auf drei Meter an **Dorfschmied · NPC** herangehen. **Do
 
 **Spielertausch.** Öffnet beide Spielertausch in der Nähe außerhalb des Kampfes. Lade über den vollständigen Figurennamen ein. Wähle Stück und Menge oder lösche die Auswahl, gib Kupfer an und ersetze dein Angebot. Lies beide Seiten vor der Bestätigung. Eine leere Seite bedeutet ein Geschenk. Nach jeder Änderung müssen beide erneut zustimmen. Beim Aktualisieren bleibt die Auswahl erhalten, solange das Stück verfügbar ist. Verschwindet es, wähle selbst ein neues. Schließe Werkstattaufträge ab oder brich sie ab, um reservierte Stücke freizugeben. „Letzter abgeschlossener Tausch“ bezieht sich auf ein früheres Geschäft.
 
-Beim Dorfschmied Werkstatt öffnen, Grundkurs belegen, Anleitung lesen und Material sammeln. Bestand und Zielstücke laden, Rezept und Menge wählen, jede Einheit prüfen und bestätigen. Zwei Sekunden in der Nähe bleiben. Reparatur kostet ein Erz. Ein Kristall verzaubert ein Schwert mit fünf Kraft bei gleicher Farbe. Verwertung zerstört Verbesserungen. Fehlt die Antwort auf den Abschluss, wähle **Abschluss erneut prüfen**. Damit liest du auch nach automatischer Wiederverbindung den Beleg derselben Einheit oder Sammlung. Es beginnt kein neuer Auftrag.
+Beim Dorfschmied Werkstatt öffnen, Grundkurs belegen, Anleitung lesen und Material sammeln. Bestand und Zielstücke laden, Rezept und Menge wählen, jede Einheit prüfen und bestätigen. Zwei Sekunden in der Nähe bleiben. Reparatur kostet ein Erz. Ein Kristall verzaubert ein Schwert mit fünf Kraft bei gleicher Farbe. Verwertung zerstört Verbesserungen. Fehlt die Antwort auf den Abschluss, wähle **Abschluss erneut prüfen**. Damit liest du auch nach automatischer Wiederverbindung den Beleg derselben Einheit oder Sammlung. Es beginnt kein neuer Auftrag. Wird der Abbruch abgelehnt, warte auf den Abschluss. Fehlt die Antwort, wähle **Abschluss erneut prüfen**. Ohne Beleg bleibt der Ausgang offen.
 
 ### Spielinhalte verwalten
 
@@ -202,7 +206,7 @@ Im Magierfenster Spielinhalte öffnen. Kennung in Kleinbuchstaben, Eigenschaft, 
 
 Unter Spielinhalte Regeln und Abhängigkeiten laden. Benannte Felder ändern und Regelpaket prüfen wählen. Eine Meldung wie class.mage benennt die fehlende oder ungeeignete Waffe. Vor dem Fortfahren dieses Feld korrigieren.
 
-Unter Spielinhalte Testfiguren erproben wählen. Lokale Kopie schreiben legt .jadventure/spielinhalt.json im Benutzerverzeichnis an. Lokale Kopie vergleichen und anschließend Vergleich als Entwurf übernehmen wählen. Veröffentlichung ist eine eigene Aktion.
+Unter Spielinhalte Testfiguren erproben wählen. Lokale Kopie schreiben legt .jadventure/spielinhalt.json im Benutzerverzeichnis an. Lokale Kopie vergleichen und anschließend Vergleich als Entwurf übernehmen wählen. Veröffentlichung ist eine eigene Aktion. Während der Übertragung ist **Lokale Kopie vergleichen** gesperrt. Starte den Vergleich bei einem Fehler erneut.
 
 Unter Spielinhalte den Entwurf prüfen und Geprüften Entwurf für neue Vorgänge aktivieren wählen. Zur Rücknahme die frühere Nummer eingeben, Revision als Entwurf laden, prüfen und erneut aktivieren. Laufende Aufträge behalten ihren Lohn.
 
