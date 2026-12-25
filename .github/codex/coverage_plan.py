@@ -205,10 +205,22 @@ def topic_hunks(directory, base, path, before, previous, after, head, file):
     def touches(span, ranges):
         return any(span[0] <= end and start <= span[1] for start, end in ranges)
 
-    old = [interval(h, 3) for h in hunks(before, previous)]
-    new = [interval(h, 3) for h in hunks(after, head)]
+    def boundary_gaps(span, changes):
+        # A replacement next to a deletion can absorb its gap into the same
+        # hunk. Compare both edges so an unchanged gap on both sides of the
+        # rebase does not by itself bring an upstream edit into scope.
+        return {(gap - edge, h.partition("\n")[2]) for (gap, end), h in changes.items()
+                for edge in span if gap == end and gap % 2 and abs(edge-gap) == 1}
+
+    def relevant(hunk):
+        left, right = interval(hunk, 1), interval(hunk, 3)
+        return (touches(left, old) or touches(right, new)
+                or boundary_gaps(left, old) != boundary_gaps(right, new))
+
+    old = {interval(h, 3): h for h in hunks(before, previous)}
+    new = {interval(h, 3): h for h in hunks(after, head)}
     edits = hunks(previous, head)
-    keep = [h for h in edits if touches(interval(h, 1), old) or touches(interval(h, 3), new)]
+    keep = [h for h in edits if relevant(h)]
     check(edits, "Missing changed hunks")
     if len(keep) == len(edits):
         return file

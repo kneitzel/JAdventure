@@ -228,6 +228,23 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(plan.locations(files[0]), {("LEFT", 20), ("RIGHT", 20)})
         self.assertNotIn("upstream", files[0]["patch"])
 
+    def test_deletion_beside_rebased_line_in_both_directions(self):
+        self.commit({"shared": "old\nguard();\nuse();\n"})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"feature": "ready\n"})
+        deleted = self.commit({"shared": "old\nuse();\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"shared": "new\nguard();\nuse();\n"})
+        self.git("switch", "-q", "-c", "updated")
+        restored = self.commit({"feature": "ready\n"})
+        new = self.commit({"shared": "new\nuse();\n"})
+        for previous, head, side in [(old, new, "LEFT"), (deleted, restored, "RIGHT")]:
+            with self.subTest(side=side):
+                files = plan.read_diff(self.root, base, head, previous)
+                self.assertEqual(len(files), 1)
+                self.assertIn((side, 2), plan.locations(files[0]))
+        self.assertEqual(plan.read_diff(self.root, base, new, deleted), [])
+
     def test_checkpoint_history(self):
         def summary(sha):
             return dict(commit_id=sha, user={"login":"github-actions[bot]"}, state="COMMENTED",

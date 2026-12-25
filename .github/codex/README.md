@@ -38,7 +38,8 @@ Both jobs independently find the checkpoint in the PR review history.
 If the recorded commit cannot be fetched, or the checkpoint changes between
 analysis and publication, the run fails. Restore access to the snapshot and
 retry. After a rebase use the two snapshots directly. Exclude files that only
-changed on the target branch. For files modified on both branches, check\nseparate hunks against both versions of the PR. The summary names the comparison
+changed on the target branch. For files modified on both branches, check
+separate hunks against both versions of the PR. The summary names the comparison
 point. Compare its file count with the incremental change, which can be much
 smaller than the Files changed tab.
 
@@ -47,7 +48,8 @@ tests. Use up to eight unchanged lines on each side for context. For Java and
 Python the planner can also include short examples of qualified calls such as
 `Foo.check(...)` to declarations visible in the patch. This is a text search
 in the head tree. It takes up to 128 distinct names and four example lines
-of at most 240 characters per changed file. Drop optional examples before\nsplitting an oversized file. Instance dispatch, aliases and
+of at most 240 characters per changed file. Drop optional examples before
+splitting an oversized file. Instance dispatch, aliases and
 other indirect links may need a human check. Keep private data out of source
 and tests. Only edited lines may anchor findings. An incremental deletion
 is reported in a review body with the old commit ID because the GitHub LEFT
