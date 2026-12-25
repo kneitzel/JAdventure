@@ -1,6 +1,7 @@
 """GitHub review with the OpenAI Responses API. Never evaluate data from the PR or model."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import http.client
 import json
 import os
 from pathlib import Path
@@ -61,6 +62,8 @@ def api(path, body=None, *, resolver=False):
 
 def graphql(query, *, resolver=False, **variables):
     result = api("/graphql", {"query": query, "variables": variables}, resolver=resolver)
+    if resolver and any(error.get("type") == "RATE_LIMITED" for error in result.get("errors") or []):
+        raise RuntimeError("GitHub GraphQL rate limit. Retry resolve after cooldown.")
     require(not result.get("errors"), "GitHub GraphQL request failed")
     return result["data"]
 
@@ -347,10 +350,13 @@ def publish():
         body += " No changes relative to the merge base. No model request needed."
     if candidates:
         body += "\n\nPossible fixes. Please verify and resolve any remaining open discussions:\n"
-        links = [old["url"] for old in candidates.values()]
-        body += "\n".join(f"- {url}" for url in links[:50])
-        if len(links) > 50:
-            body += f"\nPlus {len(links) - 50} other possible fixes. See Files changed."
+        # Keep the review body small independently of the complete job output.
+        for index, old in enumerate(candidates.values()):
+            link = f"- {old['url']}\n"
+            if len((body + link).encode()) > 56000:
+                body += f"Plus {len(candidates)-index} other possible fixes. See the resolve job log."
+                break
+            body += link
     def unchanged():
         require(current()["base"]["sha"] == base["base"]["sha"], "Review base moved")
 
@@ -375,36 +381,83 @@ def publish():
     return list(candidates)
 
 
-def resolve(candidates):
-    """Try eligible fixes after publication. The review already links every candidate."""
-    # IDs come only from the trusted publisher's filtered thread list.
-    for thread_id in candidates[:50]:
-        try:
-            candidate = graphql("""query($id:ID!) {
-              node(id:$id) { ... on PullRequestReviewThread {
-                isResolved isOutdated pullRequest { id }
-                comments(first:1) { totalCount nodes { author { login } body } }
-              } }
-            }""", resolver=True, id=thread_id)["node"]
-            if not candidate or candidate["isResolved"] or not candidate["isOutdated"]:
-                continue
-            comments = candidate["comments"]
-            if comments["totalCount"] != 1:
-                continue  # Leave ongoing conversations to the reviewers.
-            first = comments["nodes"][0]
-            if ((first["author"] or {}).get("login") != "github-actions"
-                    or not first["body"].startswith(MARKER)
-                    or candidate["pullRequest"]["id"] != current()["node_id"]):
-                continue
-            # The mutation enforces permissions. viewerCanResolve is unreliable for job tokens.
-            result = graphql("""mutation($id:ID!) {
-              resolveReviewThread(input:{threadId:$id}) { thread { isResolved } }
-            }""", resolver=True, id=thread_id)
-            require(result["resolveReviewThread"]["thread"]["isResolved"], "Resolution failed")
-            print("Resolved one outdated review thread")
-        except (ValueError, OSError, KeyError, TypeError):
-            print("::warning::Thread could not be resolved. Confirm it manually.")
-            break
+def resolution_reason(node, pull_id):
+    """Return a stable diagnostic for every protective skip, or None for a safe candidate."""
+    if not node:
+        return "missing"
+    pr = node["pullRequest"]
+    if pr["id"] != pull_id:
+        return "different PR"
+    if pr["state"] != "OPEN" or pr["headRefOid"] != HEAD or pr["baseRefName"] != os.environ["BASE_BRANCH"]:
+        raise RuntimeError("PR closed, retargeted or updated during resolution")
+    if node["isResolved"]:
+        return "already resolved"
+    if not node["isOutdated"]:
+        return "current position"
+    comments = node["comments"]
+    if comments["totalCount"] != 1:
+        return "active discussion"
+    root = comments["nodes"][0]
+    if ((root["author"] or {}).get("login") != "github-actions"
+            or not re.match(re.escape(MARKER) + r"[a-z0-9-]{1,80} -->", root["body"])):
+        return "unverified origin"
+    commit = (root["originalCommit"] or {}).get("oid")
+    if not commit or commit == HEAD:
+        return "no earlier commit"
+    return None
+
+
+def resolve(candidates, pull_id):
+    """Walk all publisher-approved IDs serially. A retry rechecks even previous successes."""
+    failures = resolved = 0
+    for offset in range(0, len(candidates), 50):
+        print(f"Checking candidates {offset+1}–{min(offset+50, len(candidates))} of {len(candidates)}", flush=True)
+        for thread_id in candidates[offset:offset+50]:
+            try:
+                node = graphql("""query($id:ID!) {
+                  node(id:$id) { ... on PullRequestReviewThread {
+                    isResolved isOutdated pullRequest { id state headRefOid baseRefName }
+                    comments(first:1) { totalCount nodes { author { login } body originalCommit { oid } } }
+                  } }
+                }""", resolver=True, id=thread_id)["node"]
+                reason = resolution_reason(node, pull_id)
+                if reason:
+                    print(f"Skipped {thread_id}: {reason}")
+                    continue
+                # Only this isolated job can mutate. Space writes even after an uncertain reply.
+                try:
+                    result = graphql("""mutation($id:ID!) {
+                      resolveReviewThread(input:{threadId:$id}) { thread { id isResolved } }
+                    }""", resolver=True, id=thread_id)
+                    thread = result["resolveReviewThread"]["thread"]
+                    require(thread["id"] == thread_id and thread["isResolved"], "Resolution failed")
+                finally:
+                    time.sleep(1)
+                resolved += 1
+                print(f"Resolved {thread_id}")
+            except (ValueError, OSError, http.client.HTTPException, KeyError, TypeError, IndexError, AttributeError) as error:
+                failures += 1
+                print(f"::warning::Failed {thread_id} ({type(error).__name__}). Retry only resolve.")
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                    headers = error.headers or {}
+                    if (error.code == 429 or headers.get("Retry-After")
+                            or error.code == 403 and headers.get("X-RateLimit-Remaining") == "0"):
+                        raise RuntimeError("GitHub rate limit. Retry resolve after cooldown.") from error
+    print(f"Resolved {resolved}, skipped {len(candidates)-resolved-failures}, failed {failures}")
+    require(not failures, "Some threads failed. Re-run only the resolve job.")
+
+
+def read_candidates():
+    """Reject missing, truncated or mismatched job outputs before any mutation."""
+    raw = "".join(os.environ[f"CANDIDATES_{i}"] for i in range(4))
+    report = json.loads(zlib.decompress(base64.b64decode(raw, validate=True)))
+    require(report["head"] == HEAD and report["pr"] == NUMBER, "Candidate revision mismatch")
+    ids = report["ids"]
+    require(isinstance(ids, list) and len(ids) == len(set(ids)) == int(os.environ["CANDIDATE_COUNT"])
+            and all(isinstance(t, str) and re.fullmatch(r"[a-zA-Z0-9_+=/-]+", t) for t in ids),
+            "Invalid candidate list")
+    return ids
 
 
 def status(state):
@@ -425,16 +478,19 @@ def main(mode):
         try:
             require(os.environ["OUTCOME"] == "success", "Analysis failed. See analyze job.")
             candidates = publish()
+            if candidates:
+                blocks = pack(dict(head=HEAD, pr=NUMBER, ids=candidates))
+                with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                    print(f"candidate_count={len(candidates)}", file=out)
+                    for i, block in enumerate(blocks):
+                        print(f"candidates_{i}={block}", file=out)
         except Exception:
             status("failure")
             raise
         status("success")
-        if candidates:
-            with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                print("candidates=" + json.dumps(candidates[:50]), file=out)
     elif mode == "resolve":
-        current()
-        resolve(json.loads(os.environ["CANDIDATES"]))
+        pr = current()
+        resolve(read_candidates(), pr["node_id"])
     else:
         raise ValueError("Unknown command")
 

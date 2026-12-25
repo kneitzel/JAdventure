@@ -274,5 +274,117 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("2 parts", api.call_args.args[1]["body"])
 
 
+class ResolutionTest(unittest.TestCase):
+    """SOL-2. Exercise publication, job handoff, all pages, protective skips and retries."""
+
+    def setUp(self):
+        self.head = "a"*40
+        self.done = set()
+        self.attempted = []
+        self.pr = dict(id="P", state="OPEN", headRefOid=self.head, baseRefName="main")
+        self.root = dict(author=dict(login="github-actions"), body=review.MARKER+"fix -->",
+                         originalCommit=dict(oid="b"*40))
+        self.node = dict(pullRequest=self.pr, isResolved=False, isOutdated=True,
+                         comments=dict(totalCount=1, nodes=[self.root]))
+        for context in (patch.multiple(review, NUMBER=7, HEAD=self.head),
+                        patch.dict(os.environ, BASE_BRANCH="main"),
+                        patch.object(review.time, "sleep")):
+            context.start()
+            self.addCleanup(context.stop)
+
+    def fake(self, query, *, resolver, id):
+        self.assertTrue(resolver)
+        if "mutation" in query:
+            self.attempted.append(id)
+            if id == "T51" and self.attempted.count(id) == 1:
+                raise urllib.error.HTTPError("", 403, "", {}, None)
+            self.done.add(id)
+            return dict(resolveReviewThread=dict(thread=dict(id=id, isResolved=True)))
+        return dict(node=dict(self.node, isResolved=id in self.done))
+
+    def test_publish_resolve_and_retry(self):
+        import contextlib
+        import io
+        ids = [f"T{i}" for i in range(220)]
+        history = {key:dict(path="A.java", key="fix", url="https://example.invalid/"+key, resolved=False, outdated=True,
+                            commit="b"*40) for key in ids}
+        for field, value in (("commit", self.head), ("outdated", False), ("resolved", True), ("commit", None)):
+            history[f"skip{len(history)}"] = dict(history["T0"], **{field:value})
+        report = dict(count=2, fixed=set(history), findings=[])
+        pr = dict(node_id="P", base=dict(sha="c"*40))
+        log = io.StringIO()
+        with tempfile.TemporaryDirectory() as work, patch.object(review, "current", return_value=pr), \
+             patch.object(review, "changes", return_value=[example()]), patch.object(review, "threads", return_value=history), \
+             patch.object(review, "unpack", return_value=report), patch.object(review, "api"), \
+             patch.object(review, "graphql", side_effect=self.fake), patch.object(review, "analyze_part") as model, \
+             patch.dict(os.environ, GITHUB_OUTPUT=work+"/result", OUTCOME="success"):
+            review.main("publish")
+            for line in Path(work, "result").read_text().splitlines():
+                name, value = line.split("=", 1)
+                os.environ[name.upper()] = value
+            self.assertEqual(ids, review.read_candidates())
+            with contextlib.redirect_stdout(log):
+                with self.assertRaisesRegex(ValueError, "Re-run only"):
+                    review.main("resolve")
+                self.assertEqual(self.attempted, ids)
+                review.main("resolve")
+            self.assertIn("Resolved 219, skipped 0, failed 1", log.getvalue())
+            self.assertIn("Resolved 1, skipped 219, failed 0", log.getvalue())
+            self.assertEqual(self.attempted, ids+["T51"])
+            model.assert_not_called()
+
+    def test_large_output_and_truncation(self):
+        import random
+        rng = random.Random(7)
+        ids = [rng.randbytes(16).hex() for _ in range(6000)]
+        blocks = review.pack(dict(pr=7, head=self.head, ids=ids))
+        self.assertTrue(blocks[1])
+        with patch.dict(os.environ, {f"CANDIDATES_{i}": part for i, part in enumerate(blocks)},
+                        CANDIDATE_COUNT=str(len(ids))):
+            self.assertEqual(review.read_candidates(), ids)
+            os.environ["CANDIDATES_1"] = ""
+            with self.assertRaises((ValueError, review.zlib.error)):
+                review.read_candidates()
+
+    def test_protect_conversations(self):
+        cases = [None, dict(self.node, isResolved=True), dict(self.node, isOutdated=False),
+                 dict(self.node, pullRequest=dict(self.pr, id="other")),
+                 dict(self.node, comments=dict(totalCount=2, nodes=[self.root]))]
+        for changes in (dict(author=None), dict(author=dict(login="reader")), dict(body="hello"),
+                        dict(originalCommit=None), dict(originalCommit=dict(oid=self.head))):
+            cases.append(dict(self.node, comments=dict(totalCount=1, nodes=[dict(self.root, **changes)])))
+        for node in cases:
+            with self.subTest(node=node), patch.object(review, "graphql", return_value=dict(node=node)) as call:
+                review.resolve(["T"], "P")
+                call.assert_called_once()
+                self.assertNotIn("mutation", call.call_args.args[0])
+
+    def test_global_rate_limit_stops_following_requests(self):
+        for response in (dict(errors=[dict(type="RATE_LIMITED")]),
+                         urllib.error.HTTPError("", 403, "", {"X-RateLimit-Remaining":"0"}, None),
+                         urllib.error.HTTPError("", 429, "", {}, None),
+                         urllib.error.HTTPError("", 403, "", {"Retry-After":"30"}, None)):
+            with patch.object(review, "api", side_effect=[response]) as api:
+                with self.assertRaisesRegex(RuntimeError, "rate limit"):
+                    review.resolve(["T", "U"], "P")
+                api.assert_called_once()
+
+    def test_partial_read_does_not_skip_next_thread(self):
+        with patch.object(review, "graphql", side_effect=[review.http.client.IncompleteRead(b""),
+                          dict(node=self.node), dict(resolveReviewThread=dict(thread=dict(id="U", isResolved=True)))]) as call:
+            with self.assertRaisesRegex(ValueError, "Re-run only"):
+                review.resolve(["T", "U"], "P")
+            self.assertEqual(call.call_args.kwargs["id"], "U")
+            self.assertIn("mutation", call.call_args.args[0])
+
+    def test_pr_changes_stop_writes(self):
+        for changes in (dict(headRefOid="d"*40), dict(baseRefName="release"), dict(state="CLOSED")):
+            node = dict(self.node, pullRequest=dict(self.pr, **changes))
+            with patch.object(review, "graphql", return_value=dict(node=node)) as call:
+                with self.assertRaises(RuntimeError):
+                    review.resolve(["T", "U"], "P")
+                call.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
