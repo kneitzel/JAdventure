@@ -12,6 +12,8 @@ Jede Zeile nennt die zu prüfende Aussage. [P1–P11](ACCEPTANCE_de.md) beschrei
 
 ## Bewertung
 
+**SOL-3 · Prüfung im Repository.** Die lokalen [Prüfungen](../.github/codex/test_review.py) bestanden. ScopeTest prüft weitere Pushes, frühere Zusammenfassungen, Rebases, geänderte Zeilen und direkte Aufrufe. WorkflowTest weist einen geänderten Vergleichspunkt vor dem nächsten Schreibzugriff ab und prüft Löschhinweise. Die [Abnahme auf GitHub](ACCEPTANCE_de.md) umfasst zusätzlich den tatsächlichen PR und seinen Status. Eine Textsuche erfasst nicht alle indirekten Aufrufer.
+
 ### Gemeinsame Spielwelt
 
 Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt ergänzende Prüfungen oder Grenzen.

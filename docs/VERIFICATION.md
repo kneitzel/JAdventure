@@ -12,6 +12,8 @@ Each row names the assertion to inspect. Use [P1–P11](ACCEPTANCE.md) to reprod
 
 ## Assessments
 
+**SOL-3 · Repository review.** The offline [review tests](../.github/codex/test_review.py) passed. ScopeTest checks repeat pushes, previous summaries, rebases, changed lines and direct calls. WorkflowTest rejects a changed checkpoint before the next write and verifies deletion reports. The [live procedure](ACCEPTANCE.md) also checks the actual PR and its GitHub status. Text matching cannot identify every indirect caller.
+
 ### Shared meadow
 
 Use the method name in the linked source. Method names identify the assertion. The last column identifies complementary checks or limits.

@@ -25,9 +25,40 @@ set **OPENAI_API_KEY** there. Review changes to protected workflows carefully.
 Sol reviews text changes. The final summary counts excluded binary files.
 A successful review is neither a release decision nor a rights clearance.
 
+## Review only the current change (SOL-3)
+
+The first review compares the proposed tree with its merge base. On later
+runs Sol compares the last fully published review on this PR with the exact
+new head. The final bot summary must identify this repository, its run and
+the reviewed commit. Earlier Sol summaries also qualify. Findings posted
+before an interruption do not advance the checkpoint. Multiple pushes since
+the last completed review stay together. The same tree needs no model call.
+
+Both jobs independently find the checkpoint in the PR review history.
+If the recorded commit cannot be fetched, or the checkpoint changes between
+analysis and publication, the run fails. Recheck before each review write. Restore access to the snapshot and
+retry. After a rebase use the two snapshots directly. Exclude files that only
+changed on the target branch. For files modified on both branches, check
+individual lines against both versions of the PR. In a shared hunk, target-only
+lines carry a context label and cannot receive findings. The summary names the comparison
+point. Compare its file count with the incremental change, which can be much
+smaller than the Files changed tab.
+
+Review each change for its effect on adjacent logic, callers, contracts and
+tests. Use up to eight unchanged lines on each side for context. For Java and
+Python the planner can also include short examples of qualified calls such as
+`Foo.check(...)` to declarations visible in the patch. This is a text search
+in the head tree. It takes up to 128 distinct names and four example lines
+of at most 240 characters per changed file. Drop optional examples before
+splitting an oversized file. Instance dispatch, aliases and
+other indirect links may need a human check. Keep private data out of source
+and tests. Only edited lines may anchor findings. An incremental deletion
+is reported in a review body with the old commit ID because the GitHub LEFT
+side refers to a different snapshot.
+
 ## Complete text coverage (SOL-1)
 
-Review every changed text line for the same base and head. Recover omitted
+Review every changed text line in the SOL-3 comparison. Recover omitted
 patches from Git blobs without checking out the proposed revision. Split by
 file and, when needed, by line with absolute diff offsets. Each request must
 fit within 500,000 UTF-8 bytes for the serialized HTTP body, including instructions, schema, guidance and previous
@@ -37,7 +68,7 @@ passing result.
 
 Git must support `--attr-source`. Text classification follows the trusted base
 commit, so a proposed attributes file cannot hide its own changes.
-Both preparation and publication fetch the base commit and GitHub PR ref
+Both preparation and publication fetch the base, checkpoint and GitHub PR ref
 into a temporary bare repository. The Git client reads no worktree, submodules,
 external diff helpers or text conversion programs. The publisher checks the
 head, base and digest of the reconstructed changes. The GitHub files endpoint
@@ -60,9 +91,9 @@ limits. If either revision moved, rerun with the current head. Keep manual
 review separate from the automated completion status.
 
 A file type change can have separate removal and addition patches for one
-path. Both text sides are included. An empty PR produces a zero-part summary
-without a model call only if the Git file list, counts, patch and GitHub
-changed-file count all agree that there are no changes.
+path. Both text sides are included. An empty comparison produces a zero-part summary
+without a model call. On the first review Git and GitHub must agree on the
+PR file count. On later reviews GitHub still counts the entire PR.
 
 When splitting, Sol can omit oversized unchanged context.
 Each added line carries its absolute RIGHT number. Each removed line carries
