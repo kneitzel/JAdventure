@@ -67,6 +67,7 @@ final class ConditionsTest {
     @Test void logic() {
         var visitor = context(robin, 99);
         var low = compare(new Draw("offer"), LT, number(3));
+        assertThrows(IllegalArgumentException.class,()->new Group(null,0,List.of(lucky)));
         var nested = new Group(ALL, 0, List.of(new Group(ANY,0,List.of(lucky,low)),
                 new Group(NOT,0,List.of(low)), new Group(NONE,0,List.of(low)),
                 new Group(AT_LEAST,2,List.of(lucky,low,lucky))));

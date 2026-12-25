@@ -92,6 +92,17 @@ final class Perception {
     /** @param key departed or transferred entity */
     void forget(Object key) { seen.remove(key); }
 
+    /** @param map current instance
+     * @param eye observing player
+     * @param body exact subject
+     * @param size optical size
+     * @param tick current step
+     * @return whether that body can be identified */
+    boolean identifies(Terrain map,Point eye,Body body,Sight.Target size,long tick) {
+        var current=observe(map,eye,body,body.position,size,tick);
+        return current!=null && current.detail==IDENTITY;
+    }
+
     /**
      * @param map authoritative terrain
      * @param eye observing player

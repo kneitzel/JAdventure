@@ -315,8 +315,17 @@ final class PossessionTools {
          * @param info released description */
         void show(Struct item,String info) {
             String comparison="";
-            var slots=org.jadv.protocol.Game.ACCOUNT_TYPES.get(text(item,"type")).slots();
+            var catalogue=org.jadv.protocol.Game.ACCOUNT_TYPES;
+            var type=catalogue.get(text(item,"type"));
+            if (type==null) {
+                var basic=new Label(text(item,"name")+" · "+info+" · Typ lokal unbekannt");
+                basic.setWrapText(true);
+                detail.getChildren().setAll(basic);
+                return;
+            }
+            var slots=type.slots();
             for (var other:items()) if (text(other,"place").equals("Angelegt")
+                    && catalogue.containsKey(text(other,"type"))
                     && !text(other,"id").equals(text(item,"id")) && !java.util.Collections.disjoint(slots,
                     org.jadv.protocol.Game.ACCOUNT_TYPES.get(text(other,"type")).slots()))
                 comparison+="\nAngelegt · "+text(other,"name")+" · "+text(other,"grade")+" "+text(other,"detail");
@@ -333,7 +342,7 @@ final class PossessionTools {
                 return;
             }
             boolean worn=place.equals("Angelegt");
-            if (org.jadv.protocol.Game.ACCOUNT_TYPES.get(text(item,"type")).slots().size()>0)
+            if (!slots.isEmpty())
                 add.accept(control(worn?"Ablegen":"Anlegen","toggle",item,"",count));
             add.accept(control("Schutz ändern","lock",item,"",count));
             if (!worn) {
@@ -344,7 +353,7 @@ final class PossessionTools {
                         add.accept(control(bag,"move",item,text(other,"id"),count));
                     if (!text(item,"id").equals(text(other,"id")) && !text(other,"place").equals("Lager")
                             && text(other,"type").equals(text(item,"type"))
-                            && org.jadv.protocol.Game.ACCOUNT_TYPES.get(text(item,"type")).slots().isEmpty())
+                            && slots.isEmpty())
                         add.accept(control("Zu "+text(other,"place")+" ×"+index(other,"units"),"merge",item,text(other,"id"),count));
                 }
                 if (index(item,"units")>1) add.accept(control("Teilen","split",item,"",count));
@@ -352,7 +361,7 @@ final class PossessionTools {
                 add.accept(control("Weglegen","drop",item,"",count));
                 add.accept(control("Zerstören","destroy",item,"",count));
             }
-            if (org.jadv.protocol.Game.ACCOUNT_TYPES.get(text(item,"type")).slots().isEmpty()) return;
+            if (slots.isEmpty()) return;
             var key=new ComboBox<String>();
             for (int i=1;i<=12;i++) key.getItems().add("F"+i);
             key.getSelectionModel().selectFirst();

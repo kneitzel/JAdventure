@@ -116,6 +116,8 @@ final class Field extends Pane {
     Runnable character=()->{};
     /** Current directed attack. */
     Runnable attack=()->{};
+    /** Last pickup sent by this screen for which a server frame arrived. */
+    Command submittedPickup;
     /** Most recent move awaiting confirmation. */
     private String pending="";
     /** Timeout for an unacknowledged marker. */
@@ -226,9 +228,9 @@ final class Field extends Pane {
         setOnMouseReleased(event -> anchor=null);
         setOnMouseClicked(event -> {
             if (event.getButton()==MouseButton.SECONDARY && event.isStillSincePress()) {
-                var targets=hits(sceneToLocal(event.getSceneX(),event.getSceneY()));
+                var targets=hits(sceneToLocal(event.getSceneX(),event.getSceneY())).stream().filter(hit->!hit.item()).toList();
                 if (targets.size()>1) choose(targets,sceneToLocal(event.getSceneX(),event.getSceneY()));
-                else if (targets.size()==1 && !targets.getFirst().item()) {
+                else if (targets.size()==1) {
                     var hit=targets.getFirst();
                     select(hit);
                     if (this.targets.actor(hit.key())==null) return;

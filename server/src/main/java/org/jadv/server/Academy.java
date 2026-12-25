@@ -54,6 +54,8 @@ final class Academy {
         final long until;
         /** Effective steps. */
         int turns;
+        /** Only a deliberate wait starts the practice cast. */
+        boolean casting;
         /** Completed seconds of active protection after binding both attackers. */
         int protectedSeconds;
         /** Local partner life. */
@@ -96,7 +98,11 @@ final class Academy {
                     yield score>=(path.equals("Feuermagier")?3:4);
                 }
                 case "Frostmagier" -> ++score>=5;
-                case "Arkanist" -> action.equals("Unterbrechen") && turns%2==0;
+                case "Arkanist" -> {
+                    boolean interrupted=casting && action.equals("Unterbrechen");
+                    casting=action.equals("Abwarten");
+                    yield interrupted;
+                }
                 case "Heiler","Lichtbringer" -> {
                     int healed=Math.min(20,100-partner);
                     partner+=healed;
@@ -176,7 +182,7 @@ final class Academy {
                 }
                 var lesson=LESSONS.get(path);
                 return data("message",lesson.title()+" · Schritt "+attempt.turns+" · Wert "+attempt.score+
-                        " · Partner "+attempt.partner+(path.equals("Arkanist") && attempt.turns%2==1?" · Zauber läuft":""),
+                        " · Partner "+attempt.partner+(attempt.casting?" · Zauber läuft":""),
                         "key",attempt.id.toString(),"turn",attempt.turns,
                         "moves",lesson.actions.stream().map(m->data("title",m)).toList());
             });

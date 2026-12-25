@@ -66,6 +66,13 @@ final class Database {
             if (!url.startsWith("jdbc:postgresql://") || environment.containsKey("JADV_DB_PATH")) {
                 throw new IllegalArgumentException("PostgreSQL erwartet JADV_DB_URL statt JADV_DB_PATH");
             }
+            int query=url.indexOf('?');
+            if (query>=0) for (String parameter:url.substring(query+1).split("&")) {
+                var name=parameter.split("=",2)[0];
+                if (name.equalsIgnoreCase("user") || name.equalsIgnoreCase("password")
+                        || name.equalsIgnoreCase("connectTimeout") || name.contains("%"))
+                    throw new IllegalArgumentException("Unzulässige PostgreSQL-Option");
+            }
             options.setProperty("user", required(environment, "JADV_DB_USER"));
             options.setProperty("password", required(environment, "JADV_DB_PASSWORD"));
             options.setProperty("connectTimeout", "5");

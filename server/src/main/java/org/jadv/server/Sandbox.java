@@ -114,7 +114,7 @@ final class Sandbox {
                     var candidate=parse(new String(payload,StandardCharsets.UTF_8));
                     String message=difference(bundle(draft),candidate);
                     pending=candidate;
-                    yield data("message",message);
+                    yield data("message",message,"compared",true);
                 }
                 case "adopt" -> {
                     if (pending==null) throw new IllegalArgumentException("Vergleich fehlt");

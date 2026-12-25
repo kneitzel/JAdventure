@@ -29,6 +29,7 @@ final class TestProfiles {
         if (port==null) return;
         var settings=Map.of("JADV_DB_PROFILE","postgresql","JADV_DB_USER","jadv",
                 "JADV_DB_URL","jdbc:postgresql://127.0.0.1:"+Integer.parseInt(port)+"/jadv_test",
+                "JADV_TEST_PG_PORT",port,
                 "JADV_TEST_PG_CLUSTER",System.getenv("JADV_TEST_PG_CLUSTER"),
                 "JADV_DB_PASSWORD",System.getenv("JADV_TEST_PG_PASSWORD"));
         LoadSeed.disposable(settings,true);

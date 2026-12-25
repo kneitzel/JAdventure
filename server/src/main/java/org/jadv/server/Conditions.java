@@ -191,7 +191,7 @@ final class Conditions {
         /** Reject ambiguous arity before evaluation. */
         Group {
             children = List.copyOf(children);
-            if (children.isEmpty() || children.size() > 256 || logic == Logic.NOT && children.size() != 1
+            if (logic==null || children.isEmpty() || children.size() > 256 || logic == Logic.NOT && children.size() != 1
                     || (logic == Logic.AT_LEAST ? count < 1 || count > children.size() : count != 0))
                 throw new IllegalArgumentException("Ungültige Bedingungsgruppe.");
         }

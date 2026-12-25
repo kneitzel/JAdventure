@@ -282,6 +282,13 @@ final class PlayScreen implements AutoCloseable {
         conversation.getChildren().add(button("smithClose","Gespräch beenden",this::resetMenu));
     }
 
+    /** @param intent input sent with this poll, absent on a passive poll
+     * @param next server-confirmed snapshot */
+    void update(Command intent,Frame next) {
+        if (intent!=null && intent.op().equals("take")) field.submittedPickup=intent;
+        update(next);
+    }
+
     /** @param next server-confirmed snapshot */
     void update(Frame next) {
         if (current!=null && next.revision()<=current.revision()) return;

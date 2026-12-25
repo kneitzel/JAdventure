@@ -54,6 +54,10 @@ final class ProgressProbe {
             assertEquals(50,current.level());
             assertEquals(2,current.points());
             assertEquals(2750,current.rest());
+            var large=current.advance(Long.MAX_VALUE,Progress.DEFAULT);
+            assertEquals(2+Long.MAX_VALUE/5000+(Long.MAX_VALUE%5000+2750)/5000,large.points());
+            assertEquals((Long.MAX_VALUE%5000+2750)%5000,large.rest());
+            assertThrows(ArithmeticException.class,()->current.advance(Long.MAX_VALUE,new Progress.Rules(2,50,100,1)));
             assertEquals(98,current.free());
             assertEquals(207,current.stats().stream().mapToInt(Integer::intValue).sum());
             assertEquals(1,current.practice().get("Schutz"));

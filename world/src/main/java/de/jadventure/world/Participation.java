@@ -16,6 +16,8 @@ public final class Participation {
      * @param fled voluntary abandonment */
     public record Record(UUID actor,UUID circle,long entered,long first,long last,Map<String,Long> amounts,
                          boolean died,boolean fled) {
+        /** Seal personal contributions even for externally assembled records. */
+        public Record { amounts=Map.copyOf(amounts); }
         /** @return default eligibility for rewards */
         public boolean eligible() { return circle!=null && first>=0 && !fled; }
     }

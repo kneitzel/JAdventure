@@ -324,7 +324,6 @@ final class Effects {
     UUID apply(Rule rule,UUID caster,UUID source) {
         if (protections.containsKey(rule.category)) return null;
         long now=time(rule);
-        long end=Math.addExact(now,rule.duration);
         Entry replaced=null;
         long next=rule.interval==0 || rule.interval>Long.MAX_VALUE-now ? 0 : now+rule.interval;
         for (var entry:entries.values()) {
@@ -338,10 +337,11 @@ final class Effects {
                 break;
             }
             if (!entry.rule.equals(rule)) throw new IllegalArgumentException("Effektversion");
+            long end;
             if (rule.repeat==Repeat.EXTEND) {
                 long cap=rule.duration>(Long.MAX_VALUE-now)/rule.cap?Long.MAX_VALUE:now+rule.duration*rule.cap;
                 end=entry.end+Math.min(rule.duration,cap-entry.end);
-            }
+            } else end=Math.addExact(now,rule.duration);
             int count=rule.repeat==Repeat.STACK ? Math.min(rule.cap,entry.stacks+1) : entry.stacks;
             if (count>entry.stacks && entry.next>0 && entry.next<=now)
                 stacks.computeIfAbsent(entry.id,k->new java.util.TreeMap<>()).putIfAbsent(now,entry.stacks);
@@ -351,6 +351,7 @@ final class Effects {
         if (replaced==null && live()>=LIVE) throw new IllegalArgumentException("Zu viele Effekte");
         if (rule.interval>0 && (replaced==null || replaced.rule.interval==0) && periodic()>=PERIODIC)
             throw new IllegalArgumentException("Zu viele Impulsquellen");
+        long end=Math.addExact(now,rule.duration);
         if (replaced!=null) remove(replaced.id,End.REPLACED);
         var id=UUID.randomUUID();
         entries.put(id,new Entry(id,rule,caster,source,now,end,next,1,false));

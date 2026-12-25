@@ -36,6 +36,8 @@ final class StudioTools extends ScrollPane {
     private final java.util.function.BiConsumer<Struct,java.util.function.Consumer<Struct>> channel;
     /** One sequential upload may own the server's comparison buffer. */
     private final Button compare=new Button("Lokale Kopie vergleichen");
+    /** Only the latest complete successful comparison can be adopted. */
+    private final Button adopt=new Button("Vergleich als Entwurf übernehmen");
     /** Reject callbacks after cancellation or window disposal. */
     private long uploadId;
 
@@ -91,6 +93,7 @@ final class StudioTools extends ScrollPane {
         export.setOnAction(e->send(data("action","studio","mode","export")));
         compare.setId("studioCompare");
         compare.setOnAction(e->{
+            adopt.setDisable(true);
             try {
                 var file=local();
                 if (!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)
@@ -102,9 +105,12 @@ final class StudioTools extends ScrollPane {
                 }
             } catch (java.io.IOException failure) { status.setText("Lokales Paket fehlt oder ist zu groß."); }
         });
-        var adopt=new Button("Vergleich als Entwurf übernehmen");
+        adopt.setDisable(true);
         adopt.setId("studioAdopt");
-        adopt.setOnAction(e->send(data("action","studio","mode","adopt")));
+        adopt.setOnAction(e->{
+            adopt.setDisable(true);
+            send(data("action","studio","mode","adopt"));
+        });
         form.getChildren().addAll(new Label("Testzeit in Millisekunden ab 1970 · Zufallsstart"),time,seed,preview,export,compare,adopt);
         var revision=new TextField("0");
         var restore=new Button("Revision als Entwurf laden");
@@ -127,6 +133,7 @@ final class StudioTools extends ScrollPane {
     void compare(String encoded) {
         if (compare.isDisabled()) return;
         compare.setDisable(true);
+        adopt.setDisable(true);
         upload(encoded,0,++uploadId);
     }
 
@@ -140,7 +147,11 @@ final class StudioTools extends ScrollPane {
             if (id!=uploadId) return;
             status.setText(text(body,"message"));
             if (status.getText().equals("Weiter") && end<encoded.length()) upload(encoded,end,id);
-            else endUpload();
+            else {
+                endUpload();
+                adopt.setDisable(end!=encoded.length() || !body.containsFields("compared")
+                        || !body.getFieldsOrThrow("compared").getBoolValue());
+            }
         });
     }
 
@@ -195,6 +206,7 @@ final class StudioTools extends ScrollPane {
     void discard() {
         uploadId++;
         compare.setDisable(true);
+        adopt.setDisable(true);
         entries=List.of();
         list.getItems().clear();
         rules.clear();

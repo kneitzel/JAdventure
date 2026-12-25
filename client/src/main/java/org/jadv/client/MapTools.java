@@ -70,6 +70,9 @@ final class MapTools extends ScrollPane {
         height.setPrefColumnCount(4);
         version.setPrefColumnCount(5);
         version.setId("editVersion");
+        version.textProperty().addListener((o,old,value)->{
+            if (draft!=null && !publishing) stepChanged();
+        });
         note.setPromptText("Beschreibung der Änderung");
         note.setId("editNote");
         note.setTextFormatter(new TextFormatter<>(c->c.getControlNewText().length()<=160?c:null));

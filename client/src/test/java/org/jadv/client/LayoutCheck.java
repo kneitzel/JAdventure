@@ -16,6 +16,8 @@ import java.util.List;
 
 /** JADV-44. Runs each layout scenario in a fresh JavaFX process with a shared disposable home. */
 public final class LayoutCheck extends Application {
+    /** Checked after the toolkit has stopped, including delayed close failures. */
+    private static final FxFailure outcome=new FxFailure();
     /** Created by the JavaFX launcher. */
     public LayoutCheck() {}
 
@@ -24,6 +26,7 @@ public final class LayoutCheck extends Application {
         if (args.length!=1 || !List.of("save","restore","reset","corrupt").contains(args[0]))
             throw new IllegalArgumentException("Unknown layout check");
         launch(args);
+        outcome.finish();
     }
 
     /**
@@ -102,9 +105,18 @@ public final class LayoutCheck extends Application {
             ToolLayout.GAME.save(new LayoutSnapshot(saved.version(),windows,saved.activeDockableId(),
                     saved.returnPositions(),saved.initialIntents()));
         }
-        System.out.println("OK: "+mode+" on "+Screen.getScreens().size()+" display(s)");
+        int displays=Screen.getScreens().size();
         var settle=new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
-        settle.setOnFinished(event -> stage.close());
+        settle.setOnFinished(event -> {
+            try {
+                stage.close();
+                if (stage.isShowing()) throw new AssertionError("layout window still open");
+                outcome.passed();
+                System.out.println("OK: "+mode+" on "+displays+" display(s)");
+            } catch (Throwable failure) {
+                outcome.stop(failure);
+            }
+        });
         settle.play();
     }
 }

@@ -129,8 +129,13 @@ public final class LoadCheck {
             Thread.sleep(250);
             socket=new AccountConnection(address);
             socket.send("hello");
-            token=socket.send("resume","","","",token).token();
-            if (token.isEmpty()) throw new AssertionError("Lost session");
+            var reply=socket.send("resume","","","",token);
+            if (!reply.operation().equals("account") || reply.token().isEmpty() || reply.token().equals(token) || reply.roster()==null
+                    || !key.equals(String.valueOf(reply.roster().selected()))) throw new AssertionError("Lost session");
+            token=reply.token();
+            view=requireFrame(socket.send("frame"));
+            if (view.actors().stream().noneMatch(a->a.name().equals("Guest"+index)))
+                throw new AssertionError("Missing resumed character");
         }
 
         /**
@@ -250,7 +255,9 @@ public final class LoadCheck {
                 Thread.sleep(10);
             }
             run(devices,SECONDS,sword);
-            if (devices.stream().filter(d->d.view.inventory().contains(sword)).count()!=1)
+            if (devices.stream().mapToLong(d->(d.view.inventory().contains(sword)?1:0)
+                    +d.view.actors().stream().filter(a->a.name().equals("Guest"+d.index)
+                            && a.equipped().contains(sword)).count()).sum()!=1)
                 throw new AssertionError("Ownership divergence");
             long resumed=devices.stream().filter(d->d.resumed).count();
             if (resumed!=1) throw new AssertionError("Missing recovery");

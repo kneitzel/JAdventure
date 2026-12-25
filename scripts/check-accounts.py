@@ -23,13 +23,13 @@ def free_port():
         return str(probe.getsockname()[1])
 
 
-def start(settings, jar='server/target/quarkus-app/quarkus-run.jar'):
+def start(settings, jar='server/target/quarkus-app/quarkus-run.jar', *, bootstrap=False):
     command = ['java', '-Dquarkus.console.color=false', '-Dquarkus.http.port=' + port, '-jar', jar]
     process, master = terminal_process(command, settings)
     try:
         output = b''
         until = time.monotonic() + 30
-        while b'Listening on:' not in output:
+        while b'Listening on:' not in output or (bootstrap and not re.search(rb'Einmalpasswort: (\S+)[\r\n]', output)):
             if time.monotonic() > until or process.poll() is not None:
                 raise RuntimeError('Test server did not start')
             if select.select([master], [], [], .25)[0]:
@@ -56,7 +56,7 @@ def missing_peer():
     """Trigger the original group assertion while the 3D window is still rendering."""
     profile = temp/'missing-peer'
     profile.mkdir()
-    env = dict(base, JADV_TEST_SECRET=users['Robin'], JADV_TEST_NEXT='', JADV_TEST_SYNC=str(temp),
+    env = dict(base, JADV_TEST_SECRET=users['Robin'], JADV_TEST_NEXT='', JADV_TEST_SYNC=str(profile),
                JAVA_TOOL_OPTIONS='-Duser.home=' + str(profile) + ' -XX:ErrorFile=' + str(profile/'hs_err_pid%p.log'))
     result = subprocess.run([app / 'Contents/MacOS/JAdventure', url, 'group', 'Robin'],
                             env=env, cwd=profile, capture_output=True, timeout=55)
@@ -267,7 +267,7 @@ with disposable_profile() as temp:
         users={'admin':users['admin']}
     camera_password = secrets.token_urlsafe(24)
     for first in (True, False):
-        server, terminal, shown = start(settings)
+        server, terminal, shown = start(settings, bootstrap=first)
         try:
             if len(shown) != int(first):
                 raise AssertionError('Incorrect bootstrap count')

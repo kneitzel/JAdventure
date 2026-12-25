@@ -222,7 +222,7 @@ scripts/check-editor
 
 ### P12 Datenbank
 
-JADV-41, JADV-43, A-17. Den [Test beider Profile](DEVELOPMENT_de.md#schemamigrationen) mit Wegwerfdaten starten. Sieben DatabaseIT-Fälle ohne Auslassung erwarten. Jede Schemaversion genau einmal und der bestätigte Testdatensatz nach Neustart, keine Zeilen des fehlgeschlagenen Schreibvorgangs und identische Wiesenbytes. Eine zukünftige Version und ein geschlossener PostgreSQL-Port müssen den Start verhindern. [Betriebsschritte wiederholen](OPERATIONS_de.md#datenbankprofile). Protokollanmeldung mit dem Testkonto prüfen. Nach Neustart mit Schema 36 die Indexspalten sent und id in dieser Reihenfolge prüfen.
+JADV-41, JADV-43, A-17. Den [Test beider Profile](DEVELOPMENT_de.md#schemamigrationen) mit Wegwerfdaten starten. Sieben DatabaseIT-Fälle ohne Auslassung erwarten. Nach dem Neustart prüfen, dass jede Schemaversion genau einmal vorkommt und der bestätigte Testdatensatz erhalten ist. Der fehlgeschlagene Schreibvorgang darf keine Zeilen hinterlassen. Die Wiesenbytes müssen unverändert sein. Eine zukünftige Version und ein geschlossener PostgreSQL-Port müssen den Start verhindern. [Betriebsschritte wiederholen](OPERATIONS_de.md#datenbankprofile). Protokollanmeldung mit dem Testkonto prüfen. Nach Neustart mit Schema 36 die Indexspalten sent und id in dieser Reihenfolge prüfen. Überschreiben von Zugangsdaten und connectTimeout per Adresse ablehnen. Prüfen, dass der Leertest auch ein PostgreSQL-Großobjekt erkennt.
 
 ### P13 Konten
 
@@ -250,7 +250,7 @@ JADV-37, JADV-38, JADV-42. Kontotest des Clients ausführen. Erstwechsel, zwei R
 
 ### P19 Sessions
 
-JADV-39, JADV-40, JADV-42, A-19. Erweiterte Desktopprüfung ausführen. Den Datenstrom einmal kurz und einmal länger als 30 Sekunden trennen. Nach kurzer Trennung Wiederaufnahme und nach Fristablauf Neuanmeldung erwarten. Fortschrittsmeldung bei der Wiederaufnahme und Ergebnis in der aktiven Ansicht manuell prüfen. Bei Erfolg je nach wiederhergestellter Sitzung den Kontostatus oder die Meldung im Spiel prüfen. Übernahme abbrechen und beim zweiten Versuch bestätigen. Nur das zweite Fenster bleibt aktiv. Sitzung in Chromium beenden, HTTP 403 für Verwaltung als Magier prüfen, Registrierung schließen und aktives Konto sperren. Beide neuen Clients müssen Registrierung und Anmeldung ablehnen. Die exakte Zeitgrenze separat mit P14 prüfen.
+JADV-39, JADV-40, JADV-42, A-19. Erweiterte Desktopprüfung ausführen. Den Datenstrom einmal kurz und einmal länger als 30 Sekunden trennen. Nach kurzer Trennung Wiederaufnahme und nach Fristablauf Neuanmeldung erwarten. Fortschrittsmeldung bei der Wiederaufnahme und Ergebnis in der aktiven Ansicht manuell prüfen. Bei Erfolg je nach wiederhergestellter Sitzung den Kontostatus oder die Meldung im Spiel prüfen. Übernahme abbrechen und beim zweiten Versuch bestätigen. Nur das zweite Fenster bleibt aktiv. Sitzung in Chromium beenden, HTTP 403 für Verwaltung als Magier prüfen, Registrierung schließen und aktives Konto sperren. Beide neuen Clients müssen Registrierung und Anmeldung ablehnen. Die exakte Zeitgrenze separat mit P14 prüfen. Elf Übernahmeangebote offen lassen und die Ablehnung eines zwölften prüfen. Eines abbrechen und die ursprüngliche Sitzung weiter nutzen.
 
 ### P20 H2 PostgreSQL
 
@@ -440,7 +440,7 @@ JADV-37, JADV-42 und JADV-69. Anmeldefehler mit frischem Profil prüfen. Zwei Ad
 
 ### P65 Gruppenfehler
 
-JADV-50. Wie im Entwicklungshandbuch den zweiten Spieler weglassen. Genau den Fehler der Gruppengröße, das abgeschlossene JavaFX-Ende und einen Fehlerstatus ohne nativen Absturz verlangen. P34 mit beiden Spielern wiederholen und zwei reguläre Prozessenden prüfen.
+JADV-50. Wie im Entwicklungshandbuch den zweiten Spieler weglassen. Genau den Fehler der Gruppengröße, das abgeschlossene JavaFX-Ende und einen Fehlerstatus ohne nativen Absturz verlangen. P34 mit beiden Spielern wiederholen und zwei reguläre Prozessenden prüfen. Für den fehlenden Mitspieler `python3 -B scripts/check-accounts.py --group-failure` ausführen.
 
 ### P66 Eigenschaftsversionen
 
@@ -456,7 +456,7 @@ JADV-72, A-42. Wie in P12 `scripts/check-database` starten. Unter H2 und Postgre
 
 ### P69 Privater Neuabgleich
 
-JADV-73, A-43. Im Projektverzeichnis clean verify, `scripts/check-database` wie in P12 und `python3 -B scripts/check-accounts.py` mit der gebauten App ausführen. In UpdatesTest eine Änderung verlieren, gefälschte Belege abweisen und ältere Ansichten lesen. In DatabaseIT aktuellen Gesamtbesitz und ursprünglichen Aufnahmebeleg nach Anlegen prüfen. Der andere Spieler erhält keinen Beleg. Nach Übernahme scheitert die alte Verbindung. SlowProbe lässt nach Versionsfehler einen Empfänger ungelesen, während eine andere Figur fortschreitende Schritte erhält. In der App das Schwert vor und nach Neustart mit getrennten Profilen prüfen. Die kontrollierte Lücke entsteht auf Protokollebene. In UpdatesTest direkte Belege für take, equip und unequip annehmen. Jeweils Kennung, Aktion oder Stück ändern und Ablehnung erwarten.
+JADV-73, A-43. Im Projektverzeichnis clean verify, `scripts/check-database` wie in P12 und `python3 -B scripts/check-accounts.py` mit der gebauten App ausführen. In UpdatesTest eine Änderung verlieren, gefälschte Belege abweisen und ältere Ansichten lesen. In DatabaseIT aktuellen Gesamtbesitz und ursprünglichen Aufnahmebeleg nach Anlegen prüfen. Der andere Spieler erhält keinen Beleg. Nach Übernahme scheitert die alte Verbindung. SlowProbe lässt nach Versionsfehler einen Empfänger ungelesen, während eine andere Figur fortschreitende Schritte erhält. In der App das Schwert vor und nach Neustart mit getrennten Profilen prüfen. Die kontrollierte Lücke entsteht auf Protokollebene. In UpdatesTest direkte Belege für take, equip und unequip annehmen. Jeweils Kennung, Aktion oder Stück ändern und Ablehnung erwarten. Den Beleg im Ersatzbild weglassen und das ursprüngliche Ergebnis erwarten. Ein widersprüchliches zweites Ergebnis abweisen.
 
 ### P70 Serverereignisse
 
@@ -592,7 +592,7 @@ JADV-106, A-76. PriestTest, SettlementTest und EffectsTest ausführen, anschlie�
 
 ### P103 Schurke und Munition
 
-JADV-107, A-77. RogueTest und RolePlayTest mit beiden Datenbankprofilen ausführen. Zwei Wachen, Überlappung, Wechsel bei fünf Punkten, verhinderte Auslösung, letzten Pfeil, eine Ladung je Kontakt und Neustart prüfen. Mit python3 -B scripts/check-accounts.py --classes einen verfrühten Abschluss ablehnen. Zusätzlich prüfen mit RogueTest.unlearnMark. Bei Klassen- oder Pfadwechsel Waldläufermarke und zugehöriges Ziel löschen.
+JADV-107, A-77. RogueTest und RolePlayTest mit beiden Datenbankprofilen ausführen. Zwei Wachen, Überlappung, Wechsel bei fünf Punkten, verhinderte Auslösung, letzten Pfeil, eine Ladung je Kontakt und Neustart prüfen. Mit python3 -B scripts/check-accounts.py --classes einen verfrühten Abschluss ablehnen. Zusätzlich prüfen mit RogueTest.unlearnMark. Bei Pfadwechsel oder beim Absinken von Stufe 15 auf 14 Waldläufermarke und zugehöriges Ziel löschen.
 
 ### P104 Paladin und Auren
 
@@ -656,11 +656,11 @@ JADV-122, A-92. scripts/check-database --stories ausführen. Erkannten Angriff m
 
 ### P119 Persönliches Questbuch
 
-JADV-123, A-93. scripts/check-database --stories und python3 -B scripts/check-accounts.py --exchange ausführen. Zwei Besucher gruppieren, Hinweis teilen und verschiedene Ausgänge wählen. Beide Bücher und erlaubte Felder einschließlich fehlender fremder Fahndung prüfen.
+JADV-123, A-93. scripts/check-database --stories und python3 -B scripts/check-accounts.py --exchange ausführen. Zwei Besucher gruppieren, Hinweis teilen und verschiedene Ausgänge wählen. Beide Bücher und erlaubte Felder einschließlich fehlender fremder Fahndung prüfen. Bei mehr als 20 abgeschlossenen Kapiteln Nächste Seite und Vorherige Seite verwenden. Verschiedene abgeschlossene Durchläufe, unveränderte laufende Ziele und gleiches Tagesangebot prüfen.
 
 ### P120 Erlernen einer Spezialisierung
 
-JADV-124, A-94. scripts/check-database --stories und python3 -B scripts/check-accounts.py --classes ausführen. Verfrühten Eintritt, alle fünfzehn Einzelprüfungen und einen gefallenen Partner prüfen. Wechseln und Satz anlegen. Besitz, Erfahrung und Punkte vergleichen. Klassenprüfungen bis Stufe fünfzig wiederholen.
+JADV-124, A-94. scripts/check-database --stories und python3 -B scripts/check-accounts.py --classes ausführen. Verfrühten Eintritt, alle fünfzehn Einzelprüfungen und einen gefallenen Partner prüfen. Wechseln und Satz anlegen. Besitz, Erfahrung und Punkte vergleichen. Klassenprüfungen bis Stufe fünfzig wiederholen. Zuerst zweimal Unterbrechen versuchen. Erst Abwarten gefolgt von Unterbrechen besteht die Arkanistenübung.
 
 ### P121 Definitionen bearbeiten
 
@@ -672,7 +672,7 @@ JADV-126, A-96. StudioTest und python3 -B scripts/check-accounts.py --frontier -
 
 ### P123 Isolierte Vorschau und Austausch
 
-JADV-127, A-97. StudioTest und python3 -B scripts/check-accounts.py --frontier --wizard --studio ausführen. Zwei Importe bei gleicher Uhrzeit und gleichem Zufallsstart wiederholen. Unbekannte Herkunft, Kontofelder, ausführbare Zusätze und angehängte Daten abweisen. Lokale Datei vor Übernahme vergleichen. Im Desktoptest aus P82 zwei Vergleiche direkt nacheinander starten. Nur einer sendet Blöcke. Nach dem Schließen löst eine verspätete Antwort keinen Versand mehr aus.
+JADV-127, A-97. StudioTest und python3 -B scripts/check-accounts.py --frontier --wizard --studio ausführen. Zwei Importe bei gleicher Uhrzeit und gleichem Zufallsstart wiederholen. Unbekannte Herkunft, Kontofelder, ausführbare Zusätze und angehängte Daten abweisen. Lokale Datei vor Übernahme vergleichen. Im Desktoptest aus P82 zwei Vergleiche direkt nacheinander starten. Nur einer sendet Blöcke. Nach dem Schließen löst eine verspätete Antwort keinen Versand mehr aus. Nach einem erfolgreichen Vergleich das lokale Paket entfernen und erneut vergleichen. Die Übernahme muss bis zum nächsten erfolgreichen Vergleich gesperrt bleiben.
 
 ### P124 Gemeinsame Aktivierung und Rücknahme
 
@@ -696,7 +696,7 @@ Die beiden Felder (300,15) und (400,15) einzeln prüfen. Nach erzwungenem Ende s
 
 ### P128 Lastmessung im Rollenspiel
 
-JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen. Mit LoadCheckTest.cadence verspätete Antwort, exakte Grenze und Uhrüberlauf prüfen. Immer den nächsten zukünftigen Termin verlangen.
+JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen. Mit LoadCheckTest.cadence verspätete Antwort, exakte Grenze und Uhrüberlauf prüfen. Immer den nächsten zukünftigen Termin verlangen. Für Zählerraten den gemeldeten monoton gemessenen Zeitraum zwischen den beiden Metrikantworten verwenden. Gewählte Figur nach Wiederaufnahme prüfen und angelegte Stücke bei der Besitzprüfung mitzählen.
 
 LoadCheckTest.coverage und stalled ausführen. Bei jedem fehlenden oder verspäteten Termin REDUCED erwarten und die Unterbrechung nach dem Start des Arbeiters nachweisen. SessionsTest.fragments akzeptiert über mehrere Fragmente 262144 Bytes und bricht beim 262145. Byte ab.
 

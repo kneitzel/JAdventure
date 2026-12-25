@@ -220,6 +220,18 @@ final class EffectsTest {
         assertTrue(restored.empty());
     }
 
+    /** No new deadline is required when the earlier effect is kept. */
+    @Test void nearLimit() {
+        for (var repeat:java.util.List.of(Repeat.IGNORE,Repeat.EXTEND)) {
+            var clock=new Effects(a,0);
+            var rule=new Rule("hold",1,"hold","heal",Basis.REAL,Long.MAX_VALUE,0,1,repeat,
+                    Scope.GLOBAL,1,true,true,false);
+            var id=clock.apply(rule,a,a);
+            clock.advance(1,1,true,true);
+            assertEquals(id,clock.apply(rule,a,a));
+        }
+    }
+
     /** In-place extensions retain their source and may already be at the representable cap. */
     @Test void origin() {
         var rule=new Rule("hold",1,"hold","heal",Basis.REAL,Long.MAX_VALUE,0,1,Repeat.EXTEND,

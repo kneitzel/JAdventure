@@ -426,6 +426,10 @@ public final class Login extends Application {
                                                                           java.util.function.Consumer<AccountPacket> answer) {
         return body->{
             if (generation!=expected) return;
+            if (trip==Roster.EMPTY) {
+                Platform.runLater(()->{ if (generation==expected) answer.accept(null); });
+                return;
+            }
             var active=connection;
             Thread.startVirtualThread(()->{
                 AccountPacket result;
@@ -455,6 +459,7 @@ public final class Login extends Application {
         window.setHeight(Math.max(window.getHeight(),780));
         long expected=++generation;
         game=new PlayScreen(window,welcome,race,cmd -> {
+            if (expected!=generation || trip==Roster.EMPTY) return;
             if (cmd.op().equals("move") && !pending.isEmpty() && pending.getLast().op().equals("move")) {
                 pending.removeLast();
             }
@@ -462,10 +467,14 @@ public final class Login extends Application {
             else game.toast("Warteschlange voll. Eingabe verworfen, bitte erneut versuchen.");
         },() -> {
             if (expected!=generation) return;
-            if (trip==null) trip=Roster.EMPTY;
+            if (trip==null) {
+                trip=Roster.EMPTY;
+                pending.clear();
+            }
         },hero.id(),checks.computeIfAbsent(hero.id(),ignored->new BookingChecks()));
         game.toast("Ziel anklicken · Dorfschmied ansprechen · Inventar und Klasse im Ansichtsmenü");
         game.journey=()->{
+            if (expected!=generation) return;
             if (trip==null && wizard==null)
                 trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
             else game.toast("Reise läuft oder Magiermodus aktiv.");
@@ -484,8 +493,9 @@ public final class Login extends Application {
         game.possessions.connect(hero.id(),channel(expected,AccountConnection::belongings,game.possessions::answer));
         game.dialogue=channel(expected,AccountConnection::dialogue,game::answer);
         game.wizard().setOnAction(event -> {
+            if (expected!=generation || trip==Roster.EMPTY) return;
             if (wizard!=null) wizard.close();
-            else if (expected==generation && game.wizard().isVisible()) {
+            else if (game.wizard().isVisible()) {
                 game.wizard().setText("Magiermodus beenden");
                 wizard=new WizardWindow(window,connection,wizardQueue,()->{
                     wizard=null;
@@ -564,7 +574,7 @@ public final class Login extends Application {
                     additions.forEach(game::material);
                     if (response.play().base()==0 || response.play().patch()!=null)
                         game.terrain(response.play().patch());
-                    game.update(response.play().frame());
+                    game.update(intent,response.play().frame());
                     if (query != null || response.play().result()!=null) {
                         var result = response.play().result();
                         game.toast(result == null ? "Kein Beleg. Inventar prüfen."

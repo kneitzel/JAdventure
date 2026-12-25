@@ -118,6 +118,7 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
                 children.append(subprocess.Popen(['java','-cp',path,'org.jadv.client.LoadCheck',url,str(n)],env=client))
                 wait_for('ready')
                 previous = operator.metrics()
+                started = time.monotonic()
                 print('initial',previous,flush=True)
                 if roleplay and f'Gruppenposition {n}\n' not in previous:
                     raise AssertionError('Missing active grants')
@@ -130,10 +131,12 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
                     heaps.append(int(re.search(r'Heapbytes (\d+)',operator.metrics())[1]))
                 wait_for('sample')
                 current = operator.metrics()
+                elapsed = time.monotonic() - started
+                print("counter interval seconds", elapsed, flush=True)
                 print('final',current,'heap samples',heaps,flush=True)
                 for key in ['Kandidaten','Sichtbar','Sichtlinien','Anfragen','Eingangsbytes','Ausgangsbytes']:
                     delta = int(re.search(key+r' (\d+)',current)[1])-int(re.search(key+r' (\d+)',previous)[1])
-                    print(key,delta,'per player/s',round(delta/n/15,2))
+                    print(key,delta,'per player/s',round(delta/n/elapsed,2))
                 (sync/'done').touch()
                 for child in children:
                     if child.wait(timeout=20):

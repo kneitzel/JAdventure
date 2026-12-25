@@ -325,7 +325,19 @@ final class Possessions implements Party.Store {
             return true;
         } catch (SQLException failure) {
             invalidate();
-            if ("23505".equals(failure.getSQLState())) return false;
+            if (owner!=null && request!=null && "23505".equals(failure.getSQLState())) {
+                try {
+                    if (database.transaction(c->{
+                        try (var key=c.prepareStatement("SELECT 1 FROM game_world.item_action WHERE hero_id=? AND request_id=?")) {
+                            key.setObject(1,owner);
+                            key.setString(2,request);
+                            try (var rows=key.executeQuery()) { return rows.next(); }
+                        }
+                    })) return false;
+                } catch (SQLException lookup) {
+                    failure.addSuppressed(lookup);
+                }
+            }
             throw new IllegalStateException("Bestand nicht gespeichert.",failure);
         }
     }

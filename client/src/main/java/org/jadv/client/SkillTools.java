@@ -140,13 +140,16 @@ final class SkillTools {
             String name=text(grant,"name"),key=text(grant,"selection");
             boolean passive=grant.getFieldsOrThrow("passive").getBoolValue();
             double left=number(grant,"wait");
-            String wait=left>0?" · "+(int)Math.ceil(left/1000)+" s":"";
+            String wait=left>0?" · Bereit in "+(int)Math.ceil(left/1000)+" s":"";
             if (bound.equals(key)) quick.setText(name+wait);
             if (!(name+" "+key).toLowerCase(java.util.Locale.ROOT).contains(search.getText().toLowerCase(java.util.Locale.ROOT))) continue;
             var button=new Button(name+"\n"+text(grant,"cost")+wait);
             button.setId("skill-"+choices.getChildren().size());
             button.setDisable(passive); // cast() checks readiness, dragging only requires the grant.
-            button.setOnAction(e->cast(key));
+            button.setOnAction(e->{
+                if (ready(key)) cast(key);
+                else status.setText("Noch nicht bereit. Auf die Schnelltaste ziehen ist möglich.");
+            });
             button.getProperties().put(this,key);
             button.setOnDragDetected(e->{
                 var content=new ClipboardContent();

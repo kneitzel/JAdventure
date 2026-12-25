@@ -140,6 +140,19 @@ final class PatrolTest {
             pieces.put(key,new ItemInstance(key,"sword",new Point(i==128?32.8:31.9,5),null,null,false));
         }
         var stock=new ItemStock(Map.of(),pieces,Map.of());
+        var smaller=new java.util.HashMap<>(pieces);
+        smaller.remove(pieces.values().stream().filter(item->item.position().x()<32).findFirst().orElseThrow().id());
+        var control=groundView(new ItemStock(Map.of(),smaller,Map.of()));
+        assertEquals(128,control.ground().size());
+        assertTrue(control.ground().containsValue(new Point(32.8,5)));
+        var frame=groundView(stock);
+        assertEquals(128,frame.ground().size());
+        assertFalse(frame.ground().containsValue(new Point(32.8,5)));
+    }
+
+    /** @param stock pieces straddling a page boundary
+     * @return fresh personal projection from the near side */
+    private org.jadv.protocol.Frame groundView(ItemStock stock) {
         var store=new Party.Store() {
             @Override public ItemStock load() { return stock; }
             @Override public boolean commit(ItemStock value,UUID id,String request) { fail(); return false; }
@@ -149,8 +162,6 @@ final class PatrolTest {
                 new Point(31,5),new Point(90,15));
         var hero=new Hero(UUID.randomUUID(),"Arno","human");
         world.enter(hero,new Race("human","Mensch","",180,43,100,100,"human",true),null);
-        var frame=world.view(hero.id());
-        assertEquals(128,frame.ground().size());
-        assertFalse(frame.ground().containsValue(new Point(32.8,5)));
+        return world.view(hero.id());
     }
 }

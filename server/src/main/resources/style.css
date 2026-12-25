@@ -20,3 +20,4 @@ input[type=checkbox] { display: inline-block; width: auto; accent-color: #185745
 article { border-top: 1px solid #d5ded6; padding: 1.65rem 0 1rem; }
 summary { color: #175947; cursor: pointer; }
 h3 { font-size: 1rem; }
+#metrics { max-width: 100%; overflow-x: auto; }

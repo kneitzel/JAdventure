@@ -104,6 +104,9 @@ final class DatabaseIT {
             sql.execute("CREATE TYPE public.probe AS ENUM ('probe')");
             assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(check,true));
             sql.execute("DROP TYPE public.probe");
+            sql.execute("SELECT lo_create(123456)");
+            assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(check,true));
+            sql.execute("SELECT lo_unlink(123456)");
         }
         LoadSeed.disposable(check,true);
         exercise(settings);
@@ -142,6 +145,14 @@ final class DatabaseIT {
         }
         assertThrows(IllegalArgumentException.class, () -> new Database(Map.of("JADV_DB_URL", "incomplete")));
         assertThrows(IllegalArgumentException.class, () -> new Database(Map.of("JADV_DB_PROFILE", "other")));
+        var pg=new java.util.HashMap<>(postgresSettings(5432,"test"));
+        String url=pg.get("JADV_DB_URL")+"?sslmode=verify-full";
+        pg.put("JADV_DB_URL",url);
+        assertDoesNotThrow(()->new Database(pg));
+        for (String name:java.util.List.of("user","password","connectTimeout","%75ser")) {
+            pg.put("JADV_DB_URL",url+"&"+name+"=other");
+            assertThrows(IllegalArgumentException.class,()->new Database(pg));
+        }
     }
 
     /**

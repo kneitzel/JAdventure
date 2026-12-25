@@ -51,7 +51,7 @@ public final class CrowdCheck {
             for (int i=1;i<=120;i++) {
                 var self=state.actors().stream().filter(a -> name.equals(a.name())).findFirst().orElseThrow();
                 if (self.target()==null) {
-                    if (Math.hypot(self.x()-target.x(),self.y()-target.y())>.001) {
+                    if (!(Math.hypot(self.x()-target.x(),self.y()-target.y())<=.001)) {
                         throw new AssertionError(name+" missed "+target+" at "+self.x()+", "+self.y()+" "+state.notice());
                     }
                     return i;

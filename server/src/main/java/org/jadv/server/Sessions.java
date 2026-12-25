@@ -49,6 +49,8 @@ final class Sessions {
     private long retryAt;
     /** Live bindings by opaque credential. */
     private final Map<String,Binding> bindings = new HashMap<>();
+    /** P63 permits twelve concurrent game logins, one owner and eleven offers. */
+    private static final int MAX_OFFERS=11;
     /** Authenticated takeover offers referencing the exact prior session. */
     private final Map<String,Offer> offers = new HashMap<>();
 
@@ -89,8 +91,9 @@ final class Sessions {
      * Result of an authenticated request, never log the token.
      * @param token access credential or unconfirmed offer
      * @param offer confirmation still required
+     * @param user account confirmed during admission, never sent on an offer
      */
-    record Access(String token, boolean offer) {
+    record Access(String token, boolean offer, Accounts.User user) {
         @Override public String toString() { return "Access[redacted]"; }
     }
 
@@ -372,7 +375,8 @@ final class Sessions {
                 }
                 if (action.equals("journal")) {
                     try {
-                        return accounts.talks.db.transaction(c->QuestBook.read(c,binding.selected,clock.millis()));
+                        return accounts.talks.db.transaction(c->QuestBook.read(c,binding.selected,clock.millis(),
+                                body.containsFields("page")?index(body,"page"):0));
                     } catch (java.sql.SQLException failure) { throw new IllegalStateException("Questbuch nicht verfügbar",failure); }
                 }
                 if (action.equals("mediate")) {
@@ -764,15 +768,17 @@ final class Sessions {
             for (var current : bindings.values()) {
                 if (!current.web && current.user.equals(user.id())) {
                     if (current.until==0) throw expired();
+                    if (offers.values().stream().filter(o->o.session().equals(current.id)).limit(MAX_OFFERS).count()>=MAX_OFFERS)
+                        throw busy();
                     offers.put(token,new Offer(current.id,clock.millis()+30_000));
-                    return new Access(token,true);
+                    return new Access(token,true,user);
                 }
             }
         }
         var binding = new Binding(user.id(),web);
         if (web) binding.until = clock.millis()+1_800_000;
         bindings.put(token,binding);
-        return new Access(token,false);
+        return new Access(token,false,user);
     }
 
     /** All information needed to reply without another database access.

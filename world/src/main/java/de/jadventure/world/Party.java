@@ -856,10 +856,10 @@ public final class Party {
             w.stop();
             return;
         }
-        if (target.equals(w.target) && !w.path.isEmpty()) return;
+        if (target.equals(w.target) && gap==w.followGap && !w.path.isEmpty()) return;
         w.stop();
         w.path=w.plan().route(w.position,target,gap);
-        if (!w.path.isEmpty()) w.target=target;
+        if (!w.path.isEmpty()) { w.target=target; w.followGap=gap; }
     }
 
     /** @return snapshot of all positions for a single checkpoint */
@@ -1247,6 +1247,13 @@ public final class Party {
             double speed=w.burden.speed(w.gait.equals("run"));
             int sprint=w.sprint?Math.min(250,w.book.available("Ausdauer")):0;
             double pace=w.training.warrior.charge!=null?12:speed*(1+sprint/500.0)*(w.training.warrior.guard?.5:w.training.rogue.sneaking?.7:1);
+            if (w.followGap>0) {
+                double remaining=Navigation.distance(w.position,w.target)-w.followGap;
+                if (remaining<=1e-8) { w.arrive(); continue; }
+                var surface=geometry.type(geometry.cell(w.position.x(),w.position.y()));
+                double factor=surface==null?1:surface.speed()/100.0;
+                if (factor>0) pace=Math.min(pace,remaining*Body.HZ/factor);
+            }
             if (!w.advance(pace,obstacles(w))) {
                 // A failed step never authorises a search through hidden terrain.
                 w.knowledge.observe(geometry,w.position,w.eyes.sight);
@@ -1426,7 +1433,11 @@ public final class Party {
     /** @param npc active combatant */
     private void respond(Npc npc) {
         npc.before=npc.position;
-        if (!npc.alive() || !npc.threat.busy()) { alerted.remove(npc); return; }
+        if (!npc.alive() || !npc.threat.busy()) {
+            // Living named opponents reset only after this step's outstanding hits settle.
+            if (!npc.alive() || npc!=smith && npc!=patrol) alerted.remove(npc);
+            return;
+        }
         if (npc.training.has("Verwandlung",ticks)) return;
         var plan=npc.navigation(List.of());
         var target=npc.threat.choose(ticks,b->sees(npc,b),b->plan.reached(npc.position,b.position,60));
@@ -3177,6 +3188,8 @@ public final class Party {
         Point stalled;
         /** Claim waiting for arrival. */
         Command pickup;
+        /** Separation for a follow order, including replanning after discovery. */
+        double followGap;
         /** Expected revision retained while approaching the target. */
         long expected;
         /** Private line numbers never count another player's events. */
@@ -3341,7 +3354,7 @@ public final class Party {
                 blocked();
                 return false;
             }
-            path=planner.route(position,target,pickup==null?0:Game.REACH);
+            path=planner.route(position,target,pickup==null?followGap:Game.REACH);
             if (!path.isEmpty()) return true;
             blocked();
             return false;
@@ -3365,6 +3378,7 @@ public final class Party {
             stalled=null;
             if (pickup!=null) reply=pickup.requestId();
             pickup=null;
+            followGap=0;
             target=null;
             path.clear();
             gestureUntil=0;
@@ -3404,7 +3418,7 @@ public final class Party {
     public boolean canSpeak(UUID id) {
         var w=walkers.get(id);
         return smith!=null && smith.alive() && w!=null && w.alive() && w.navigation(List.of()).reached(w.position,smith.position,3)
-                && view(id).actors().stream().anyMatch(a -> Game.SMITH.equals(a.name()));
+                && w.eyes.identifies(geometry,w.position,smith,GUARD,ticks);
     }
 
     /** Stationary nonblocking inhabitants. */

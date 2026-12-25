@@ -81,6 +81,14 @@ final class JournalTools {
         chapters.getChildren().add(button);
     }
 
+    /** @param caption page direction
+     * @param page destination history page */
+    private void pageButton(String caption,int page) {
+        var button=new Button(caption);
+        button.setOnAction(e->send(data("action","journal","page",page)));
+        chapters.getChildren().add(button);
+    }
+
     /** @param packet personal result */
     void answer(AccountPacket packet) {
         waiting.set(false);
@@ -108,6 +116,10 @@ final class JournalTools {
         if (body.containsFields("next") && !text(body,"next").isEmpty())
             add(text(body,"title")+" annehmen","adventure",text(body,"next"),"");
         if (text(body,"daily").equals("yes")) add("Tagesauftrag annehmen","daily","eicheln","");
+        int page=body.containsFields("page")?index(body,"page"):0;
+        if (page>0) pageButton("Vorherige Seite",page-1);
+        if (body.containsFields("more") && body.getFieldsOrThrow("more").getBoolValue())
+            pageButton("Nächste Seite",page+1);
         for (var chapter:rows(body,"chapters")) {
             String id=text(chapter,"run"),story=text(chapter,"story"),phase=text(chapter,"phase");
             var l=label(text(chapter,"label"));

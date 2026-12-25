@@ -138,6 +138,13 @@ final class UpdatesTest {
         for (String action:List.of("take","equip","unequip")) {
             var receipt=new InventoryResult("key",action,id,4,42,"",Map.of(id,action.equals("equip")));
             var reply=frame.withPlay(new Updates().send(sample(5,true),5,0).inventory(4L,null,receipt));
+            var replacement=reply.play().inventory(6L,null,null);
+            var recovered=AccountConnection.recovered(replacement,receipt);
+            assertEquals(6L,recovered.inventoryRevision());
+            assertEquals(receipt,recovered.result());
+            assertEquals(receipt,AccountConnection.recovered(reply.play(),receipt).result());
+            var conflict=new InventoryResult("key",action,id,4,43,"",receipt.owned());
+            assertThrows(IOException.class,()->AccountConnection.recovered(reply.play(),conflict));
             var intent=Play.request(new Command(action,"key",id,0,0),1);
             AccountConnection.validateReceipt(play.withPlay(intent),reply);
             AccountConnection.validateReceipt(frame.withPlay(Play.request(null,0).inventory(null,"key",null)),reply);
@@ -148,6 +155,22 @@ final class UpdatesTest {
             assertThrows(IOException.class,()->AccountConnection.validateReceipt(frame.withPlay(Play.request(null,0)),reply));
             assertThrows(IOException.class,()->AccountConnection.validateReceipt(
                     frame.withPlay(Play.request(null,0).inventory(null,"wrong",null)),reply));
+        }
+    }
+
+    /** Reject nonfinite coordinates and animation inputs before applying updates. */
+    @Test void finiteProjection() {
+        for (double bad:new double[]{Double.NaN,Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY}) {
+            for (int field:new int[]{2,3,4,6,7,8}) {
+                var actor=new Actor("Arno",field==2?bad:1,field==3?bad:1,field==4?bad:1,"idle",
+                        field==6?bad:1,Set.of(),new Point(field==7?bad:1,field==8?bad:1),17,-2);
+                var view=new Frame(1,List.of(actor),Map.of(),Map.of(),Set.of(),"walk","","");
+                assertThrows(IOException.class,()->Play.decode(new Updates().send(view,1,0).encode(),true));
+            }
+            for (var point:List.of(new Point(bad,0),new Point(0,bad))) {
+                var view=new Frame(1,List.of(),Map.of("x",point),Map.of("x","sword"),Set.of(),"walk","","");
+                assertThrows(IOException.class,()->Play.decode(new Updates().send(view,1,0).encode(),true));
+            }
         }
     }
 

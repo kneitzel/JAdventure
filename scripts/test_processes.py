@@ -1,5 +1,6 @@
 """JADV-133. Reap disposable test processes before removing their working files."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 from pathlib import Path
 import shutil
@@ -8,10 +9,14 @@ import tempfile
 import subprocess
 
 
+_uncertain = ContextVar('unconfirmed_child_exit', default=False)
+
+
 def stop_all(*children, terminal=None, grace=10, forced=5):
     """Stop each child even if a sibling cannot be reaped. Always release the terminal."""
     # An outer finally may close the terminal after a separate child cleanup failed.
     previous = sys.exception()
+    interrupted = None
     errors = []
     try:
         for child in children:
@@ -27,12 +32,19 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
                         child.wait(timeout=forced)
             except (OSError, subprocess.TimeoutExpired) as failure:
                 errors.append(failure)
+    except BaseException as failure:
+        interrupted = failure
+        # Preserve the profile even when an outer cleanup also fails.
+        _uncertain.set(True)
+        raise
     finally:
         if terminal is not None:
             try:
                 os.close(terminal)
             except OSError as failure:
-                if not errors:
+                if interrupted is not None:
+                    interrupted.add_note(f'Terminal cleanup failed: {failure}')
+                elif not errors:
                     if isinstance(previous, ShutdownError):
                         raise ShutdownError('Incomplete nested shutdown', [previous, failure]) from previous
                     raise
@@ -49,15 +61,18 @@ class ShutdownError(ExceptionGroup):
 def disposable_profile():
     """Only delete the test profile after all children have been reaped."""
     folder = Path(tempfile.mkdtemp(prefix='jadv-ui-', dir='/tmp'))
-    keep = False
+    scope = _uncertain.set(False)
     try:
         yield folder
     except ShutdownError:
-        keep = True
-        print(f'Unconfirmed child exit. Preserved test profile {folder}', file=sys.stderr)
+        _uncertain.set(True)
         raise
     finally:
-        if not keep:
+        keep = _uncertain.get()
+        _uncertain.reset(scope)
+        if keep:
+            print(f'Unconfirmed child exit. Preserved test profile {folder}', file=sys.stderr)
+        else:
             shutil.rmtree(folder)
 
 
@@ -65,6 +80,7 @@ def require_fresh_cluster(port, marker, password):
     """Verify the runner's identity and empty application database in one read-only probe."""
     query = """SELECT system_identifier, NOT EXISTS (
         SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND LEFT(nspname,3)<>'pg_'
+        UNION ALL SELECT 1 FROM pg_largeobject_metadata
         UNION ALL SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
         UNION ALL SELECT 1 FROM pg_depend WHERE refclassid='pg_namespace'::regclass
             AND refobjid='public'::regnamespace

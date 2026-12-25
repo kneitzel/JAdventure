@@ -85,8 +85,7 @@ final class Delivery {
                 else if (mode.equals("daily") && story.equals(DAILY)) {
                     if (run!=null && run.status()==Status.ACTIVE && now>=run.deadline()) expire(c,run,goods);
                     long end=midnight(now);
-                    if (history(c,hero).stream().anyMatch(r->r.definition().id().equals(DAILY)
-                            && r.status()==Status.DONE && r.deadline()==end)) throw new IllegalArgumentException("Heute erledigt");
+                    if (completed(c,hero,DAILY,end)) throw new IllegalArgumentException("Heute erledigt");
                     if (find(c,DAILY,0)==null) publish(c,new Definition(DAILY,1,"Eicheln für die Pflanzung","acorns",
                             Map.of("acorns",new Phase("Drei neue Eicheln abgeben",Map.of("DELIVER:acorn",3),1,Map.of())),20,true));
                     accept(c,hero,story,key,Conditions.Status.PASSED,end);

@@ -66,7 +66,7 @@ final class Progress {
          * @return all crossed thresholds, exactly once */
         State advance(long award,Rules rules) {
             if (award<0 || level>rules.cap) throw new IllegalArgumentException("Ungültige Stufenänderung");
-            long pending=Math.addExact(rest,award);
+            var pending=java.math.BigInteger.valueOf(rest).add(java.math.BigInteger.valueOf(award));
             int next=level;
             var attributes=new ArrayList<>(stats);
             String cycle=switch (job) {
@@ -76,8 +76,8 @@ final class Progress {
                 case ROGUE -> "011123112012";
                 case PALADIN -> "024024023024";
             };
-            while (next<rules.cap && pending>=(long)rules.unit*next) {
-                pending-=(long)rules.unit*next;
+            while (next<rules.cap && pending.compareTo(java.math.BigInteger.valueOf((long)rules.unit*next))>=0) {
+                pending=pending.subtract(java.math.BigInteger.valueOf((long)rules.unit*next));
                 for (int i=0;i<3;i++) {
                     int key=cycle.charAt((next-1)%4*3+i)-'0';
                     attributes.set(key,Math.incrementExact(attributes.get(key)));
@@ -86,10 +86,11 @@ final class Progress {
             }
             long credits=points;
             if (next==rules.cap) {
-                credits=Math.addExact(credits,pending/rules.threshold);
-                pending%=rules.threshold;
+                var balance=pending.divideAndRemainder(java.math.BigInteger.valueOf(rules.threshold));
+                credits=Math.addExact(credits,balance[0].longValueExact());
+                pending=balance[1];
             }
-            return new State(job,next,pending,credits,Math.addExact(free,2*(next-level)),attributes,practice);
+            return new State(job,next,pending.longValueExact(),credits,Math.addExact(free,2*(next-level)),attributes,practice);
         }
 
         /** @param input accepted practice

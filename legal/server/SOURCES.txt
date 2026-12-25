@@ -43,3 +43,4 @@ SHA-256 63798a62a5f62575c814b92b1b951252bfd379ebe8207610db41622e03b007dc
 
 HikariCP 7.1.0 (Apache 2.0), corresponding source:
 https://repo.maven.apache.org/maven2/com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0-sources.jar
+SHA-256 b4ebc50e39b1f18f7add905232fd55c564539ed7890d8b20318836be339a4897

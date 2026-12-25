@@ -253,7 +253,10 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
             }
         }
         if (id.isEmpty() || types.put(id,type)!=null || (seen!=6 && seen!=30)) throw new IOException("Invalid item");
-        if (seen==30) ground.put(id,new Point(x,y));
+        if (seen==30) {
+            if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IOException("Invalid item position");
+            ground.put(id,new Point(x,y));
+        }
     }
 
     /**
@@ -281,7 +284,10 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                 case 88 -> attitude=in.readSInt32();
                 case 74 -> equipment.add(in.readStringRequireUtf8());
                 case 42 -> action = in.readStringRequireUtf8();
-                case 17,25,33,49,57,65 -> values[field] = in.readDouble();
+                case 17,25,33,49,57,65 -> {
+                    values[field]=in.readDouble();
+                    if (!Double.isFinite(values[field])) throw new IOException("Invalid actor value");
+                }
                 default -> {
                     if (field<=11 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid actor field");
                 }

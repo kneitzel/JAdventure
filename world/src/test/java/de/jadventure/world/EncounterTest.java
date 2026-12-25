@@ -12,6 +12,15 @@ import static org.junit.jupiter.api.Assertions.*;
 final class EncounterTest {
     /** Created by JUnit. */
     EncounterTest() {}
+    /** Public records must not retain an alias to mutable contribution totals. */
+    @Test void frozenAmounts() {
+        var input=new java.util.HashMap<String,Long>();
+        input.put("damage",5L);
+        var record=new Participation.Record(first,first,1,1,1,input,false,false);
+        input.clear();
+        assertEquals(5L,record.amounts().get("damage"));
+    }
+
     /** First attacker. */
     private final UUID first=UUID.randomUUID();
     /** Uninvolved resident. */

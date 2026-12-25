@@ -748,11 +748,30 @@ public final class AccountCheck {
         });
         String shield=click.id();
         Files.writeString(sync.resolve(login+".race"),shield);
-        until(() -> Files.exists(sync.resolve((first?"Mira":"Robin")+".race")),"both ready for shield");
+        String peer=first?"Mira":"Robin";
+        until(() -> Files.exists(sync.resolve(peer+".race")) && Files.readString(sync.resolve(peer+".race")).equals(shield),
+                "same shield on both screens");
         fx(() -> {
             point(field,click.point());
+            // Keep both FX queues at the click until the peer has clicked its captured projection.
+            // No subsequent FX poll can dispatch the first take before this barrier opens.
+            Files.createFile(sync.resolve(login+".clicked"));
+            long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+            while (!Files.exists(sync.resolve(peer+".clicked"))) {
+                if (System.nanoTime()-limit>=0) throw new AssertionError("missing peer click");
+                Thread.sleep(10);
+            }
             return null;
         });
+        until(() -> field.submittedPickup!=null && shield.equals(field.submittedPickup.item()),"pickup submitted");
+        var request=fx(()->field.submittedPickup.requestId());
+        Files.writeString(sync.resolve(login+".take"),request);
+        until(() -> {
+            var path=sync.resolve(peer+".take");
+            if (!Files.exists(path)) return false;
+            var otherRequest=Files.readString(path);
+            return !otherRequest.isBlank() && !request.isBlank() && !otherRequest.equals(request);
+        },"two distinct pickup requests");
         until(() -> field.lookup(".loot-shield")==null,"shield claimed");
         if (fx(() -> field.getScene().lookup("#equip-"+shield)!=null)) {
             Files.createFile(sync.resolve(login+".winner"));

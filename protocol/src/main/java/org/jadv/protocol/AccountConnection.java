@@ -201,15 +201,29 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
             if (query==null && reply.play().result()!=null) query=reply.play().result().request();
             var recovery=AccountPacket.command(++sequence,"frame","","","","")
                     .withPlay(Play.request(null,0).looking(camera).inventory(null,query,null));
+            var original=reply.play().result();
             reply=checked(recovery);
             validateReceipt(recovery,reply);
+            if (!reply.operation().equals("frame") || reply.play()==null) throw new IOException("Spielstand fehlt.");
+            reply=reply.withPlay(recovered(reply.play(),original));
             if (request.play()!=null && request.play().intention()!=null) validateReceipt(request,reply);
-            if (reply.play()==null || reply.play().base()!=0 || (complete=updates.apply(reply.play()))==null) {
+            if (reply.play().base()!=0 || (complete=updates.apply(reply.play()))==null) {
                 throw new IOException("Spielstand nicht synchron.");
             }
         }
         inventoryRevision = reply.play().inventoryRevision();
         return reply.withPlay(reply.play().merged(complete));
+    }
+
+    /** Keep a confirmed booking independent of a lost view baseline.
+     * @param full replacement projection
+     * @param original validated receipt on the discarded delta, if present
+     * @return replacement with the same historical result
+     * @throws IOException if the authority contradicts the first result */
+    static Play recovered(Play full,InventoryResult original) throws IOException {
+        if (original==null) return full;
+        if (full.result()!=null && !original.equals(full.result())) throw new IOException("Widersprüchliche Belege.");
+        return full.inventory(full.inventoryRevision(),full.query(),original);
     }
 
     /**

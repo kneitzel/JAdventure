@@ -27,6 +27,16 @@ class Isolation(unittest.TestCase):
                 os.fstat(duplicate)
             os.fstat(stream.fileno())
 
+    def test_interrupted_shutdown(self):
+        for interruption in (KeyboardInterrupt, SystemExit):
+            child = Mock()
+            child.poll.return_value = None
+            child.wait.side_effect = interruption
+            with self.assertRaises(interruption), disposable_profile() as folder:
+                stop_all(child, terminal=-1)
+            self.assertTrue(folder.is_dir())
+            folder.rmdir()
+
     def test_layout_deadline(self):
         from test_processes import bounded
         with unittest.mock.patch('subprocess.Popen') as start:
@@ -52,6 +62,9 @@ class Isolation(unittest.TestCase):
         with disposable_profile() as ordinary:
             self.assertTrue(ordinary.is_dir())
         self.assertFalse(ordinary.exists())
+        with self.assertRaises(SystemExit), disposable_profile() as clean:
+            raise SystemExit(0)
+        self.assertFalse(clean.exists())
         with self.assertRaises(ShutdownError), disposable_profile() as preserved:
             raise ShutdownError('stuck', [TimeoutError()])
         self.assertTrue(preserved.is_dir())

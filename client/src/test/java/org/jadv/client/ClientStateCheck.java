@@ -86,7 +86,14 @@ final class ClientStateCheck {
         var seat=(Button)scene.lookup("#group-seat1");
         if (!seat.getText().contains("Ausdauer <1 / 10") || !seat.getText().contains("Leben 41 / 50") || !seat.getText().contains("Im Kampf · Grenzland")
                 || !seat.getText().contains("Heilung")) throw new AssertionError("missing public values");
+        seat.fire();
+        var address=(TextField)scene.lookup("#groupName");
+        if (address.getText().isEmpty()) throw new AssertionError("seat not addressed");
         group.answer(null);
+        if (!address.getText().isEmpty()) throw new AssertionError("stale address");
+        address.setText("Handeingabe");
+        group.answer(null);
+        if (!address.getText().equals("Handeingabe")) throw new AssertionError("lost manual address");
         if (scene.lookup("#group-seat1")!=null || !following.getText().isEmpty()) throw new AssertionError("stale seat");
         group.answer(packet);
         if (scene.lookup("#group-seat1")==null) throw new AssertionError("seat not restored");
@@ -117,6 +124,8 @@ final class ClientStateCheck {
         skills.channel=request->{ throw new AssertionError("cast during cooldown"); };
         if (cooling.isDisabled() || !"rank".equals(skills.dragKey(cooling))) throw new AssertionError("drag during cooldown");
         cooling.fire();
+        if (!((Label)scene.lookup("#skillMessage")).getText().contains("nicht bereit"))
+            throw new AssertionError("no cooldown feedback");
         if (original==scene.lookup("#skill-0") || !"rank".equals(skills.dragKey(original)))
             throw new AssertionError("lost rank");
         skills.answer(response(data("resources","","message","","preparing","","skills",List.of())));
@@ -172,6 +181,8 @@ final class ClientStateCheck {
         var callbacks=new ArrayList<Consumer<Struct>>();
         var studio=new StudioTools((req,accept)->callbacks.add(accept));
         var button=(Button)studio.form.lookup("#studioCompare");
+        var adopt=(Button)studio.form.lookup("#studioAdopt");
+        if (!adopt.isDisabled()) throw new AssertionError("unconfirmed adoption");
         studio.compare("a".repeat(2404));
         studio.compare("b");
         if (callbacks.size()!=1 || !button.isDisabled()) throw new AssertionError("overlapping upload");
@@ -182,9 +193,13 @@ final class ClientStateCheck {
         if (callbacks.size()!=2) throw new AssertionError("abandoned comparison");
         callbacks.getLast().accept(data("message","Weiter"));
         if (callbacks.size()!=3) throw new AssertionError("missing chunk");
-        callbacks.getLast().accept(data("message","OK"));
+        callbacks.getLast().accept(data("message","Vergleich · Basis 1 · Änderungen []","compared",true));
+        if (adopt.isDisabled()) throw new AssertionError("missing adoption");
         if (button.isDisabled()) throw new AssertionError("completed comparison remains blocked");
+        button.fire(); // No package in the disposable profile.
+        if (!adopt.isDisabled()) throw new AssertionError("adoption after local read failure");
         studio.compare("d".repeat(2404));
+        if (!adopt.isDisabled()) throw new AssertionError("stale adoption");
         studio.discard();
         callbacks.getLast().accept(data("message","Weiter"));
         if (callbacks.size()!=4) throw new AssertionError("upload after closing");

@@ -166,7 +166,6 @@ public class AccountSocket {
                 return reply(id,"signedOut","",null,sessions.registrations(),"");
             }
             if (reconnect) return reply(id,"resync","",null,false,"Reise wird abgeglichen.");
-            boolean issue = false;
             if (token.isEmpty()) {
                 switch (op) {
                     case "register" -> {
@@ -178,6 +177,7 @@ public class AccountSocket {
                         token = access.token();
                         offer = access.offer();
                         if (offer) return reply(id,"offer","",null,false,"");
+                        return reply(id,"account",token,access.user(),false,"");
                     }
                     case "resume" -> {
                         Sessions.Handoff access;
@@ -190,7 +190,6 @@ public class AccountSocket {
                     }
                     default -> { return failure(id,"Anmeldung erforderlich."); }
                 }
-                issue = true;
             } else if (offer) {
                 if (!op.equals("take")) return failure(id,"Übernahme bestätigen oder abbrechen.");
                 Sessions.Handoff access;
@@ -244,10 +243,7 @@ public class AccountSocket {
             } else if (!op.equals("state")) {
                 return failure(id,"Unzulässige Reihenfolge.");
             }
-            var user = sessions.current(token,false);
-            var active = issue ? sessions.active(token) : Roster.EMPTY;
-            return new AccountPacket(id,AccountPacket.VERSION,"account",user.login(),"","",issue?token:"","",
-                    user.change(),!user.change() && user.wizard(),false,active,null,null).encode();
+            return reply(id,"account","",sessions.current(token,false),false,"");
         }
     }
 }

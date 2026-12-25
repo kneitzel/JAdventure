@@ -21,7 +21,13 @@ public final class RewardsCrash {
             throw new IllegalArgumentException("Invalid crash phase");
         var hero=UUID.fromString(args[1]);
         var victory=UUID.fromString(args[2]);
-        if ("postgresql".equals(System.getenv("JADV_DB_PROFILE"))) LoadSeed.disposable(System.getenv(),false);
+        if ("postgresql".equals(System.getenv("JADV_DB_PROFILE"))) {
+            var port=System.getenv("JADV_TEST_PG_PORT");
+            if (port==null || !port.matches("[0-9]+") || !"jadv".equals(System.getenv("JADV_DB_USER"))
+                    || !("jdbc:postgresql://127.0.0.1:"+port+"/jadv_test").equals(System.getenv("JADV_DB_URL")))
+                throw new IllegalStateException("Temporary reward database required");
+            LoadSeed.disposable(System.getenv(),false);
+        }
         else {
             var root=Path.of(System.getenv("JADV_TEST_DIR")).toRealPath();
             var base=Path.of(System.getenv("JADV_DB_PATH")).toAbsolutePath().normalize();

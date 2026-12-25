@@ -198,8 +198,16 @@ final class Quests {
      * @return active or ready run
      * @throws SQLException on read failure */
     static Run open(Connection c,UUID hero,String story) throws SQLException {
-        return history(c,hero).stream().filter(r->r.definition.id.equals(story)
-                && (r.status==Status.ACTIVE || r.status==Status.READY)).findFirst().orElse(null);
+        try (var sql=c.prepareStatement("""
+                SELECT content FROM game_world.quest
+                WHERE hero_id=? AND story=? AND status IN ('ACTIVE','READY')
+                """)) {
+            sql.setObject(1,hero);
+            sql.setString(2,story);
+            try (var rows=sql.executeQuery()) {
+                return rows.next()?CatalogStore.decode(rows.getString(1),Run.class):null;
+            }
+        }
     }
 
     /** @param c current transaction
@@ -208,7 +216,23 @@ final class Quests {
      * @return permanent completion predicate
      * @throws SQLException on read failure */
     static boolean completed(Connection c,UUID hero,String story) throws SQLException {
-        return history(c,hero).stream().anyMatch(r->r.definition.id.equals(story) && r.status==Status.DONE);
+        return completed(c,hero,story,null);
+    }
+
+    /** @param c active transaction
+     * @param hero character
+     * @param story story identifier
+     * @param deadline daily boundary or null for permanent proof
+     * @return whether a matching completion exists
+     * @throws SQLException on read failure */
+    static boolean completed(Connection c,UUID hero,String story,Long deadline) throws SQLException {
+        String query="SELECT 1 FROM game_world.quest WHERE hero_id=? AND story=? AND status='DONE'";
+        try (var sql=c.prepareStatement(query+(deadline==null?"":" AND deadline=?")+" FETCH FIRST 1 ROW ONLY")) {
+            sql.setObject(1,hero);
+            sql.setString(2,story);
+            if (deadline!=null) sql.setLong(3,deadline);
+            try (var rows=sql.executeQuery()) { return rows.next(); }
+        }
     }
 
     /** @param c transaction

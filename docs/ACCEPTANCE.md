@@ -222,7 +222,7 @@ scripts/check-editor
 
 ### P12 Database
 
-JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect seven DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account. Check the two columns sent and id in that order after restarting at schema 36.
+JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect seven DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account. Check the two columns sent and id in that order after restarting at schema 36. Reject URL overrides of credentials and connectTimeout. Check that the empty-cluster test also detects a PostgreSQL large object.
 
 ### P13 Accounts
 
@@ -250,7 +250,7 @@ JADV-37, JADV-38, JADV-42. Run the desktop account check. Expect a first passwor
 
 ### P19 Sessions
 
-JADV-39, JADV-40, JADV-42, A-19. Run the extended desktop check. Cut the stream once briefly and once for over 30 seconds. Expect recovery after the short interruption and a new login after expiry. Manually check the progress message during recovery and the outcome in the active view. On success check the account status or the in-game notification, depending on the restored session. Cancel takeover and confirm on a second attempt. Only the second window should stay active. End that session in Chromium, verify a wizard receives HTTP 403 for administration, disable registration and suspend the active user. Expect both new clients to refuse registration and login. Check the exact time boundary separately in P14.
+JADV-39, JADV-40, JADV-42, A-19. Run the extended desktop check. Cut the stream once briefly and once for over 30 seconds. Expect recovery after the short interruption and a new login after expiry. Manually check the progress message during recovery and the outcome in the active view. On success check the account status or the in-game notification, depending on the restored session. Cancel takeover and confirm on a second attempt. Only the second window should stay active. End that session in Chromium, verify a wizard receives HTTP 403 for administration, disable registration and suspend the active user. Expect both new clients to refuse registration and login. Check the exact time boundary separately in P14. Keep eleven takeover offers pending and check that a twelfth is refused. Cancel one and verify the original session still works.
 
 ### P20 H2 PostgreSQL
 
@@ -440,7 +440,7 @@ JADV-37, JADV-42 and JADV-69. Run the login error check in a new profile. Expect
 
 ### P65 Group failure
 
-JADV-50. Withhold the second player as described in the development guide. Require the exact group assertion, a completed JavaFX shutdown and a failing child exit without a native crash. Repeat P34 with both players and require normal exits from both.
+JADV-50. Withhold the second player as described in the development guide. Require the exact group assertion, a completed JavaFX shutdown and a failing child exit without a native crash. Repeat P34 with both players and require normal exits from both. Run `python3 -B scripts/check-accounts.py --group-failure` for the missing peer case.
 
 ### P66 Property editions
 
@@ -456,7 +456,7 @@ JADV-72, A-42. Run `scripts/check-database` as in P12. On H2 and PostgreSQL race
 
 ### P69 Private resync
 
-JADV-73, A-43. From the project root run the clean verify build, `scripts/check-database` as in P12 and `python3 -B scripts/check-accounts.py` in the packaged environment. In UpdatesTest drop one update, reject forged receipts and read older frames. In DatabaseIT verify a current full inventory, the original pickup receipt after equipping, no receipt for the other player and rejection after takeover. SlowProbe leaves a socket unread after a version error while another character receives advancing ticks. In the app check the sword before and after restart with separate profiles. The controlled gap runs at protocol level. In UpdatesTest accept direct take, equip and unequip receipts. Change one of key, operation or item and expect rejection.
+JADV-73, A-43. From the project root run the clean verify build, `scripts/check-database` as in P12 and `python3 -B scripts/check-accounts.py` in the packaged environment. In UpdatesTest drop one update, reject forged receipts and read older frames. In DatabaseIT verify a current full inventory, the original pickup receipt after equipping, no receipt for the other player and rejection after takeover. SlowProbe leaves a socket unread after a version error while another character receives advancing ticks. In the app check the sword before and after restart with separate profiles. The controlled gap runs at protocol level. In UpdatesTest accept direct take, equip and unequip receipts. Change one of key, operation or item and expect rejection. Drop the receipt on a replacement frame and expect the original result. Reject an inconsistent second result.
 
 ### P70 Server events
 
@@ -592,7 +592,7 @@ JADV-106, A-76. Run PriestTest, SettlementTest and EffectsTest, then python3 -B 
 
 ### P103 Rogue and ammunition
 
-JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check two guards, overlap, switching at five, blocked release, last arrow, one charge per contact and restart. Use python3 -B scripts/check-accounts.py --classes to refuse a premature finisher. Also check RogueTest.unlearnMark. Clear Waldläufermarke and its target when the job or path changes.
+JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check two guards, overlap, switching at five, blocked release, last arrow, one charge per contact and restart. Use python3 -B scripts/check-accounts.py --classes to refuse a premature finisher. Also check RogueTest.unlearnMark. Clear Waldläufermarke and its target when the path changes or the level drops from 15 to 14.
 
 ### P104 Paladin and auras
 
@@ -656,11 +656,11 @@ JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attac
 
 ### P119 Private journal
 
-JADV-123, A-93. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --exchange. Group two visitors, share a clue and choose different exits. Inspect both journals and verify the field allowlist, including the absence of another character's warrant.
+JADV-123, A-93. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --exchange. Group two visitors, share a clue and choose different exits. Inspect both journals and verify the field allowlist, including the absence of another character's warrant. With more than 20 closed chapters use Nächste Seite and Vorherige Seite. Check that the closed chapter IDs differ, current objectives stay visible and daily eligibility is unchanged.
 
 ### P120 Learning a specialisation
 
-JADV-124, A-94. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --classes. Try early entry, all fifteen solo trials and an attempt with a fallen partner. Switch and restore a set. Compare possessions, experience and points. Repeat class tests up to level fifty.
+JADV-124, A-94. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --classes. Try early entry, all fifteen solo trials and an attempt with a fallen partner. Switch and restore a set. Compare possessions, experience and points. Repeat class tests up to level fifty. Try Unterbrechen twice first. Only Abwarten followed by Unterbrechen completes the Arkanist drill.
 
 ### P121 Editing definitions
 
@@ -672,7 +672,7 @@ JADV-126, A-96. Run StudioTest and python3 -B scripts/check-accounts.py --fronti
 
 ### P123 Isolated preview and exchange
 
-JADV-127, A-97. Run StudioTest and python3 -B scripts/check-accounts.py --frontier --wizard --studio. Repeat two imports at the same instant and seed. Reject unknown origins, account fields, executable additions and trailing data. Compare a local file before adopting it. In the desktop check from P82 start two comparisons in succession. Only one sends blocks. After closing, a delayed callback sends none.
+JADV-127, A-97. Run StudioTest and python3 -B scripts/check-accounts.py --frontier --wizard --studio. Repeat two imports at the same instant and seed. Reject unknown origins, account fields, executable additions and trailing data. Compare a local file before adopting it. In the desktop check from P82 start two comparisons in succession. Only one sends blocks. After closing, a delayed callback sends none. After a successful comparison remove the local package and retry. Adoption must remain unavailable until the next successful comparison.
 
 ### P124 Atomic publication and restoration
 
@@ -696,7 +696,7 @@ Check both cells (300,15) and (400,15) independently. Expect both unknown after 
 
 ### P128 Role playing load tests
 
-JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case.
+JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check.
 
 Run LoadCheckTest.coverage and stalled. Expect REDUCED with any missing or late slot and observe interruption after the worker starts. SessionsTest.fragments accepts 262144 bytes across fragments and aborts on byte 262145.
 

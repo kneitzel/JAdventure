@@ -88,10 +88,12 @@ final class Training {
             active.remove("Kampfrausch");
             warrior.clear();
             paladin.bridge=null;
-            rogue.marked=null;
-            active.remove("Waldläufermarke");
             paladin.marked=null;
             active.remove("Schutzgelöbnis");
+        }
+        if (level<15 || !this.path.equals(path) || !this.job.equals(job)) {
+            rogue.marked=null;
+            active.remove("Waldläufermarke");
         }
         this.job=job;
         this.level=level;

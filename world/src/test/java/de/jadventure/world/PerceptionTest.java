@@ -303,6 +303,23 @@ final class PerceptionTest {
         assertNull(party.victory());
     }
 
+    /** A newly discovered barrier must not clear the follow gap on the replacement route. */
+    @Test @Tag("JADV-85") void followAroundBarrier() {
+        var id=enter("Asta",100,start.x()).id();
+        var target=new Point(24.75,15.5);
+        party.follow(id,target,2);
+        party.edit(GroundDraft.Target.INSTANCE,0,java.util.List.of(new GroundDraft.Cell(19,15,'~')),
+                0,UUID.randomUUID(),"Fels",change->{});
+        for (int i=0;i<180;i++) {
+            party.tick();
+            assertTrue(Navigation.distance(party.locations().get(id).point(),target)>=2-1e-8);
+        }
+        assertEquals(2,Navigation.distance(party.locations().get(id).point(),target),.05);
+        party.command(id,new Command("move","free","",target.x(),target.y()));
+        for (int i=0;i<40;i++) party.tick();
+        assertEquals(target,party.locations().get(id).point());
+    }
+
     /** The original circle still heals a member after a wall isolates the caster. */
     @Test @Tag("JADV-106") void fixedCircle() {
         var priest=UUID.randomUUID();
@@ -314,9 +331,9 @@ final class PerceptionTest {
         party.train(priest,"PRIEST",50,"Heiler",java.util.List.of(7,8,11,11,15,8));
         party.abilities(priest,new Abilities(11,11,15,7));
         party.abilities(ally).adjust("Leben",-140000,0);
-        int before=party.abilities(ally).amount("Leben");
         party.technique(priest,UUID.randomUUID(),"Heilkreis","","",false,new Point(19.5,15.5));
         party.tick();
+        int before=party.abilities(ally).amount("Leben");
         wall=16;
         map.invalidate();
         for (int i=0;i<20;i++) party.tick();

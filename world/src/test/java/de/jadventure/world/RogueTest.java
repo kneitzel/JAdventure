@@ -215,6 +215,12 @@ final class RogueTest {
         state.rogue.marked=enemy;
         state.begin("Waldläufermarke",0,200);
         assertEquals(12100,state.rogue.ratio("Gezielter Schuss",enemy,1));
+        state.load("ROGUE",14,"Waldläufer",stats);
+        assertNull(state.rogue.marked);
+        assertFalse(state.has("Waldläufermarke",2));
+        state.load("ROGUE",15,"Waldläufer",stats);
+        state.rogue.marked=enemy;
+        state.begin("Waldläufermarke",2,200);
         state.load("ROGUE",50,"",stats);
         assertNull(state.rogue.marked);
         assertFalse(state.has("Waldläufermarke",2));

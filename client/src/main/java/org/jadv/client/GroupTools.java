@@ -21,6 +21,8 @@ final class GroupTools {
     private final Field field;
     /** Addressed character. */
     private final TextField name=new TextField();
+    /** Only roster-derived text expires on loss of the current member list. */
+    private boolean fromSeat;
     /** Visible status. */
     private final Label status=new Label();
     /** One row per stable seat. */
@@ -61,7 +63,8 @@ final class GroupTools {
         meaning.getItems().addAll("Treffen","Gefahr","Hier");
         meaning.getSelectionModel().selectFirst();
         field.pin=this::pin;
-        field.address=name::setText;
+        name.textProperty().addListener((o,before,after)->fromSeat=false);
+        field.address=who->{ name.setText(who); fromSeat=false; };
         var membership=new FlowPane(5,5,command("Einladen","invite"),command("Anfragen","request"),
                 command("Austreten","leave"),command("Folgen","follow"),command("Anhalten","stop"));
         var orders=new FlowPane(5,5,command("Übergeben","delegate"),command("Entfernen","remove"),
@@ -155,6 +158,7 @@ final class GroupTools {
             invitations.clear();
             seats.getChildren().clear();
             seatButtons.clear();
+            if (fromSeat) name.clear();
             tracking.setText("");
             toast.accept(status.getText());
             chat.append(status.getText());
@@ -183,7 +187,7 @@ final class GroupTools {
             });
             seat.setText(number+" · "+who+" · "+text(member,"role")+" · "+text(member,"race")
                     +"\n"+text(member,"state")+location+details(member));
-            seat.setOnAction(e->{ name.setText(who); field.selectMember(who); });
+            seat.setOnAction(e->{ name.setText(who); fromSeat=true; field.selectMember(who); });
         }
         seatButtons.entrySet().removeIf(e->!occupied.contains(e.getKey()) && seats.getChildren().remove(e.getValue()));
         var received=new java.util.HashSet<String>();
