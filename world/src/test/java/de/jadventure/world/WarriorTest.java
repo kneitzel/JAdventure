@@ -119,6 +119,8 @@ final class WarriorTest {
         var hero=new Hero(id,"Alva","human","warrior");
         var shield=new ItemInstance(UUID.randomUUID().toString(),"shield",null,null,id.toString(),true);
         var stock=new ItemStock(Map.of(),Map.of(shield.id(),shield),Map.of());
+        // Isolate the smith so the nearby farmer cannot start a second fight.
+        var map=new ChunkMap(256,20,(x,y)->x==17?'#':'g');
         var writes=new java.util.concurrent.atomic.AtomicInteger();
         var world=new Party(Clock.systemUTC(),new Party.Store() {
             @Override public ItemStock load() { return stock; }
@@ -156,11 +158,19 @@ final class WarriorTest {
         assertEquals(123000,world.stamina(id));
         assertTrue(world.credits.stream().anyMatch(c->c.kind().equals("damage") && c.amount()>0));
         assertTrue(world.retained(id));
+        var smith=world.credits.stream().filter(c->c.target() instanceof Npc).findFirst().orElseThrow().target();
         world.command(id,new org.jadv.protocol.Command("unequip","swap",shield.id(),0,0));
         for (int step=1;step<20;step++) world.tick();
         assertEquals(0,writes.get());
         world.tick();
         assertEquals(1,writes.get());
+        smith.book.adjust("Leben",-smith.book.amount("Leben"),0);
+        assertFalse(smith.alive());
+        for (int i=0;i<102;i++) {
+            world.tick();
+            assertFalse(world.credits.stream().anyMatch(c->c.target()==smith && c.kind().equals("damage")));
+        }
+        assertFalse(world.retained(id));
     }
 
     /** Watch and interception on the same actor produce one 40 percent transfer. */
@@ -327,8 +337,11 @@ final class WarriorTest {
             var target=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
             var ref=Long.toString(target.reference());
             if (broken) {
+                int rage=unit.book.available("Wut"),stamina=world.stamina(id);
                 var error=assertThrows(IllegalArgumentException.class,()->world.technique(id,UUID.randomUUID(),"Doppelschlag",ref,"",false));
                 assertEquals("Voraussetzung fehlt",error.getMessage());
+                assertEquals(rage,unit.book.available("Wut"));
+                assertEquals(stamina,world.stamina(id));
                 continue;
             }
             world.technique(id,UUID.randomUUID(),"Doppelschlag",ref,"",false);

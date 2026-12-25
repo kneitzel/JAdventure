@@ -255,8 +255,12 @@ final class AccountWebTest {
     /** Invalid stored records must fail closed without running arbitrary work factors. */
     @Test void malformed() {
         String valid=Passwords.hash("test-only-value");
-        for (String invalid:java.util.List.of(valid.replace("600000","0"),valid.replace("600000","xx"),
-                valid.replace("600000","2147483647"),valid.substring(0,valid.length()-1)+"?"))
-            assertFalse(Passwords.matches("test-only-value",invalid));
+        var fields=valid.split(":",-1);
+        assertEquals(4,fields.length);
+        for (String rounds:java.util.List.of("0","xx","2147483647")) {
+            fields[1]=rounds;
+            assertFalse(Passwords.matches("test-only-value",String.join(":",fields)));
+        }
+        assertFalse(Passwords.matches("test-only-value",valid.substring(0,valid.length()-1)+"?"));
     }
 }

@@ -25,8 +25,8 @@ public final class Knowledge {
     private final BitSet visible=new BitSet();
     /** Width of the current observation rectangle. */
     private int stride;
-    /** Its lower bounds. */
-    private int left,top;
+    /** First column, first row and exclusive last row of the observation rectangle. */
+    private int left,top,bottom;
     /** Last observed position. */
     private Point eye;
     /** Last observed sight range, including changes while stationary. */
@@ -149,9 +149,9 @@ public final class Knowledge {
         left=Math.max(0,(int)(from.x()-sight.metres()));
         top=Math.max(0,(int)(from.y()-sight.metres()));
         int right=Math.min(map.width(),1+(int)(from.x()+sight.metres()));
-        int end=Math.min(map.height(),1+(int)(from.y()+sight.metres()));
+        bottom=Math.min(map.height(),1+(int)(from.y()+sight.metres()));
         stride=right-left;
-        for (int y=top;y<end;y++) for (int x=left;x<right;x++) {
+        for (int y=top;y<bottom;y++) for (int x=left;x<right;x++) {
             if (!sight.sees(map,from,x,y)) continue;
             visible.set((y-top)*stride+x-left);
             int k=key(x,y),i=offset(x,y);
@@ -186,7 +186,7 @@ public final class Knowledge {
      * @return current visibility at this position
      */
     public boolean current(int x,int y) {
-        return x>=left && x<left+stride && y>=top && visible.get((y-top)*stride+x-left);
+        return x>=left && x<left+stride && y>=top && y<bottom && visible.get((y-top)*stride+x-left);
     }
 
     /** @param other donor with explicitly released current observation

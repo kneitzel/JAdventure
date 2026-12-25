@@ -149,6 +149,17 @@ final class GroupsTest {
         assertNull(groups.view(ids[1]));
     }
 
+    /** Direct departure must see the successor before deciding which fight locks the seat. */
+    @Test void leaveAfterSuccession() {
+        for (int i=1;i<=5;i++) join(i);
+        groups.combat(ids[0],UUID.randomUUID());
+        groups.lost(ids[0]);
+        now=30_000;
+        groups.leave(ids[5]);
+        groups.decide(ids[6],groups.propose(ids[1],ids[6],false).id(),true);
+        assertEquals(6,seat(6));
+    }
+
     /** Timing boundaries and automatic return without a new invitation. */
     @Test void reconnect() {
         join(1);

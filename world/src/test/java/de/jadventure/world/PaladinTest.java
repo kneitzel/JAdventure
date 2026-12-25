@@ -138,6 +138,25 @@ final class PaladinTest {
         assertEquals(2,rolls.get()); // One reaction and one critical roll for the entire attack.
     }
 
+    /** Losing the level or changing the path clears both halves of the link. */
+    @Test void loseBridge() {
+        var map=new ChunkMap(32,32,(x,y)->'g');
+        var state=new Body(map,"Dana",new Point(5,5),.3).training;
+        var ally=new Body(map,"Ari",new Point(6,5),.3);
+        for (int level:List.of(14,15)) {
+            state.load("PALADIN",15,"Lichtbringer",List.of());
+            state.paladin.bridge=ally;
+            state.begin("Lichtbrücke",0,200);
+            state.load("PALADIN",level,level==14?"Lichtbringer":"Richter",List.of());
+            assertNull(state.paladin.bridge);
+            assertFalse(state.has("Lichtbrücke",1));
+            state.load("PALADIN",15,"Beschützer",List.of());
+            state.begin("Schutzgelöbnis",0,200);
+            state.load("PALADIN",level,level==14?"Beschützer":"Richter",List.of());
+            assertFalse(state.has("Schutzgelöbnis",1));
+        }
+    }
+
     /** The protector, judge and light bearer use distinct paths in a shared area. */
     @Test void advanced() {
         pray(second,"Schutzbund","Ari");

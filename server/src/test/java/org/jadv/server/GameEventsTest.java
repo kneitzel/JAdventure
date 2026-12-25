@@ -94,6 +94,22 @@ final class GameEventsTest {
                 new Assignment("other", new Implementation(type.name(), 2), 40, Map.of())));
     }
 
+    /** No second subscription can be installed from the factory callback. */
+    @Test void recursiveFactory() {
+        var world=new GameEvents(()->0L);
+        var actor=UUID.randomUUID();
+        var key=new Implementation(Farmer.class.getName(),1);
+        var assignment=new Assignment("field",key,1,Map.of());
+        var first=new java.util.concurrent.atomic.AtomicBoolean(true);
+        world.approve(Farmer.class,1,()->{
+            if (first.getAndSet(false)) world.attach(actor,assignment);
+            return new Farmer();
+        },Map.of(),Set.of(Named.class));
+        assertThrows(IllegalStateException.class,()->world.attach(actor,assignment));
+        world.attach(actor,assignment);
+        assertTrue(world.report().contains("Abonnements 1"));
+    }
+
     /** Stop runaway chains and disable only the failing assignment. */
     @Test void quarantine() {
         var world = new GameEvents(() -> 0L);
@@ -106,11 +122,14 @@ final class GameEventsTest {
         world.emit(new Named("farm:loop"), Set.of(actor));
         assertEquals(17, bad.seen.size());
         assertTrue(world.report().contains("Kettenlimit"));
+        world.emit(new Named("farm:start"),Set.of(actor));
+        assertTrue(world.report().contains("Timer 1"));
         var next = world.approve(Farmer.class, 2, () -> good, Map.of("crop",new Parameter(String.class,"Y",0,0)),
                 Set.of(Named.class));
         world.attach(actor, new Assignment("good", next, 10, Map.of()));
         bad.broken = true;
         for (int i=0; i<5; i++) world.emit(new Named("farm:day"), Set.of(actor));
+        assertTrue(world.report().contains("Timer 0"));
         assertEquals(5, good.seen.size());
         assertTrue(world.report().contains("Fehler 3"));
     }

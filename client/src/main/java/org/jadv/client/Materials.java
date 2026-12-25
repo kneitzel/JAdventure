@@ -30,6 +30,17 @@ final class Materials {
         return cache.load(type.texture(),()->Base64.getDecoder().decode(text(connection.resource(type.symbol(),true),"bytes")));
     }
 
+    /** @param image fetch and validate one observed surface image
+     * @return image or empty bytes to use the surface colour for this visit
+     * @throws IOException on an interrupted transfer */
+    static byte[] optionalImage(TextureCache.Source image) throws IOException {
+        try {
+            return image.download();
+        } catch (IllegalArgumentException invalidImage) {
+            return new byte[0];
+        }
+    }
+
     /**
      * @param connection current game transport
      * @param patch newly observed terrain
@@ -45,7 +56,7 @@ final class Materials {
             var reply=connection.resource(c,false);
             if (index(reply,"symbol")!=c) throw new IOException("Unpassende Version.");
             var surface=Surface.read(reply,c,index(reply,"version"));
-            result.put(surface,image(connection,surface));
+            result.put(surface,optionalImage(()->image(connection,surface)));
             known.put(c,surface);
         }
         return result;

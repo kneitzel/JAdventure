@@ -314,7 +314,13 @@ public final class GameEvents {
             Parameter.check(spec.type, value, spec.min, spec.max);
             values.put(name, value);
         });
-        var instance = contract.factory.get();
+        Behavior instance;
+        dispatching=true;
+        try {
+            instance=contract.factory.get();
+        } finally {
+            dispatching=false;
+        }
         if (instance == null || !instance.getClass().getName().equals(config.implementation.name)
                 || !attached.add(instance))
             throw new IllegalArgumentException("Keine eigene Verhaltensinstanz.");
@@ -354,11 +360,17 @@ public final class GameEvents {
         return new NpcContext(listener.key.actor, listener.key.id, listener.values, step);
     }
 
+    /** @param listener assignment to quarantine along with its queued work */
+    private void disable(Listener listener) {
+        faults.put(listener.key,3);
+        timers.removeIf(timer->timer.target==listener);
+    }
+
     /** @param listener faulty assignment
      * @param reason failure category */
     private void fault(Listener listener, String reason) {
         failures++;
-        faults.merge(listener.key, 1, Integer::sum);
+        if (faults.merge(listener.key,1,Integer::sum)>=3) disable(listener);
         diagnostic = listener.key.id + " " + listener.config.implementation + " " + reason;
     }
 
@@ -395,8 +407,8 @@ public final class GameEvents {
                 long elapsed = timer.getAsLong() - start;
                 nanos += elapsed;
                 if (elapsed > 50_000_000L) {
-                    fault(listener, "Zeitlimit");
-                    faults.put(listener.key, 3);
+                    fault(listener,"Zeitlimit");
+                    disable(listener);
                 }
             }
             if (faults.getOrDefault(listener.key,0)>=3) return false;
@@ -434,6 +446,7 @@ public final class GameEvents {
                 var event = delivery.event;
                 for (var actor : new java.util.TreeSet<>(delivery.recipients)) {
                     for (var work : decide(actor, delivery)) {
+                        if (faults.getOrDefault(work.listener.key,0)>=3) continue;
                         var response = work.reaction;
                         if (budget.remaining == 0 || event.depth >= 16) {
                             fault(work.listener, "Kettenlimit");
@@ -485,8 +498,8 @@ public final class GameEvents {
                 long elapsed = timer.getAsLong() - start;
                 nanos += elapsed;
                 if (elapsed > 50_000_000L) {
-                    fault(listener, "Zeitlimit");
-                    faults.put(listener.key, 3);
+                    fault(listener,"Zeitlimit");
+                    disable(listener);
                 }
             }
         }

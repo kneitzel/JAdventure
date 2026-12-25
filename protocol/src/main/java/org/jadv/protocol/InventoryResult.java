@@ -17,7 +17,7 @@ import java.util.UUID;
  * @param at commit time in UTC milliseconds
  * @param message original feedback
  * @param owned original owned UUIDs with equipment flags
- * @param amounts original quantities of materials */
+ * @param amounts original stack quantities including equipped ammunition */
 public record InventoryResult(String request, String action, String item, long revision,
                               long at, String message, Map<String,Boolean> owned, Map<String,Integer> amounts) {
     /** @param request original client key

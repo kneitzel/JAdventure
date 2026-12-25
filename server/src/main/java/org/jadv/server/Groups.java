@@ -308,6 +308,12 @@ final class Groups {
 
     /** @param id departing character */
     synchronized void leave(UUID id) {
+        expire();
+        removeSeat(id);
+    }
+
+    /** @param id departing character after processing pending time boundaries */
+    private void removeSeat(UUID id) {
         cancel(id);
         var team=teams.remove(id);
         if (team==null) return;
@@ -321,6 +327,7 @@ final class Groups {
 
     /** @param id character explicitly leaving the world */
     synchronized void exit(UUID id) {
+        expire();
         combat(id,null);
         withdraw(id);
     }
@@ -329,7 +336,7 @@ final class Groups {
      * @param id expired social reservation or retired character. A retained body
      * still owns its encounter until the simulation reports combat end. */
     private void withdraw(UUID id) {
-        leave(id);
+        removeSeat(id);
         reservations.remove(id);
         actors.remove(id);
         absent.remove(id);

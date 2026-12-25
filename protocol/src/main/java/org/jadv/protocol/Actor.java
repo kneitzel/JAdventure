@@ -24,6 +24,9 @@ public record Actor(String name,
                     Point target,
                     long reference,
                     int attitude) {
+    /** Keep each projection independent of the caller's mutable equipment set. */
+    public Actor { equipped=Set.copyOf(equipped); }
+
     /** Build an untargetable observation.
      * @param name displayed name
      * @param x map X

@@ -66,6 +66,7 @@ final class LostReply extends HikariDataSource {
                     }
                     try {
                         Object result=method.invoke(actual,args);
+                        if (method.getName().equals("rollback") && method.getParameterCount()==0) affected[0]=false;
                         if (affected[0] && method.getName().equals("commit")) {
                             synchronized (this) {
                                 if (prefix!=null) {

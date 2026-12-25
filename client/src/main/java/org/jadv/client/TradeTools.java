@@ -24,6 +24,8 @@ final class TradeTools {
     private final Label status=new Label();
     /** Previous item disappeared and an empty offer needs explicit consent. */
     private boolean lost;
+    /** Ignore transient JavaFX selections while replacing rows. */
+    private boolean refreshing;
     /** Replacing the terms requires an explicit selection after a refresh loses the old one. */
     private final Button edit=new Button("Mein Angebot ersetzen");
     /** Full recipient name. */
@@ -68,7 +70,7 @@ final class TradeTools {
         var cancel=new Button("Abbrechen");
         var clear=new Button("Ohne Stück anbieten");
         clear.setOnAction(e->{ lost=false; goods.getSelectionModel().clearSelection(); edit.setDisable(waiting); });
-        goods.getSelectionModel().selectedIndexProperty().addListener((o,old,i)->{ if (i.intValue()>=0) { lost=false; edit.setDisable(waiting); } });
+        goods.getSelectionModel().selectedIndexProperty().addListener((o,old,i)->{ if (!refreshing && i.intValue()>=0) { lost=false; edit.setDisable(waiting); } });
         actions.addAll(java.util.List.of(invite,edit,cancel));
         invite.setOnAction(e->send("invite"));
         edit.setOnAction(e->send("edit"));
@@ -119,12 +121,17 @@ final class TradeTools {
             int old=goods.getSelectionModel().getSelectedIndex();
             String id=key.equals(next) && old>=0?text(pieces.get(old),"id"):"";
             if (!key.equals(next) && old>=0) lost=true;
-            pieces=list;
-            goods.getItems().setAll(pieces.stream().map(p->text(p,"label")).toList());
-            goods.getSelectionModel().clearSelection();
-            if (!id.isEmpty()) {
-                for (int i=0;i<pieces.size();i++) if (id.equals(text(pieces.get(i),"id"))) goods.getSelectionModel().select(i);
-                lost=goods.getSelectionModel().getSelectedIndex()<0;
+            refreshing=true;
+            try {
+                pieces=list;
+                goods.getItems().setAll(pieces.stream().map(p->text(p,"label")).toList());
+                goods.getSelectionModel().clearSelection();
+                if (!id.isEmpty()) {
+                    for (int i=0;i<pieces.size();i++) if (id.equals(text(pieces.get(i),"id"))) goods.getSelectionModel().select(i);
+                    lost=goods.getSelectionModel().getSelectedIndex()<0;
+                }
+            } finally {
+                refreshing=false;
             }
         }
         edit.setDisable(lost);

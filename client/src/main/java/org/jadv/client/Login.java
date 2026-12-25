@@ -475,9 +475,10 @@ public final class Login extends Application {
         game.toast("Ziel anklicken · Dorfschmied ansprechen · Inventar und Klasse im Ansichtsmenü");
         game.journey=()->{
             if (expected!=generation) return;
-            if (trip==null && wizard==null)
+            if (trip==null && wizard==null) {
                 trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
-            else game.toast("Reise läuft oder Magiermodus aktiv.");
+                game.travelling(true);
+            } else game.toast("Reise läuft oder Magiermodus aktiv.");
         };
         game.group.connect(channel(expected,AccountConnection::social,game.group::answer));
         game.career.select(hero.vocation());
@@ -540,6 +541,7 @@ public final class Login extends Application {
                     }
                     if (travel!=null) {
                         trip=null;
+                        game.travelling(false);
                         if (response.operation().equals("roster")) {
                             if (travel==Roster.EMPTY) {
                                 closeGame();

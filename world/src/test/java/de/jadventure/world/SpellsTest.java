@@ -43,6 +43,20 @@ final class SpellsTest {
         return mage.spells.step(tick,tick*50L,all,(a,b)->b!=a);
     }
 
+    /** The request alone does not identify a spell reservation. */
+    @Test void replacedReservation() {
+        var id=UUID.randomUUID();
+        mage.spells.start(id,definition(Spells.Shape.BOLT,1,1),enemy,0,0);
+        mage.book.cancel();
+        var other=new Abilities.Grant("known","other",1,false,Map.of("Mana",1),"other",0,false);
+        mage.book.learn(other);
+        mage.book.prepare(id,other.key(),0,1);
+        assertTrue(step(1).isEmpty());
+        assertFalse(mage.spells.active());
+        assertEquals(other,mage.book.pending().grant());
+        assertEquals(13000,mage.book.amount("Mana"));
+    }
+
     /** Per-pulse funding stops before an unpaid effect. */
     @Test void channel() {
         mage.spells.start(UUID.randomUUID(),definition(Spells.Shape.BOLT,0,4),enemy,0,0);

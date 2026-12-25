@@ -148,13 +148,18 @@ final class Effects {
      * @param world active instance clock
      * @param entries permanent application records
      * @param gaps suppression intervals still relevant to undelivered pulses
-     * @param history earlier stack counts still relevant to undelivered pulses */
-    record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries,List<Gap> gaps,List<StackWindow> history) {
+     * @param history earlier stack counts still relevant to undelivered pulses
+     * @param endings termination notices awaiting their first dispatch */
+    record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries,List<Gap> gaps,List<StackWindow> history,
+                    List<Ended> endings) {
         /** Freeze before storage. */
         Snapshot {
             entries=List.copyOf(entries);
             gaps=gaps==null?List.of():List.copyOf(gaps);
             history=history==null?List.of():List.copyOf(history);
+            endings=endings==null?List.of():List.copyOf(endings);
+            for (var notice:endings) if (!target.equals(notice.target) || notice.id==null || notice.reason==null)
+                throw new IllegalArgumentException("Ungültiges Effektende");
         }
     }
 
@@ -205,7 +210,8 @@ final class Effects {
             var counts=stacks.get(entry.id);
             if (counts!=null) counts.forEach((until,n)->history.add(new StackWindow(entry.id,until,n)));
         }
-        return new Snapshot(target,utc,play,world,saved,gaps,history);
+        return new Snapshot(target,utc,play,world,saved,gaps,history,
+                pending.stream().filter(Ended.class::isInstance).map(Ended.class::cast).toList());
     }
 
     /** @param saved stored causes
@@ -241,6 +247,7 @@ final class Effects {
                 throw new IllegalArgumentException("Stapelreihenfolge");
             counts.put(window.through,window.count);
         }
+        state.pending.addAll(saved.endings);
         state.pending.addAll(state.advance(now,0,false,false));
         return state;
     }
@@ -430,9 +437,11 @@ final class Effects {
     List<GameEvents.Signal> advance(long utcNow,long elapsed,boolean present,boolean running) {
         if (utcNow<0 || elapsed<0) throw new IllegalArgumentException("Zeitschritt");
         long oldUtc=utc,oldPlay=play,oldWorld=world;
+        long nextWorld=running?Math.addExact(world,elapsed):world;
+        long nextPlay=present && running?Math.addExact(play,elapsed):play;
         utc=Math.max(utc,utcNow);
-        if (running) world=Math.addExact(world,elapsed);
-        if (present && running) play=Math.addExact(play,elapsed);
+        world=nextWorld;
+        play=nextPlay;
         int budget=256;
         var schedule=new java.util.PriorityQueue<Entry>(Comparator
                 .comparingLong((Entry e)->e.next-time(e.rule)).thenComparing(Entry::id));

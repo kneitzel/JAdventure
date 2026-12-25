@@ -68,8 +68,13 @@ final class PerceptionTest {
         }
     }
 
-    /** Remote objects never unlock a ground key or an interaction.
-     * @throws IOException if the test world cannot be loaded */
+    /** At appearance distance a light can be distinguished from an outline. */
+    @Test void beaconAppearance() {
+        var observer=enter("Asta",100,110.5);
+        assertTrue(party.view(observer.id()).types().containsValue("light"));
+    }
+
+    /** @throws IOException if the wire exchange fails */
     @Test void observers() throws IOException {
         var near=enter("Asta",100,start.x());
         var weak=enter("Bert",50,start.x());
@@ -77,7 +82,8 @@ final class PerceptionTest {
         var b=new Stream();
         var clear=a.read(near,true);
         var shortRange=b.read(weak,true);
-        assertTrue(clear.types().containsValue("light"));
+        assertFalse(clear.types().containsValue("light"));
+        assertEquals(2,clear.ground().keySet().stream().filter(k->"outline".equals(clear.types().get(k))).count());
         assertTrue(clear.types().containsValue("outline"));
         assertFalse(clear.types().containsValue("sword"));
         assertTrue(clear.actors().stream().anyMatch(x->x.x()==85.5 && x.name().startsWith("Gestalt")));
@@ -310,10 +316,17 @@ final class PerceptionTest {
         party.follow(id,target,2);
         party.edit(GroundDraft.Target.INSTANCE,0,java.util.List.of(new GroundDraft.Cell(19,15,'~')),
                 0,UUID.randomUUID(),"Fels",change->{});
+        boolean detour=false;
         for (int i=0;i<180;i++) {
             party.tick();
-            assertTrue(Navigation.distance(party.locations().get(id).point(),target)>=2-1e-8);
+            var point=party.locations().get(id).point();
+            if (point.x()>=19 && point.x()<20) {
+                assertTrue(point.y()<15 || point.y()>=16);
+                detour=true;
+            }
+            assertTrue(Navigation.distance(point,target)>=2-1e-8);
         }
+        assertTrue(detour);
         assertEquals(2,Navigation.distance(party.locations().get(id).point(),target),.05);
         party.command(id,new Command("move","free","",target.x(),target.y()));
         for (int i=0;i<40;i++) party.tick();

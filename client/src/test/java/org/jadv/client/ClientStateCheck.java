@@ -39,15 +39,30 @@ final class ClientStateCheck {
                 UUID.randomUUID(),null,Game.ACCOUNT_TYPES),cmd->{},false);
         var workspace=new GameWorkspace(stage,new Label("Test"),stage::close,notice->{},ToolLayout.GAME,UUID.randomUUID());
         var group=new GroupTools(workspace,field,notice->{});
+        var journal=new JournalTools(workspace);
         var skills=new SkillTools(workspace,field);
         var trade=new TradeTools(workspace);
         var checks=new BookingChecks();
         var workshop=new WorkshopTools(workspace,checks);
         try {
             workspace.start();
+            var label=workspace.leave.getText();
+            workspace.travelling(true);
+            if (!workspace.leave.isDisable() || !workspace.leave.getText().contains("Reise"))
+                throw new AssertionError("leave while travelling");
+            workspace.travelling(false);
+            if (workspace.leave.isDisable() || !label.equals(workspace.leave.getText()))
+                throw new AssertionError("leave after travel");
             workspace.show(new DockableId("group"));
             scene.getRoot().applyCss();
             group(group,scene);
+            workspace.show(new DockableId("journal"));
+            scene.getRoot().applyCss();
+            journal.answer(response(data("factions","","warrants",List.of(),"daily","yes","chapters",List.of())));
+            if (scene.lookup("#journal-daily")==null) throw new AssertionError("missing daily offer");
+            journal.answer(null);
+            if (scene.lookup("#journal-daily")!=null || scene.lookup("#journalOpen").isDisabled())
+                throw new AssertionError("unconfirmed journal");
             workspace.show(new DockableId("skills"));
             scene.getRoot().applyCss();
             skills(skills,scene);
@@ -89,9 +104,19 @@ final class ClientStateCheck {
         seat.fire();
         var address=(TextField)scene.lookup("#groupName");
         if (address.getText().isEmpty()) throw new AssertionError("seat not addressed");
+        var empty=response(data("logging","","messages",List.of(),"following","","pins",List.of(),
+                "symbol","","members",List.of(),"offers",List.of()));
+        group.answer(empty);
+        if (!address.getText().isEmpty()) throw new AssertionError("departed recipient");
+        group.answer(packet);
+        ((Button)scene.lookup("#group-seat1")).fire();
+        var history=group.chat.displayed();
         group.answer(null);
+        group.answer(null);
+        if (!history.equals(group.chat.displayed())) throw new AssertionError("poll failure in chat");
         if (!address.getText().isEmpty()) throw new AssertionError("stale address");
         address.setText("Handeingabe");
+        group.answer(empty);
         group.answer(null);
         if (!address.getText().equals("Handeingabe")) throw new AssertionError("lost manual address");
         if (scene.lookup("#group-seat1")!=null || !following.getText().isEmpty()) throw new AssertionError("stale seat");

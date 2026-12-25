@@ -293,7 +293,8 @@ final class Rewards {
         if (all.equals(previous.stock().pieces())) return;
         var next=new ItemStock(previous.stock().spawns(),all,previous.stock().vacant());
         var order=new Party.Order(hero,"claim-"+UUID.randomUUID(),"manage","claim",-1);
-        ItemActions.apply(c,previous,next,order,now,"Abgeholt",repo.events,repo.limits(next,hero.toString()));
+        var transfer=ItemActions.apply(c,previous,next,order,now,"Abgeholt",repo.events,repo.limits(next,hero.toString()));
+        if (!transfer.applied()) throw new SQLException("Beute nicht übertragen");
     }
 
     /** @param id verified owner

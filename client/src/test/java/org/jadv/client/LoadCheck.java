@@ -187,11 +187,12 @@ public final class LoadCheck {
                             :new Command("move","move"+action,"",17.5+radius*Math.cos(angle),15+radius*.65*Math.sin(angle));
                     if (RPG && (index==6 || index==7))
                         command=new Command("move","move"+action,"",17.5,15);
-                    action++;
                 }
                 long before=System.nanoTime();
+                if (before-start>=seconds*1_000_000_000L) break;
                 var reply=command==null?socket.send("frame"):socket.play(command);
                 view=requireFrame(reply);
+                if (command!=null) action++;
                 if (item!=null) {
                     long end=System.nanoTime();
                     times.add(end-before);

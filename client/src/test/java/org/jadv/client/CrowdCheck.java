@@ -116,6 +116,21 @@ public final class CrowdCheck {
         return items.getFirst();
     }
 
+    /** @param players currently connected test accounts
+     * @return all expected names at the shared start */
+    private static java.util.Set<String> roster(List<Player> players) {
+        var names=new java.util.HashSet<>(List.of(Game.ACCOUNT_DRAGON,Game.SMITH,Game.FARMER));
+        players.forEach(p->names.add(p.name()));
+        return names;
+    }
+
+    /** @param actors decoded visible actors
+     * @param expected unique names of players and residents */
+    private static void verifyRoster(List<org.jadv.protocol.Actor> actors,java.util.Set<String> expected) {
+        if (actors.size()!=expected.size() || !actors.stream().map(org.jadv.protocol.Actor::name)
+                .collect(java.util.stream.Collectors.toSet()).equals(expected)) throw new AssertionError("unexpected roster");
+    }
+
     /**
      * @param args isolated loopback address from the test script
      * @throws Exception if a crowd, desktop or refill check fails
@@ -149,9 +164,11 @@ public final class CrowdCheck {
             for (int count : List.of(10,50,100)) {
                 while (entered<count) players.get(entered++).enter();
                 var group=players.subList(0,count);
+                var names=roster(group);
                 for (var player : group) {
                     var all=player.view().actors();
-                    if (all.size()!=count+3 || all.stream().anyMatch(a -> !a.name().equals(Game.ACCOUNT_DRAGON) && !a.name().equals(Game.SMITH) && !a.name().equals(Game.FARMER)
+                    verifyRoster(all,names);
+                    if (all.stream().anyMatch(a -> !a.name().equals(Game.ACCOUNT_DRAGON) && !a.name().equals(Game.SMITH) && !a.name().equals(Game.FARMER)
                             && (a.x()!=17.5 || a.y()!=15))) throw new AssertionError("start position");
                 }
                 wave(group,true);
@@ -165,7 +182,9 @@ public final class CrowdCheck {
             Files.createFile(sync.resolve("crowd.ready"));
             await(sync,"Robin.picked");
             await(sync,"Mira.picked");
-            if (observer.view().actors().size()!=103) throw new AssertionError("missing desktops");
+            var joined=roster(players.subList(0,98));
+            joined.addAll(List.of("Falk2","Luna1"));
+            verifyRoster(observer.view().actors(),joined);
             for (int i=1;i<98;i++) players.get(i).connection().send("logout");
             observer.connection().send("leave");
             Files.createFile(sync.resolve("crowd.left"));

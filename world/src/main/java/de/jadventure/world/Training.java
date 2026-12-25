@@ -87,11 +87,12 @@ final class Training {
             active.remove("Raserei");
             active.remove("Kampfrausch");
             warrior.clear();
-            paladin.bridge=null;
             paladin.marked=null;
-            active.remove("Schutzgelöbnis");
         }
         if (level<15 || !this.path.equals(path) || !this.job.equals(job)) {
+            paladin.bridge=null;
+            active.remove("Lichtbrücke");
+            active.remove("Schutzgelöbnis");
             rogue.marked=null;
             active.remove("Waldläufermarke");
         }

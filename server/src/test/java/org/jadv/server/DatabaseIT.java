@@ -68,7 +68,21 @@ final class DatabaseIT {
         } finally {
             database.release();
         }
-        var reopened=new Database(settings);
+        var process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                "-cp",System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")),
+                DatabaseIT.class.getName(),settings.get("JADV_DB_PATH")).inheritIO().start();
+        try {
+            assertTrue(process.waitFor(15,TimeUnit.SECONDS));
+            assertEquals(0,process.exitValue());
+        } finally {
+            if (process.isAlive()) assertTrue(process.destroyForcibly().waitFor(5,TimeUnit.SECONDS));
+        }
+    }
+
+    /** @param args isolated database path to reopen from a different JVM
+     * @throws Exception if the retained connection or data did not survive the expected boundary */
+    public static void main(String[] args) throws Exception {
+        var reopened=new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",args[0]));
         reopened.transaction(connection -> {
             try (var sql=connection.createStatement(); var rows=sql.executeQuery("SELECT SUM(n) FROM sample")) {
                 assertTrue(rows.next());
@@ -138,7 +152,7 @@ final class DatabaseIT {
                     catch (java.io.IOException closed) { return; }
                 }
             });
-            runServer(postgresSettings(socket.getLocalPort(), "unused-secret"),false,false);
+            runServer(postgresSettings(socket.getLocalPort(), "unused-secret"),false,null);
             socket.close();
             reject.join(2000);
             assertFalse(reject.isAlive());
@@ -184,7 +198,7 @@ final class DatabaseIT {
         var proposed=original.take(original.pieces().values().iterator().next(),missing.toString(),1L);
         assertThrows(IllegalStateException.class, () -> repo.commit(proposed,missing,"forced-rollback"));
         assertEquals(original,repo.load());
-        runServer(settings,true,false);
+        var saved=runServer(settings,true,null);
         var committed=repo.load();
         long due=committed.vacant().get("meadow-sword");
         assertTrue(due>0);
@@ -215,7 +229,7 @@ final class DatabaseIT {
             return null;
         }));
         assertEquals("23505", error.getSQLState());
-        runServer(settings,true,true);
+        runServer(settings,true,saved);
         assertEquals(committed,repo.load());
         interventions(database);
         deletion(database);
@@ -317,7 +331,7 @@ final class DatabaseIT {
             }
             return null;
         });
-        runServer(settings,false,false);
+        runServer(settings,false,null);
     }
 
     /**
@@ -404,7 +418,8 @@ final class DatabaseIT {
     private static void heroes(Database db) throws Exception {
         var accounts = new Accounts(db);
         var owner = accounts.create("creator","test-creator-pass",false,false,false).id();
-        var other = accounts.create("visitor","test-visitor-pass",false,false,false).id();
+        accounts.create("visitor","test-visitor-pass",false,false,false);
+        var other = accounts.create("rival","test-rival-pass",false,false,false).id();
         db.transaction(connection -> {
             try (var sql = connection.createStatement()) {
                 sql.execute("DROP TABLE game_world.surface");
@@ -654,11 +669,20 @@ final class DatabaseIT {
     }
 
     /**
+     * @param asta original administrator character
+     * @param anni original visitor character
+     */
+    private record Characters(java.util.UUID asta,java.util.UUID anni) {}
+
+    /**
      * Proves sequence, takeover and single-use resume on packaged endpoints.
      * @param address private test server
+     * @param saved expected characters after restart or null on the initial launch
+     * @return identities for the next launch
      * @throws Exception on protocol failure
      */
-    private static void protocol(java.net.URI address) throws Exception {
+    private static Characters protocol(java.net.URI address,Characters saved) throws Exception {
+        java.util.UUID visitor;
         String token;
         java.util.UUID selected;
         try (var first = new AccountConnection(address); var second = new AccountConnection(address)) {
@@ -669,10 +693,15 @@ final class DatabaseIT {
             assertEquals("account",login.operation());
             assertEquals("",login.password());
             var mine = first.send("roster").roster();
-            if (mine.heroes().isEmpty()) mine = first.send("create",Roster.command("Asta","human",null).choose("paladin")).roster();
+            if (saved==null) {
+                assertTrue(mine.heroes().isEmpty());
+                mine=first.send("create",Roster.command("Asta","human",null).choose("paladin")).roster();
+            }
             assertEquals(1,mine.heroes().size());
             assertEquals("human",mine.races().getFirst().id());
             selected = mine.heroes().getFirst().id();
+            assertEquals("Asta",mine.heroes().getFirst().name());
+            if (saved!=null) assertEquals(saved.asta(),selected);
             assertEquals(selected,first.send("select",Roster.command("","",selected).choose("paladin")).roster().selected());
             assertEquals("error",first.send("select",Roster.command("","",java.util.UUID.randomUUID()).choose("paladin")).operation());
             assertEquals("error",first.send("rename",Roster.command("Fremd","",selected)).operation());
@@ -717,8 +746,15 @@ final class DatabaseIT {
                 assertNull(foreign.roster().selected());
                 assertFalse(foreign.roster().heroes().contains(mine.heroes().getFirst()));
                 var other = foreign.roster();
-                if (other.heroes().isEmpty()) other = stranger.send("create",Roster.command("Anni","human",null).choose("paladin")).roster();
-                stranger.send("enter",Roster.command("","",other.heroes().getFirst().id()).choose("paladin"));
+                if (saved==null) {
+                    assertTrue(other.heroes().isEmpty());
+                    other=stranger.send("create",Roster.command("Anni","human",null).choose("paladin")).roster();
+                }
+                assertEquals(1,other.heroes().size());
+                visitor=other.heroes().getFirst().id();
+                assertEquals("Anni",other.heroes().getFirst().name());
+                if (saved!=null) assertEquals(saved.anni(),visitor);
+                stranger.send("enter",Roster.command("","",visitor).choose("paladin"));
                 var initial=stranger.send("frame").play();
                 assertEquals(0,initial.base());
                 assertEquals(1,initial.sequence());
@@ -788,16 +824,19 @@ final class DatabaseIT {
             assertEquals("signedOut",next.send("logout").operation());
             assertEquals("expired",next.send("resume","","","",token).operation());
         }
+        return new Characters(selected,visitor);
     }
 
     /**
      * Starts the real package and verifies that the old JSON file was never consumed or changed.
      * @param settings deployment variables
      * @param success expected startup result
-     * @param restart whether the original sword is already owned
+     * @param saved identities from the initial launch or null
+     * @return verified identities or null when startup must fail
      * @throws Exception on process or filesystem failure
      */
-    private void runServer(Map<String,String> settings,boolean success,boolean restart) throws Exception {
+    private Characters runServer(Map<String,String> settings,boolean success,Characters saved) throws Exception {
+        Characters verified=null;
         Path save = directory.resolve("drachenwiese.json");
         if (Files.notExists(save)) {
             try (var meadow = new Zone(directory, 1937)) {
@@ -829,9 +868,9 @@ final class DatabaseIT {
                 var endpoint = java.util.regex.Pattern.compile("Listening on: http://127[.]0[.]0[.]1:([0-9]+)").matcher(output);
                 assertTrue(endpoint.find());
                 var address=java.net.URI.create("ws://127.0.0.1:"+endpoint.group(1));
-                protocol(address);
+                verified=protocol(address,saved);
                 SlowProbe.exercise(address);
-                inventory(address,restart);
+                inventory(address,saved!=null);
             } else {
                 assertNotEquals(0, process.exitValue());
                 assertTrue(output.contains("Datenbankstart fehlgeschlagen"));
@@ -842,6 +881,7 @@ final class DatabaseIT {
                 assertTrue(process.destroyForcibly().waitFor(5,TimeUnit.SECONDS),"Server shutdown");
         }
         assertArrayEquals(before, Files.readAllBytes(save));
+        return verified;
     }
     /** @throws Exception on lost binding, upgrade or return position */
     @Test @Tag("JADV-41") @Tag("JADV-54")

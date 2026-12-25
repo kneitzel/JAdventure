@@ -264,8 +264,13 @@ public final class Abilities {
     /** @param key resource
      * @return free balance for optional spending */
     public int available(String key) {
-        int locked=key.equals("Mana")?bound.values().stream().mapToInt(Integer::intValue).sum():0;
-        return Math.max(0,amount(key)-locked-(cast==null?0:cast.grant.costs.getOrDefault(key,0)));
+        return (int)Math.max(0,balance(key)-(cast==null?0:cast.grant.costs.getOrDefault(key,0)));
+    }
+
+    /** @param key pool name
+     * @return signed balance after bindings and before cast costs */
+    private long balance(String key) {
+        return amount(key)-(key.equals("Mana")?bound.values().stream().mapToLong(Integer::longValue).sum():0L);
     }
 
     /** @param effect unique ongoing effect
@@ -324,7 +329,7 @@ public final class Abilities {
      * @return sufficient resources after compulsory life reserve */
     private boolean funded(Grant grant) {
         return grant.costs.entrySet().stream().allMatch(e->pools.containsKey(e.getKey())
-                && amount(e.getKey())-(e.getKey().equals("Mana")?bound.values().stream().mapToInt(Integer::intValue).sum():0)
+                && balance(e.getKey())
                 -e.getValue()>=(e.getKey().equals("Leben") && !grant.sacrifice?1000:0));
     }
 

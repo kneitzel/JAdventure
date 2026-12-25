@@ -48,7 +48,9 @@ final class TextureCacheTest {
         assertArrayEquals(png,new TextureCache(temp).load(digest,server));
         assertEquals(2,counter.get());
         assertThrows(IOException.class,()->new TextureCache(temp).load("../wrong",server));
-        assertThrows(IOException.class,()->new TextureCache(temp).load("0".repeat(64),server));
+        assertThrows(IllegalArgumentException.class,()->new TextureCache(temp).load("0".repeat(64),server));
+        assertEquals(0,Materials.optionalImage(()->new TextureCache(temp).load("0".repeat(64),server)).length);
+        assertThrows(IOException.class,()->Materials.optionalImage(()->{ throw new IOException(); }));
         assertFalse(Files.exists(temp.resolve("0".repeat(64)+".png")));
     }
 

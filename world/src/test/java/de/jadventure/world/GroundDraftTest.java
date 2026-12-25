@@ -40,13 +40,15 @@ final class GroundDraftTest {
         var draft=new GroundDraft(target,0);
         draft.paint(rectangle(target,0,0,16,16,'w'));
         assertThrows(IllegalArgumentException.class,()->draft.paint(rectangle(target,16,0,1,1,'g')));
+        var original=java.util.List.copyOf(draft.cells());
         draft.history(false);
         assertThrows(IllegalArgumentException.class,()->draft.paint(java.util.List.of(new Cell(4096,0,'g'))));
         assertThrows(IllegalArgumentException.class,()->rectangle(target,4095,0,2,1,'g'));
         assertThrows(IllegalArgumentException.class,()->rectangle(target,0,0,1,1,'?'));
         assertThrows(IllegalArgumentException.class,()->rectangle(target,0,0,Integer.MAX_VALUE,4,'g'));
         draft.history(true);
-        assertEquals(256,draft.cells().size());
+        assertEquals(256,original.size());
+        assertEquals(original,draft.cells());
     }
 
     /** Later instances start from templates while existing ones retain their original fields. */

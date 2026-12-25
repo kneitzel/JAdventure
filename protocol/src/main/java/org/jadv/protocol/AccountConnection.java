@@ -202,6 +202,7 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
             var recovery=AccountPacket.command(++sequence,"frame","","","","")
                     .withPlay(Play.request(null,0).looking(camera).inventory(null,query,null));
             var original=reply.play().result();
+            var feedback=reply.play().frame();
             reply=checked(recovery);
             validateReceipt(recovery,reply);
             if (!reply.operation().equals("frame") || reply.play()==null) throw new IOException("Spielstand fehlt.");
@@ -210,9 +211,23 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
             if (reply.play().base()!=0 || (complete=updates.apply(reply.play()))==null) {
                 throw new IOException("Spielstand nicht synchron.");
             }
+            complete=feedback(complete,feedback,request.play()==null?null:request.play().intention());
         }
         inventoryRevision = reply.play().inventoryRevision();
         return reply.withPlay(reply.play().merged(complete));
+    }
+
+    /** @param fresh accepted replacement baseline
+     * @param prior feedback from a discarded delta
+     * @param intent command that caused the delta or null for a poll
+     * @return current projection with the correlated response for the caller only */
+    static Frame feedback(Frame fresh,Frame prior,Command intent) {
+        if (intent==null || prior==null || !intent.requestId().equals(prior.replyId())
+                || prior.replyId().isEmpty() || prior.replyId().equals(fresh.replyId())
+                && (prior.notice().isEmpty() || prior.notice().equals(fresh.notice())))
+            return fresh;
+        return new Frame(fresh.revision(),fresh.actors(),fresh.ground(),fresh.types(),fresh.inventory(),fresh.gait(),
+                prior.notice(),prior.replyId());
     }
 
     /** Keep a confirmed booking independent of a lost view baseline.

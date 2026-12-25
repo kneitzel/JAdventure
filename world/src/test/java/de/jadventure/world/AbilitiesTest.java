@@ -18,6 +18,19 @@ final class AbilitiesTest {
     /** Stable request. */
     private final UUID request=UUID.randomUUID();
 
+    /** A drain below the bound amount must not fund a large multi-pool cost. */
+    @Test void drainedBindings() {
+        book.bind("ward",100000);
+        book.adjust("Mana",-120000,0);
+        var grant=new Grant("learned","Blitz",1,false,Map.of("Mana",Integer.MAX_VALUE,"Ausdauer",1),"storm",0,false);
+        book.learn(grant);
+        int stamina=book.amount("Ausdauer");
+        assertThrows(IllegalArgumentException.class,()->book.prepare(request,grant.key(),0,1));
+        assertNull(book.pending());
+        assertEquals(0,book.available("Mana"));
+        assertEquals(stamina,book.available("Ausdauer"));
+    }
+
     /** Removing an independent source cancels its pending reservation and keeps permanent ranks. */
     @Test void sources() {
         var base=new Grant("learned","Feuerball",2,false,Map.of("Mana",18000),"fire",5000,false);

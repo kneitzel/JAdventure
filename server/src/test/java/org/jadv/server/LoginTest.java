@@ -83,8 +83,11 @@ final class LoginTest {
                     results.add(workers.submit(()->sessions.login("player","user-test-password",web)));
                 }
                 assertTrue(arrived.await(5,TimeUnit.SECONDS));
-                workers.submit(()->{ sessions.update(); return null; }).get(2,TimeUnit.SECONDS);
+                for (int i=0;i<2;i++)
+                    workers.submit(()->{ sessions.update(); return null; }).get(2,TimeUnit.SECONDS);
+                assertTrue(results.stream().noneMatch(Future::isDone));
                 var report=sessions.report(admin);
+                assertTrue(report.contains("Schritte 2 >50ms"));
                 assertTrue(report.contains("Pool 0 frei"));
                 assertTrue(report.contains("Anmeldungen 4 Maximum 4"));
                 assertEquals(4,visits.get());

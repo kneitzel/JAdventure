@@ -202,6 +202,7 @@ public final class Party {
      * @param reference decimal actor reference from this viewer’s projection
      * @return private view without participant keys, raw formulas or positions */
     public Battle battle(UUID id,String reference) {
+        reconcileRevival();
         var w=walkers.get(id);
         var book=w.book;
         var action=switch (w.actions.phase()) {
@@ -214,7 +215,7 @@ public final class Party {
         long phase=Math.max(w.actions.remaining(ticks),Math.max(0,w.gestureUntil-ticks));
         String status=(!w.alive()?"Gefallen":w.power<10000?"Schwäche · 80 %":retained(id)?"Im Kampf":"Friedlich")+" · "+action+" "+phase*50+" ms · Waffe "+
                 w.actions.interval(ticks)*50+" ms\nLeben "+book.amount("Leben")/1000+" / "+book.maximum("Leben")/1000+
-                " · "+book.primary()+" "+book.available(book.primary())/1000+" · Ausdauer "+stamina(id)/1000+
+                " · "+book.primary()+" "+book.available(book.primary())/1000+" · Ausdauer "+book.available("Ausdauer")/1000+
                 (book.pending()==null?"":"\nVorbereitung · "+book.pending().grant().name());
         String detail="";
         var selected=w.selection(reference);
@@ -1357,6 +1358,8 @@ public final class Party {
             alerted.remove(patrol);
         }
         if (smith!=null && alerted.contains(smith) && smith.alive() && !smith.threat.busy()) {
+            smith.actions.cancel();
+            smith.path.clear();
             clearHostile(smith);
             attempts.remove(smith);
             smith.animate("idle",ticks,false);
@@ -2277,7 +2280,7 @@ public final class Party {
                 members.put(w.hero,w.position);
                 w.knowledge.observe(geometry,w.position,w.eyes.sight);
             }
-            case "Barriere" -> w.wards.add(new Settlement.Ward(w,1,ticks+160,Set.of(),30+state.stats.get(3)));
+            case "Barriere" -> protect(w,w,1,30+state.stats.get(3),160);
             case "Flammenfeld" -> flames.add(new Flame(w,null,mage.ground,mage.power(name,rolls),ticks+20,6,mage.extra));
             case "Frostkreis" -> sweep(w,null,5,180,mage.extra,5).forEach(n->n.training.begin(name,ticks,60));
             case "Verwandlung" -> {

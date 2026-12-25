@@ -93,7 +93,10 @@ final class JournalTools {
     void answer(AccountPacket packet) {
         waiting.set(false);
         if (packet==null || packet.special()==null) {
-            status.setText("Nicht bestätigt. Standort, Auftrag und Guthaben prüfen.");
+            chapters.getChildren().clear();
+            relations.getChildren().clear();
+            pinned.getChildren().clear();
+            status.setText("Nicht bestätigt. Aktualisieren und Standort, Auftrag und Guthaben prüfen.");
             return;
         }
         var body=packet.special();

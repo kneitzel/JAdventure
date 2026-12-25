@@ -483,6 +483,9 @@ final class SessionsTest {
             if (tries.incrementAndGet()<4) throw new IllegalStateException(new java.sql.SQLException());
         });
         assertThrows(IllegalStateException.class,()->s.reset(admin,id));
+        assertThrows(SecurityException.class,()->s.current(token,false));
+        assertThrows(SecurityException.class,()->s.current(web,true));
+        assertEquals(1,tries.get());
         s.update();
         assertEquals(2,tries.get());
         time=999;

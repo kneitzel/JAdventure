@@ -49,6 +49,7 @@ final class KnowledgeTest {
         fresh.observe(terrain,bank,sight);
         assertEquals('~',fresh.known(64,15));
         assertTrue(fresh.current(64,15));
+        assertFalse(fresh.current(64,Integer.MAX_VALUE));
         assertFalse(fresh.window(0,0).remembered(index));
         assertEquals('=',knowledge.known(64,15));
     }

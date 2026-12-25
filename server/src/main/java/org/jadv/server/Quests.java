@@ -248,9 +248,16 @@ final class Quests {
             lock.setObject(1,hero);
             try (var row=lock.executeQuery()) { if (!row.next()) throw new IllegalArgumentException("Figur"); }
         }
-        for (var run:history(c,hero)) if (run.id.equals(request)) {
-            if (!run.definition.id.equals(key)) throw new IllegalArgumentException("Auftrag geändert");
-            return run;
+        try (var replay=c.prepareStatement("SELECT content FROM game_world.quest WHERE id=? AND hero_id=?")) {
+            replay.setObject(1,request);
+            replay.setObject(2,hero);
+            try (var row=replay.executeQuery()) {
+                if (row.next()) {
+                    var existing=CatalogStore.decode(row.getString(1),Run.class);
+                    if (!existing.definition.id.equals(key)) throw new IllegalArgumentException("Auftrag geändert");
+                    return existing;
+                }
+            }
         }
         var def=find(c,key,0);
         if (allowed!=Conditions.Status.PASSED || def==null || open(c,hero,key)!=null

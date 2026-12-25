@@ -514,7 +514,7 @@ final class Sessions {
             if (java.util.Set.of("move","take","stop").contains(request.play().intention().op())) tactics.cancel(binding.selected);
             party.command(binding.selected, request.play().intention(), revision == null ? -1 : revision);
         }
-        var view=tactics.view(binding.selected);
+        var view=paused()?tactics.observation(binding.selected,party.view(binding.selected)):tactics.view(binding.selected);
         if (failedSince >= 0) {
             view = new org.jadv.protocol.Frame(view.revision(), view.actors(), view.ground(), view.types(),
                     view.inventory(), view.gait(), paused() ? "Simulation pausiert." : "Speicherung unterbrochen.",
@@ -889,6 +889,7 @@ final class Sessions {
         var binding = bindings.get(token);
         if (binding == null || binding.web || binding.until != Long.MAX_VALUE) return;
         binding.deleting=null;
+        binding.menu=null;
         binding.disable();
         binding.until = clock.millis()+30_000;
         if (binding.playing) groups.lost(binding.selected);
@@ -964,6 +965,7 @@ final class Sessions {
      * @return current account including mandatory change status
      */
     synchronized Accounts.User current(String token, boolean web) {
+        if (!bindings.containsKey(token)) throw expired();
         expire();
         var binding = bindings.get(token);
         if (binding == null || binding.web != web || (!web && binding.until != Long.MAX_VALUE)) throw expired();

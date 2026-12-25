@@ -13,7 +13,10 @@ class Operator:
         self.base = 'http://127.0.0.1:' + str(port)
         self.browser = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.csrf = None
         self.request('/')
+        if not self.csrf:
+            raise RuntimeError('Missing CSRF field on the login page')
         self.request('/login', login=name, password=password)
 
     def request(self, path, **fields):

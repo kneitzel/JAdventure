@@ -24,6 +24,11 @@ final class PlayScreen implements AutoCloseable {
 
     /** @return mode switch of this game */
     javafx.scene.control.MenuItem wizard() { return workspace.wizard; }
+
+    /** @param active whether a journey already owns the next transition */
+    void travelling(boolean active) {
+        workspace.travelling(active);
+    }
     /** Request a portal at the active character location. */
     Runnable journey=()->{};
     /** Group membership and coordination. */

@@ -57,6 +57,14 @@ final class GameWorkspace implements AutoCloseable {
     private final ToolLayout chosen;
     /** Entry point for the additional window, restricted to live account games. */
     final MenuItem wizard=new MenuItem("Magiermodus");
+    /** Exit action, unavailable during a level transition. */
+    final MenuItem leave=new MenuItem();
+
+    /** @param active whether a journey blocks leaving the game */
+    void travelling(boolean active) {
+        leave.setDisable(active);
+        leave.setText(active?"Reise läuft – Verlassen danach möglich":"Spiel verlassen");
+    }
 
     /**
      * @param stage owner of the docking manager
@@ -96,7 +104,7 @@ final class GameWorkspace implements AutoCloseable {
         layout.setRight(right);
         layout.setLeft(edge("left"));
         layout.setBottom(edge("bottom"));
-        var leave = new MenuItem(chosen==ToolLayout.GAME?"Spiel verlassen":"Magiermodus beenden");
+        leave.setText(chosen==ToolLayout.GAME?"Spiel verlassen":"Magiermodus beenden");
         leave.setId("leave");
         leave.setOnAction(event -> exit.run());
         var menu = new MenuBar(new Menu("Spiel",null,leave),view);

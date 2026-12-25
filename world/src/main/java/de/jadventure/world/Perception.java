@@ -141,7 +141,7 @@ final class Perception {
         if (seenItem==null) return false;
         String key=item!=null && seenItem.detail==IDENTITY?item.id():"view-"+seenItem.alias+"-"+seenItem.detail;
         ground.put(key,point);
-        types.put(key,item==null?"light":seenItem.detail==OUTLINE?"outline":item.typeId());
+        types.put(key,seenItem.detail==OUTLINE?"outline":item==null?"light":item.typeId());
         return true;
     }
 }

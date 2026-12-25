@@ -23,6 +23,8 @@ final class GroupTools {
     private final TextField name=new TextField();
     /** Only roster-derived text expires on loss of the current member list. */
     private boolean fromSeat;
+    /** A periodic refresh must not replace messages in the chat history. */
+    private boolean background;
     /** Visible status. */
     private final Label status=new Label();
     /** One row per stable seat. */
@@ -128,7 +130,8 @@ final class GroupTools {
     private void poll() {
         if (channel==null || waiting) return;
         waiting=true;
-        channel.accept(queue.isEmpty()?data("action","read"):queue.remove());
+        background=queue.isEmpty();
+        channel.accept(background?data("action","read"):queue.remove());
     }
 
     /** Format only the values in the latest member projection.
@@ -160,8 +163,10 @@ final class GroupTools {
             seatButtons.clear();
             if (fromSeat) name.clear();
             tracking.setText("");
-            toast.accept(status.getText());
-            chat.append(status.getText());
+            if (!background) {
+                toast.accept(status.getText());
+                chat.append(status.getText());
+            }
             field.signal(null,"","");
             return;
         }
@@ -173,11 +178,13 @@ final class GroupTools {
         var pin=pins.isEmpty()?null:pins.getFirst();
         field.signal(pin==null?null:new Point(number(pin,"x"),number(pin,"y")),
                 pin==null?"":text(pin,"name")+" · "+text(pin,"label"),text(body,"symbol"));
+        boolean addressed=false;
         var occupied=new java.util.HashSet<Integer>();
         for (var member:rows(body,"members")) {
             int number=index(member,"seat");
             occupied.add(number);
             String who=text(member,"name");
+            if (who.equals(name.getText())) addressed=true;
             var location=member.containsFields("x")?String.format(" · %.1f / %.1f",number(member,"x"),number(member,"y")):"";
             var seat=seatButtons.computeIfAbsent(number,n->{
                 var control=button("seat"+n,"",()->{});
@@ -189,6 +196,7 @@ final class GroupTools {
                     +"\n"+text(member,"state")+location+details(member));
             seat.setOnAction(e->{ name.setText(who); fromSeat=true; field.selectMember(who); });
         }
+        if (fromSeat && !addressed) name.clear();
         seatButtons.entrySet().removeIf(e->!occupied.contains(e.getKey()) && seats.getChildren().remove(e.getValue()));
         var received=new java.util.HashSet<String>();
         for (var offer:rows(body,"offers")) {

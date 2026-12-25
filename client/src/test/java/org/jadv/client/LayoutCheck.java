@@ -93,17 +93,28 @@ public final class LayoutCheck extends Application {
                 || manager.findDockable(character).isEmpty() || manager.findDockable(events).isPresent())) {
             throw new AssertionError("default visibility");
         }
-        var expected=manager.snapshot().windows();
+        var expected=manager.snapshot();
         workspace.close();
         var saved = ToolLayout.GAME.read();
         if (saved==null || Files.exists(ToolLayout.WIZARD.file())) throw new AssertionError("layout storage");
-        if (mode.equals("reset") && !saved.windows().equals(expected))
-            throw new AssertionError("default windows not persisted");
+        if (mode.equals("reset") && !saved.equals(expected))
+            throw new AssertionError("default layout not persisted");
         if (mode.equals("save")) {
             var windows = saved.windows().stream().map(window -> window.main() ? window :
                     new LayoutSnapshot.Window(window.id(),false,new Rectangle2D(90000,90000,440,280),window.roots())).toList();
             ToolLayout.GAME.save(new LayoutSnapshot(saved.version(),windows,saved.activeDockableId(),
                     saved.returnPositions(),saved.initialIntents()));
+        }
+        if (mode.equals("corrupt")) {
+            var unbound=new LayoutSnapshot(saved.version(),List.of(),saved.activeDockableId(),
+                    saved.returnPositions(),saved.initialIntents());
+            ToolLayout.GAME.save(unbound);
+            try {
+                ToolLayout.GAME.read();
+                throw new AssertionError("missing main window accepted");
+            } catch (java.io.IOException expectedFailure) {
+                ToolLayout.GAME.save(saved);
+            }
         }
         int displays=Screen.getScreens().size();
         var settle=new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));

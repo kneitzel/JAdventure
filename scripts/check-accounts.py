@@ -166,11 +166,13 @@ def session_checks():
                             return
                         with listener.accept()[0] as incoming, socket.create_connection(('127.0.0.1', int(port)), timeout=1) as target:
                             incoming.settimeout(1)
-                            while not stop.is_set() and (attempt or not disconnect.is_set()):
+                            connected = True
+                            while connected and not stop.is_set() and (attempt or not disconnect.is_set()):
                                 for peer in select.select([incoming, target], [], [], .05)[0]:
                                     data = peer.recv(8192)
                                     if not data:
-                                        return
+                                        connected = False
+                                        break
                                     (incoming if peer is target else target).sendall(data)
                         ready.set()
                 except OSError as error:

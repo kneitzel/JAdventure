@@ -21,18 +21,26 @@ final class StoryTest {
     /** @param settings authoritatively isolated test profile
      * @throws Exception on persistence failure */
     private void run(Map<String,String> settings) throws Exception {
+        QuestProbe pair;
+        var initial=new Database(settings);
+        try {
+            initial.initialize();
+            pair=QuestProbe.write(initial);
+        } finally {
+            initial.release();
+        }
+        Objectives.Event deed;
+        var second=new Database(settings);
+        try {
+            second.initialize();
+            pair.read(second);
+            TalkProbe.run(second,pair);
+            deed=ObjectiveProbe.write(second,pair);
+        } finally {
+            second.release();
+        }
         var db=new Database(settings);
         try {
-            db.initialize();
-            var pair=QuestProbe.write(db);
-            db.release();
-            db=new Database(settings);
-            db.initialize();
-            pair.read(db);
-            TalkProbe.run(db,pair);
-            var deed=ObjectiveProbe.write(db,pair);
-            db.release();
-            db=new Database(settings);
             db.initialize();
             ObjectiveProbe.read(db,pair,deed);
             DeliveryProbe.run(db,pair);

@@ -127,6 +127,35 @@ final class UpdatesTest {
         assertEquals(sample(9,false),receiver.apply(old));
     }
 
+    /** Original callers cannot change the baseline through the equipment set. */
+    @Test void isolatedEquipment() {
+        var worn=new java.util.HashSet<>(Set.of("sword"));
+        var actor=new Actor("Arno",1,1,0,"idle",0,worn,null);
+        worn.clear();
+        assertEquals(Set.of("sword"),actor.equipped());
+        assertThrows(UnsupportedOperationException.class,()->actor.equipped().clear());
+    }
+
+    /** Keep command feedback out of the replacement baseline. */
+    @Test void correlatedFeedback() {
+        var fresh=sample(6,true);
+        var prior=new Frame(5,List.of(),Map.of(),Map.of(),Set.of(),"run","blockiert","go");
+        var intent=new Command("move","go","",2,3);
+        var result=AccountConnection.feedback(fresh,prior,intent);
+        assertEquals("go",result.replyId());
+        assertEquals("blockiert",result.notice());
+        assertEquals(fresh.actors(),result.actors());
+        assertEquals(fresh.revision(),result.revision());
+        assertEquals("",fresh.replyId());
+        assertSame(fresh,AccountConnection.feedback(fresh,prior,null));
+        assertSame(fresh,AccountConnection.feedback(fresh,prior,new Command("move","other","",1,1)));
+        assertSame(result,AccountConnection.feedback(result,prior,intent));
+        var paused=new Frame(6,List.of(),Map.of(),Map.of(),Set.of(),"run","Speicherung unterbrochen.","go");
+        assertEquals("blockiert",AccountConnection.feedback(paused,prior,intent).notice());
+        var silent=new Frame(5,List.of(),Map.of(),Map.of(),Set.of(),"run","","go");
+        assertSame(paused,AccountConnection.feedback(paused,silent,intent));
+    }
+
     /** Validate correlation for both direct and requested receipts.
      * @throws IOException if a matching direct or historical result is rejected */
     @Test @Tag("JADV-73")

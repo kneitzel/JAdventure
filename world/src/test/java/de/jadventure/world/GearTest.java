@@ -139,6 +139,9 @@ final class GearTest {
         var bag=new HashMap<>(next.pieces());
         bag.put(a,bag.get(a).placed(false,pack));
         var before=new ItemStock(Map.of(),bag,Map.of());
+        var merged=Packing.merge(before,"owner",a,b,28);
+        assertFalse(merged.pieces().containsKey(a));
+        assertEquals(38,merged.pieces().get(b).units());
         assertThrows(IllegalArgumentException.class,()->Packing.merge(before,"owner",a,b,28,new Packing.Limits(40,0)));
     }
 

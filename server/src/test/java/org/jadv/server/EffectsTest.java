@@ -209,13 +209,15 @@ final class EffectsTest {
         assertFalse(party.canSpeak(id));
     }
 
-    /** The inclusive last strong pulse suppresses only the first weaker pulse. */
-    @Test void overlap() {
+    /** The inclusive last strong pulse suppresses only the first weaker pulse.
+     * @throws java.sql.SQLException on snapshot failure */
+    @Test void overlap() throws java.sql.SQLException {
         for (int n:new int[]{1,3}) effects.apply(new Rule("renew"+n,1,"renew","heal",Basis.PLAY,
                 n*1000,1000,10-n,Repeat.STRONGEST,Scope.GLOBAL,1,false,true,false),a,n==1?a:b);
         assertEquals(9+7+7,points(effects.advance(3000,3000,true,true)));
         effects.apply(heal(Basis.REAL),a,a);
         var restored=Effects.restore(effects.snapshot(),7000);
+        restored=restore(CatalogStore.decode(CatalogStore.encode(restored.snapshot()),Snapshot.class),7000);
         assertEquals(1,restored.advance(7000,0,false,false).stream().filter(Ended.class::isInstance).count());
         assertTrue(restored.empty());
     }
@@ -267,11 +269,22 @@ final class EffectsTest {
         assertTrue(effects.empty());
     }
 
+    /** Reject an overflowing step before any of the three clocks advances. */
+    @Test void clockOverflow() {
+        for (boolean play:List.of(false,true)) {
+            var state=restore(new Snapshot(a,0,play?Long.MAX_VALUE:0,play?0:Long.MAX_VALUE,
+                    List.of(),List.of(),List.of(),null),1);
+            var prior=state.snapshot();
+            assertThrows(ArithmeticException.class,()->state.advance(2,1,true,true));
+            assertEquals(prior,state.snapshot());
+        }
+    }
+
     /** Negative clocks are rejected before updating timers. */
     @Test void negativeClocks() {
         assertThrows(IllegalArgumentException.class,()->new Effects(a,-1));
         assertThrows(IllegalArgumentException.class,()->effects.advance(-1,1,true,true));
-        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of(),List.of()),1));
+        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of(),List.of(),null),1));
     }
 
     /** One full cohort awaiting pulses leaves all live slots available. */

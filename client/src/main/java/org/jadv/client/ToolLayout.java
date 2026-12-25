@@ -57,7 +57,9 @@ enum ToolLayout {
         var state = JSON.readValue(path.toFile(),LayoutSnapshot.class);
         if (state==null || state.version()!=LayoutSnapshot.CURRENT_VERSION || state.windows().size()>6)
             throw new IOException("Unbekanntes Layout.");
-        var main = state.windows().stream().filter(LayoutSnapshot.Window::main).findFirst().orElseThrow();
+        var primary=state.windows().stream().filter(LayoutSnapshot.Window::main).toList();
+        if (primary.size()!=1) throw new IOException("Genau ein Hauptfenster erforderlich.");
+        var main=primary.getFirst();
         var roots = main.roots().stream().map(LayoutSnapshot.Root::placement).toList();
         if (roots.size()!=4 || !roots.containsAll(List.of(LayoutSnapshot.Placement.CENTER,LayoutSnapshot.Placement.RIGHT,
                 LayoutSnapshot.Placement.LEFT,LayoutSnapshot.Placement.BOTTOM))) throw new IOException("Layout unvollständig.");

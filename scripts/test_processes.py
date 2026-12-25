@@ -33,6 +33,12 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
                         child.wait(timeout=forced)
             except (OSError, subprocess.TimeoutExpired) as failure:
                 errors.append(failure)
+            except (KeyboardInterrupt, SystemExit) as failure:
+                _uncertain.set(True)
+                if interrupted is None:
+                    interrupted = failure
+                else:
+                    interrupted.add_note(f'Further interruption: {failure!r}')
     except BaseException as failure:
         interrupted = failure
         # Preserve the profile even when an outer cleanup also fails.
@@ -43,16 +49,20 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
             try:
                 os.close(terminal)
             except OSError as failure:
-                if interrupted is not None:
-                    interrupted.add_note(f'Terminal cleanup failed: {failure}')
-                elif not errors and not nested:
+                if interrupted is None and not errors and not nested:
                     if isinstance(previous, ShutdownError):
                         raise ShutdownError('Incomplete nested shutdown', [previous, failure]) from previous
                     raise
                 errors.append(failure)
     if nested:
+        if interrupted is not None:
+            previous.add_note(f'Nested interruption: {interrupted!r}')
         for error in errors:
             previous.add_note(f'Nested cleanup failed: {error}')
+    elif interrupted is not None:
+        for error in errors:
+            interrupted.add_note(f'Cleanup failed: {error}')
+        raise interrupted
     elif errors:
         raise ShutdownError('Incomplete test process shutdown', errors)
 
@@ -85,6 +95,7 @@ def require_fresh_cluster(port, marker, password):
     query = """SELECT system_identifier, NOT EXISTS (
         SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND LEFT(nspname,3)<>'pg_'
         UNION ALL SELECT 1 FROM pg_largeobject_metadata
+        UNION ALL SELECT 1 FROM pg_event_trigger
         UNION ALL SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
         UNION ALL SELECT 1 FROM pg_depend WHERE refclassid='pg_namespace'::regclass
             AND refobjid='public'::regnamespace

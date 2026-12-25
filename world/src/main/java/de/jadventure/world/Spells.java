@@ -124,9 +124,14 @@ final class Spells {
 
     /** Cancel only this channel's reservation. */
     void cancel() {
-        if (spell!=null && owner.book.pending()!=null && owner.book.pending().request().equals(request))
-            owner.book.cancel();
+        if (ownsReservation()) owner.book.cancel();
         spell=null;
+    }
+
+    /** @return whether the pending debit still belongs to this spell */
+    private boolean ownsReservation() {
+        var cast=owner.book.pending();
+        return spell!=null && cast!=null && cast.request().equals(request) && cast.grant().key().equals(spell.key);
     }
 
     /** @param id verified unique request
@@ -179,8 +184,7 @@ final class Spells {
             try { owner.book.prepare(request,spell.key,now,tick); }
             catch (IllegalArgumentException unavailable) { cancel(); return List.of(); }
         }
-        if (owner.book.pending()==null || !owner.book.pending().request().equals(request)
-                || owner.book.release(tick,now)==null) {
+        if (!ownsReservation() || owner.book.release(tick,now)==null) {
             cancel();
             return List.of();
         }

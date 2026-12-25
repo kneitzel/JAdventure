@@ -26,7 +26,8 @@ final class TextureCache {
      * @param digest exact permitted content key
      * @param source request using the observed terrain symbol
      * @return validated PNG bytes
-     * @throws IOException for an invalid transfer
+     * @throws IOException on an invalid key or failed download
+     * @throws IllegalArgumentException on a corrupt image or digest mismatch
      */
     byte[] load(String digest,Source source) throws IOException {
         if (!digest.matches("[a-f0-9]{64}")) throw new IOException("Ungültige Bildkennung.");
@@ -41,7 +42,7 @@ final class TextureCache {
             } catch (IOException | IllegalArgumentException ignored) { /* Fetch again. */ }
         }
         byte[] bytes=source.download();
-        if (!digest.equals(Texture.digest(bytes))) throw new IOException("Bildprüfung fehlgeschlagen.");
+        if (!digest.equals(Texture.digest(bytes))) throw new IllegalArgumentException("Bildprüfung fehlgeschlagen.");
         Texture.check(bytes);
         try {
             Files.createDirectories(directory);

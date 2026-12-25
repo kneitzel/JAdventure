@@ -32,16 +32,23 @@ class Isolation(unittest.TestCase):
             child = Mock()
             child.poll.return_value = None
             child.wait.side_effect = interruption
+            other = Mock()
+            other.poll.return_value = None
             with self.assertRaises(interruption), disposable_profile() as folder:
-                stop_all(child, terminal=-1)
+                stop_all(child, other, terminal=-1)
+            other.terminate.assert_called_once()
+            other.wait.assert_called_once_with(timeout=10)
             self.assertTrue(folder.is_dir())
             folder.rmdir()
 
     def test_nested_interrupted_shutdown(self):
-        for outer in (None, Mock()):
+        for error in (None, OSError('still running'), SystemExit('second')):
+            outer = Mock() if error else None
             if outer is not None:
                 outer.poll.return_value = None
-                outer.terminate.side_effect = OSError('still running')
+                outer.terminate.side_effect = error
+            last = Mock()
+            last.poll.return_value = None
             child = Mock()
             child.poll.return_value = None
             child.wait.side_effect = KeyboardInterrupt
@@ -49,10 +56,22 @@ class Isolation(unittest.TestCase):
                 try:
                     stop_all(child)
                 finally:
-                    stop_all(outer, terminal=-1)
+                    stop_all(outer, last, terminal=-1)
+            last.wait.assert_called_once_with(timeout=10)
+            if isinstance(error, SystemExit):
+                self.assertIn('SystemExit', failure.exception.__notes__[0])
             self.assertTrue(profile.is_dir())
             profile.rmdir()
             self.assertEqual(1 if outer is None else 2, len(failure.exception.__notes__))
+
+    def test_operator_requires_form(self):
+        from test_operator import Operator
+        with unittest.mock.patch('urllib.request.build_opener') as build:
+            browser = build.return_value
+            browser.open.return_value.__enter__.return_value.read.return_value = b'<html></html>'
+            with self.assertRaisesRegex(RuntimeError, 'CSRF'):
+                Operator(1, 'user', 'test')
+            browser.open.assert_called_once_with('http://127.0.0.1:1/', data=None, timeout=15)
 
     def test_layout_deadline(self):
         from test_processes import bounded
