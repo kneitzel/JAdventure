@@ -169,6 +169,10 @@ final class UpdatesTest {
             var reply=frame.withPlay(new Updates().send(sample(5,true),5,0).inventory(4L,null,receipt));
             var replacement=reply.play().inventory(6L,null,null);
             var recovered=AccountConnection.recovered(replacement,receipt);
+            var remapped=reply.withPlay(recovered).forRequest(73L);
+            assertEquals(73L,remapped.request());
+            assertSame(recovered,remapped.play());
+            assertEquals(reply.operation(),remapped.operation());
             assertEquals(6L,recovered.inventoryRevision());
             assertEquals(receipt,recovered.result());
             assertEquals(receipt,AccountConnection.recovered(reply.play(),receipt).result());

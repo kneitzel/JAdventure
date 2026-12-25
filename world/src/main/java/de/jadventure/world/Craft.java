@@ -151,6 +151,14 @@ public final class Craft {
                     || durability>maximum || charges< -1 || deadline<0 || clock==null || binding==null
                     || enhancements.size()>16 || quality.ordinal()<2 && innate!=0)
                 throw new IllegalArgumentException("Gegenstandszustand");
+            // Expiring bonuses must never expose an unrepresentable remaining value.
+            long low=innate,high=innate;
+            for (var upgrade:enhancements.values()) {
+                if (upgrade.strength<0) low+=upgrade.strength;
+                else high+=upgrade.strength;
+            }
+            if (low<Integer.MIN_VALUE || high>Integer.MAX_VALUE)
+                throw new IllegalArgumentException("Stärke außerhalb des Wertebereichs");
         }
 
         /** @return whether this piece is indestructible or has remaining durability */
@@ -171,10 +179,10 @@ public final class Craft {
          * @return strength from the base and unexpired upgrades */
         public int strength(long utc,long play,long instance) {
             if (!active(utc,play,instance)) return 0;
-            int value=innate;
+            long value=innate;
             for (var upgrade:enhancements.values()) if (upgrade.expires==0 || utc<upgrade.expires)
-                value=Math.addExact(value,upgrade.strength);
-            return value;
+                value+=upgrade.strength;
+            return Math.toIntExact(value);
         }
 
         /** @param id upgrade instance
@@ -252,10 +260,11 @@ public final class Craft {
      * @param jewel independent accessory
      * @param remove whether extracting
      * @param smith verified smith operation
+     * @param limits effective backpack and weight limits of the owner
      * @return atomic socket proposal
      * @throws IllegalArgumentException for invalid placement, missing authority or unconfirmed loss */
-    public static ItemStock socket(ItemStock stock,String owner,String id,String jewel,boolean remove,boolean smith) {
-        return socket(stock,owner,id,jewel,remove,smith,Custody.Consent.NONE);
+    public static ItemStock socket(ItemStock stock,String owner,String id,String jewel,boolean remove,boolean smith,Packing.Limits limits) {
+        return socket(stock,owner,id,jewel,remove,smith,Custody.Consent.NONE,limits);
     }
 
     /** Apply a socket change with explicit consent for destructive extraction.
@@ -265,11 +274,12 @@ public final class Craft {
      * @param jewel independent accessory
      * @param remove whether extracting
      * @param smith verified smith operation
+     * @param limits effective backpack and weight limits of the owner
      * @param consent confirmation for destructive extraction
      * @return atomic socket proposal
      * @throws IllegalArgumentException for invalid placement, missing authority or unconfirmed loss */
     public static ItemStock socket(ItemStock stock,String owner,String id,String jewel,boolean remove,boolean smith,
-                                   Custody.Consent consent) {
+                                   Custody.Consent consent,Packing.Limits limits) {
         var parent=stock.pieces().get(id);
         var item=stock.pieces().get(jewel);
         if (parent==null || item==null || Custody.trading(parent) || Custody.trading(item)
@@ -286,7 +296,7 @@ public final class Craft {
         }
         else next.put(jewel,item.placed(false,remove ? null : "gem:"+id));
         var result=new ItemStock(stock.spawns(),next,stock.vacant());
-        Packing.verify(stock,result,owner,Packing.DEFAULT);
+        Packing.verify(stock,result,owner,limits);
         return result;
     }
 }

@@ -21,6 +21,18 @@ final class GameEventsTest {
     /** Created by JUnit. */
     GameEventsTest() {}
 
+    /** Reject before reading oversized results or scheduling an undeliverable alarm. */
+    @Test void invalidReactions() {
+        var world=new GameEvents(()->0L);
+        var actor=UUID.randomUUID();
+        var key=world.approve(Farmer.class,1,Farmer::new,
+                Map.of("crop",new Parameter(String.class,"Korn",0,0)),Set.of(Named.class));
+        world.attach(actor,new Assignment("farm",key,1,Map.of()));
+        world.emit(new Named("farm:huge"),Set.of(actor));
+        world.emit(new Named("farm:start"),Set.of(actor));
+        assertTrue(world.report().contains("Fehler 2 Timer 0"));
+    }
+
     /** One instance for each placement, even with the same class name. */
     private static final class Farmer implements Behavior {
         /** Private observations. */
@@ -39,6 +51,11 @@ final class GameEventsTest {
             if (broken) throw new IllegalStateException("broken");
             String crop = context.parameters().get("crop").toString();
             seen.add(crop + ":" + event.depth());
+            if (event.signal() instanceof Named name && name.name().equals("farm:huge"))
+                return new java.util.AbstractList<>() {
+                    @Override public int size() { return 257; }
+                    @Override public Reaction get(int i) { throw new AssertionError("Oversized list read"); }
+                };
             if (event.signal() instanceof Named name && name.name().equals("farm:later"))
                 return List.of(new Reaction(1,new Proposal(Set.of(),new Alarm("many"))));
             if (event.signal() instanceof Alarm alarm && alarm.key().equals("many"))
@@ -117,7 +134,7 @@ final class GameEventsTest {
         var bad = new Farmer();
         var good = new Farmer();
         var type = world.approve(Farmer.class, 1, () -> bad, Map.of("crop",new Parameter(String.class,"X",0,0)),
-                Set.of(Named.class));
+                Set.of(Named.class,Alarm.class));
         world.attach(actor, new Assignment("broken", type, 80, Map.of()));
         world.emit(new Named("farm:loop"), Set.of(actor));
         assertEquals(17, bad.seen.size());

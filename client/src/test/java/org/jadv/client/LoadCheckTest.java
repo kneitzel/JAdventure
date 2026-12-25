@@ -45,8 +45,19 @@ final class LoadCheckTest {
         assertThrows(AssertionError.class,()->LoadCheck.coverage(1,301,301));
     }
 
-    /** Expired budgets fail at either barrier and interrupt a worker waiting for peers.
-     * @throws InterruptedException if the test thread is interrupted */
+    /** A finished worker can still have missed its deadline.
+     * @throws Exception on test setup or collection failure */
+    @Test void completedLate() throws Exception {
+        try (var group=new LoadTasks(0)) {
+            var late=group.submit(()->1);
+            assertThrows(java.util.concurrent.ExecutionException.class,()->late.get(2,TimeUnit.SECONDS));
+            assertTrue(late.isDone());
+            assertThrows(TimeoutException.class,()->group.read(late));
+        }
+    }
+
+    /** Expired budgets fail at both barriers and interrupt a worker waiting for peers.
+     * @throws InterruptedException if the controlling test is interrupted */
     @Test void stalled() throws InterruptedException {
         var gate=new CountDownLatch(1);
         var ready=new CountDownLatch(1);

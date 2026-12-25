@@ -355,6 +355,7 @@ public final class Party {
             if (w.training.active.containsKey("Letztes Aufgebot"))
                 w.book.maximum("Leben",50+10*w.training.stats.get(2),true);
             w.training.active.clear();
+            w.training.paladin.ground=null;
             w.training.warrior.clear();
             if (w.book.primary().equals("Wut")) w.book.adjust("Wut",-w.book.amount("Wut"),clock.millis());
             w.sprint=false;
@@ -1997,8 +1998,7 @@ public final class Party {
                     || !policy.allies().test(w.hero,b.hero)) p.bond=null;
             else if (near(w,b,15)) b.links.add(new Settlement.Link(w,s.has("Schutzgelöbnis",ticks)?4500:3000,p.since));
         }
-        if (p.ground!=null && s.has("Weihe",ticks) && ticks>=p.due) {
-            p.due+=20;
+        if (p.pulseDue(ticks)) {
             for (var npc:new Npc[]{patrol,smith}) if (npc!=null && policy.allows(w,npc)
                     && (npc.threat.amount(w)>0 || npc==patrol && p.extra)
                     && new Navigation(geometry,0,List.of()).reached(p.ground,npc.position,4))
@@ -2607,6 +2607,7 @@ public final class Party {
      * @return public actors and private command result
      */
     public Frame view(UUID id) {
+        reconcileRevival();
         var self = walkers.get(id);
         var ground=new LinkedHashMap<String,Point>();
         var types=new LinkedHashMap<String,String>();

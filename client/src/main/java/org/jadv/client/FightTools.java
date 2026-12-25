@@ -63,6 +63,7 @@ final class FightTools {
         search.textProperty().addListener((o,old,value)->render());
         workspace.tool("battle","Kampf",new VBox(6,status,target,offers),"left",false);
         workspace.tool("battleLog","Kampfprotokoll",new VBox(6,search,lines),"bottom",false);
+        workspace.register(timer);
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
     }

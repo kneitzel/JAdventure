@@ -148,7 +148,17 @@ final class AccountWebTest {
         assertTrue(accounts.get(id).wizard());
         assertFalse(accounts.get(id).admin());
         assertFalse(request("/admin?q=sample",null,200).contains("<h2>root</h2>"));
-        assertTrue(request("/admin/reset","id="+id,200).contains("Einmalpasswort · "));
+        var initial=create.split("Einmalpasswort · ")[1].split("<")[0].strip();
+        var sample=sessions.login("sample",initial,false).token();
+        sessions.password(sample,false,initial,"sample-test-password");
+        var attempts=new java.util.concurrent.atomic.AtomicInteger();
+        sessions.attach(sample,()->{},()->{
+            if (attempts.incrementAndGet()==1) throw new IllegalStateException(new java.sql.SQLException());
+        });
+        String reset=request("/admin/reset","id="+id,200);
+        assertTrue(reset.startsWith("Einmalpasswort · "));
+        assertEquals(1,attempts.get());
+        assertEquals(id,accounts.authenticate("sample",reset.substring("Einmalpasswort · ".length())).id());
         request("/admin/registration","enabled=false",303);
         assertFalse(sessions.registrations());
         request("/admin/flags","id="+id+"&admin=on",303);

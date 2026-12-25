@@ -238,7 +238,7 @@ JADV-37–39. Frisches Browserprofil über Loopback verwenden und mit temporäre
 
 ### P16 Verwaltung
 
-JADV-38 und JADV-39. Mit zwei Browsersitzungen alle vier Flagkombinationen prüfen. Nur Admins nach Erstwechsel dürfen verwalten. Zweiten Benutzer suchen, Sitzung beenden, sperren, aktivieren und Passwort zurücksetzen. Ablehnung im zweiten Browser und Schutz des letzten aktiven Administrators prüfen.
+JADV-38 und JADV-39. Mit zwei Browsersitzungen alle vier Flagkombinationen prüfen. Nur Admins nach Erstwechsel dürfen verwalten. Zweiten Benutzer suchen, Sitzung beenden, sperren, aktivieren und Passwort zurücksetzen. Ablehnung im zweiten Browser und Schutz des letzten aktiven Administrators prüfen. Beim Zurücksetzen die Sicherung scheitern lassen. Eine Textantwort mit nutzbarem Ersatzpasswort und sofortige Sperre der alten Sitzung erwarten.
 
 ### P17 Protobuf
 
@@ -312,11 +312,11 @@ JADV-49, JADV-48. PatrolTest mit den Welttests ausführen. Eine Strecke mit alle
 
 ### P33 Sequenzlücken
 
-JADV-40, JADV-48, JADV-51. UpdatesTest und P12 ausführen. Kompakte Änderung und ursprüngliche Sicht einschließlich Animationszeit vergleichen. Eine Antwort mit poll verwerfen und bei der nächsten regulären Antwort Basis null und identisches Inventar prüfen. Beitritt und Austritt eines weiteren Clients beobachten. Bei Übernahme und Wiederaufnahme neue Ausgangssicht und Sperre der vorherigen Steuerung prüfen. In RecoveryTest den Verbindungsversuch vor dem Öffnen und während der Begrüßung abbrechen. Beide Verbindungen müssen schließen und die Prüfung vor Wiederaufnahme muss scheitern. In UpdatesTest eine ältere Vollbildrevision bis zum Zurücksetzen des Besuchs ablehnen. Beim Wiedereintritt das alte Fenster behalten. Bild bis zum nächsten sichtbaren Frame verweigern.
+JADV-40, JADV-48, JADV-51. UpdatesTest und P12 ausführen. Kompakte Änderung und ursprüngliche Sicht einschließlich Animationszeit vergleichen. Eine Antwort mit poll verwerfen und bei der nächsten regulären Antwort Basis null und identisches Inventar prüfen. Beitritt und Austritt eines weiteren Clients beobachten. Bei Übernahme und Wiederaufnahme neue Ausgangssicht und Sperre der vorherigen Steuerung prüfen. In RecoveryTest den Verbindungsversuch vor dem Öffnen und während der Begrüßung abbrechen. Beide Verbindungen müssen schließen und die Prüfung vor Wiederaufnahme muss scheitern. In UpdatesTest eine ältere Vollbildrevision bis zum Zurücksetzen des Besuchs ablehnen. Beim Wiedereintritt das alte Fenster behalten. Bild bis zum nächsten sichtbaren Frame verweigern. Nach Abgleich die ursprüngliche Anfragenummer prüfen und einen unangeforderten Beleg beim manuellen Abruf abweisen.
 
 ### P34 Gruppenauswahl
 
-JADV-50, JADV-51, A-26. Nach dem Paketbau python3 -B scripts/check-accounts.py ausführen. Falk2 und Luna1 treten aus getrennten Profilen bei und wählen einander am gemeinsamen Namensschild aus. Eine Liste offen lassen. Im selben JavaFX-Aufruf zwei Ziele anklicken und den Ring mit der unveränderten Startposition vergleichen. Als Endposition 20 / 15 und beim Trennen der Namen das Schließen der alten Liste erwarten.
+JADV-50, JADV-51, A-26. Nach dem Paketbau python3 -B scripts/check-accounts.py ausführen. Falk2 und Luna1 treten aus getrennten Profilen bei und wählen einander am gemeinsamen Namensschild aus. Eine Liste offen lassen. Im selben JavaFX-Aufruf zwei Ziele anklicken und den Ring mit der unveränderten Startposition vergleichen. Als Endposition 20 / 15 und beim Trennen der Namen das Schließen der alten Liste erwarten. Die Überlagerung rechts anklicken, eine Figur wählen und ihre Aktionen prüfen. Eine verschwundene Figur darf keine anbieten.
 
 ### P35 Gemeinsame Wiese
 
@@ -400,7 +400,7 @@ JADV-62, JADV-63 und A-34. SurfaceTest, WizardTest und DatabaseIT ausführen. Na
 
 ### P55 Texturprüfung
 
-JADV-64 und A-35. Privates RGB-Muster erzeugen. Falsche Maße, beschädigte und übergroße Daten, fehlende Erlaubnis und Upload nach Entzug abweisen. Gespeicherte Bytes prüfen, vor Beobachtung keinen Zugriff und danach Abruf erwarten. Ein Download bei zwei Cacheöffnungen, ein weiterer nach Beschädigung. Ein Bild mit falschem Prüfwert liefern. Grundfarbe und bestehende Verbindung erwarten. Ein Transportfehler muss weiter den Wiederanschluss auslösen.
+JADV-64 und A-35. Privates RGB-Muster erzeugen. Falsche Maße, beschädigte und übergroße Daten, fehlende Erlaubnis und Upload nach Entzug abweisen. Gespeicherte Bytes prüfen, vor Beobachtung keinen Zugriff und danach Abruf erwarten. Ein Download bei zwei Cacheöffnungen, ein weiterer nach Beschädigung. Ein Bild mit falschem Prüfwert liefern. Grundfarbe und bestehende Verbindung erwarten. Ein Transportfehler muss weiter den Wiederanschluss auslösen. Dieselbe Kachel 64-mal wiederholen. Einen gemeinsamen Atlasplatz und getrennte Plätze für andere Grundfarben und Schattierungen prüfen.
 
 ### P56 Geländepalette
 
@@ -428,7 +428,7 @@ JADV-43, JADV-65 und JADV-66, A-36. Mit clean verify neu bauen und PostgreSQL ge
 
 ### P62 Verbindungspool
 
-JADV-41, JADV-43, JADV-65, JADV-67, A-17 und A-37. Datenbanktests auf H2 und PostgreSQL durchführen. Freie Sitzung wiederverwenden. Zwei Transaktionen gleichzeitig halten und unterschiedliche IDs prüfen. Eine dritte Ausleihe muss auslaufen, eine spätere Anfrage gelingen. Ungültige Grenzen ablehnen. Rücknahme, Rücksetzen der Isolation und Dateifreigabe prüfen. In der Adminseite nach Neustart die Arbeitsgrenze prüfen.
+JADV-41, JADV-43, JADV-65, JADV-67, A-17 und A-37. Datenbanktests auf H2 und PostgreSQL durchführen. Freie Sitzung wiederverwenden. Zwei Transaktionen gleichzeitig halten und unterschiedliche IDs prüfen. Eine dritte Ausleihe muss auslaufen, eine spätere Anfrage gelingen. Ungültige Grenzen ablehnen. Rücknahme, Rücksetzen der Isolation und Dateifreigabe prüfen. In der Adminseite nach Neustart die Arbeitsgrenze prüfen. Nach bestätigtem Schreiben einen Fehler beim Schließen auslösen. Das bestätigte Ergebnis erwarten.
 
 ### P63 Parallele Anmeldung
 
@@ -460,7 +460,7 @@ JADV-73, A-43. Im Projektverzeichnis clean verify, `scripts/check-database` wie 
 
 ### P70 Serverereignisse
 
-JADV-74, A-44. Im Projektverzeichnis `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am -Dtest=GameEventsTest -Dsurefire.failIfNoSpecifiedTests=false test` ausführen. Unabhängige Bauern, einen privaten Timer und keine Zustellung nach Entfernen erwarten. Unbekannte Klasse und falsche Parameter abweisen, deterministische Unterbrechung, begrenzte Verzweigung und Fehlerisolation prüfen. Ein getrennter H2-Leser muss im Aufruf den Beleg sehen. Ablehnung und Wiederholung erzeugen keine Reaktion. Für die Laufzeitgrenze die Testuhr verwenden.
+JADV-74, A-44. Im Projektverzeichnis `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am -Dtest=GameEventsTest -Dsurefire.failIfNoSpecifiedTests=false test` ausführen. Unabhängige Bauern, einen privaten Timer und keine Zustellung nach Entfernen erwarten. Unbekannte Klasse und falsche Parameter abweisen, deterministische Unterbrechung, begrenzte Verzweigung und Fehlerisolation prüfen. Ein getrennter H2-Leser muss im Aufruf den Beleg sehen. Ablehnung und Wiederholung erzeugen keine Reaktion. Für die Laufzeitgrenze die Testuhr verwenden. 257 Reaktionen vor dem Kopieren ablehnen und einen Alarm ohne Abonnement abweisen.
 
 ### P71 Besucherbedingungen
 
@@ -488,7 +488,7 @@ JADV-80, A-50. scripts/check-database --roleplay EffectsTest,GameEventsTest,Attr
 
 ### P77 Gegenstandsvarianten
 
-JADV-81, A-51. scripts/check-database --roleplay CraftTest,GearTest,PackingTest,AttributesTest,ItemTest,EffectsTest,GameEventsTest,TravelTest,SessionsTest ausführen. Sechs Stufen des Zauberstabs für einen Magier prüfen. Ein Schwert für diese Klasse und eine fehlende Variante abweisen. Ein gewöhnliches Schwert mit Kraft +5 versehen, beim Anlegen binden, verschleißen und reparieren. Pool schließen, Datenbank neu öffnen und das gesamte Stück vergleichen. Tragkraft von 40 kg, 30 kg und wieder 40 kg erwarten. Sockelentnahme ohne und mit Schmied versuchen.
+JADV-81, A-51. scripts/check-database --roleplay CraftTest,GearTest,PackingTest,AttributesTest,ItemTest,EffectsTest,GameEventsTest,TravelTest,SessionsTest ausführen. Sechs Stufen des Zauberstabs für einen Magier prüfen. Ein Schwert für diese Klasse und eine fehlende Variante abweisen. Ein gewöhnliches Schwert mit Kraft +5 versehen, beim Anlegen binden, verschleißen und reparieren. Pool schließen, Datenbank neu öffnen und das gesamte Stück vergleichen. Tragkraft von 40 kg, 30 kg und wieder 40 kg erwarten. Sockelentnahme ohne und mit Schmied versuchen. Stärkeüberlauf auch bei vorübergehendem Ausgleich durch Abzüge ablehnen. Edelsteinentnahme mit zwei verschiedenen Rucksackgrenzen wiederholen.
 
 ### P78 Boden und Lager
 
@@ -496,7 +496,7 @@ JADV-82, A-52. scripts/check-database --roleplay CustodyTest,GearTest,PackingTes
 
 ### P79 Persönliche Werkzeuge
 
-JADV-83, A-53. scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest ausführen, Client und Server paketieren. python3 -B scripts/check-accounts.py starten. Zwei getrennte Profile, gewöhnliches Schwert, Auswahl per Eingabetaste, Ablegen per Knopf, Anlegen per F1, wiederhergestellte Fenster und fehlendes F12-Ziel prüfen. Köcher an Platz zwei, befristete Wirkung und Ring kontrollieren. Volles Inventar, veraltete Revision und fremde Figur abweisen. Genau einen Beleg bei Wiederholung und keine internen Ursachen oder privaten Stapeldaten erwarten.
+JADV-83, A-53. scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest ausführen, Client und Server paketieren. python3 -B scripts/check-accounts.py starten. Zwei getrennte Profile, gewöhnliches Schwert, Auswahl per Eingabetaste, Ablegen per Knopf, Anlegen per F1, wiederhergestellte Fenster und fehlendes F12-Ziel prüfen. Köcher an Platz zwei, befristete Wirkung und Ring kontrollieren. Volles Inventar, veraltete Revision und fremde Figur abweisen. Genau einen Beleg bei Wiederholung und keine internen Ursachen oder privaten Stapeldaten erwarten. Beim Ziehen das Inventar ändern. Das Ablegen muss das Stück am bisherigen Ort lassen.
 
 ### P80 Abenteuergruppen
 
@@ -512,7 +512,7 @@ JADV-86, A-56. scripts/check-database --roleplay ChatTest,TacticsTest,GroupsTest
 
 ### P83 Lokale Reisen
 
-JADV-87, A-57. scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest und nach dem Paketieren python3 -B scripts/check-accounts.py ausführen. Gesperrten Zugang, Kampf und fehlendes Guthaben prüfen. Nach vorläufiger Belastung zurückrollen. Kostenpflichtige Reise mit demselben Schlüssel wiederholen. Sechs von zehn Einheiten, einen Standort, erhaltene Erkundung und Gruppe, getrennte lokale Sprache, neuen NPC nach 60000 ms und denselben Beleg nach Neustart des Pools prüfen. Im Spiel beide Richtungen durchlaufen. Unbekannten Standort, Nebenlevel ohne Reisebeleg und bestätigte Ankunft nach Wiederöffnung des Pools prüfen. Nur die bestätigte Figur kehrt ins Nebenlevel zurück. SessionsTest.lostJourney schreibt nach H2 und simuliert Antwort- und Lesefehler. resync, zweiten wartenden Spieler, Übernahme, Bereinigung, bestätigte Ankunft und Rückreise prüfen. Der erneut abgefragte Hinreisebeleg darf die Rückkehr nicht ändern. Während der Reise muss Spiel verlassen mit einer Erklärung gesperrt sein. Nach der Antwort muss die Aktion wieder zur Verfügung stehen.
+JADV-87, A-57. scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest und nach dem Paketieren python3 -B scripts/check-accounts.py ausführen. Gesperrten Zugang, Kampf und fehlendes Guthaben prüfen. Nach vorläufiger Belastung zurückrollen. Kostenpflichtige Reise mit demselben Schlüssel wiederholen. Sechs von zehn Einheiten, einen Standort, erhaltene Erkundung und Gruppe, getrennte lokale Sprache, neuen NPC nach 60000 ms und denselben Beleg nach Neustart des Pools prüfen. Im Spiel beide Richtungen durchlaufen. Unbekannten Standort, Nebenlevel ohne Reisebeleg und bestätigte Ankunft nach Wiederöffnung des Pools prüfen. Nur die bestätigte Figur kehrt ins Nebenlevel zurück. SessionsTest.lostJourney schreibt nach H2 und simuliert Antwort- und Lesefehler. resync, zweiten wartenden Spieler, Übernahme, Bereinigung, bestätigte Ankunft und Rückreise prüfen. Der erneut abgefragte Hinreisebeleg darf die Rückkehr nicht ändern. Während der Reise muss Spiel verlassen mit einer Erklärung gesperrt sein. Nach der Antwort muss die Aktion wieder zur Verfügung stehen. Bei vorgemerkter Reise weiterklicken und den Magiermodus versuchen. Den Übergang ohne neue Aktion am Ziel prüfen.
 
 ### P84 Ziel und Fokus
 
@@ -544,7 +544,7 @@ JADV-94, A-64. scripts/check-database --roleplay CombatTest,GroupsTest,Settlemen
 
 ### P91 NPC und Bedrohung
 
-JADV-95, A-65. ThreatTest, CombatTest, PerceptionTest, SpellsTest, SettlementTest, PatrolTest und NavigationTest ausführen. 200 wirksame Heilung auf fünf informierte NPCs teilen und je 20 Bedrohung erwarten. Exakte Grenzen für Nah- und Fernwechsel, erneute und gleichzeitige Provokation, zyklische Warnung, verborgene Quelle, Verfolgungsende und tatsächlichen Gegenangriff bei Schritt 17 prüfen. Zusätzlich prüfen mit PerceptionTest.lastHitAtHome, WarriorTest.dualStrikeAndRespawn. Zurückgekehrte Patrouillen erst nach der Abrechnung heilen, wenn sie noch leben und keinen Gegner haben. Vor der Rückkehr des Schmieds vorübergehende Effekte, Schilde, Bindungen und Zauber entfernen.
+JADV-95, A-65. ThreatTest, CombatTest, PerceptionTest, SpellsTest, SettlementTest, PatrolTest und NavigationTest ausführen. 200 wirksame Heilung auf fünf informierte NPCs teilen und je 20 Bedrohung erwarten. Exakte Grenzen für Nah- und Fernwechsel, erneute und gleichzeitige Provokation, zyklische Warnung, verborgene Quelle, Verfolgungsende und tatsächlichen Gegenangriff bei Schritt 17 prüfen. Zusätzlich prüfen mit PerceptionTest.lastHitAtHome, WarriorTest.dualStrikeAndRespawn. Zurückgekehrte Patrouillen erst nach der Abrechnung heilen, wenn sie noch leben und keinen Gegner haben. Vor der Rückkehr des Schmieds vorübergehende Effekte, Schilde, Bindungen und Zauber entfernen. Einen großen Bedrohungswert genau an der Schwelle und eine Einheit darüber vergleichen.
 
 ### P92 Bossversuche
 
@@ -580,7 +580,7 @@ JADV-103, A-73. scripts/check-database --roleplay GearTest,SessionsTest und Kont
 
 ### P100 Krieger im Kampf
 
-JADV-104, A-74. WarriorTest mit Kampf und Abrechnung sowie nach dem Packen python3 -B scripts/check-accounts.py --classes ausführen. Jeden Meilenstein direkt davor und auf der Grenze vergleichen. 11 von 22 für 50 von 100 zahlen. Frühes Heben, Haltungswechsel, doppelte Aktionen, ungültige Referenz, Trefferschwall über die Sekundengrenze und Drachenangriff bei beiden Schutzarten prüfen. Zusätzlich prüfen mit WarriorTest.dualStrikeAndRespawn. Doppelschlag erfordert zwei unterschiedliche einsatzfähige Waffen, eine je Hand. WarriorTest.dualStrikeAndRespawn prüft zuerst den Schwertbereich 18–26 und dann den Dolchbereich 6–10.
+JADV-104, A-74. WarriorTest mit Kampf und Abrechnung sowie nach dem Packen python3 -B scripts/check-accounts.py --classes ausführen. Jeden Meilenstein direkt davor und auf der Grenze vergleichen. 11 von 22 für 50 von 100 zahlen. Frühes Heben, Haltungswechsel, doppelte Aktionen, ungültige Referenz, Trefferschwall über die Sekundengrenze und Drachenangriff bei beiden Schutzarten prüfen. Zusätzlich prüfen mit WarriorTest.dualStrikeAndRespawn. Doppelschlag erfordert zwei unterschiedliche einsatzfähige Waffen, eine je Hand. WarriorTest.dualStrikeAndRespawn prüft zuerst den Schwertbereich 18–26 und dann den Dolchbereich 6–10. Abfangen bei zwölf Metern aktivieren, dann auf zehn Meter herangehen. Nur den umgeleiteten Treffer prüfen und Nebenhandschaden getrennt messen.
 
 ### P101 Schulen des Magiers
 
@@ -596,7 +596,7 @@ JADV-107, A-77. RogueTest und RolePlayTest mit beiden Datenbankprofilen ausführ
 
 ### P104 Paladin und Auren
 
-JADV-108, A-78. PaladinTest und SettlementTest ausführen. 15 und 15,01 Meter, zwei Quellen, 32 Heilung, 27 und 28 Leben, Immunität und alle drei Richtungen vergleichen. Mit python3 -B scripts/check-accounts.py --classes Handauflegen im gepackten Client auslösen. Beim Verlust von Stufe 15 oder Pfadwechsel das Ende von Lichtbrücke und Schutzgelöbnis prüfen.
+JADV-108, A-78. PaladinTest und SettlementTest ausführen. 15 und 15,01 Meter, zwei Quellen, 32 Heilung, 27 und 28 Leben, Immunität und alle drei Richtungen vergleichen. Mit python3 -B scripts/check-accounts.py --classes Handauflegen im gepackten Client auslösen. Beim Verlust von Stufe 15 oder Pfadwechsel das Ende von Lichtbrücke und Schutzgelöbnis prüfen. Nach Ablauf der Weihe oder Tod des Wirkenden die Löschung der Bodenposition prüfen.
 
 ### P105 Klassenvergleich
 
@@ -620,7 +620,7 @@ JADV-113, A-83. P12, scripts/check-database --economy PricesTest,PackingTest und
 
 ### P110 Ausbildung und Sammeln
 
-JADV-114, A-84. scripts/check-database --economy ausführen. Gleiches Rezept zweimal lehren. Zwei ausgebildete Bergleute antreten lassen. Ein Erz, ein Werkzeugpunkt, zwei Zehntel beim Gewinner, erhaltene zweite Anleitung und keinen weiteren Fortschritt nach erneutem Öffnen prüfen. Start nach Abschluss wiederholen. Kein neuer Auftrag darf entstehen, anderes Material muss scheitern.
+JADV-114, A-84. scripts/check-database --economy ausführen. Gleiches Rezept zweimal lehren. Zwei ausgebildete Bergleute antreten lassen. Ein Erz, ein Werkzeugpunkt, zwei Zehntel beim Gewinner, erhaltene zweite Anleitung und keinen weiteren Fortschritt nach erneutem Öffnen prüfen. Start nach Abschluss wiederholen. Kein neuer Auftrag darf entstehen, anderes Material muss scheitern. Während einer Aufgabe einen anderen Schlüssel oder Ort versuchen, dann die ursprüngliche Aufgabe beenden.
 
 ### P111 Arbeit an der Schmiede
 
@@ -696,7 +696,7 @@ Die beiden Felder (300,15) und (400,15) einzeln prüfen. Nach erzwungenem Ende s
 
 ### P128 Lastmessung im Rollenspiel
 
-JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen. Mit LoadCheckTest.cadence verspätete Antwort, exakte Grenze und Uhrüberlauf prüfen. Immer den nächsten zukünftigen Termin verlangen. Für Zählerraten den gemeldeten monoton gemessenen Zeitraum zwischen den beiden Metrikantworten verwenden. Gewählte Figur nach Wiederaufnahme prüfen und angelegte Stücke bei der Besitzprüfung mitzählen.
+JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde, Schritt p95/p99 von 50/100 ms, Antwort 150/500 ms, Datenbank 100/500 ms, 128 KiB/s je Spieler, 85 Prozent Heap und 60 FPS vergleichen. Langsames Lesen und Poolerschöpfung in DatabaseIT und parallele Anmeldung mit --logins prüfen. Zusätzlich SessionsTest.gate ausführen. Eine Antwort an der Ausgabe festhalten und vor Freigabe den unabhängigen Fortschritt der Simulation verlangen. Mit LoadCheckTest.cadence verspätete Antwort, exakte Grenze und Uhrüberlauf prüfen. Immer den nächsten zukünftigen Termin verlangen. Für Zählerraten den gemeldeten monoton gemessenen Zeitraum zwischen den beiden Metrikantworten verwenden. Gewählte Figur nach Wiederaufnahme prüfen und angelegte Stücke bei der Besitzprüfung mitzählen. Eine nach der gemeinsamen Frist beendete Aufgabe auch dann ablehnen, wenn das Ergebnis beim Abruf vorliegt.
 
 LoadCheckTest.coverage und stalled ausführen. Bei jedem fehlenden oder verspäteten Termin REDUCED erwarten und die Unterbrechung nach dem Start des Arbeiters nachweisen. SessionsTest.fragments akzeptiert über mehrere Fragmente 262144 Bytes und bricht beim 262145. Byte ab.
 

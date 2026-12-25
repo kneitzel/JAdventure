@@ -152,8 +152,9 @@ mkdir -p "$art/clothing/ranger"
 cp client/src/main/resources/models/clothing/ranger/chest.json "$art/clothing/ranger/"
 sed -i '' 's/#20874c/#3768c0/' "$art/clothing/ranger/chest.json"
 echo "$art"
-java "-Djadv.models=$art" --module-path client/target/fx-modules \
-  --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics \
+docking=$(echo client/target/image-input/fx-*.jar)
+java "-Djadv.models=$art" --module-path "client/target/fx-modules:$docking" \
+  --add-modules javafx.controls,javafx.swing,fx --enable-native-access=javafx.graphics,fx \
   -cp 'client/target/classes:client/target/image-input/*' org.jadv.client.Launcher
 ```
 
@@ -274,7 +275,7 @@ python3 scripts/check-rights.py packages
 <!-- doc: id=dock.implementation kind=implementation audience=developer -->
 <!-- relates: JADV-44 JADV-45 -->
 
-[GameWorkspace](../client/src/main/java/org/jadv/client/GameWorkspace.java) uses NeitzelLib fx 1.0.13 on the client classpath. Attach only after mounting the pane in the stage scene. The placement rule reserves the centre and the layout declares no top area. To change the initial panel width, edit the 300 logical pixels in edge, rebuild the client, run P21 and revert the width. The packaged JVM enables native access for JavaFX graphics and classpath mouse state observation. Do not add untrusted plugins. Only docking and SLF4J API are required from the added archives. Review dependencies before using other library features.
+[GameWorkspace](../client/src/main/java/org/jadv/client/GameWorkspace.java) uses NeitzelLib fx 1.0.13 as the automatic module `fx` in the packaged client. Attach only after mounting the pane in the stage scene. The placement rule reserves the centre and the layout declares no top area. To change the initial panel width, edit the 300 logical pixels in edge, rebuild the client, run P21 and revert the width. The packaged JVM grants native access only to `javafx.graphics` and `fx` for graphics and mouse button observation. Do not add untrusted plugins. Only docking and SLF4J API are required from the added archives. Review dependencies before using other library features.
 
 Controls.Sheet updates live controls from Frame. New panes need a stable tool key, a title and an edge in PlayScreen. Use the existing ownership commands. Exercise tool movement in P22 before changing layout defaults.
 
@@ -538,7 +539,7 @@ P65. On macOS after packaging run `python3 -B scripts/check-accounts.py --group-
 <!-- doc: id=verification.implementation kind=implementation audience=developer -->
 <!-- relates: JADV-44 JADV-65 JADV-132 JADV-133 -->
 
-Build a reviewed source snapshot without developer caches. On an Apple Silicon Mac, select the required Temurin with `bash scripts/install-temurin`, source `.mvn/temurin.sh` and run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify`. Check the image with `python3 scripts/check-macos.py` and `bash scripts/check-no-brew`. Use a fresh profile and synthetic accounts. On Linux with JDK 25 run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify`. Use a clean checkout of the same reviewed commit on the development Mac. Select the same Temurin and run `bash scripts/check-database` there to build and test with disposable PostgreSQL. Record skipped tests, tool versions and the tested revision. A second physical display needs a separate check. Verify that both role-playing fixture edits match exactly once. Check role changes by reloading the saved account. Use bounded task groups, request deadlines and a confirmed child exit before removing temporary databases.
+Build a reviewed source snapshot without developer caches. On an Apple Silicon Mac, select the required Temurin with `bash scripts/install-temurin`, source `.mvn/temurin.sh` and run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify`. Check the image with `python3 scripts/check-macos.py` and `bash scripts/check-no-brew`. Use a fresh profile and synthetic accounts. On Linux with JDK 25 run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify`. Use a clean checkout of the same reviewed commit on the development Mac. Select the same Temurin and run `bash scripts/check-database` there to build and test with disposable PostgreSQL. Record skipped tests, tool versions and the tested revision. A second physical display needs a separate check. For the role-playing load run, [load_series.install](../scripts/load_series.py) uses replace_once twice on the test copy of Worlds.java. Require one match each for the smith predicate and active.put(hero.id(),area). Check role changes by reloading the saved account. Use bounded task groups, request deadlines and a confirmed child exit before removing temporary databases.
 
 ---
 

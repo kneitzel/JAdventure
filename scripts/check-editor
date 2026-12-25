@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 . .mvn/temurin.sh
 out=$(mktemp -d "$PWD/client/target/editor-XXXXXX")
 echo "Nachweise in $out"
-java --module-path client/target/fx-modules --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics \
+docking=(client/target/image-input/fx-*.jar)
+[[ ${#docking[@]} == 1 && -f "${docking[0]}" ]] || exit 1
+java --module-path "client/target/fx-modules:${docking[0]}" --add-modules javafx.controls,javafx.swing,fx --enable-native-access=javafx.graphics,fx \
     -cp 'client/target/test-classes:client/target/classes:world/target/classes:client/target/image-input/*' \
     org.jadv.client.editor.EditorCheck "$out"

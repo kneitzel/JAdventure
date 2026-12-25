@@ -48,14 +48,19 @@ final class ClientStateCheck {
             workspace.start();
             var label=workspace.leave.getText();
             workspace.travelling(true);
-            if (!workspace.leave.isDisable() || !workspace.leave.getText().contains("Reise"))
+            if (!workspace.leave.isDisable() || !workspace.wizard.isDisable() || !workspace.leave.getText().contains("Reise"))
                 throw new AssertionError("leave while travelling");
             workspace.travelling(false);
-            if (workspace.leave.isDisable() || !label.equals(workspace.leave.getText()))
+            if (workspace.leave.isDisable() || workspace.wizard.isDisable() || !label.equals(workspace.leave.getText()))
                 throw new AssertionError("leave after travel");
             workspace.show(new DockableId("group"));
             scene.getRoot().applyCss();
             group(group,scene);
+            if (!group.queued()) throw new AssertionError("departure with unsent chat");
+            workspace.travelling(true);
+            if (!group.chat.isDisabled()) throw new AssertionError("chat while travelling");
+            workspace.travelling(false);
+            if (group.chat.isDisabled()) throw new AssertionError("chat after travel");
             workspace.show(new DockableId("journal"));
             scene.getRoot().applyCss();
             journal.answer(response(data("factions","","warrants",List.of(),"daily","yes","chapters",List.of())));
@@ -68,6 +73,10 @@ final class ClientStateCheck {
             skills(skills,scene);
             workspace.show(new DockableId("workshop"));
             scene.getRoot().applyCss();
+            workspace.travelling(true);
+            var collect=(Button)scene.lookup("#craftCollect");
+            if (!collect.isDisabled()) throw new AssertionError("craft during travel");
+            workspace.travelling(false);
             workshop(workshop,checks,scene);
             workspace.show(new DockableId("exchange"));
             scene.getRoot().applyCss();
@@ -189,7 +198,9 @@ final class ClientStateCheck {
         workshop.answer(AccountPacket.command(1,"error","","","",""));
         if (preview.isDisabled() || checks.job!=null) throw new AssertionError("preview stuck");
         ((Button)scene.lookup("#craftCollect")).fire();
+        if (!workshop.busy()) throw new AssertionError("departure with pending job");
         workshop.answer(response(data("message","start")));
+        if (!workshop.busy()) throw new AssertionError("departure before timed completion");
         var cancel=(Button)scene.lookup("#craftCancel");
         cancel.fire();
         if (workshop.timer.getStatus()!=Animation.Status.PAUSED) throw new AssertionError("unpaused job");

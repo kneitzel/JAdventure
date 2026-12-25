@@ -24,12 +24,16 @@ public final class Abilities {
                 throw new IllegalArgumentException("Ungültiger Vorrat");
         }
 
+        /** @param now spend or interruption instant
+         * @return first regeneration time, saturated at the final clock value */
+        private long deadline(long now) { return now>Long.MAX_VALUE-delay?Long.MAX_VALUE:now+delay; }
+
         /** @param delta change including hostile drains
          * @param now real time
          * @return bounded new balance */
         Pool adjust(int delta,long now) {
             int value=Math.clamp((long)amount+delta,0,maximum);
-            return new Pool(value,maximum,value==maximum?0:rest,peaceful,fighting,delay,delta<0?now+delay:resume);
+            return new Pool(value,maximum,value==maximum?0:rest,peaceful,fighting,delay,delta<0?deadline(now):resume);
         }
 
         /** @param now real time
@@ -254,7 +258,7 @@ public final class Abilities {
      * @param now real time */
     void delay(String key,long now) {
         var p=pools.get(key);
-        pools.put(key,new Pool(p.amount,p.maximum,p.rest,p.peaceful,p.fighting,p.delay,now+p.delay));
+        pools.put(key,new Pool(p.amount,p.maximum,p.rest,p.peaceful,p.fighting,p.delay,p.deadline(now)));
     }
 
     /** @param key resource name

@@ -53,7 +53,7 @@ final class ChatAudit {
             modes.put(channel,Mode.valueOf(env.getOrDefault("JADV_CHAT_"+channel,"OFF")));
         metadata=period(env,"META",14);
         content=period(env,"CONTENT",7);
-        if (content>metadata) throw new IllegalArgumentException("Textfrist überschreitet Metadatenfrist");
+        if (modes.containsValue(Mode.CONTENT) && content>metadata) throw new IllegalArgumentException("Textfrist überschreitet Metadatenfrist");
     }
 
     /** @param env startup options

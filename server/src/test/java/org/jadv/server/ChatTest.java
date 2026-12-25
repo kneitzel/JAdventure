@@ -22,6 +22,13 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Live communication over an actual spatial and membership authority. */
 @Tag("JADV-86")
 final class ChatTest {
+    /** Content retention only constrains channels that record text. */
+    @Test void retention() {
+        assertDoesNotThrow(()->new ChatAudit(null,Map.of("JADV_CHAT_META_DAYS","1")));
+        assertDoesNotThrow(()->new ChatAudit(null,Map.of("JADV_CHAT_META_DAYS","1","JADV_CHAT_GROUP","META")));
+        assertThrows(IllegalArgumentException.class,()->new ChatAudit(null,Map.of("JADV_CHAT_META_DAYS","1","JADV_CHAT_GROUP","CONTENT")));
+    }
+
     /** Current test clock. */
     private long now;
     /** Controlled time. */

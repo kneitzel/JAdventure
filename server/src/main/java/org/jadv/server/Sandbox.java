@@ -105,12 +105,14 @@ final class Sandbox {
                 }
                 case "compare" -> {
                     int offset=index(input,"offset");
-                    if (offset==0) { buffer.setLength(0); pending=null; }
+                    if (offset==0) buffer.setLength(0);
+                    pending=null;
                     if (offset!=buffer.length() || offset+text(input,"part").length()>128000)
                         throw new IllegalArgumentException("Block");
                     buffer.append(text(input,"part"));
                     if (index(input,"last")==0) yield data("message","Weiter");
                     var payload=Base64.getDecoder().decode(buffer.toString());
+                    buffer.setLength(0);
                     var candidate=parse(new String(payload,StandardCharsets.UTF_8));
                     String message=difference(bundle(draft),candidate);
                     pending=candidate;
@@ -128,6 +130,7 @@ final class Sandbox {
             };
         } catch (SQLException | IllegalArgumentException ex) {
             pending=null;
+            buffer.setLength(0);
             return data("message","Paket oder Vorschau ungültig");
         }
     }

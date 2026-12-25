@@ -23,7 +23,11 @@ final class ProbeTasks implements AutoCloseable {
      * @param <T> result type
      * @return tracked operation */
     <T> Future<T> submit(Callable<T> action) {
-        var next=pool.submit(action);
+        Future<T> next=pool.submit(()->{
+            var value=action.call();
+            if (System.nanoTime()-deadline>0) throw new TimeoutException("Probe completion");
+            return value;
+        });
         work.add(next);
         return next;
     }
@@ -33,7 +37,12 @@ final class ProbeTasks implements AutoCloseable {
      * @return result within the remaining interval
      * @throws Exception on timeout or worker failure */
     <T> T read(Future<T> result) throws Exception {
-        return result.get(Math.max(0,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);
+        try {
+            return result.get(Math.max(0,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof TimeoutException late) throw late;
+            throw failed;
+        }
     }
 
     /** Cancel unfinished work before waiting at most two more seconds. */

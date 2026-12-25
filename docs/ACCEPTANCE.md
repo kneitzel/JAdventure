@@ -238,7 +238,7 @@ JADV-37–39. Use a fresh browser profile over loopback and repeat with a tempor
 
 ### P16 Administration
 
-JADV-38 and JADV-39. Use two browser sessions. Test all four flag combinations. Only an administrator past the initial password change may manage users. Find a second user, end a session, block, enable and reset. Verify denial at the second browser and protect the final active administrator.
+JADV-38 and JADV-39. Use two browser sessions. Test all four flag combinations. Only an administrator past the initial password change may manage users. Find a second user, end a session, block, enable and reset. Verify denial at the second browser and protect the final active administrator. Force a checkpoint failure on reset. Expect one text response with the usable replacement password and immediate revocation of the previous session.
 
 ### P17 Protobuf
 
@@ -312,11 +312,11 @@ JADV-49, JADV-48. Run PatrolTest with the world tests. Cross a segment under all
 
 ### P33 Sequence gaps
 
-JADV-40, JADV-48, JADV-51. Run UpdatesTest and P12. Compare a compact update to the original snapshot, including elapsed animation time. Discard a wire response using poll and confirm that the next regular response starts from zero with the same inventory. Observe another client join and leave. Verify a fresh baseline on takeover and resume and refusal of the previous controller. In RecoveryTest cancel a pending connection before opening and during greeting. Both must close and fail the pre-resume check. In UpdatesTest reject an older full revision until the visit is cleared. Keep the old window across re-entry. Reject the image until the next visible frame.
+JADV-40, JADV-48, JADV-51. Run UpdatesTest and P12. Compare a compact update to the original snapshot, including elapsed animation time. Discard a wire response using poll and confirm that the next regular response starts from zero with the same inventory. Observe another client join and leave. Verify a fresh baseline on takeover and resume and refusal of the previous controller. In RecoveryTest cancel a pending connection before opening and during greeting. Both must close and fail the pre-resume check. In UpdatesTest reject an older full revision until the visit is cleared. Keep the old window across re-entry. Reject the image until the next visible frame. Check the original request number after repair and reject an unsolicited receipt in a manual poll.
 
 ### P34 Group selection
 
-JADV-50, JADV-51, A-26. Run python3 -B scripts/check-accounts.py after packaging. Falk2 and Luna1 enter from separate profiles. Both select the other from the shared label. Leave one list open. Click two destinations in the same JavaFX callback and compare the marker with the unchanged starting position. Expect the final position at 20 / 15 and the old list to close when both names separate.
+JADV-50, JADV-51, A-26. Run python3 -B scripts/check-accounts.py after packaging. Falk2 and Luna1 enter from separate profiles. Both select the other from the shared label. Leave one list open. Click two destinations in the same JavaFX callback and compare the marker with the unchanged starting position. Expect the final position at 20 / 15 and the old list to close when both names separate. Right-click the overlap, choose a figure and check its actions. A departed figure must offer none.
 
 ### P35 Shared meadow
 
@@ -400,7 +400,7 @@ JADV-62, JADV-63 and A-34. Run SurfaceTest, WizardTest and DatabaseIT. Expect 4 
 
 ### P55 Texture checks
 
-JADV-64 and A-35. Generate a private RGB pattern. Reject wrong size, damaged or oversized data, missing permission and uploads after revocation. Check the stored bytes, no access before observation and successful access afterwards. Expect one download over two cache opens and another after corruption. Supply an image with the wrong digest. Expect the base colour and a working connection. A transport failure must still trigger recovery.
+JADV-64 and A-35. Generate a private RGB pattern. Reject wrong size, damaged or oversized data, missing permission and uploads after revocation. Check the stored bytes, no access before observation and successful access afterwards. Expect one download over two cache opens and another after corruption. Supply an image with the wrong digest. Expect the base colour and a working connection. A transport failure must still trigger recovery. Repeat an identical tile 64 times. Check that the atlas reuses one slot and separates different backgrounds and shading.
 
 ### P56 Terrain palette
 
@@ -428,7 +428,7 @@ JADV-43, JADV-65 and JADV-66, A-36. Use a clean verify build and the separate Po
 
 ### P62 Connection pool
 
-JADV-41, JADV-43, JADV-65, JADV-67, A-17 and A-37. Run the database checks on H2 and PostgreSQL. Reuse an idle session. Hold two transactions at once and verify distinct IDs. A third borrower must time out, then a later query must succeed. Reject invalid limits. Verify rollback, isolation reset and file release. In the admin page check the working limit after restart.
+JADV-41, JADV-43, JADV-65, JADV-67, A-17 and A-37. Run the database checks on H2 and PostgreSQL. Reuse an idle session. Hold two transactions at once and verify distinct IDs. A third borrower must time out, then a later query must succeed. Reject invalid limits. Verify rollback, isolation reset and file release. In the admin page check the working limit after restart. Fail connection close after a confirmed write. Expect the committed result.
 
 ### P63 Concurrent login
 
@@ -460,7 +460,7 @@ JADV-73, A-43. From the project root run the clean verify build, `scripts/check-
 
 ### P70 Server events
 
-JADV-74, A-44. From the root run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am -Dtest=GameEventsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Expect independent farmers, one private timer, no delivery after retirement, rejection of unknown classes and bad parameters, deterministic interruption, bounded fanout and fault isolation. Verify that a separate H2 reader sees the receipt in the callback and that veto and replay cause no reaction. Use the injected clock for the runtime limit.
+JADV-74, A-44. From the root run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am -Dtest=GameEventsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Expect independent farmers, one private timer, no delivery after retirement, rejection of unknown classes and bad parameters, deterministic interruption, bounded fanout and fault isolation. Verify that a separate H2 reader sees the receipt in the callback and that veto and replay cause no reaction. Use the injected clock for the runtime limit. Reject 257 reactions before copying and reject an alarm without a subscription.
 
 ### P71 Visitor conditions
 
@@ -488,7 +488,7 @@ JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,
 
 ### P77 Item variants
 
-JADV-81, A-51. Run scripts/check-database --roleplay CraftTest,GearTest,PackingTest,AttributesTest,ItemTest,EffectsTest,GameEventsTest,TravelTest,SessionsTest. Verify six wand grades for a mage. Reject a sword for that class and a missing variant. Attach strength +5 to a common sword, bind on equip, break and repair it. Release the pool, reopen the database and compare the entire item. Expect 40 kg, 30 kg and 40 kg capacity respectively. Attempt socket removal with and without a smith.
+JADV-81, A-51. Run scripts/check-database --roleplay CraftTest,GearTest,PackingTest,AttributesTest,ItemTest,EffectsTest,GameEventsTest,TravelTest,SessionsTest. Verify six wand grades for a mage. Reject a sword for that class and a missing variant. Attach strength +5 to a common sword, bind on equip, break and repair it. Release the pool, reopen the database and compare the entire item. Expect 40 kg, 30 kg and 40 kg capacity respectively. Attempt socket removal with and without a smith. Reject a strength overflow even when a temporary penalty masks it. Repeat gem extraction at two different backpack limits.
 
 ### P78 Ground and storage
 
@@ -496,7 +496,7 @@ JADV-82, A-52. Run scripts/check-database --roleplay CustodyTest,GearTest,Packin
 
 ### P79 Personal tools
 
-JADV-83, A-53. Run scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest and package the client and server. Run python3 -B scripts/check-accounts.py. Verify two private profiles, common sword, Enter selection, button unequip, F1 equip, restored layout and unavailable F12 link. Inspect a quiver in slot two, a timed effect and a ring. Refuse a full backpack, a stale revision and a different character. Expect a single receipt for replay and no raw cause or private lot.
+JADV-83, A-53. Run scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest and package the client and server. Run python3 -B scripts/check-accounts.py. Verify two private profiles, common sword, Enter selection, button unequip, F1 equip, restored layout and unavailable F12 link. Inspect a quiver in slot two, a timed effect and a ring. Refuse a full backpack, a stale revision and a different character. Expect a single receipt for replay and no raw cause or private lot. Change the inventory while dragging. Dropping must leave the item in place.
 
 ### P80 Adventure groups
 
@@ -512,7 +512,7 @@ JADV-86, A-56. Run scripts/check-database --roleplay ChatTest,TacticsTest,Groups
 
 ### P83 Local travel
 
-JADV-87, A-57. Run scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest and python3 -B scripts/check-accounts.py after packaging. Try closed and combat-blocked crossings and an unfunded trip. Roll back after a tentative debit. Retry a paid trip with the same key. Verify six remaining units from ten, a single location, retained exploration and group, isolated speech, a new NPC after 60000 ms and the same receipt after pool restart. Complete both directions in the application. Restore an unknown location, a secondary location without a receipt and a confirmed arrival after reopening the pool. Only the confirmed visitor returns to the secondary level. SessionsTest.lostJourney commits to H2 and injects response and read failures. Check resync, a waiting peer, takeover, cleanup, confirmed arrival and return. Replaying the outward receipt must preserve the return. Check that the leave action is disabled with an explanation during travel and available after the response.
+JADV-87, A-57. Run scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest and python3 -B scripts/check-accounts.py after packaging. Try closed and combat-blocked crossings and an unfunded trip. Roll back after a tentative debit. Retry a paid trip with the same key. Verify six remaining units from ten, a single location, retained exploration and group, isolated speech, a new NPC after 60000 ms and the same receipt after pool restart. Complete both directions in the application. Restore an unknown location, a secondary location without a receipt and a confirmed arrival after reopening the pool. Only the confirmed visitor returns to the secondary level. SessionsTest.lostJourney commits to H2 and injects response and read failures. Check resync, a waiting peer, takeover, cleanup, confirmed arrival and return. Replaying the outward receipt must preserve the return. Check that the leave action is disabled with an explanation during travel and available after the response. During a queued journey keep clicking and try wizard mode. Check that the crossing completes without a new action reaching the destination.
 
 ### P84 Target and focus
 
@@ -544,7 +544,7 @@ JADV-94, A-64. Run scripts/check-database --roleplay CombatTest,GroupsTest,Settl
 
 ### P91 NPC threat
 
-JADV-95, A-65. Run ThreatTest, CombatTest, PerceptionTest, SpellsTest, SettlementTest, PatrolTest and NavigationTest. Share 200 effective healing among five informed NPCs and expect 20 threat each. Test exact melee and ranged boundaries, renewed and simultaneous taunts, a cyclic alarm, unseen source, pursuit end and the actual counterattack at step 17. Also check PerceptionTest.lastHitAtHome, WarriorTest.dualStrikeAndRespawn. Heal a returning patrol only after settlement if alive and disengaged. Clear temporary effects, wards, links and casts before the smith returns.
+JADV-95, A-65. Run ThreatTest, CombatTest, PerceptionTest, SpellsTest, SettlementTest, PatrolTest and NavigationTest. Share 200 effective healing among five informed NPCs and expect 20 threat each. Test exact melee and ranged boundaries, renewed and simultaneous taunts, a cyclic alarm, unseen source, pursuit end and the actual counterattack at step 17. Also check PerceptionTest.lastHitAtHome, WarriorTest.dualStrikeAndRespawn. Heal a returning patrol only after settlement if alive and disengaged. Clear temporary effects, wards, links and casts before the smith returns. Compare a large threat value at the exact threshold and one unit above it.
 
 ### P92 Boss attempts
 
@@ -580,7 +580,7 @@ JADV-103, A-73. Run scripts/check-database --roleplay GearTest,SessionsTest and 
 
 ### P100 Warrior combat
 
-JADV-104, A-74. Run WarriorTest with the combat and settlement tests and python3 -B scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands. WarriorTest.dualStrikeAndRespawn checks the sword range 18–26 followed by dagger range 6–10.
+JADV-104, A-74. Run WarriorTest with the combat and settlement tests and python3 -B scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands. WarriorTest.dualStrikeAndRespawn checks the sword range 18–26 followed by dagger range 6–10. Activate Abfangen at twelve metres, then approach within ten. Check only the redirected hit and measure off-hand damage separately.
 
 ### P101 Mage schools
 
@@ -596,7 +596,7 @@ JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check 
 
 ### P104 Paladin and auras
 
-JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres, two sources, 32 healing, 27 and 28 life, immunity and all three paths. Use python3 -B scripts/check-accounts.py --classes to cast Handauflegen in the packaged client. Lose level 15 or change paths and verify that Lichtbrücke and Schutzgelöbnis end.
+JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres, two sources, 32 healing, 27 and 28 life, immunity and all three paths. Use python3 -B scripts/check-accounts.py --classes to cast Handauflegen in the packaged client. Lose level 15 or change paths and verify that Lichtbrücke and Schutzgelöbnis end. After Weihe expires or the caster dies, verify that the ground position is gone.
 
 ### P105 Class comparison
 
@@ -620,7 +620,7 @@ JADV-113, A-83. Run P12, scripts/check-database --economy PricesTest,PackingTest
 
 ### P110 Training and gathering
 
-JADV-114, A-84. Run scripts/check-database --economy. Teach the same recipe twice. Race two trained miners and verify one ore, one tool point, two tenths for the winner, a retained duplicate manual and no extra progress after reopening. Retry the start after completion. Check that no new work appears and another material is rejected.
+JADV-114, A-84. Run scripts/check-database --economy. Teach the same recipe twice. Race two trained miners and verify one ore, one tool point, two tenths for the winner, a retained duplicate manual and no extra progress after reopening. Retry the start after completion. Check that no new work appears and another material is rejected. Try another key or site during a job, then complete the original job.
 
 ### P111 Work at the forge
 
@@ -696,7 +696,7 @@ Check both cells (300,15) and (400,15) independently. Expect both unknown after 
 
 ### P128 Role playing load tests
 
-JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check.
+JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply 150/500 ms, database 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. Reject a task completed after the common deadline even when its result is ready at collection.
 
 Run LoadCheckTest.coverage and stalled. Expect REDUCED with any missing or late slot and observe interruption after the worker starts. SessionsTest.fragments accepts 262144 bytes across fragments and aborts on byte 262145.
 

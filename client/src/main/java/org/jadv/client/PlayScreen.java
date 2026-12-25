@@ -213,7 +213,7 @@ final class PlayScreen implements AutoCloseable {
             scene.focusOwnerProperty().addListener(control);
         }
         scene.setOnKeyPressed(e->{
-            if (e.getTarget() instanceof javafx.scene.control.TextInputControl || awaiting
+            if (workspace.leave.isDisable() || e.getTarget() instanceof javafx.scene.control.TextInputControl || awaiting
                     || conversation.isVisible() && conversation.getChildren().size()>1) return;
             if (possessions!=null && possessions.shortcut(e)) { e.consume(); return; }
             double offset=e.isShiftDown()?32:3;

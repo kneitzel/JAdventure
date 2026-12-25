@@ -123,6 +123,8 @@ public final class Login extends Application {
     private final java.util.Map<java.util.UUID,BookingChecks> checks=new java.util.HashMap<>();
     /** Outstanding local gate intent. */
     private Roster trip;
+    /** Already accepted tool operations on the current screen, tracked by the FX thread. */
+    private int toolRequests;
     /** Query this receipt once after automatic resume. */
     private String receiptQuery;
 
@@ -426,17 +428,22 @@ public final class Login extends Application {
                                                                           java.util.function.Consumer<AccountPacket> answer) {
         return body->{
             if (generation!=expected) return;
-            if (trip==Roster.EMPTY) {
+            if (trip!=null) {
                 Platform.runLater(()->{ if (generation==expected) answer.accept(null); });
                 return;
             }
             var active=connection;
+            toolRequests++;
             Thread.startVirtualThread(()->{
                 AccountPacket result;
                 try { result=request.send(active,body); }
-                catch (java.io.IOException failure) { result=null; }
+                catch (java.io.IOException | RuntimeException failure) { result=null; }
                 var reply=result;
-                Platform.runLater(()->{ if (generation==expected) answer.accept(reply); });
+                Platform.runLater(()->{
+                    if (generation!=expected) return;
+                    toolRequests--;
+                    answer.accept(reply);
+                });
             });
         };
     }
@@ -459,7 +466,7 @@ public final class Login extends Application {
         window.setHeight(Math.max(window.getHeight(),780));
         long expected=++generation;
         game=new PlayScreen(window,welcome,race,cmd -> {
-            if (expected!=generation || trip==Roster.EMPTY) return;
+            if (expected!=generation || trip!=null) return;
             if (cmd.op().equals("move") && !pending.isEmpty() && pending.getLast().op().equals("move")) {
                 pending.removeLast();
             }
@@ -476,6 +483,10 @@ public final class Login extends Application {
         game.journey=()->{
             if (expected!=generation) return;
             if (trip==null && wizard==null) {
+                if (game.group.queued() || game.loot.queued() || game.workshop.busy()) {
+                    game.toast("Gruppen-, Beute- oder Werkstattauftrag abwarten, dann erneut reisen.");
+                    return;
+                }
                 trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
                 game.travelling(true);
             } else game.toast("Reise läuft oder Magiermodus aktiv.");
@@ -494,7 +505,7 @@ public final class Login extends Application {
         game.possessions.connect(hero.id(),channel(expected,AccountConnection::belongings,game.possessions::answer));
         game.dialogue=channel(expected,AccountConnection::dialogue,game::answer);
         game.wizard().setOnAction(event -> {
-            if (expected!=generation || trip==Roster.EMPTY) return;
+            if (expected!=generation || trip!=null) return;
             if (wizard!=null) wizard.close();
             else if (game.wizard().isVisible()) {
                 game.wizard().setText("Magiermodus beenden");
@@ -524,7 +535,7 @@ public final class Login extends Application {
             outstandingItem=intent.requestId();
             receiptDue=System.nanoTime()+5_000_000_000L;
         }
-        var travel=intent==null && query==null && outstandingItem==null ? trip:null;
+        var travel=intent==null && query==null && outstandingItem==null && toolRequests==0 ? trip:null;
         var camera=game.camera();
         Thread.startVirtualThread(() -> {
             try {
@@ -606,6 +617,7 @@ public final class Login extends Application {
         pulse.setDuration(Duration.seconds(2));
         pending.clear();
         trip=null;
+        toolRequests=0;
         if (wizard!=null) wizard.close();
         game.close();
         game=null;

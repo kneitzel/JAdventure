@@ -17,7 +17,13 @@ final class LoadTasks implements AutoCloseable {
      * @param task participant operation
      * @param <T> result type
      * @return scheduled participant */
-    <T> Future<T> submit(Callable<T> task) { return pool.submit(task); }
+    <T> Future<T> submit(Callable<T> task) {
+        return pool.submit(()->{
+            var value=task.call();
+            if (System.nanoTime()-deadline>0) throw new TimeoutException("Load completion");
+            return value;
+        });
+    }
 
     /** Wait for the other participants.
      * @param gate participant rendezvous
@@ -33,7 +39,12 @@ final class LoadTasks implements AutoCloseable {
      * @return reply within the phase budget
      * @throws Exception on participant failure or timeout */
     <T> T read(Future<T> result) throws Exception {
-        return result.get(Math.max(0,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);
+        try {
+            return result.get(Math.max(0,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof TimeoutException late) throw late;
+            throw failed;
+        }
     }
 
     /** Abort siblings after failures without waiting indefinitely for network I/O. */

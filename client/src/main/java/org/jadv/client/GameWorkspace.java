@@ -60,9 +60,33 @@ final class GameWorkspace implements AutoCloseable {
     /** Exit action, unavailable during a level transition. */
     final MenuItem leave=new MenuItem();
 
-    /** @param active whether a journey blocks leaving the game */
+    /** Background reads that must not compete with an accepted journey. */
+    private final java.util.List<javafx.animation.Timeline> polls=new java.util.ArrayList<>();
+    /** Tool roots enabled before the journey, including floating tools. */
+    private final java.util.List<Node> paused=new java.util.ArrayList<>();
+
+    /** @param timer account poller owned by a tool in this workspace */
+    void register(javafx.animation.Timeline timer) { polls.add(timer); }
+
+    /** @param active whether a journey blocks further input */
     void travelling(boolean active) {
+        if (active==leave.isDisable()) return;
+        if (active) {
+            for (var tool:tools.values()) {
+                var node=tool.tab().getContent();
+                if (!node.isDisable() && !node.disableProperty().isBound()) {
+                    paused.add(node);
+                    node.setDisable(true);
+                }
+            }
+            polls.forEach(javafx.animation.Timeline::pause);
+        } else {
+            paused.forEach(node->node.setDisable(false));
+            paused.clear();
+            for (var timer:polls) if (timer.getStatus()==javafx.animation.Animation.Status.PAUSED) timer.play();
+        }
         leave.setDisable(active);
+        wizard.setDisable(active);
         leave.setText(active?"Reise läuft – Verlassen danach möglich":"Spiel verlassen");
     }
 

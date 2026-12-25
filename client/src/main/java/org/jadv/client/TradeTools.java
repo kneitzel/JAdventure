@@ -79,6 +79,7 @@ final class TradeTools {
         workspace.tool("exchange","Spielertausch",new ScrollPane(new VBox(6,name,invite,goods,clear,
                 new Label("Menge"),quantity,new Label("Kupfer"),coins,edit,status,
                 new Label("Eine leere Seite ist ein Geschenk."),sign,cancel)),"right",false);
+        workspace.register(timer);
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
     }

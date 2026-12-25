@@ -74,6 +74,7 @@ final class SkillTools {
         });
         quick.setOnAction(e->cast(bound));
         readiness();
+        workspace.register(timer);
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
     }

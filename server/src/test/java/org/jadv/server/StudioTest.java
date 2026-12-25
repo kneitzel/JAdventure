@@ -21,6 +21,10 @@ final class StudioTest {
         var part=java.util.Base64.getEncoder().encodeToString(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var compare=data("mode","compare","offset",0,"part",part,"last",1);
         assertTrue(sandbox.respond(editor,compare).getFieldsOrThrow("compared").getBoolValue());
+        var late=data("mode","compare","offset",part.length(),"part","AAAA","last",0);
+        assertTrue(text(sandbox.respond(editor,late),"message").contains("ungültig"));
+        assertTrue(text(sandbox.respond(editor,data("mode","adopt")),"message").contains("ungültig"));
+        assertTrue(sandbox.respond(editor,compare).getFieldsOrThrow("compared").getBoolValue());
         assertThrows(java.sql.SQLException.class,()->CatalogStore.decode(json+"{}",Sandbox.Bundle.class));
         editor.version++;
         assertTrue(text(sandbox.respond(editor,data("mode","adopt")),"message").contains("ungültig"));

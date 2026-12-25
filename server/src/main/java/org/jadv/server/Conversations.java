@@ -46,6 +46,20 @@ final class Conversations {
                 Map.of("clue",clue,"farmer",talk,"smith",smith,"mill",mill),75,false);
     }
 
+    /** @param choices destinations frozen when the quest was accepted
+     * @return supported routes in menu order */
+    static Map<String,String> routes(Map<String,String> choices) {
+        var routes=new LinkedHashMap<String,String>();
+        for (String id:List.of("letter","help")) {
+            var destination=choices.get(id);
+            if ("smith".equals(destination))
+                routes.put(id,"Ich bringe deine Nachricht zum Schmied. Der Briefweg bleibt gewählt.");
+            else if ("mill".equals(destination))
+                routes.put(id,"Ich hole Hilfe an der Mühle. Der Mühlenweg bleibt gewählt.");
+        }
+        return routes;
+    }
+
     /** @param c active transaction
      * @param hero visitor
      * @param state standing
@@ -57,9 +71,7 @@ final class Conversations {
         if (run==null && !Quests.completed(c,hero,FARM)) actions.put("accept","Finde den Bauern annehmen");
         if (run!=null && run.phase().equals("clue")) actions.put("clue","Mühlenhinweis untersuchen");
         if (run!=null && run.phase().equals("farmer") && run.achieved()) {
-            for (String id:java.util.List.of("letter","help")) actions.put(id,
-                    "smith".equals(run.current().choices().get(id))?"Ich bringe deine Nachricht zum Schmied. Der Briefweg bleibt gewählt.":
-                            "Ich hole Hilfe an der Mühle. Der Mühlenweg bleibt gewählt.");
+            actions.putAll(routes(run.current().choices()));
         }
         String member=member(state);
         if (!member.isEmpty()) actions.put("leave","Austreten aus "+member+". Rang und Mitgliedsrechte entfallen, Ruf bleibt.");

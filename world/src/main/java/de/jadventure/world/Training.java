@@ -81,6 +81,10 @@ final class Training {
      * @param stats base attributes */
     void load(String job,int level,String path,List<Integer> stats) {
         if (level<10) path="";
+        if (!this.job.equals(job)) {
+            active.remove("Weihe");
+            paladin.ground=null;
+        }
         if (!this.path.equals(path) || !this.job.equals(job)) {
             active.remove("Konzentrationsübung");
             active.remove("Schildwall");

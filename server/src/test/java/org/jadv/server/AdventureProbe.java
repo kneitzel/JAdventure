@@ -19,10 +19,20 @@ final class AdventureProbe {
      * @param now clock
      * @throws Exception on storage failure */
     private static void send(Accounts a,UUID hero,String story,String mode,long now) throws Exception {
-        var run=a.talks.db.transaction(c->open(c,hero,story));
-        var request=data("key",UUID.randomUUID().toString(),"story",story,"mode",mode,"run",run==null?"":run.id().toString());
+        var request=request(a,hero,story,mode);
         var reply=Delivery.respond(a,hero,request,now);
         assertEquals(reply,Delivery.respond(a,hero,request,now+1));
+    }
+
+    /** @param a server
+     * @param hero visitor
+     * @param story story key
+     * @param mode command
+     * @return request for the current phase
+     * @throws Exception on storage failure */
+    private static com.google.protobuf.Struct request(Accounts a,UUID hero,String story,String mode) throws Exception {
+        var run=a.talks.db.transaction(c->open(c,hero,story));
+        return data("key",UUID.randomUUID().toString(),"story",story,"mode",mode,"run",run==null?"":run.id().toString());
     }
 
     /** @param db disposable profile
@@ -42,7 +52,8 @@ final class AdventureProbe {
         var healer=a.heroes.create(owner.id(),"Greta","human","priest").id();
         var speaker=UUID.randomUUID();
         for (var id:List.of(smith,healer)) {
-            assertThrows(IllegalArgumentException.class,()->send(a,id,Adventure.WATCH,"adventure",1));
+            var invalidadventure=request(a,id,Adventure.WATCH,"adventure");
+            assertThrows(IllegalArgumentException.class,()->Delivery.respond(a,id,invalidadventure,1));
             for (String action:List.of("accept","clue",id.equals(smith)?"letter":"help"))
                 a.talks.respond(id,speaker,TalkProbe.preview(a.talks,id,speaker,action),150);
             if (id.equals(smith)) a.rewards.respond(id,data("action","collect","item","all"),200);
@@ -51,7 +62,8 @@ final class AdventureProbe {
             assertEquals(2,db.transaction(c->Progress.read(c,id)).level());
             assertEquals(Adventure.WATCH,db.transaction(c->Adventure.offer(c,id)));
             send(a,id,Adventure.WATCH,"adventure",400);
-            assertThrows(IllegalArgumentException.class,()->send(a,id,Adventure.WATCH,"deliver",500));
+            var invaliddeliver=request(a,id,Adventure.WATCH,"deliver");
+            assertThrows(IllegalArgumentException.class,()->Delivery.respond(a,id,invaliddeliver,500));
         }
         forge(a,db,smith,500000);
         var ledger=new Participation(UUID.randomUUID(),false);
@@ -106,7 +118,8 @@ final class AdventureProbe {
         send(a,hero,Adventure.HOME,"return",now+20000);
         send(a,hero,Adventure.HOME,"coins",now+30000);
         assertEquals("",db.transaction(c->Adventure.offer(c,hero)));
-        assertThrows(IllegalArgumentException.class,()->send(a,hero,Adventure.HOME,"adventure",now+40000));
+        var invalidadventure=request(a,hero,Adventure.HOME,"adventure");
+        assertThrows(IllegalArgumentException.class,()->Delivery.respond(a,hero,invalidadventure,now+40000));
         assertEquals(Boolean.TRUE,db.transaction(c->completed(c,hero,Adventure.HOME)));
     }
 }

@@ -138,8 +138,9 @@ mkdir -p "$art/clothing/ranger"
 cp client/src/main/resources/models/clothing/ranger/chest.json "$art/clothing/ranger/"
 sed -i '' 's/#20874c/#3768c0/' "$art/clothing/ranger/chest.json"
 echo "$art"
-java "-Djadv.models=$art" --module-path client/target/fx-modules \
-  --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics \
+docking=$(echo client/target/image-input/fx-*.jar)
+java "-Djadv.models=$art" --module-path "client/target/fx-modules:$docking" \
+  --add-modules javafx.controls,javafx.swing,fx --enable-native-access=javafx.graphics,fx \
   -cp 'client/target/classes:client/target/image-input/*' org.jadv.client.Launcher
 ```
 
@@ -250,7 +251,7 @@ python3 scripts/check-rights.py packages
 
 ## Docking
 
-[GameWorkspace](../client/src/main/java/org/jadv/client/GameWorkspace.java) verwendet NeitzelLib fx 1.0.13 im Client-Klassenpfad. Erst nach Einbau der Fläche in die Fensterszene verbinden. Die Platzierungsregel reserviert die Mitte, das Layout hat keinen oberen Bereich. Zum Ändern der Anfangsbreite die 300 logischen Pixel in edge anpassen, den Client neu bauen, P21 prüfen und die Breite zurücksetzen. Die verpackte JVM erlaubt nativen Zugriff für JavaFX-Grafik und die Maustastenabfrage im Klassenpfad. Keine fremden Erweiterungen laden. Aus den zusätzlichen Archiven werden nur Docking und SLF4J API benötigt. Vor weiteren Bibliotheksfunktionen Abhängigkeiten prüfen.
+[GameWorkspace](../client/src/main/java/org/jadv/client/GameWorkspace.java) verwendet NeitzelLib fx 1.0.13 im verpackten Client als automatisches Modul `fx`. Erst nach Einbau der Fläche in die Fensterszene verbinden. Die Platzierungsregel reserviert die Mitte, das Layout hat keinen oberen Bereich. Zum Ändern der Anfangsbreite die 300 logischen Pixel in edge anpassen, den Client neu bauen, P21 prüfen und die Breite zurücksetzen. Die verpackte JVM erlaubt nativen Zugriff nur für `javafx.graphics` und `fx` für Grafik und Maustastenabfrage. Keine fremden Erweiterungen laden. Aus den zusätzlichen Archiven werden nur Docking und SLF4J API benötigt. Vor weiteren Bibliotheksfunktionen Abhängigkeiten prüfen.
 
 Controls.Sheet aktualisiert die Werkzeuge aus Frame. Weitere Werkzeuge benötigen in PlayScreen eine feste Kennung, einen Titel und eine Kante. Bestehende Besitzbefehle verwenden. Vor Änderungen der Vorgaben die Werkzeugbewegung mit P22 prüfen.
 
@@ -500,7 +501,7 @@ P65. Auf macOS nach dem Paketbau `python3 -B scripts/check-accounts.py --group-f
 
 ## Unabhängige Prüfung
 
-Geprüfte Quellen ohne lokale Entwickler-Caches bauen. Auf einem Mac mit Apple Silicon das vorgesehene Temurin mit `bash scripts/install-temurin` bereitstellen, `. .mvn/temurin.sh` und dann `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify` ausführen. Das Image mit `python3 scripts/check-macos.py` und `bash scripts/check-no-brew` prüfen. Ein frisches Profil und synthetische Konten verwenden. Unter Linux mit JDK 25 `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify` ausführen. Auf dem Entwicklungs-Mac denselben geprüften Commit sauber auschecken, dasselbe Temurin wählen und mit `bash scripts/check-database` gegen eine temporäre PostgreSQL-Instanz bauen und testen. Ausgelassene Tests, Werkzeugversionen und geprüften Stand vermerken. Ein zweiter physischer Bildschirm erfordert eine eigene Prüfung. Für den Rollenspiel-Lastlauf müssen beide Änderungen am Testaufbau genau einmal passen. Rollenänderungen durch Neuladen des gespeicherten Kontos prüfen. Arbeitsgruppen und Anfragen zeitlich begrenzen. Vor dem Löschen temporärer Datenbanken das Ende der Kindprozesse bestätigen.
+Geprüfte Quellen ohne lokale Entwickler-Caches bauen. Auf einem Mac mit Apple Silicon das vorgesehene Temurin mit `bash scripts/install-temurin` bereitstellen, `. .mvn/temurin.sh` und dann `./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify` ausführen. Das Image mit `python3 scripts/check-macos.py` und `bash scripts/check-no-brew` prüfen. Ein frisches Profil und synthetische Konten verwenden. Unter Linux mit JDK 25 `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am clean verify` ausführen. Auf dem Entwicklungs-Mac denselben geprüften Commit sauber auschecken, dasselbe Temurin wählen und mit `bash scripts/check-database` gegen eine temporäre PostgreSQL-Instanz bauen und testen. Ausgelassene Tests, Werkzeugversionen und geprüften Stand vermerken. Ein zweiter physischer Bildschirm erfordert eine eigene Prüfung. Für den Rollenspiel-Lastlauf müssen beide Ersetzungen in der Testkopie von Worlds.java genau einmal passen. [load_series.install](../scripts/load_series.py) prüft mit replace_once die Schmiedebedingung und active.put(hero.id(),area). Rollenänderungen durch Neuladen des gespeicherten Kontos prüfen. Arbeitsgruppen und Anfragen zeitlich begrenzen. Vor dem Löschen temporärer Datenbanken das Ende der Kindprozesse bestätigen.
 
 ---
 

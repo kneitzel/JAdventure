@@ -42,7 +42,22 @@ final class SurfaceTest {
         return actor.position.x()-5.5;
     }
 
-    /** Equal travel time and independent visibility and collision settings. */
+    /** A new wrapper preserves existing symbols and appends its own definitions. */
+    @Test void inheritedPalette() {
+        var first=swamp(1,false,100,0);
+        terrain.register(first);
+        terrain.publish(terrain.prepare(Target.LEVEL,0,List.of(new Cell(2,2,first.symbol())),0,UUID.randomUUID(),1,"See"));
+        var wrapped=new Editions(terrain.newInstance());
+        assertTrue(wrapped.solid(2,2));
+        wrapped.register(first);
+        assertThrows(IllegalStateException.class,()->wrapped.register(swamp(1,true,50,100)));
+        var next=swamp(2,true,60,100);
+        wrapped.register(next);
+        assertEquals(List.of(first,next),wrapped.newInstance().palette());
+        assertEquals(List.of(first),terrain.palette());
+    }
+
+    /** Check movement and sight for dynamic surfaces. */
     @Test void travel() {
         var wet=swamp(1,true,50,0);
         var deep=swamp(2,false,100,100);

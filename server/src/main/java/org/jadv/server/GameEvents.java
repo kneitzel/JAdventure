@@ -479,11 +479,18 @@ public final class GameEvents {
             long start = timer.getAsLong();
             try {
                 var context = context(listener);
-                var reactions = List.copyOf(listener.behavior.onEvent(context, delivery.event));
-                if (reactions.size() > 256 || reactions.stream().anyMatch(r -> r.delay > Long.MAX_VALUE-step))
-                    throw new IllegalArgumentException("Ungültige Folge");
+                var proposed=listener.behavior.onEvent(context,delivery.event);
+                if (proposed.size()>256) throw new IllegalArgumentException("Zu viele Reaktionen");
+                var reactions=new ArrayList<Reaction>();
                 var requested = EnumSet.noneOf(Area.class);
-                for (var reaction : reactions) requested.addAll(reaction.proposal.areas);
+                var subscriptions=contracts.get(listener.config.implementation).subscriptions;
+                for (var reaction:proposed) {
+                    if (reactions.size()>=256 || reaction.delay>Long.MAX_VALUE-step
+                            || reaction.proposal.next instanceof Alarm && !subscriptions.contains(Alarm.class))
+                        throw new IllegalArgumentException("Ungültige Folge");
+                    reactions.add(reaction);
+                    requested.addAll(reaction.proposal.areas);
+                }
                 if (timer.getAsLong()-start>50_000_000L) continue;
                 if (java.util.Collections.disjoint(requested, busy)) {
                     busy.addAll(requested);

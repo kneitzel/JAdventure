@@ -16,6 +16,9 @@ public interface Terrain {
      */
     default Surface type(char symbol) { return null; }
 
+    /** @return dynamic definitions in symbol order, including unused versions */
+    default List<Surface> palette() { return List.of(); }
+
     /** @return width in metres */
     int width();
 

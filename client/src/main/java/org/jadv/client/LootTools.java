@@ -68,6 +68,7 @@ final class LootTools {
         all.setOnAction(e->collect("all"));
         workspace.tool("loot","Beute",new javafx.scene.control.ScrollPane(new VBox(6,status,
                 new Label("Mein Beutefilter"),filter,automatic,items,take,all,new Label("Letzte Belohnungen"),history)),"right",false);
+        workspace.register(timer);
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
     }
@@ -108,11 +109,14 @@ final class LootTools {
                 items.getItems().setAll(shown.stream().map(row->text(row,"name")).toList());
             }
             history.getItems().setAll(rows(body,"history").stream().map(row->text(row,"line")).toList());
-            if (polling && status.getScene()!=null && automatic.isSelected() && !shown.isEmpty() && queued.isEmpty()) collect("all");
+            if (polling && !automatic.isDisabled() && status.getScene()!=null && automatic.isSelected() && !shown.isEmpty() && queued.isEmpty()) collect("all");
         }
         if (!queued.isEmpty()) send(queued.removeFirst());
     }
 
     /** Release the connection with the play screen. */
     void stop() { timer.stop(); channel=null; queued.clear(); }
+
+    /** @return whether accepted actions are still awaiting dispatch */
+    boolean queued() { return !queued.isEmpty(); }
 }

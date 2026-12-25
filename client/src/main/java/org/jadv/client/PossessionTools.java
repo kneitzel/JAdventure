@@ -47,6 +47,8 @@ final class PossessionTools {
     private final java.util.Set<KeyCode> held=new java.util.HashSet<>();
     /** Captured by an internal drag. The dragboard contains no private data. */
     private Struct dragging;
+    /** Source and destination must belong to this same revision. */
+    private String dragVersion;
     /** Refresh times without attaching a handler to the global pulse. */
     private final Timeline timer=new Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(1),e->read()));
 
@@ -66,6 +68,7 @@ final class PossessionTools {
             browsers.add(browser);
             workspace.tool("pack"+i,browser.title,scroll(browser.root),"left",false);
         }
+        workspace.register(timer);
         timer.setCycleCount(Timeline.INDEFINITE);
     }
 
@@ -263,7 +266,8 @@ final class PossessionTools {
                         .map(i->text(i,"id")).findFirst().orElse(null);
                 boolean sent=false;
                 if (destination==null) notice.setText("Tasche nicht angelegt.");
-                else if (items().contains(dragging)) sent=act(dragging,"move",destination,1);
+                else if (state!=null && dragVersion.equals(text(state,"version")) && items().contains(dragging))
+                    sent=act(dragging,"move",destination,1);
                 else notice.setText("Auswahl veraltet.");
                 event.setDropCompleted(sent);
                 event.consume();
@@ -294,6 +298,7 @@ final class PossessionTools {
                 tile.setId("piece-"+id);
                 tile.setOnDragDetected(e->{
                     dragging=row;
+                    dragVersion=text(state,"version");
                     var board=tile.startDragAndDrop(javafx.scene.input.TransferMode.MOVE);
                     var content=new javafx.scene.input.ClipboardContent();
                     content.putString("JAdventure");

@@ -51,6 +51,13 @@ public record AccountPacket(long request, int version, String operation, String 
                 registration,data,play,null);
     }
 
+    /** @param caller original caller's request number after an internal resync
+     * @return the validated response associated with the caller */
+    AccountPacket forRequest(long caller) {
+        return new AccountPacket(caller,version,operation,login,password,replacement,token,message,change,wizard,
+                registration,roster,play,special);
+    }
+
     /**
      * @param data intention or recipient-specific frame
      * @return copy containing game fields

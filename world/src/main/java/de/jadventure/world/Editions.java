@@ -42,7 +42,7 @@ public final class Editions implements Terrain {
     }
 
     /** @return ordered palette for privileged inspection */
-    public List<Surface> palette() { return List.copyOf(types); }
+    @Override public List<Surface> palette() { return List.copyOf(types); }
 
     /**
      * @param request metadata from the editor
@@ -60,6 +60,7 @@ public final class Editions implements Terrain {
 
     /** @param type entry read in immutable creation order */
     void register(Surface type) {
+        if (type.symbol()<Surface.FIRST+types.size() && type.equals(type(type.symbol()))) return;
         if (type.symbol()!=Surface.FIRST+types.size()) throw new IllegalStateException("Fehlende Geländeversion.");
         types.add(type);
     }
@@ -75,7 +76,14 @@ public final class Editions implements Terrain {
 
     /** @param original unmodified reference map */
     Editions(Terrain original) {
+        this(original,original.palette());
+    }
+
+    /** @param original underlying geometry
+     * @param definitions complete registry for the view */
+    private Editions(Terrain original,List<Surface> definitions) {
         this.original=original;
+        for (var definition:definitions) register(definition);
         for (var target:Target.values()) layers.put(target,new HashMap<>());
     }
 
@@ -236,8 +244,7 @@ public final class Editions implements Terrain {
      * @return detached view of the proposed live geometry or future level
      */
     Terrain preview(Revision revision) {
-        var copy=new Editions(original);
-        copy.types.addAll(types);
+        var copy=new Editions(original,types);
         for (var target:Target.values()) copy.layers.get(target).putAll(layers.get(target));
         copy.publish(new Revision(1,revision.target,revision.author,revision.time,revision.description,revision.changes));
         if (revision.target==Target.INSTANCE) return copy;
@@ -246,8 +253,7 @@ public final class Editions implements Terrain {
 
     /** @return an independent snapshot of the current level definition for a later run */
     public Terrain newInstance() {
-        var copy=new Editions(original);
-        copy.types.addAll(types);
+        var copy=new Editions(original,types);
         for (var target:List.of(Target.PART,Target.MAP,Target.LEVEL)) copy.layers.get(target).putAll(layers.get(target));
         return copy.levelView();
     }
@@ -256,6 +262,7 @@ public final class Editions implements Terrain {
     private Terrain levelView() {
         var copy=this;
         return new Terrain() {
+            @Override public List<Surface> palette() { return copy.palette(); }
             @Override public Surface type(char symbol) { return copy.type(symbol); }
             @Override public int width() { return copy.width(); }
             @Override public int height() { return copy.height(); }

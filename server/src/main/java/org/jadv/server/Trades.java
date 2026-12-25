@@ -175,13 +175,16 @@ final class Trades {
                     case "start","gather" -> {
                         var site=SITES.stream().filter(s->s.material.equals(type)).findFirst().orElseThrow(IllegalArgumentException::new);
                         var task=tasks.get(hero);
+                        if (op.equals("start") && task!=null) {
+                            if (task.key.equals(key) && task.site.equals(site)) return new Outcome("Vorbereitet",null);
+                            throw new IllegalArgumentException("Zuerst laufende Arbeit beenden");
+                        }
                         var tool=tool(goods,site.tool,op.equals("gather") && task!=null?task.tool:null);
                         if (book.practice.getOrDefault(site.job,0)<10) throw new IllegalArgumentException("Beruf fehlt");
                         var rule=new Market.Offer("site-"+type,1,10000,false,1);
                         var supply=Market.supply(c,rule,hero,now);
                         if (supply.units()<1) throw new IllegalArgumentException("Fundstelle leer");
                         if (op.equals("start")) {
-                            if (task!=null && task.key.equals(key) && task.site.equals(site)) return new Outcome("Vorbereitet",null);
                             return new Outcome("Vorbereitet",new Task(key,site,tool,now+2000));
                         }
                         if (task==null || !task.key.equals(key) || !task.site.equals(site) || !task.tool.equals(tool)

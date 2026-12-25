@@ -138,6 +138,20 @@ final class PaladinTest {
         assertEquals(2,rolls.get()); // One reaction and one critical roll for the entire attack.
     }
 
+    /** An expired ground effect cannot lend its origin to a later timer. */
+    @Test void consecration() {
+        var training=new Body(new ChunkMap(32,32,(x,y)->'g'),"Ari",new Point(5,5),.3).training;
+        var paladin=training.paladin;
+        training.begin("Weihe",0,21);
+        paladin.ground=new Point(4,4);
+        paladin.due=20;
+        assertTrue(paladin.pulseDue(20));
+        assertFalse(paladin.pulseDue(21));
+        assertNull(paladin.ground);
+        training.begin("Weihe",22,161);
+        assertFalse(paladin.pulseDue(40));
+    }
+
     /** Losing the level or changing the path clears both halves of the link. */
     @Test void loseBridge() {
         var map=new ChunkMap(32,32,(x,y)->'g');

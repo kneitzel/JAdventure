@@ -31,6 +31,10 @@ final class CraftTest {
             last=state.rating();
         }
         assertEquals(6,Quality.values().length);
+        var rare=create("wand",Gear.Profession.MAGE,Map.of(RARE,"Stab"),RARE,10,binding);
+        var id=UUID.randomUUID();
+        assertThrows(IllegalArgumentException.class,()->rare.enchant(id,new Enchantment("Kraft",1,Integer.MAX_VALUE,0)));
+        assertEquals(Integer.MAX_VALUE,rare.enchant(id,new Enchantment("Kraft",1,Integer.MAX_VALUE-rare.innate(),0)).strength(0,0,0));
     }
 
     /** Charges, durability, expiry and enchantments have distinct lifetimes. */
@@ -60,23 +64,24 @@ final class CraftTest {
         var parent=new ItemInstance(sword,"sword",null,null,"hero",false).crafted(variant);
         var gem=new ItemInstance(ring,"ring",null,null,"hero",false);
         var original=new ItemStock(Map.of(),Map.of(sword,parent,ring,gem),Map.of());
-        var stock=socket(original,"hero",sword,ring,false,false);
+        var stock=socket(original,"hero",sword,ring,false,false,Packing.DEFAULT);
         assertEquals(1,Packing.occupied(stock,"hero"));
         assertTrue(inserted(stock.pieces().get(ring)));
-        assertThrows(IllegalArgumentException.class,()->socket(stock,"hero",sword,ring,true,false));
+        assertThrows(IllegalArgumentException.class,()->socket(stock,"hero",sword,ring,true,false,Packing.DEFAULT));
         assertThrows(IllegalArgumentException.class,()->Gear.move(stock,"hero",ring,null,Packing.DEFAULT));
-        assertEquals(original,socket(stock,"hero",sword,ring,true,true));
+        assertThrows(IllegalArgumentException.class,()->socket(stock,"hero",sword,ring,true,true,new Packing.Limits(1,10)));
+        assertEquals(original,socket(stock,"hero",sword,ring,true,true,new Packing.Limits(2,10)));
         var fragile=parent.crafted(new State("Schwert",COMMON,20,0,10,9,3,Clock.PLAY,100,binding,
                 Extraction.DESTROY,Map.of()));
         var inserted=stock.pieces().get(ring);
         var loss=new ItemStock(Map.of(),Map.of(sword,fragile,ring,inserted),Map.of());
-        assertThrows(IllegalArgumentException.class,()->socket(loss,"hero",sword,ring,true,true));
-        assertFalse(socket(loss,"hero",sword,ring,true,true,Custody.Consent.CONFIRMED).pieces().containsKey(ring));
+        assertThrows(IllegalArgumentException.class,()->socket(loss,"hero",sword,ring,true,true,Packing.DEFAULT));
+        assertFalse(socket(loss,"hero",sword,ring,true,true,Custody.Consent.CONFIRMED,Packing.DEFAULT).pieces().containsKey(ring));
         for (var guard:java.util.List.of(new Custody.Guard(true,false,false,null),
                 new Custody.Guard(false,true,false,null),new Custody.Guard(false,false,true,null))) {
             var protectedStock=new ItemStock(Map.of(),Map.of(sword,fragile,ring,inserted.guarded(guard)),Map.of());
             assertThrows(IllegalArgumentException.class,
-                    ()->socket(protectedStock,"hero",sword,ring,true,true,Custody.Consent.VALUABLE));
+                    ()->socket(protectedStock,"hero",sword,ring,true,true,Custody.Consent.VALUABLE,Packing.DEFAULT));
         }
     }
 

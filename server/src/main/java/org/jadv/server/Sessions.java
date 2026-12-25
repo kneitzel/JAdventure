@@ -941,10 +941,16 @@ final class Sessions {
         }
     }
 
+    /** @param condition affected sessions
+     * @return internal cleanup keys after revoking every matching credential */
+    private List<String> detachAll(java.util.function.Predicate<Binding> condition) {
+        var tokens=bindings.entrySet().stream().filter(e -> condition.test(e.getValue())).map(Map.Entry::getKey).toList();
+        return tokens.stream().map(this::detach).toList();
+    }
+
     /** @param condition sessions to release */
     private void revoke(java.util.function.Predicate<Binding> condition) {
-        var pending=bindings.entrySet().stream().filter(e -> condition.test(e.getValue()))
-                .map(Map.Entry::getKey).toList().stream().map(this::detach).toList();
+        var pending=detachAll(condition);
         RuntimeException failure=null;
         for (String key:pending) {
             try { release(key); }
@@ -1097,7 +1103,14 @@ final class Sessions {
         admin(token);
         String secret = Passwords.token();
         accounts.password(id,null,secret);
-        revoke(b -> b.user.equals(id));
+        // Every old credential is detached before any fallible checkpoint runs.
+        var keys=detachAll(b -> b.user.equals(id));
+        for (String key:keys) {
+            try { release(key); }
+            catch (RuntimeException failure) {
+                System.err.println("Sitzungsfreigabe nach Passwortwechsel wird erneut versucht.");
+            }
+        }
         return secret;
     }
 

@@ -18,6 +18,18 @@ final class AbilitiesTest {
     /** Stable request. */
     private final UUID request=UUID.randomUUID();
 
+    /** A regeneration delay cannot wrap to an earlier instant. */
+    @Test void finalDelay() {
+        var pool=new Abilities.Pool(100,100,0,10000,10000,10,0).adjust(-10,Long.MAX_VALUE-2);
+        assertEquals(Long.MAX_VALUE,pool.resume());
+        assertSame(pool,pool.recover(Long.MAX_VALUE-1,false,10));
+        book.adjust("Mana",-1000,0);
+        int before=book.amount("Mana");
+        book.delay("Mana",Long.MAX_VALUE-2);
+        book.step(Long.MAX_VALUE-1,false,10000);
+        assertEquals(before,book.amount("Mana"));
+    }
+
     /** A drain below the bound amount must not fund a large multi-pool cost. */
     @Test void drainedBindings() {
         book.bind("ward",100000);

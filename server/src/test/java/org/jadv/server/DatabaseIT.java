@@ -152,7 +152,7 @@ final class DatabaseIT {
                     catch (java.io.IOException closed) { return; }
                 }
             });
-            runServer(postgresSettings(socket.getLocalPort(), "unused-secret"),false,null);
+            runServer(postgresSettings(socket.getLocalPort(), "unused-secret"),"Datenbankstart fehlgeschlagen",null);
             socket.close();
             reject.join(2000);
             assertFalse(reject.isAlive());
@@ -198,7 +198,7 @@ final class DatabaseIT {
         var proposed=original.take(original.pieces().values().iterator().next(),missing.toString(),1L);
         assertThrows(IllegalStateException.class, () -> repo.commit(proposed,missing,"forced-rollback"));
         assertEquals(original,repo.load());
-        var saved=runServer(settings,true,null);
+        var saved=runServer(settings,null,null);
         var committed=repo.load();
         long due=committed.vacant().get("meadow-sword");
         assertTrue(due>0);
@@ -229,7 +229,7 @@ final class DatabaseIT {
             return null;
         }));
         assertEquals("23505", error.getSQLState());
-        runServer(settings,true,saved);
+        runServer(settings,null,saved);
         assertEquals(committed,repo.load());
         interventions(database);
         deletion(database);
@@ -331,7 +331,7 @@ final class DatabaseIT {
             }
             return null;
         });
-        runServer(settings,false,null);
+        runServer(settings,"JA001",null);
     }
 
     /**
@@ -830,12 +830,13 @@ final class DatabaseIT {
     /**
      * Starts the real package and verifies that the old JSON file was never consumed or changed.
      * @param settings deployment variables
-     * @param success expected startup result
+     * @param diagnostic required startup diagnostic or null for a successful launch
      * @param saved identities from the initial launch or null
      * @return verified identities or null when startup must fail
      * @throws Exception on process or filesystem failure
      */
-    private Characters runServer(Map<String,String> settings,boolean success,Characters saved) throws Exception {
+    private Characters runServer(Map<String,String> settings,String diagnostic,Characters saved) throws Exception {
+        boolean success=diagnostic==null;
         Characters verified=null;
         Path save = directory.resolve("drachenwiese.json");
         if (Files.notExists(save)) {
@@ -874,6 +875,7 @@ final class DatabaseIT {
             } else {
                 assertNotEquals(0, process.exitValue());
                 assertTrue(output.contains("Datenbankstart fehlgeschlagen"));
+                assertTrue(output.contains(diagnostic));
             }
         } finally {
             process.destroy();
@@ -915,23 +917,23 @@ final class DatabaseIT {
         assertEquals('?',new de.jadventure.world.Knowledge(stored).known(64,15));
         var sibling=accounts.heroes.create(user.id(),"Sister","human");
         assertTrue(accounts.positions.memory(sibling.id(),"grenzland").isEmpty());
-        db.transaction(connection -> {
+        var legacy=Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("version5").toString());
+        var old=new Database(legacy);
+        old.transaction(connection->{
+            assertEquals(5,Migrations.install(connection,5));
             try (var sql=connection.createStatement()) {
-                sql.execute("DROP TABLE game_world.surface");
-                sql.execute("DROP TABLE game_world.texture");
-                sql.execute("DROP TABLE game_world.revision");
-                sql.execute("DROP TABLE game_world.intervention");
-                sql.execute("DROP TABLE game_world.patrol");
-                sql.execute("DROP TABLE game_world.knowledge");
-                sql.execute("DROP TABLE game_world.realm");
-                sql.execute("DELETE FROM accounts.schema_history WHERE version>=6");
+                sql.execute("INSERT INTO accounts.account (id,login,password_hash) VALUES (RANDOM_UUID(),'legacy','unused')");
+                sql.execute("INSERT INTO game_world.hero SELECT RANDOM_UUID(),id,'Nele','nele','human' FROM accounts.account");
+                sql.execute("INSERT INTO game_world.location SELECT id,'drachenwiese',10,10 FROM game_world.hero");
             }
             return null;
         });
-        assertThrows(IllegalStateException.class,() -> new Database(selected).initialize());
-        assertTrue(new Database(meadow).initialize());
+        var wrong=new java.util.HashMap<>(legacy);
+        wrong.put("JADV_ACCOUNT_LEVEL","grenzland");
+        var mismatch=assertThrows(IllegalStateException.class,()->new Database(wrong).initialize());
+        assertTrue(mismatch.getMessage().contains("JA002"));
+        assertTrue(old.initialize());
     }
-
 
     /** @throws Exception on lost memory, stale keys or disclosure during reconnect */
     @Test @Tag("JADV-57") @Tag("JADV-58")

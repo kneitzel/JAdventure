@@ -471,6 +471,34 @@ final class SessionsTest {
     @org.junit.jupiter.api.AfterEach
     void closeDatabase() { if (db!=null) db.release(); }
 
+    /** A confirmed transaction survives close failure. Only an executed insert can lose its reply.
+     * @throws Exception on fixture failure */
+    @Test void confirmedWrite() throws Exception {
+        setup();
+        var fault=new LostReply(db,"sample",0);
+        fault.failClose=true;
+        String sql="INSERT INTO game_world.sample VALUES (1)";
+        String result=db.transaction(c->{
+            try (var create=c.createStatement()) { create.execute("CREATE TABLE game_world.sample(n INTEGER)"); }
+            try (var unused=c.prepareStatement(sql)) { return "confirmed"; }
+        });
+        assertEquals("confirmed",result);
+        try (var c=fault.getConnection(); var put=c.prepareStatement(sql)) {
+            put.executeUpdate();
+            c.rollback();
+            c.commit();
+            put.executeUpdate();
+            assertThrows(java.sql.SQLException.class,c::commit);
+        }
+        int count=db.transaction(c->{
+            try (var select=c.createStatement();var rows=select.executeQuery("SELECT COUNT(*) FROM game_world.sample")) {
+                assertTrue(rows.next());
+                return rows.getInt(1);
+            }
+        });
+        assertEquals(1,count);
+    }
+
     /** A failed release cannot preserve either credential or reset the retry budget. */
     @Test void revokeAll() {
         var s=setup();
@@ -482,7 +510,9 @@ final class SessionsTest {
         s.attach(token,()->{},()->{
             if (tries.incrementAndGet()<4) throw new IllegalStateException(new java.sql.SQLException());
         });
-        assertThrows(IllegalStateException.class,()->s.reset(admin,id));
+        String reset=s.reset(admin,id);
+        assertEquals(id,fixture.authenticate("player",reset).id());
+        assertThrows(IllegalArgumentException.class,()->fixture.authenticate("player","user-test-password"));
         assertThrows(SecurityException.class,()->s.current(token,false));
         assertThrows(SecurityException.class,()->s.current(web,true));
         assertEquals(1,tries.get());

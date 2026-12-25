@@ -17,14 +17,13 @@ final class Facets {
     private final TriangleMesh mesh = new TriangleMesh();
 
     /**
-     * @param first starting vertex in this batch
      * @param image immutable source
      * @param background author RGB
      * @param grey remembered appearance
      */
-    private record Tile(int first,javafx.scene.image.Image image,int background,boolean grey) {}
+    private record Tile(javafx.scene.image.Image image,int background,boolean grey) {}
     /** Images share a padded texture atlas with the flat palette. */
-    private final java.util.List<Tile> tiles=new java.util.ArrayList<>();
+    private final Map<Tile,java.util.List<Integer>> tiles=new LinkedHashMap<>();
 
     /**
      * @param first first vertex of the floor quad
@@ -32,7 +31,7 @@ final class Facets {
      * @param background base RGB
      */
     void texture(int first,javafx.scene.image.Image image,int background) {
-        tiles.add(new Tile(first,image,background,muted));
+        tiles.computeIfAbsent(new Tile(image,background,muted),key->new java.util.ArrayList<>()).add(first);
     }
 
     /** True for every face of a remembered cell, including props. */
@@ -142,8 +141,10 @@ final class Facets {
                 for (int y=0;y<4;y++) image.getPixelWriter().setArgb(x,y,0xff000000|rgb);
             }
         });
-        for (int i=0;i<tiles.size();i++) {
-            var tile=tiles.get(i);
+        int slot=0;
+        for (var entry:tiles.entrySet()) {
+            var tile=entry.getKey();
+            int i=slot++;
             int x=i%8*side,y=4+i/8*side;
             var source=tile.image.getPixelReader();
             for (int j=0;j<side;j++) for (int k=0;k<side;k++) {
@@ -157,10 +158,11 @@ final class Facets {
                 }
                 image.getPixelWriter().setArgb(x+k,y+j,0xff000000|(tile.grey?Landscape.grey(rgb):rgb));
             }
-            int ink=mesh.getTexCoords().size()/2,first=tile.first;
+            int ink=mesh.getTexCoords().size()/2;
             float left=(x+1f)/width,right=(x+33f)/width,top=(y+1f)/height,bottom=(y+33f)/height;
             mesh.getTexCoords().addAll(left,bottom,right,bottom,right,top,left,top);
-            mesh.getFaces().addAll(first,ink,first+1,ink+1,first+2,ink+2,first,ink,first+2,ink+2,first+3,ink+3);
+            for (int first:entry.getValue())
+                mesh.getFaces().addAll(first,ink,first+1,ink+1,first+2,ink+2,first,ink,first+2,ink+2,first+3,ink+3);
         }
         mesh.getFaceSmoothingGroups().setAll(new int[mesh.getFaces().size()/6]);
         var material=new PhongMaterial(Color.WHITE);

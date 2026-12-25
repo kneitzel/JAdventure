@@ -1,11 +1,23 @@
 """JADV-43 JADV-66 JADV-68 · P60 P63. Isolated game-process failure and offline restore."""
 import os
 import secrets
+from pathlib import Path
 import shutil
 import subprocess
 import time
 from test_operator import Operator
 from test_processes import stop_all
+
+
+def fresh_h2(temp, settings):
+    """Require the runner's exact, unused store and independent restore target."""
+    base = Path(settings.get('JADV_DB_PATH', ''))
+    root = temp.resolve(strict=True)
+    if (settings.get('JADV_DB_PROFILE') != 'h2' or not base.is_absolute()
+            or base.name != 'accounts' or base.parent.resolve(strict=True) != root
+            or any(os.path.lexists(root / name) for name in ('accounts', 'accounts.mv.db', 'copy', 'copy.mv.db'))):
+        raise ValueError('Expected fresh temporary H2 accounts and copy paths')
+    return dict(settings, JADV_DB_PATH=str(root / 'accounts'))
 
 
 def check(temp, settings, start, url, web, logins=False):
@@ -15,6 +27,8 @@ def check(temp, settings, start, url, web, logins=False):
         port = os.environ['JADV_TEST_PG_PORT']
         if not port.isdecimal() or settings['JADV_DB_URL'] != f'jdbc:postgresql://127.0.0.1:{port}/jadv_test':
             raise ValueError('Temporary cluster required')
+    else:
+        settings = fresh_h2(temp, settings)
     secret = secrets.token_urlsafe(24)
     settings = dict(settings,JADV_ACCOUNT_LEVEL='grenzland', JADV_DB_POOL_SIZE='2')
     cp = os.pathsep.join(['server/target/test-classes','server/target/quarkus-app/app/*',
@@ -98,7 +112,8 @@ def check(temp, settings, start, url, web, logins=False):
             subprocess.run([tool,'-h','127.0.0.1','-p',port,'-U','jadv']+args,check=True,env=env,timeout=30)
         settings['JADV_DB_URL'] = f'jdbc:postgresql://127.0.0.1:{port}/jadv_copy'
     else:
-        shutil.copyfile(temp/'accounts.mv.db',temp/'copy.mv.db')
+        with (temp/'accounts.mv.db').open('rb') as original, (temp/'copy.mv.db').open('xb') as copy:
+            shutil.copyfileobj(original, copy)
         settings['JADV_DB_PATH'] = str(temp/'copy')
     probe('restored')
     # The original absolute deadline must also expire while this copy is offline.

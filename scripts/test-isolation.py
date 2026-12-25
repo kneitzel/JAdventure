@@ -64,6 +64,25 @@ class Isolation(unittest.TestCase):
             profile.rmdir()
             self.assertEqual(1 if outer is None else 2, len(failure.exception.__notes__))
 
+    def test_recovery_paths(self):
+        from recovery_check import fresh_h2
+        with disposable_profile() as root:
+            env = dict(JADV_DB_PROFILE='h2', JADV_DB_PATH=str(root/'accounts'))
+            self.assertEqual(str(root.resolve()/'accounts'), fresh_h2(root, env)['JADV_DB_PATH'])
+            for wrong in (root/'other', root.parent/'accounts'):
+                with self.assertRaises(ValueError):
+                    fresh_h2(root, dict(env, JADV_DB_PATH=str(wrong)))
+            for name in ('accounts.mv.db', 'copy.mv.db'):
+                file = root/name
+                file.symlink_to(root/'missing')
+                with self.assertRaises(ValueError):
+                    fresh_h2(root, env)
+                file.unlink()
+                file.touch()
+                with self.assertRaises(ValueError):
+                    fresh_h2(root, env)
+                file.unlink()
+
     def test_operator_requires_form(self):
         from test_operator import Operator
         with unittest.mock.patch('urllib.request.build_opener') as build:

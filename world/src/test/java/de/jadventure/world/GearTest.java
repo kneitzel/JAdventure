@@ -86,7 +86,7 @@ final class GearTest {
         var selected=List.of(new Gear.Selection(great,"main"));
         assertThrows(IllegalArgumentException.class,()->Gear.equip(worn,"owner",selected,
                 new Packing.Limits(1,10),Map.of(),false));
-        var next=Gear.equip(worn,"owner",selected,new Packing.Limits(2,10),Map.of(),true);
+        var next=Gear.equip(worn,"owner",selected,new Packing.Limits(2,10),Map.of(),false);
         assertTrue(next.pieces().get(great).equipped());
         assertFalse(next.pieces().get(sword).equipped());
         assertFalse(next.pieces().get(shield).equipped());

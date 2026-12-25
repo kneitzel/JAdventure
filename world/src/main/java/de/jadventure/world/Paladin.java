@@ -30,6 +30,15 @@ final class Paladin {
     long due;
     /** Extra hostile targets permitted. */
     boolean extra;
+
+    /** @param tick current world step
+     * @return whether the original consecration still owns a due pulse */
+    boolean pulseDue(long tick) {
+        if (!state.has("Weihe",tick)) ground=null;
+        if (ground==null || tick<due) return false;
+        due+=20;
+        return true;
+    }
     /** @param key exact blessing
      * @param now real milliseconds
      * @return strongest active contribution, never more than one */

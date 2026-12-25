@@ -125,6 +125,23 @@ final class Migrations {
      * @throws SQLException for incompatible history or failed statements
      */
     static int apply(Connection connection,String level) throws SQLException {
+        int installed=install(connection,VERSIONS.size());
+        try (var sql=connection.createStatement()) {
+            CatalogStore.initialize(connection);
+            ItemLedger.initialize(connection, false);
+            sql.executeQuery("SELECT id, login, password_hash, must_change_password, active, admin, wizard "
+                    + "FROM accounts.account WHERE 1=0").close();
+            bind(sql,level);
+            return installed;
+        }
+    }
+
+    /** @param connection migration transaction
+     * @param target last version to install, inclusive
+     * @return installed version before current world initialization
+     * @throws SQLException on conflicting history or failed migration */
+    static int install(Connection connection,int target) throws SQLException {
+        if (target<1 || target>VERSIONS.size()) throw new IllegalArgumentException("Schema");
         try (var sql = connection.createStatement()) {
             if ("PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())) {
                 // Serialise even the first creation of the history table across server processes.
@@ -135,7 +152,7 @@ final class Migrations {
             int installed = 0;
             try (var rows = sql.executeQuery("SELECT version FROM accounts.schema_history ORDER BY version")) {
                 while (rows.next()) {
-                    if (rows.getInt(1) != ++installed || installed > VERSIONS.size()) {
+                    if (rows.getInt(1) != ++installed || installed > target) {
                         throw new SQLException("Incompatible schema history", "JA001");
                     }
                 }
@@ -148,7 +165,7 @@ final class Migrations {
                     if (present.next()) throw new SQLException("Incomplete H2 migration","JA015");
                 }
             }
-            while (installed < VERSIONS.size()) {
+            while (installed < target) {
                 for (String statement : VERSIONS.get(installed)) sql.execute(statement);
                 // Complete data migration before recording its version. The next H2 DDL can commit that row.
                 if (installed == 11) CatalogStore.initialize(connection);
@@ -156,26 +173,28 @@ final class Migrations {
                 if (installed == 15 || installed == 16 || installed == 25 || installed == 27 || installed == 31) ItemLedger.materials(connection);
                 sql.executeUpdate("INSERT INTO accounts.schema_history (version) VALUES (" + ++installed + ")");
             }
-            CatalogStore.initialize(connection);
-            ItemLedger.initialize(connection, false);
-            sql.executeQuery("SELECT id, login, password_hash, must_change_password, active, admin, wizard "
-                    + "FROM accounts.account WHERE 1=0").close();
-            try (var rows=sql.executeQuery("SELECT level_id FROM game_world.realm WHERE id=1")) {
-                if (rows.next()) {
-                    if (!level.equals(rows.getString(1))) throw new SQLException("Incompatible level","JA002");
-                    return installed;
-                }
-            }
-            if (!level.equals("drachenwiese")) {
-                try (var rows=sql.executeQuery("SELECT id FROM game_world.stock UNION ALL SELECT 1 FROM game_world.location")) {
-                    if (rows.next()) throw new SQLException("Existing meadow","JA002");
-                }
-            }
-            try (var insert=connection.prepareStatement("INSERT INTO game_world.realm VALUES(1,?)")) {
-                insert.setString(1,level);
-                insert.executeUpdate();
-            }
             return installed;
+        }
+    }
+
+    /** @param sql migration statement
+     * @param level configured starting level
+     * @throws SQLException on an incompatible selection */
+    private static void bind(java.sql.Statement sql,String level) throws SQLException {
+        try (var rows=sql.executeQuery("SELECT level_id FROM game_world.realm WHERE id=1")) {
+            if (rows.next()) {
+                if (!level.equals(rows.getString(1))) throw new SQLException("Incompatible level","JA002");
+                return;
+            }
+        }
+        if (!level.equals("drachenwiese")) {
+            try (var rows=sql.executeQuery("SELECT id FROM game_world.stock UNION ALL SELECT 1 FROM game_world.location")) {
+                if (rows.next()) throw new SQLException("Existing meadow","JA002");
+            }
+        }
+        try (var insert=sql.getConnection().prepareStatement("INSERT INTO game_world.realm VALUES(1,?)")) {
+            insert.setString(1,level);
+            insert.executeUpdate();
         }
     }
 }

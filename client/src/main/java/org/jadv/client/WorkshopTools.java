@@ -136,6 +136,7 @@ final class WorkshopTools {
     /** @param reply one private result */
     void answer(AccountPacket reply) {
         var request=pending;
+        pending=null;
         if (reply==null || reply.special()==null) {
             status.setText("Nicht bestätigt. Standort, Vorrat und letzte Buchung prüfen.");
             if (text(request,"mode").equals("cancel")) {
@@ -199,6 +200,11 @@ final class WorkshopTools {
             }
         }
         form.setDisable(false);
+    }
+
+    /** @return whether departure could interrupt a request or its timed completion */
+    boolean busy() {
+        return pending!=null || timer.getStatus()==javafx.animation.Animation.Status.RUNNING;
     }
 
     /** Discard local timers when leaving the world. */

@@ -187,7 +187,7 @@ final class LoginTest {
             var game=workers.submit(()->sessions.login("player","user-test-password",false));
             try {
                 assertTrue(arrived.await(5,TimeUnit.SECONDS));
-                sessions.flags(admin,player,true,false,false);
+                workers.submit(()->{ sessions.flags(admin,player,true,false,false); return null; }).get(2,TimeUnit.SECONDS);
             } finally { resume.countDown(); }
             assertFalse(sessions.user(workers.read(game).token(),false).wizard());
         }

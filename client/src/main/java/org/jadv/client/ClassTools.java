@@ -95,6 +95,7 @@ final class ClassTools {
         var scroll=new javafx.scene.control.ScrollPane(contents);
         scroll.setFitToWidth(true);
         workspace.tool("career","Klasse und Entwicklung",scroll,"right",false);
+        workspace.register(timer);
         timer.setCycleCount(Timeline.INDEFINITE);
         timer.play();
     }

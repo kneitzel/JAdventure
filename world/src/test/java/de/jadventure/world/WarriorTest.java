@@ -193,7 +193,11 @@ final class WarriorTest {
         party.rules(p->false,(a,b)->true,false,(a,b)->{});
         party.technique(id,UUID.randomUUID(),"Bewachen","","Berta",false);
         party.tick();
+        var origin=party.point(id);
+        var position=party.point(victim);
+        party.intervene("teleport",id.toString(),new Point(position.x()-12,position.y()),"",ignored->{});
         party.technique(id,UUID.randomUUID(),"Abfangen","","Berta",false);
+        party.intervene("teleport",id.toString(),origin,"",ignored->{});
         var dragon=party.view(victim).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
         party.command(victim,new org.jadv.protocol.Command("once","live",Long.toString(dragon.reference()),0,0));
         for (int i=0;i<17;i++) party.tick();
@@ -202,9 +206,17 @@ final class WarriorTest {
         var link=links.getFirst();
         assertEquals(id,link.source().hero);
         assertEquals(victim,link.target().hero);
-        long total=party.credits.stream().filter(c->c.kind().equals("damage")).mapToLong(Settlement.Credit::amount).sum();
+        long total=party.credits.stream().filter(c->c.kind().equals("damage") && c.source().name.equals(dragon.name())
+                && (c.target()==link.target() || c.target()==link.source())).mapToLong(Settlement.Credit::amount).sum();
         assertEquals(total*4/10,link.amount());
-        for (int i=17;i<161;i++) party.tick();
+        party.intervene("teleport",id.toString(),new Point(position.x()-12,position.y()),"",ignored->{});
+        party.tick();
+        assertTrue(link.target().links.stream().noneMatch(l->l.protector()==link.source()));
+        party.intervene("teleport",id.toString(),new Point(position.x()-10,position.y()),"",ignored->{});
+        party.tick();
+        assertTrue(link.target().links.stream().anyMatch(l->l.protector()==link.source() && l.share()==4000));
+        party.intervene("teleport",id.toString(),position,"",ignored->{});
+        for (int i=19;i<161;i++) party.tick();
         var remaining=link.target().links.stream().filter(l->l.protector()==link.source()).toList();
         assertEquals(1,remaining.size());
         assertEquals(1000,remaining.getFirst().share());
@@ -327,8 +339,9 @@ final class WarriorTest {
             world.rolls=new java.util.Random(23) {
                 @Override public long nextLong(long origin,long bound) {
                     ranges.add(origin+"-"+(bound-1));
-                    return super.nextLong(origin,bound);
+                    return origin;
                 }
+                @Override public int nextInt(int bound) { return bound-1; }
             };
             world.enter(new Hero(id,"Alva","human","warrior"),new Race("human","Mensch","",180,43,100,100,"human",true),null);
             world.train(id,"WARRIOR",50,"Berserker",stats);
@@ -349,6 +362,9 @@ final class WarriorTest {
             world.tick();
             var credit=world.credits.getFirst();
             var smith=(Npc)credit.target();
+            assertEquals(List.of(24L*Damage.ONE,5L*Damage.ONE),world.credits.stream()
+                    .filter(c->c.target()==smith && id.equals(c.source().hero) && c.kind().equals("damage"))
+                    .map(Settlement.Credit::amount).toList());
             smith.training.begin("Verlangsamung",1,1000);
             long value=300*Damage.ONE;
             var hit=new Damage.Hit(Damage.Reaction.HIT,false,List.of(new Damage.Portion("slash",value,0,value)),value);

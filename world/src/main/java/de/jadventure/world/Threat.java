@@ -171,7 +171,11 @@ final class Threat {
         }
         if (selected!=best && choices.contains(selected)) {
             int threshold=Navigation.distance(npc.position,best.position)<=npc.radius+best.radius+3?110:130;
-            if (Math.multiplyExact(amount(best),100)<Math.multiplyExact(amount(selected),threshold)) return selected;
+            // Compare the required increase without multiplying either total.
+            long current=amount(selected);
+            int extra=threshold-100;
+            long increase=current/100*extra+Math.ceilDiv(current%100*extra,100);
+            if (amount(best)-current<increase) return selected;
         }
         return selected=best;
     }

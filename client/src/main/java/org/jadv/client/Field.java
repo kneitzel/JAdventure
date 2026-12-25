@@ -229,20 +229,9 @@ final class Field extends Pane {
         setOnMouseClicked(event -> {
             if (event.getButton()==MouseButton.SECONDARY && event.isStillSincePress()) {
                 var targets=hits(sceneToLocal(event.getSceneX(),event.getSceneY())).stream().filter(hit->!hit.item()).toList();
-                if (targets.size()>1) choose(targets,sceneToLocal(event.getSceneX(),event.getSceneY()));
-                else if (targets.size()==1) {
-                    var hit=targets.getFirst();
-                    select(hit);
-                    if (this.targets.actor(hit.key())==null) return;
-                    contextActor=hit.actor();
-                    if (address!=null) address.accept(hit.key());
-                    context.getItems().clear();
-                    option("Als Fokus",hit,()->{ this.targets.pin(); labels(); });
-                    if (Game.SMITH.equals(hit.key())) option("Sprechen",hit,speak);
-                    if (player.equals(hit.key())) option("Charakter",hit,character);
-                    if (hit.actor().attitude()!=0) option("Angreifen",hit,attack);
-                    context.show(this,event.getScreenX(),event.getScreenY());
-                }
+                double x=event.getScreenX(),y=event.getScreenY();
+                if (targets.size()>1) choose(targets,sceneToLocal(event.getSceneX(),event.getSceneY()),hit->menu(hit,x,y));
+                else if (targets.size()==1) menu(targets.getFirst(),x,y);
                 return;
             }
             if (event.getButton()!=MouseButton.PRIMARY) return;
@@ -263,7 +252,7 @@ final class Field extends Pane {
             }
             var options=hits(local);
             if (options.size()>1 && !legacy) {
-                choose(options,local);
+                choose(options,local,this::select);
                 return;
             }
             if (!options.isEmpty()) {
@@ -284,6 +273,23 @@ final class Field extends Pane {
             @Override public void handle(long now) { render(System.nanoTime()); }
         };
         clock.start();
+    }
+
+    /** @param hit original choice, checked again against the current frame
+     * @param x screen column
+     * @param y screen row */
+    private void menu(Hit hit,double x,double y) {
+        select(hit);
+        if (!valid(hit)) return;
+        contextActor=targets.refresh(hit.actor());
+        if (contextActor==null) return;
+        if (address!=null) address.accept(hit.key());
+        context.getItems().clear();
+        option("Als Fokus",hit,()->{ targets.pin(); labels(); });
+        if (Game.SMITH.equals(hit.key())) option("Sprechen",hit,speak);
+        if (player.equals(hit.key())) option("Charakter",hit,character);
+        if (contextActor.attitude()!=0) option("Angreifen",hit,attack);
+        context.show(this,x,y);
     }
 
     /** @param text menu caption
@@ -337,15 +343,16 @@ final class Field extends Pane {
     /**
      * @param candidates current hit set
      * @param point click position
+     * @param action revalidates the choice before acting
      */
-    private void choose(List<Hit> candidates,Point2D point) {
+    private void choose(List<Hit> candidates,Point2D point,java.util.function.Consumer<Hit> action) {
         choices=List.copyOf(candidates);
         var buttons=new VBox(2);
         for (var hit : choices) {
             var button=new Button(hit.item() ? "Aufnehmen · "+drops.get(hit.key()).label.getText()
                     : hit.key()+(player.equals(hit.key())?" (ich)":""));
             button.setMaxWidth(Double.MAX_VALUE);
-            button.setOnAction(event -> select(hit));
+            button.setOnAction(event -> action.accept(hit));
             buttons.getChildren().add(button);
         }
         picker.setContent(buttons);

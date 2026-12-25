@@ -256,6 +256,9 @@ final class PriestTest {
         assertThrows(IllegalStateException.class,()->party.revive(fourth,b,(p,s)->fail()));
         assertDoesNotThrow(()->party.stop(first));
         offline.set(false);
+        var revived=party.view(victim).actors().getFirst();
+        assertNotEquals("dead",revived.action());
+        assertTrue(party.living(victim));
         assertFalse(party.revive(victim,a,(p,s)->fail()));
         run(3);
         assertEquals(origin,party.point(first));

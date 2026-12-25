@@ -27,7 +27,7 @@ final class PackingTest {
     @Test void thresholds() {
         var limits=Packing.DEFAULT;
         assertEquals(30000,limits.capacity());
-        var states=Packing.Load.values();
+        var states=new Packing.Load[]{Packing.Load.NORMAL,Packing.Load.SLOW,Packing.Load.HEAVY,Packing.Load.IMMOBILE};
         int i=0;
         for (long value:new long[]{30000,37500,45000}) {
             assertEquals(states[i],limits.load(value-1));

@@ -14,6 +14,8 @@ final class LostReply extends HikariDataSource {
     private volatile String prefix;
     /** Number of subsequent reads to reject. */
     private int unavailable;
+    /** Fail only after closing the next connection. */
+    boolean failClose;
 
     /** Install a one-shot failure on a private test pool.
      * @param db disposable store
@@ -53,6 +55,7 @@ final class LostReply extends HikariDataSource {
         boolean[] affected={false};
         return (Connection)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{Connection.class},
                 (proxy,method,args)->{
+                    boolean matching=false;
                     if (method.getName().equals("prepareStatement") && args!=null) {
                         synchronized (this) {
                             if (prefix!=null && args[0].toString().contains(prefix)) {
@@ -60,12 +63,17 @@ final class LostReply extends HikariDataSource {
                                     prefix=null;
                                     throw new SQLException("Unavailable read","08006");
                                 }
-                                affected[0]=true;
+                                matching=true;
                             }
                         }
                     }
                     try {
                         Object result=method.invoke(actual,args);
+                        if (matching) return observe((java.sql.PreparedStatement)result,affected);
+                        if (method.getName().equals("close") && failClose) {
+                            failClose=false;
+                            throw new SQLException("Cleanup after commit");
+                        }
                         if (method.getName().equals("rollback") && method.getParameterCount()==0) affected[0]=false;
                         if (affected[0] && method.getName().equals("commit")) {
                             synchronized (this) {
@@ -75,6 +83,23 @@ final class LostReply extends HikariDataSource {
                                 }
                             }
                         }
+                        return result;
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+    }
+
+    /** @param statement matching insert
+     * @param affected transaction marker
+     * @return statement that marks only a successful execution */
+    private java.sql.PreparedStatement observe(java.sql.PreparedStatement statement,boolean[] affected) {
+        return (java.sql.PreparedStatement)Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{java.sql.PreparedStatement.class},(proxy,method,args)->{
+                    try {
+                        var result=method.invoke(statement,args);
+                        if (method.getName().startsWith("execute") && method.getParameterCount()==0
+                                && statement.getLargeUpdateCount()>0) affected[0]=true;
                         return result;
                     } catch (InvocationTargetException failure) {
                         throw failure.getCause();

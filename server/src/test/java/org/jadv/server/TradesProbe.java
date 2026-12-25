@@ -44,7 +44,12 @@ final class TradesProbe {
                 return null;
             });
             assertThrows(IllegalArgumentException.class,()->work.respond(id,job("study","shortsword",UUID.randomUUID()),130));
-            work.respond(id,job("start","ore",id),1000);
+            var prepared=work.respond(id,job("start","ore",id),1000);
+            var active=work.tasks.get(id);
+            assertEquals(prepared,work.respond(id,job("start","ore",id),2000));
+            assertThrows(IllegalArgumentException.class,()->work.respond(id,job("start","ore",UUID.randomUUID()),2000));
+            assertThrows(IllegalArgumentException.class,()->work.respond(id,job("start","wood",id),2000));
+            assertEquals(active,work.tasks.get(id));
             assertThrows(IllegalArgumentException.class,()->work.respond(id,job("gather","ore",id),2999));
             assertTrue(work.tasks.containsKey(id));
             work.respond(id,job("cancel","ore",id),2999);

@@ -75,6 +75,7 @@ public final class LoadSeed {
                     SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND LEFT(nspname,3)<>'pg_'
                     UNION ALL SELECT 1 FROM pg_largeobject_metadata
                     UNION ALL SELECT 1 FROM pg_event_trigger
+                    UNION ALL SELECT 1 FROM pg_publication
                     UNION ALL SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
                     UNION ALL SELECT 1 FROM pg_depend WHERE refclassid='pg_namespace'::regclass
                         AND refobjid='public'::regnamespace

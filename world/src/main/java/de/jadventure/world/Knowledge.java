@@ -64,6 +64,7 @@ public final class Knowledge {
         // The small meadow has fixed circular shapes. Use only those already discovered.
         var scenery=terrain.obstacles().stream().filter(this::discovered).toList();
         return new Terrain() {
+            @Override public java.util.List<org.jadv.protocol.Surface> palette() { return terrain.palette(); }
             @Override public org.jadv.protocol.Surface type(char symbol) { return terrain.type(symbol); }
             @Override public int width() { return terrain.width(); }
             @Override public int height() { return terrain.height(); }

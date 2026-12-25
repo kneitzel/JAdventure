@@ -26,6 +26,10 @@ final class TalkProbe {
      * @param pair separate characters
      * @throws SQLException on read failure */
     static void run(Database db,QuestProbe pair) throws SQLException {
+        var routes=Conversations.routes(java.util.Map.of("help","smith"));
+        assertEquals(java.util.Set.of("help"),routes.keySet());
+        assertTrue(routes.get("help").contains("Schmied"));
+        assertTrue(Conversations.routes(java.util.Map.of("letter","unknown")).isEmpty());
         var chats=new Conversations(db);
         var a=pair.robin();
         var b=pair.mira();

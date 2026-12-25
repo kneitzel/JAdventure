@@ -206,7 +206,7 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
             reply=checked(recovery);
             validateReceipt(recovery,reply);
             if (!reply.operation().equals("frame") || reply.play()==null) throw new IOException("Spielstand fehlt.");
-            reply=reply.withPlay(recovered(reply.play(),original));
+            reply=reply.withPlay(recovered(reply.play(),original)).forRequest(request.request());
             if (request.play()!=null && request.play().intention()!=null) validateReceipt(request,reply);
             if (reply.play().base()!=0 || (complete=updates.apply(reply.play()))==null) {
                 throw new IOException("Spielstand nicht synchron.");
@@ -247,7 +247,10 @@ public final class AccountConnection implements AutoCloseable, WebSocket.Listene
      * @throws IOException on protocol failure
      */
     public synchronized AccountPacket poll(long acknowledged) throws IOException {
-        return checked(AccountPacket.command(++sequence,"frame","","","","").withPlay(Play.request(null,acknowledged).looking(camera)));
+        var request=AccountPacket.command(++sequence,"frame","","","","").withPlay(Play.request(null,acknowledged).looking(camera));
+        var reply=checked(request);
+        validateReceipt(request,reply);
+        return reply;
     }
 
     /**

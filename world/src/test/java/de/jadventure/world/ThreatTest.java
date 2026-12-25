@@ -28,6 +28,22 @@ final class ThreatTest {
     private Body choose(long tick) { return list.choose(tick,t->true,t->true); }
 
     /** Keep exact switch boundaries distinct. */
+    @Test void largeThresholds() {
+        long base=1_000_000_000_000_000_001L;
+        list.add(a,base,0);
+        assertSame(a,choose(0));
+        list.add(b,1_100_000_000_000_000_001L,1);
+        assertSame(a,choose(1));
+        list.add(b,1,2);
+        assertSame(b,choose(2));
+        a.position=new Point(16,5);
+        list.add(a,430_000_000_000_000_001L,3);
+        assertSame(b,choose(3));
+        list.add(a,1,4);
+        assertSame(a,choose(4));
+    }
+
+    /** Melee and ranged thresholds. */
     @Test void thresholds() {
         list.add(a,100,0);
         assertSame(a,choose(0));
@@ -122,5 +138,11 @@ final class ThreatTest {
         assertSame(b,choose(1));
         assertNull(npc.actions.step(8,blade,o->true,null));
         assertNull(npc.actions.target());
+        npc.actions.request(9,new Actions.Order(b,0,false));
+        npc.path.add(b.position);
+        list.forget(b);
+        assertNull(npc.actions.target());
+        assertTrue(npc.path.isEmpty());
+        assertTrue(list.returning);
     }
 }

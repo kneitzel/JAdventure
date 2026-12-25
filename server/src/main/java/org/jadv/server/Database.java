@@ -188,11 +188,14 @@ final class Database {
      */
     <T> T transaction(Work<T> work) throws SQLException {
         long started=System.nanoTime();
+        T result=null;
+        boolean committed=false;
         try (Connection connection = borrow()) {
             connection.setAutoCommit(false);
             try {
-                T result = work.run(connection);
+                result = work.run(connection);
                 connection.commit();
+                committed=true;
                 return result;
             } catch (SQLException | RuntimeException | Error failure) {
                 try {
@@ -203,6 +206,10 @@ final class Database {
                 throw failure;
             }
         } catch (SQLException | RuntimeException | Error failure) {
+            if (committed && !(failure instanceof Error)) {
+                Logger.getLogger(Database.class).warn("Verbindung nach bestätigter Transaktion nicht sauber geschlossen.");
+                return result;
+            }
             failures.incrementAndGet();
             throw failure;
         } finally {

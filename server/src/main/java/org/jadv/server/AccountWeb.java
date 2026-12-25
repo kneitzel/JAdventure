@@ -320,6 +320,11 @@ final class AccountWeb implements AutoCloseable {
                         exchange.sendResponseHeaders(303,-1);
                         return;
                     }
+                    // Return the committed credential without another session or database lookup.
+                    if (path.equals("/admin/reset")) {
+                        send(exchange,200,"text/plain","Einmalpasswort · "+secret);
+                        return;
+                    }
                     message = "Einmalpasswort · " + secret;
                 } else {
                     switch (path) {

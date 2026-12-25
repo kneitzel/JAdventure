@@ -84,6 +84,7 @@ final class GroupTools {
         pane.setMinSize(0,0);
         workspace.tool("chat","Chat",chat,"bottom",false);
         workspace.tool("group","Gruppe",pane,"left",false);
+        workspace.register(polls);
         polls.setCycleCount(Timeline.INDEFINITE);
     }
 
@@ -115,6 +116,9 @@ final class GroupTools {
 
     /** Detach all outstanding controls. */
     void stop() { polls.stop(); channel=null; queue.clear(); }
+
+    /** @return whether accepted actions are still awaiting dispatch */
+    boolean queued() { return !queue.isEmpty(); }
 
     /** Submit a group action and report local acceptance.
      * @param request one discrete action
