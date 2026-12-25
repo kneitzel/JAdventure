@@ -328,6 +328,52 @@ class ScopeTest(unittest.TestCase):
             self.assertEqual([plan.locations(f) for f in files], [{(side, 2)}])
             self.assertIn("context|log();", plan.numbered(files[0])["patch"])
 
+    def test_executable_bit_independent_of_target_text(self):
+        script = self.root / "run"
+        script.write_text("before\n")
+        script.chmod(0o755)
+        self.commit({})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"feature": "ready\n"})
+        self.git("switch", "-q", "main")
+        base = self.commit({"run": "after\n"})
+        self.git("switch", "-q", "-c", "updated")
+        script.chmod(0o644)
+        new = self.commit({"feature": "ready\n"})
+        for previous, head in [(old, new), (new, old)]:
+            file, = plan.read_diff(self.root, base, head, previous)
+            self.assertIn("old mode", file["metadata"])
+            self.assertFalse(plan.locations(file))
+            self.assertEqual(len(list(plan.requests([file], {}, ""))), 1)
+
+    def test_inherited_mode_without_proposal_mode_change(self):
+        self.commit({"run": "before\n"})
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"run": "feature\n"})
+        self.git("switch", "-q", "main")
+        (self.root / "run").chmod(0o755)
+        base = self.commit({})
+        self.git("switch", "-q", "-c", "updated")
+        new = self.commit({"run": "feature\n"})
+        self.assertEqual(plan.read_diff(self.root, base, new, old), [])
+
+    def test_target_changes_file_type(self):
+        self.git("switch", "-q", "-c", "prior")
+        old = self.commit({"feature": "ready\n"})
+        self.git("switch", "-q", "main")
+        path = self.root / "stable"
+        path.unlink()
+        path.symlink_to("target")
+        base = self.commit({})
+        self.git("switch", "-q", "-c", "updated")
+        path.unlink()
+        path.symlink_to("proposal")
+        new = self.commit({"feature": "ready\n"})
+        for previous, head, side in [(old, new, "RIGHT"), (new, old, "LEFT")]:
+            file, = plan.read_diff(self.root, base, head, previous)
+            self.assertEqual(plan.locations(file), {(side, 1)})
+            self.assertNotIn("base", file["patch"])
+
     def test_inherited_declaration_does_not_expand_context(self):
         self.commit({"Caller.py": "Foo.inherited()\n", "Foo.py": "def prior(): pass\ndef edited(): pass\n"})
         self.git("switch", "-q", "-c", "prior")

@@ -170,18 +170,21 @@ def exclude_upstream(directory, base, previous, head, files):
         return files
 
     def paths(old, new):
-        fields = iter(git(directory, "diff", "--find-renames", "--name-status", "-z",
+        fields = iter(git(directory, "diff", "--find-renames", "--raw", "-z",
                           old, new, "--").decode().split("\0")[:-1])
-        changed = {}
-        for status in fields:
+        changed, modes = {}, {}
+        for record in fields:
+            before_mode, after_mode, _, _, status = record[1:].split()
             source = next(fields)
-            changed[source] = source
-            if status.startswith("R"):
-                changed[next(fields)] = source
-        return changed
+            destination = next(fields) if status.startswith("R") else source
+            changed[source] = changed[destination] = source
+            if before_mode != after_mode:
+                modes[destination] = (before_mode, after_mode)
+        return changed, modes
 
-    old, new = paths(before, previous), paths(after, head)
-    upstream = paths(before, after)
+    old, old_modes = paths(before, previous)
+    new, new_modes = paths(after, head)
+    upstream, _ = paths(before, after)
     result = []
     for file in files:
         name = file["filename"]
@@ -193,11 +196,14 @@ def exclude_upstream(directory, base, previous, head, files):
         prior = old.get(original, original)
         current = new.get(name, name)
         moved = original != name and upstream.get(name) == original
-        if moved and not file["patch"] and not file["binary"]:
-            continue
-        if (prior in upstream or current in upstream) and file["status"] != "T" and file["patch"]:
-            file = topic_hunks(directory, base, before, previous, after, head, file, prior, current)
-            if not file["patch"] and (moved or original == name):
+        if prior in upstream or current in upstream:
+            # Text, name and mode can have different origins. In particular,
+            # a chmod remains relevant when all text came from the target.
+            if file["patch"]:
+                file = topic_hunks(directory, base, before, previous, after, head, file, prior, current)
+            renamed = original != name and not moved
+            mode_changed = old_modes.get(original) != new_modes.get(name)
+            if not (file["patch"] or file["binary"] or renamed or mode_changed):
                 continue
         result.append(file)
     return result
