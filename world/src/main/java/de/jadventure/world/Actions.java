@@ -19,6 +19,21 @@ final class Actions {
         }
     }
 
+    /** Resolve the weapon for an ordinary strike.
+     * @param main equipped main hand or null
+     * @return timing and identity of the usable ordinary melee weapon */
+    static Weapon melee(ItemInstance main) {
+        if (main!=null && main.equipped() && Gear.slots(main).contains("main")
+                && (main.craft()==null || main.craft().durability()>0)) {
+            switch (main.typeId()) {
+                case "dagger": return new Weapon(main.id(),1.5,6,12,20,0);
+                case "sword","mace": return new Weapon(main.id(),1.5,8,16,36,0);
+                case "greatsword": return new Weapon(main.id(),2,12,16,46,60);
+            }
+        }
+        return new Weapon("",.8,8,16,24,0);
+    }
+
     /** @param body original instance
      * @param ref original viewer grant
      * @param repeat explicitly repeatable action */

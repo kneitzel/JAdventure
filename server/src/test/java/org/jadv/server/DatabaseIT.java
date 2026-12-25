@@ -85,8 +85,17 @@ final class DatabaseIT {
     @Test @Tag("JADV-43") @Tag("JADV-46") @Tag("JADV-47")
     @EnabledIfEnvironmentVariable(named = "JADV_TEST_PG_PORT", matches = "[0-9]+")
     void postgres() throws Exception {
-        exercise(postgresSettings(Integer.parseInt(System.getenv("JADV_TEST_PG_PORT")),
-                System.getenv("JADV_TEST_PG_PASSWORD")));
+        var settings=postgresSettings(Integer.parseInt(System.getenv("JADV_TEST_PG_PORT")),
+                System.getenv("JADV_TEST_PG_PASSWORD"));
+        var check=new java.util.HashMap<>(settings);
+        check.put("JADV_TEST_PG_CLUSTER",System.getenv("JADV_TEST_PG_CLUSTER"));
+        assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(settings,true));
+        var wrong=new java.util.HashMap<>(check);
+        wrong.put("JADV_TEST_PG_CLUSTER","0");
+        assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(wrong,true));
+        LoadSeed.disposable(check,true);
+        exercise(settings);
+        assertThrows(IllegalArgumentException.class,()->LoadSeed.disposable(check,true));
     }
 
     /**
@@ -791,7 +800,8 @@ final class DatabaseIT {
             }
         } finally {
             process.destroy();
-            if (!process.waitFor(10, TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
+            if (!process.waitFor(10, TimeUnit.SECONDS))
+                assertTrue(process.destroyForcibly().waitFor(5,TimeUnit.SECONDS),"Server shutdown");
         }
         assertArrayEquals(before, Files.readAllBytes(save));
     }

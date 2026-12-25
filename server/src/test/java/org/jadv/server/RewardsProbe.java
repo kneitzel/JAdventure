@@ -38,6 +38,10 @@ final class RewardsProbe {
             db.transaction(c->{ Progress.store(c,id,Progress.initial(Profession.MAGE)); return null; });
             fight.credit(1,id,group,"damage",5,true);
         }
+        var gone=accounts.heroes.create(owner.id(),"Gone","human").id();
+        fight.credit(1,gone,group,"damage",5,true);
+        fight.death(gone);
+        accounts.possessions.delete(owner.id(),gone,accounts.possessions.load());
         fight.death(ids.get(1));
         var absent=ids.get(2);
         db.transaction(c->{ Rewards.filter(c,absent,6); return null; });
@@ -54,6 +58,8 @@ final class RewardsProbe {
         assertTrue(booked.fresh());
         var result=booked.result();
         assertEquals(4,result.shares().size());
+        assertTrue(result.shares().stream().noneMatch(row->row.hero().equals(gone)));
+        assertTrue(result.shares().stream().anyMatch(row->row.hero().equals(ids.get(1))));
         assertEquals(1,result.shares().stream().filter(s->s.copper()==26).count());
         assertEquals(3,result.shares().stream().filter(s->s.copper()==25).count());
         for (var row:result.shares()) {

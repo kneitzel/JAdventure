@@ -172,6 +172,8 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Actions and combat
 
+Keep your main weapon in repair. A paladin’s mace reaches 1.5 metres. When it breaks, a normal swing uses unarmed reach and damage. A stronger healing effect leaves earlier healing pulses intact.
+
 **Target and focus.** Open **Ansicht → Ziel und Fokus**. Click a figure or a visible party member. For overlapping figures use the list or Up, Down and Enter. With the map focused, Tab and Shift+Tab cycle enemies, S selects yourself and Escape clears the target. Press F to pin or Shift+F to recall. Right-click for actions. Only disable **Freundliche NPCs schützen** if you intend to attack a friendly NPC. Double-click can then initiate an attack. Keep protection enabled to talk safely. Text entry takes priority. Each account character restores its own game windows.
 
 **Timed actions.** In **Ziel und Fokus** choose **Sprint** before moving. Choose **Gehen** or **Laufen** to stop sprinting. Target a visible enemy and press **Angriff**. Your character can approach for up to five seconds. Disable **Angriff wiederholen** before attacking to strike once. Use **Angriff beenden** to stop. Changing selection leaves a prepared strike on its original target.
@@ -189,6 +191,8 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 **Combat.** Open Kampf and Kampfprotokoll in the view menu. Check remaining action time, weapon recovery and resources. Select a visible enemy to see health and your own threat. Disable Angriff wiederholen for one strike. Type Trefferwert to filter personal results. Other characters can see the movement.
 
 ### Death and rewards
+
+Death and disconnection preserve an earned share. Permanently deleting the character before settlement forfeits it. For the daily quest, stored acorns count towards the three allowed. Withdraw them before handing them in.
 
 **After death.** Open Kampf to read and accept or decline an offer. Wait for help or choose the local start after ten seconds if no applicable combat lock prevents the return. Group chat and inspection remain available. Your belongings stay with you. Worn items lose durability. If the list fails to load, refresh before accepting a new offer.
 

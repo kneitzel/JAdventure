@@ -1,6 +1,11 @@
 #!/bin/bash
 # Test only on a separate loopback port with a fresh, disposable world.
 set -euo pipefail
+# JADV-133. Refuse account mode before allocating a directory or running Java.
+if [[ -n "${!JADV_DB_@}" || -n "${JADV_ACCOUNT_LEVEL+x}" ]]; then
+    echo "Demo requires an environment without JADV_DB_* or JADV_ACCOUNT_LEVEL" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/.."
 . .mvn/temurin.sh
 dest=$(mktemp -d "$PWD/client/target/play-XXXXXX")

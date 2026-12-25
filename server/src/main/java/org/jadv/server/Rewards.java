@@ -160,6 +160,18 @@ final class Rewards {
             }
         }
         if (copper<0) throw new IllegalArgumentException("Kupfer");
+        // The attempt outlives sessions and even roster deletions. Lock in UUID order
+        // until objectives, shares and the receipt agree on the same roster.
+        var remaining=new LinkedHashMap<UUID,Participation.Record>();
+        try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
+            for (var id:victory.records().keySet().stream().sorted().toList()) {
+                lock.setObject(1,id);
+                try (var row=lock.executeQuery()) {
+                    if (row.next()) remaining.put(id,victory.records().get(id));
+                }
+            }
+        }
+        victory=new Participation.Victory(victory.attempt(),victory.enemy(),remaining);
         Objectives.victory(c,victory,now);
         var ids=new ArrayList<>(victory.records().values().stream().filter(Participation.Record::eligible)
                 .map(Participation.Record::actor).distinct().sorted().toList());

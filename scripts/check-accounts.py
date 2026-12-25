@@ -9,10 +9,10 @@ import select
 import shutil
 import socket
 import subprocess
-import tempfile
 import time
 import sys
 import threading
+from test_processes import stop_all, disposable_profile, require_fresh_cluster
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -50,9 +50,7 @@ def start(settings, jar='server/target/quarkus-app/quarkus-run.jar'):
         threading.Thread(target=drain, args=(os.dup(master),), daemon=True).start()
         return process, master, re.findall(rb'Einmalpasswort: (\S+)', output)
     except BaseException:
-        process.terminate()
-        process.wait(timeout=10)
-        os.close(master)
+        stop_all(process, terminal=master)
         raise
     finally:
         os.close(slave)
@@ -133,13 +131,7 @@ def group_checks():
             if crowd.wait(timeout=85):
                 raise RuntimeError('Vacancy check failed')
     finally:
-        if crowd and crowd.poll() is None:
-            crowd.terminate()
-            crowd.wait(timeout=10)
-        for child in children:
-            if child.poll() is None:
-                child.terminate()
-                child.wait(timeout=10)
+        stop_all(crowd, *children)
 
 
 def session_checks():
@@ -215,14 +207,10 @@ def session_checks():
         for _ in range(2):
             finish(launch('blocked'))
     finally:
-        for child in children:
-            if child.poll() is None:
-                child.terminate()
-                child.wait(timeout=10)
+        stop_all(*children)
 
 
-with tempfile.TemporaryDirectory(prefix='jadv-ui-', dir='/tmp') as tmp:
-    temp = Path(tmp)
+with disposable_profile() as temp:
     base = {k:v for k,v in os.environ.items() if not k.startswith(('JADV_DB_', 'JADV_WEB_', 'JADV_TEST_', 'JADV_ACCOUNT_LEVEL'))}
     app = temp / 'JAdventure.app'
     shutil.copytree('client/target/app/JAdventure.app', app, symlinks=True)
@@ -252,13 +240,7 @@ with tempfile.TemporaryDirectory(prefix='jadv-ui-', dir='/tmp') as tmp:
         marker = os.environ['JADV_TEST_PG_CLUSTER']
         if not marker.isdecimal() or not 1 <= pg_port <= 65535:
             raise ValueError('Temporary cluster required')
-        actual = subprocess.check_output(
-            ['psql', '-XAtw', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'jadv', '-d', 'jadv_test',
-             '-c', 'SELECT system_identifier FROM pg_control_system()'],
-            env=dict(PATH=os.environ['PATH'], PGPASSWORD=os.environ['JADV_TEST_PG_PASSWORD']),
-            timeout=10, text=True).strip()
-        if actual != marker:
-            raise ValueError('Temporary cluster differs')
+        require_fresh_cluster(pg_port, marker, os.environ['JADV_TEST_PG_PASSWORD'])
         settings = dict(base, JADV_DB_PROFILE='postgresql', JADV_WEB_PORT=web,
                         JADV_DB_URL=f'jdbc:postgresql://127.0.0.1:{pg_port}/jadv_test',
                         JADV_DB_USER='jadv', JADV_DB_PASSWORD=os.environ['JADV_TEST_PG_PASSWORD'])
@@ -328,13 +310,7 @@ with tempfile.TemporaryDirectory(prefix='jadv-ui-', dir='/tmp') as tmp:
                             raise RuntimeError('Wizard role test failed')
                     finally:
                         del base['JADV_TEST_SYNC']
-                        if browser.poll() is None:
-                            browser.terminate()
-                            try:
-                                browser.wait(timeout=10)
-                            except subprocess.TimeoutExpired:
-                                browser.kill()
-                                browser.wait(timeout=5)
+                        stop_all(browser)
                 if '--studio' in sys.argv:
                     print('OK: privileged studio with grant and revocation')
                     sys.exit(0)
@@ -359,8 +335,6 @@ with tempfile.TemporaryDirectory(prefix='jadv-ui-', dir='/tmp') as tmp:
             if not first and '--sessions' in sys.argv:
                 session_checks()
         finally:
-            server.terminate()
-            server.wait(timeout=15)
-            os.close(terminal)
+            stop_all(server, terminal=terminal, grace=15)
     if '--group-failure' not in sys.argv:
         print('OK: isolated account profiles, restart, server history')

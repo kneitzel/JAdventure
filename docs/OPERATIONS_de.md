@@ -311,7 +311,7 @@ Passende Server- und Clientstände zusammen einsetzen. Grenzland nur im vertraut
 
 **JADV-98 · Tod und Wiederkehr.** Im gesperrten Versuch ist nur interne Kampfrettung verfügbar. Bei Antwortverlust Lebensstand prüfen und dieselbe Wahl wiederholen. Gewöhnliche Rückkehr schützt drei Sekunden bis zur eigenen feindlichen Handlung und senkt ausgehenden Schaden und Heilung 60 Sekunden lang um 20 %.
 
-**JADV-99 · Beiträge und Beuterecht.** JADV_OPEN_DRAGON_LOOT=true erlaubt späte angreifende Gruppen unabhängig von Zutrittssperren. Standardmäßig aus. Der Schmied kehrt nach 30 Sekunden zurück, der Drache nach 180 Sekunden bei freiem Platz. Nach Neustart gibt es für unvollendete Versuche keine Belohnung.
+**JADV-99 · Beiträge und Beuterecht.** JADV_OPEN_DRAGON_LOOT=true erlaubt späte angreifende Gruppen unabhängig von Zutrittssperren. Standardmäßig aus. Der Schmied kehrt nach 30 Sekunden zurück, der Drache nach 180 Sekunden bei freiem Platz. Nach Neustart gibt es für unvollendete Versuche keine Belohnung. Bei fehlenden Auszahlungen zuerst den Siegbeleg prüfen. Endgültig gelöschte Figuren haben keinen neuen Anteil. Ihre Geldbeutel nie manuell neu anlegen.
 
 **JADV-100 · Persönlicher Aufstieg.** Vor Wiederholung Figur und Ursache prüfen. Tabellenversion und Eingabe beibehalten. Bei höherer Grenze Fähigkeitspunkte erhalten und nur die restliche Erfahrung für normale Aufstiege verwenden. Fähigkeitspunkte sind vorerst nicht ausgebbar.
 
@@ -389,7 +389,7 @@ Passende Server- und Clientstände zusammen einsetzen. Grenzland nur im vertraut
 
 **JADV-132 · Lastmessung im Rollenspiel.** Nach dem Paketbau python3 -B scripts/check-accounts.py --rpg-load und scripts/check-database --rpg-load getrennt in sichtbarer Desktopsitzung starten. Client sichtbar halten. Einrichtung, Passwortprüfungen und Stopp liegen außerhalb des 15-Sekunden-Fensters. Testkopie getrennt von echten Spielerdaten halten.
 
-**JADV-133 · Lokale Gesamtabnahme.** Getrennte Testordner, lokale Zugänge und pro Durchgang eine neue Datenbank verwenden. Zweitmonitorprüfung, Plattformabnahmen und Veröffentlichung gesondert beurteilen. Kapazität vor Festlegung einer Betriebsgrenze auf der Zielhardware messen.
+**JADV-133 · Lokale Gesamtabnahme.** Getrennte Testordner, lokale Zugänge und pro Durchgang eine neue Datenbank verwenden. Zweitmonitorprüfung, Plattformabnahmen und Veröffentlichung gesondert beurteilen. Kapazität vor Festlegung einer Betriebsgrenze auf der Zielhardware messen. scripts/check-play in einer Shell ohne JADV_DB_* oder JADV_ACCOUNT_LEVEL starten. Exit 2 schützt Kontodaten. Für PostgreSQL mit scripts/check-database einen frischen Cluster anlegen. Zugangsdaten eines fehlgeschlagenen Laufs nicht wiederverwenden. Bei unbestätigtem Prozessende den Zugriff auf das erhaltene Testprofil beschränken. Vor dem Löschen des gemeldeten Ordners prüfen, dass alle Testprozesse beendet sind.
 
 ### Server betreiben
 

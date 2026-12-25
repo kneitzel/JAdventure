@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.jadv.protocol.AccountConnection;
 import org.jadv.protocol.Command;
@@ -180,11 +179,11 @@ public final class LoadCheck {
      * @throws Exception if a participant fails
      */
     private static void run(List<Device> devices,int seconds,String item) throws Exception {
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new LoadTasks(seconds+30L)) {
             var results=new ArrayList<Future<Void>>();
             long start=System.nanoTime()+50_000_000;
             for (var device:devices) results.add(pool.submit(()->{ device.play(start,seconds,item); return null; }));
-            for (var result:results) result.get();
+            for (var result:results) pool.read(result);
         }
     }
 

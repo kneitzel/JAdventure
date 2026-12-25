@@ -2787,7 +2787,7 @@ public final class Party {
         var name=art.title();
         var school=w.training;
         var fighter=school.warrior;
-        var weapon=w.weapon(w.hero);
+        var weapon=w.weapon();
         if (target==null || fighter.guard || fighter.charge!=null || w.actions.phase()==Actions.Phase.WINDUP)
             throw new IllegalArgumentException("Ziel oder Haltung prüfen");
         boolean charge=name.equals("Sturmangriff");
@@ -2852,7 +2852,7 @@ public final class Party {
      * @param target opponent
      * @param name authorised attack */
     private void weaponStrike(Walker w,Npc target,String name) {
-        var held=w.weapon(w.hero);
+        var held=w.weapon();
         var school=w.training;
         var fighter=school.warrior;
         int ratio=switch (name) {
@@ -3010,7 +3010,7 @@ public final class Party {
             if (!policy.allows(w,enemy) || ticks>=fighter.arrival || !near(w,enemy,18)) {
                 w.path.clear();
                 fighter.charge=null;
-            } else if (w.actions.reaches(enemy,w.weapon(w.hero))) {
+            } else if (w.actions.reaches(enemy,w.weapon())) {
                 w.path.clear();
                 fighter.charge=null;
                 weaponStrike(w,enemy,"Sturmangriff");
@@ -3120,25 +3120,15 @@ public final class Party {
             return null;
         }
 
-        /** @param id character selecting the equipped weapon
-         * @return current weapon definition with instance binding */
-        Actions.Weapon weapon(UUID id) {
-            if (training.job.equals("ROGUE")) {
-                var blade=hand(this,"main");
-                if (blade!=null && blade.typeId().equals("dagger")) return new Actions.Weapon(blade.id(),1.5,6,12,20,0);
-            }
-            if (stock!=null) for (var piece:stock.pieces().values()) if (piece.equipped() && id.toString().equals(piece.owner())
-                    && (piece.craft()==null || piece.craft().durability()>0)) {
-                if ("sword".equals(piece.typeId())) return new Actions.Weapon(piece.id(),1.5,8,16,36,0);
-                if ("greatsword".equals(piece.typeId())) return new Actions.Weapon(piece.id(),2,12,16,46,60);
-            }
-            return new Actions.Weapon("",.8,8,16,24,0);
+        /** @return current weapon definition with instance binding */
+        Actions.Weapon weapon() {
+            return Actions.melee(stock==null?null:hand(this,"main"));
         }
 
         /** @param id character with a pending attack */
         void strike(UUID id) {
             var phase=actions.phase();
-            var held=weapon(id);
+            var held=weapon();
             var hit=actions.step(ticks,held,o->resolve(Long.toString(o.ref()))==o.body(),this::plan);
             if (actions.phase()==Actions.Phase.WINDUP && phase!=Actions.Phase.WINDUP) engage(this,actions.target());
             if (hit!=null) {

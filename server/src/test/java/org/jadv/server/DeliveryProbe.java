@@ -1,6 +1,8 @@
 package org.jadv.server;
 
 import com.google.protobuf.Struct;
+import de.jadventure.world.Custody;
+import de.jadventure.world.Packing;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,5 +87,40 @@ final class DeliveryProbe {
         assertTrue((boolean)db.transaction(c->completed(c,hero,DAILY)));
         var next=UUID.randomUUID();
         respond(a,hero,request(next,next,"daily"),DAY+62000);
+    }
+
+    /** @param db disposable store
+     * @throws Exception on storage failure */
+    static void storage(Database db) throws Exception {
+        var a=new Accounts(db);
+        var owner=a.create("acornbank","test-bank-only",false,false,false);
+        var hero=a.heroes.create(owner.id(),"Esme","human").id();
+        var run=UUID.randomUUID();
+        respond(a,hero,request(run,run,"daily"),1);
+        for (int i=0;i<3;i++) respond(a,hero,request(UUID.randomUUID(),run,"gather"),2+i);
+        var stock=a.possessions.load();
+        var bank=stock;
+        for (var item:stock.pieces().values()) if (hero.toString().equals(item.owner()) && item.typeId().equals("acorn"))
+            bank=Custody.bank(bank,hero,item.id(),true,true,false,Custody.PLACES,Packing.DEFAULT);
+        assertTrue(a.possessions.commit(bank,null,null));
+        for (var mode:java.util.List.of("gather","deliver"))
+            assertThrows(IllegalArgumentException.class,()->respond(a,hero,request(UUID.randomUUID(),run,mode),5));
+        // Recreate a legacy surplus while the three original pieces remain in storage.
+        db.transaction(c->{
+            var old=ItemLedger.load(c);
+            var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
+            var original=goods.pieces.values().stream().filter(item->hero.toString().equals(item.owner())
+                    && Custody.stored(item)).findFirst().orElseThrow();
+            goods.pieces.put(original.id(),original.guarded(new Custody.Guard(true,true,false,null)));
+            for (int i=0;i<3;i++) goods.add(piece("acorn",open(c,hero,DAILY),goods.edition));
+            ItemLedger.update(c,old,goods.result());
+            return null;
+        });
+        respond(a,hero,request(UUID.randomUUID(),run,"deliver"),6);
+        respond(a,hero,request(UUID.randomUUID(),run,"coins"),7);
+        var left=CircuitProbe.pieces(db,hero,"acorn");
+        assertEquals(3,left.stream().mapToInt(item->item.units()).sum());
+        assertTrue(left.stream().allMatch(item->Custody.stored(item) && (item.guard()==null || !item.guard().quest())));
+        assertEquals(1,left.stream().filter(item->item.guard()!=null && item.guard().locked()).count());
     }
 }

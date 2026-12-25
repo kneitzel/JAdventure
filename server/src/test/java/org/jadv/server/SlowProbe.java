@@ -80,7 +80,7 @@ final class SlowProbe implements WebSocket.Listener {
         var request=AccountPacket.command(1,"frame","","","","");
         var writing=new java.util.concurrent.CountDownLatch(1);
         var sink=new java.util.concurrent.SynchronousQueue<byte[]>();
-        try (var workers=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var workers=new ProbeTasks()) {
             var writer=workers.submit(()->{
                 byte[] bytes=stalled.apply(request,sessions);
                 writing.countDown();

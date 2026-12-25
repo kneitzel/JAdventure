@@ -28,6 +28,14 @@ final class AdventureProbe {
     /** @param db disposable profile
      * @throws Exception on persistence failure */
     static void run(Database db) throws Exception {
+        for (var mode:List.of("deliver","help")) {
+            boolean letter=mode.equals("deliver");
+            assertTrue(Delivery.contact(Conversations.FARM,mode,!letter,letter));
+            assertFalse(Delivery.contact(Conversations.FARM,mode,letter,!letter));
+            assertFalse(Delivery.contact(Conversations.FARM,mode,false,false));
+        }
+        assertFalse(Delivery.contact(Delivery.DAILY,"deliver",false,true));
+        assertTrue(Delivery.contact(Conversations.FARM,"coins",false,true));
         var a=new Accounts(db);
         var owner=a.create("villagers","village-test-only",false,false,false);
         var smith=a.heroes.create(owner.id(),"Nele","human","warrior").id();

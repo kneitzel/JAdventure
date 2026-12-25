@@ -156,6 +156,8 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 
 ### Aktionen und Kampf
 
+Halte die Waffe in der Haupthand instand. Der Streitkolben des Paladins reicht 1,5 Meter weit. Ist er defekt, gelten beim normalen Schlag Reichweite und Schaden der bloßen Hand. Ein stärkerer Heileffekt lässt bereits fällige Heilimpulse bestehen.
+
 **Ziel und Fokus.** Öffne **Ansicht → Ziel und Fokus**. Klicke eine Figur oder ein sichtbares Gruppenmitglied an. Bei Überlagerung nutze die Liste oder die Pfeiltasten auf und ab und Enter. Auf der aktiven Karte wechseln Tab und Umschalt+Tab zwischen Gegnern. S wählt dich selbst, Escape hebt die Auswahl auf. F merkt das Ziel, Umschalt+F ruft es zurück. Rechtsklick öffnet die Aktionen. Schalte **Freundliche NPCs schützen** nur für einen beabsichtigten Angriff ab. Dann kann ein Doppelklick den Angriff starten. Lass den Schutz zum sicheren Ansprechen an. Texteingabe hat Vorrang. Jede Kontospielfigur stellt ihre eigenen Spielfenster wieder her.
 
 **Zeitgesteuerte Aktionen.** Wähle vor dem Losgehen **Sprint** unter **Ziel und Fokus**. Mit **Gehen** oder **Laufen** beendest du den Sprint. Wähle einen sichtbaren Gegner und drücke **Angriff**. Deine Figur kann sich bis zu fünf Sekunden annähern. Für einen einzelnen Schlag deaktiviere vorher **Angriff wiederholen**. Mit **Angriff beenden** brichst du ab. Ein Zielwechsel lenkt einen vorbereiteten Schlag nicht um.
@@ -173,6 +175,8 @@ Klappe **Kraft** unter **Charakterwerte** auf, um die Quellen zu sehen. **Effekt
 **Kampf.** Öffne im Ansichtsmenü Kampf und Kampfprotokoll. Prüfe Restzeit, Waffenpause und Ressourcen. Wähle einen sichtbaren Gegner für seine Lebenspunkte und deine Bedrohung. Schalte Angriff wiederholen für einen einzelnen Schlag aus. Gib Trefferwert als Filter für eigene Ergebnisse ein. Andere Figuren sehen die Bewegung.
 
 ### Tod und Belohnungen
+
+Tod und Verbindungsabbruch erhalten einen verdienten Anteil. Löschst du die Figur vor der Buchung endgültig, entfällt er. Beim Tagesauftrag zählen eingelagerte Eicheln zu den drei erlaubten Stücken. Hole sie vor der Abgabe aus der Bank.
 
 **Nach dem Tod.** Öffne Kampf und prüfe ein Angebot, bevor du es annimmst oder ablehnst. Warte auf Hilfe oder wähle nach zehn Sekunden den Levelstart, wenn keine Kampfsperre die Rückkehr verhindert. Gruppenchat und Einsicht bleiben möglich. Du behältst den Besitz. Getragene Stücke verlieren Haltbarkeit. Falls die Liste nicht geladen werden kann, aktualisiere sie vor der Annahme eines neuen Angebots.
 

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import time
 from test_operator import Operator
+from test_processes import stop_all
 
 
 def replace_once(text, target, replacement):
@@ -35,8 +36,8 @@ def install(target, linear, roleplay):
     def compile_into(path, archive):
         classes = target / path.stem
         classes.mkdir()
-        subprocess.run(['javac','-proc:none','-cp',cp,'-d',classes,path], check=True)
-        subprocess.run(['jar','uf',next(target.glob(archive)),'-C',classes,'.'],check=True)
+        subprocess.run(['javac','-proc:none','-cp',cp,'-d',classes,path], check=True, timeout=90)
+        subprocess.run(['jar','uf',next(target.glob(archive)),'-C',classes,'.'],check=True,timeout=90)
 
     compile_into(npc, 'app/server-*.jar')
     if roleplay:
@@ -78,7 +79,7 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
         env['JADV_TEST_PG_CLUSTER'] = os.environ['JADV_TEST_PG_CLUSTER']
     if roleplay:
         env['JADV_TEST_RPG'] = 'yes'
-    subprocess.run(['java','-cp',cp,'org.jadv.server.LoadSeed'],env=env,check=True)
+    subprocess.run(['java','-cp',cp,'org.jadv.server.LoadSeed'],env=env,check=True,timeout=180)
     for variant in variants:
         target = temp / variant
         install(target,variant=='linear',roleplay)
@@ -90,7 +91,7 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
                 port = env['JADV_TEST_PG_PORT']
                 name = 'load_' + variant + str(n)
                 subprocess.run(['createdb','-h','127.0.0.1','-p',port,'-U','jadv','-T','jadv_test',name],
-                               env=dict(os.environ,PGPASSWORD=settings['JADV_DB_PASSWORD']),check=True)
+                               env=dict(os.environ,PGPASSWORD=settings['JADV_DB_PASSWORD']),check=True,timeout=90)
                 runtime['JADV_DB_URL'] = 'jdbc:postgresql://127.0.0.1:' + port + '/' + name
             else:
                 shutil.copyfile(temp/'seed.mv.db',sync/'test.mv.db')
@@ -143,12 +144,4 @@ def series(temp, app, base, settings, start, url, web, counts=(10,50,100), varia
                 if server.wait(timeout=20):
                     raise AssertionError('Server failed')
             finally:
-                for child in children+[server]:
-                    if child.poll() is None:
-                        child.terminate()
-                        try:
-                            child.wait(timeout=10)
-                        except subprocess.TimeoutExpired:
-                            child.kill()
-                            child.wait()
-                os.close(terminal)
+                stop_all(*children, server, terminal=terminal)

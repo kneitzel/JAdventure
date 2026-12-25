@@ -131,11 +131,12 @@ final class Effects {
      * @param rule immutable version
      * @param caster original actor
      * @param source concrete source
+     * @param started original application time on the rule clock
      * @param end inclusive deadline
      * @param next next periodic action, zero when none is representable
      * @param stacks count
      * @param paused suspended by unmet requirements */
-    record Entry(UUID id,Rule rule,UUID caster,UUID source,long end,long next,int stacks,boolean paused) {
+    record Entry(UUID id,Rule rule,UUID caster,UUID source,long started,long end,long next,int stacks,boolean paused) {
         /** @return combined potency */
         int magnitude() { return Math.multiplyExact(rule.strength,stacks); }
     }
@@ -196,6 +197,8 @@ final class Effects {
     private final UUID target;
     /** Stable insertion order. */
     private final Map<UUID,Entry> entries=new LinkedHashMap<>();
+    /** Disjoint intervals (start, end] still relevant to undelivered pulses, by weaker source. */
+    private final Map<UUID,java.util.TreeMap<Long,Long>> suppressed=new HashMap<>();
     /** Active protections per category. */
     private final Map<String,Immunity> protections=new HashMap<>();
     /** Pending notifications, drained once per simulation step. */
@@ -286,7 +289,7 @@ final class Effects {
                 end=entry.end+Math.min(rule.duration,cap-entry.end);
             }
             int count=rule.repeat==Repeat.STACK ? Math.min(rule.cap,entry.stacks+1) : entry.stacks;
-            entries.put(entry.id,new Entry(entry.id,rule,entry.caster,entry.source,end,entry.next,count,entry.paused));
+            entries.put(entry.id,new Entry(entry.id,rule,entry.caster,entry.source,entry.started,end,entry.next,count,entry.paused));
             return entry.id;
         }
         if (replaced==null && live()>=LIVE) throw new IllegalArgumentException("Zu viele Effekte");
@@ -294,7 +297,7 @@ final class Effects {
             throw new IllegalArgumentException("Zu viele Impulsquellen");
         if (replaced!=null) remove(replaced.id,End.REPLACED);
         var id=UUID.randomUUID();
-        entries.put(id,new Entry(id,rule,caster,source,end,next,1,false));
+        entries.put(id,new Entry(id,rule,caster,source,now,end,next,1,false));
         return id;
     }
 
@@ -311,19 +314,52 @@ final class Effects {
         if (time(entry.rule)>=entry.end) return State.EXPIRED;
         if (entry.paused) return State.SUSPENDED;
         if (blocked(entry)) return State.SUPPRESSED;
-        return suppressedUntil(entry)>time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
+        return suppressedUntil(entry,Long.MAX_VALUE)>time(entry.rule)?State.SUPPRESSED:State.ACTIVE;
     }
 
-    /** @param entry effect with a single clock shared by its competitors
+    /** Compare source priority independently of the due instant.
+     * @param entry weaker candidate
+     * @param other potential winner
+     * @return whether the competitor has precedence on their shared clock */
+    private boolean wins(Entry entry,Entry other) {
+        return entry.rule.repeat==Repeat.STRONGEST && other.rule.basis==entry.rule.basis
+                && !other.paused && !blocked(other) && competes(other,entry.rule,entry.caster,entry.source)
+                && (other.magnitude()>entry.magnitude() || other.magnitude()==entry.magnitude()
+                && other.id.compareTo(entry.id)<0);
+    }
+
+    /** Retain only the part of a departing winner's history needed by queued pulses.
+     * @param winner removed source */
+    private void remember(Entry winner) {
+        if (winner.rule.repeat!=Repeat.STRONGEST) return;
+        for (var entry:entries.values()) {
+            long end=Math.min(Math.min(winner.end,entry.end),time(entry.rule));
+            long start=Math.max(winner.started,entry.next-1);
+            if (entry.next==0 || end<=start || !wins(entry,winner)) continue;
+            var windows=suppressed.computeIfAbsent(entry.id,key->new java.util.TreeMap<>());
+            var earlier=windows.floorEntry(start);
+            if (earlier!=null && earlier.getValue()>=start) start=earlier.getKey();
+            var later=windows.floorEntry(end);
+            if (later!=null) end=Math.max(end,later.getValue());
+            windows.subMap(start,true,end,true).clear();
+            windows.put(start,end);
+        }
+    }
+
+    /** Find the last instant of an applicable suppression interval.
+     * @param entry effect with a single clock shared by its competitors
+     * @param due pulse instant, or the largest long for a continuous modifier
      * @return last inclusive suppression instant, or minus one */
-    private long suppressedUntil(Entry entry) {
+    private long suppressedUntil(Entry entry,long due) {
         long end=-1;
         if (entry.rule.repeat==Repeat.STRONGEST) {
-            for (var other:entries.values()) {
-                if (other.paused || blocked(other) || !competes(other,entry.rule,entry.caster,entry.source)) continue;
-                if (other.magnitude()>entry.magnitude() || other.magnitude()==entry.magnitude()
-                        && other.id.compareTo(entry.id)<0) end=Math.max(end,other.end);
+            var windows=suppressed.get(entry.id);
+            if (windows!=null) {
+                var range=windows.lowerEntry(due);
+                if (range!=null) end=range.getValue();
             }
+            for (var other:entries.values())
+                if (other.started<due && wins(entry,other)) end=Math.max(end,other.end);
         }
         return end;
     }
@@ -361,7 +397,7 @@ final class Effects {
             long cursor=entry.next;
             long last=Math.min(now,entry.end);
             if (rule.interval>0 && cursor>0 && cursor<=last) {
-                long skip=!running || !present || entry.paused || blocked(entry)?last:Math.min(last,suppressedUntil(entry));
+                long skip=!running || !present || entry.paused || blocked(entry)?last:Math.min(last,suppressedUntil(entry,cursor));
                 if (cursor<=skip) {
                     cursor+=((skip-cursor)/rule.interval)*rule.interval;
                 } else {
@@ -371,9 +407,14 @@ final class Effects {
                 }
                 // Zero denotes an unrepresentable next instant. Keep the application until its own end.
                 cursor=rule.interval>Long.MAX_VALUE-cursor ? 0 : cursor+rule.interval;
-                var changed=new Entry(entry.id,rule,entry.caster,entry.source,entry.end,cursor,
+                var changed=new Entry(entry.id,rule,entry.caster,entry.source,entry.started,entry.end,cursor,
                         entry.stacks,entry.paused);
                 entries.put(entry.id,changed);
+                var windows=suppressed.get(entry.id);
+                if (windows!=null) {
+                    while (!windows.isEmpty() && windows.firstEntry().getValue()<cursor) windows.pollFirstEntry();
+                    if (windows.isEmpty() || cursor==0) suppressed.remove(entry.id);
+                }
                 if (cursor>0 && cursor<=last) schedule.add(changed);
             }
             if (now>=entry.end && (rule.interval==0 || cursor==0 || cursor>entry.end)) expired.add(entry.id);
@@ -395,7 +436,7 @@ final class Effects {
     /** @param id active application
      * @param suspended whether a temporary requirement is missing */
     void suspend(UUID id,boolean suspended) {
-        entries.computeIfPresent(id,(key,e)->new Entry(key,e.rule,e.caster,e.source,e.end,e.next,e.stacks,suspended));
+        entries.computeIfPresent(id,(key,e)->new Entry(key,e.rule,e.caster,e.source,e.started,e.end,e.next,e.stacks,suspended));
     }
 
     /** @param magic curse and magic rather than poison and disease
@@ -414,7 +455,12 @@ final class Effects {
     /** @param id application
      * @param reason why it ended */
     void remove(UUID id,End reason) {
-        if (entries.remove(id)!=null) pending.add(new Ended(target,id,reason));
+        var removed=entries.remove(id);
+        if (removed!=null) {
+            suppressed.remove(id);
+            remember(removed);
+            pending.add(new Ended(target,id,reason));
+        }
     }
 
     /** @param predicate removal filter

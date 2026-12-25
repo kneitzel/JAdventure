@@ -222,7 +222,7 @@ scripts/check-editor
 
 ### P12 Database
 
-JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect three DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). No login is exercised.
+JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect seven DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account.
 
 ### P13 Accounts
 
@@ -484,7 +484,7 @@ JADV-79, A-49. Run scripts/check-database --roleplay GearTest,PackingTest,Attrib
 
 ### P76 Timed effects
 
-JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest. Verify two seven-point pulses per second after refresh through the exact final deadline. Suspend, remove and restore effects. Confirm a 300 pulse batch splits into 256 and 44. On both stores two stationary figures observe an aura for one step. The second step removes the remote figure but leaves previously observed terrain. Apply blindness and verify that the nearby smith cannot be addressed. In EffectsTest.backlog advance two sets of 256 periodic effects past expiry. All 256 continuous bonuses must still fit and pending pulses must continue to drain.
+JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest. Verify two seven-point pulses per second after refresh through the exact final deadline. Suspend, remove and restore effects. Confirm a 300 pulse batch splits into 256 and 44. On both stores two stationary figures observe an aura for one step. The second step removes the remote figure but leaves previously observed terrain. Apply blindness and verify that the nearby smith cannot be addressed. In EffectsTest.backlog advance two sets of 256 periodic effects past expiry. All 256 continuous bonuses must still fit and pending pulses must continue to drain. Advance 300 intervals, activate a stronger source and drain without advancing time. Expect 256 then 44, followed by three stronger and two weaker pulses. With 605 intervals, add a stronger continuous bonus after interval 600 for three intervals. Expect 256, 256 and 90 pulses.
 
 ### P77 Item variants
 
@@ -520,7 +520,7 @@ JADV-88, A-58. Run clean verify, scripts/check-layout and python3 -B scripts/che
 
 ### P85 Weapon timing
 
-JADV-89, A-59. Run scripts/check-database --roleplay ActionsTest,PerceptionTest,PatrolTest,NavigationTest,GearTest and the client reactor tests. Observe one point spent after four full sprint steps. Test a fleeing target, a wall, elevation, coincident bodies, both sides of the cone, one replaced queue entry and an unchanged interval. Fail storage at step 20 and retry the switch once on each database.
+JADV-89, A-59. Run scripts/check-database --roleplay ActionsTest,CraftTest,PerceptionTest,PatrolTest,NavigationTest,GearTest and the client reactor tests. Observe one point spent after four full sprint steps. Test a fleeing target, a wall, elevation, coincident bodies, both sides of the cone, one replaced queue entry and an unchanged interval. Fail storage at step 20 and retry the switch once on each database. Compare an intact mace with a broken one, an off-hand dagger and a replacement sword. Check identity, 1.5 m reach and the unarmed fallback.
 
 ### P86 Ability sources
 
@@ -560,7 +560,7 @@ JADV-98, A-68. Run scripts/check-database --roleplay EncounterTest,SettlementTes
 
 ### P95 Contribution and eligibility
 
-JADV-99, A-69. Run scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest. Test steps 19 and 20, a dead healer, repeated membership, expulsion, spectator, flight and explicit world boss. Kill the dragon after resetting a prior attack. Reject a receipt for the old attempt.
+JADV-99, A-69. Run scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest. Test steps 19 and 20, a dead healer, repeated membership, expulsion, spectator, flight and explicit world boss. Kill the dragon after resetting a prior attack. Reject a receipt for the old attempt. Delete one of five contributors before booking. Keep the fallen and offline participants. Book 101 copper for four recipients, reopen and replay without a second payout.
 
 ### P96 Personal advancement
 
@@ -648,7 +648,7 @@ JADV-120, A-90. Run scripts/check-database --stories. Share a clue at twelve met
 
 ### P117 Daily deliveries
 
-JADV-121, A-91. Run scripts/check-database --stories. Hand over two acorns, repeat and deliver the third at 23:59:59 UTC. Repeat after midnight. Try a second delivery exactly at midnight, fill all slots, decline loot and race two reward choices.
+JADV-121, A-91. Run scripts/check-database --stories. Hand over two acorns, repeat and deliver the third at 23:59:59 UTC. Repeat after midnight. Try a second delivery exactly at midnight, fill all slots, decline loot and race two reward choices. Store all three acorns. Reject gathering and delivery. Simulate an older surplus, complete the quest and check the three banked pieces lose quest protection. Remove only the quest guard. A personal lock must survive.
 
 ### P118 Local restitution
 
@@ -680,7 +680,7 @@ JADV-128, A-98. Run scripts/check-database --stories StudioTest,WizardTest,Edito
 
 ### P125 The meadow adventure
 
-JADV-129, A-99. Run scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest and scripts/check-accounts.py --exchange. Complete the two choices, gather and forge, check victory credit, repeat the same receipt and return after a change of allegiance.
+JADV-129, A-99. Run scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest and scripts/check-accounts.py --exchange. Complete the two choices, gather and forge, check victory credit, repeat the same receipt and return after a change of allegiance. Try both contacts separately. Only the smith takes the letter. Only the farmer offers help. Neither action works away from both.
 
 ### P126 Audited corrections
 
@@ -696,7 +696,7 @@ JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per 
 
 ### P129 Complete local rehearsal
 
-JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide.
+JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database.
 
 Run `python3 -B scripts/check-accounts.py` separately with `--classes`, `--frontier --wizard --studio`, `--exchange` and `--sessions`. Repeat the two-client choice with `scripts/check-database --exchange`. Verify the two private branches, the shared forge objective, denied editor access after revocation and individual rewards after combat. Run `scripts/check-play` once without a level override and once each with `JADV_TEST_LEVEL=gesperrt` and `JADV_TEST_LEVEL=frei`. Check P105 and P125 through P128 for balance, the rest of the story, operations, recovery and load. Record which steps ran in the desktop app and which used controlled events.
 

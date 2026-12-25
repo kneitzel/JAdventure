@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
@@ -132,14 +131,14 @@ final class SessionsTest {
         var a = service.login("player","user-test-password",false);
         var b = service.login("player","user-test-password",false);
         var winner = new AtomicReference<String>();
-        try (var pool = Executors.newFixedThreadPool(2)) {
+        try (var pool = new ProbeTasks()) {
             var results = java.util.stream.Stream.of(a,b).map(offer -> pool.submit(() -> {
                 try {
                     winner.set(service.take(offer.token()));
                     return 1;
                 } catch (SecurityException stale) { return 0; }
             })).toList();
-            assertEquals(1,results.getFirst().get()+results.getLast().get());
+            assertEquals(1,pool.read(results.getFirst())+pool.read(results.getLast()));
         }
         assertThrows(SecurityException.class, () -> service.user(original,false));
         service.lost(original);
@@ -392,18 +391,19 @@ final class SessionsTest {
         var s = setup();
         var command = org.jadv.protocol.AccountPacket.command(1,"play","","","","")
                 .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("equip","a","b",0,0),0));
-        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var workers = new ProbeTasks()) {
             var pending = new java.util.ArrayList<java.util.concurrent.Future<?>>();
             synchronized (s) {
                 for (int i=0; i<32; i++) pending.add(workers.submit(() -> {
                     assertThrows(SecurityException.class, () -> s.play("invalid", command, new org.jadv.protocol.Updates()));
+                    return null;
                 }));
                 long until = System.nanoTime() + 5_000_000_000L;
                 while (s.pendingTransfers() < 32 && System.nanoTime() < until) Thread.sleep(5);
                 assertEquals(32, s.pendingTransfers());
                 assertThrows(IllegalStateException.class, () -> s.play("invalid", command, new org.jadv.protocol.Updates()));
             }
-            for (var task : pending) task.get();
+            for (var task : pending) workers.read(task);
         }
         assertEquals(0, s.pendingTransfers());
     }

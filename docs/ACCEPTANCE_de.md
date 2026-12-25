@@ -222,7 +222,7 @@ scripts/check-editor
 
 ### P12 Datenbank
 
-JADV-41, JADV-43, A-17. Den [Test beider Profile](DEVELOPMENT_de.md#schemamigrationen) mit Wegwerfdaten starten. Drei DatabaseIT-Fälle ohne Auslassung erwarten. Jede Schemaversion genau einmal und der bestätigte Testdatensatz nach Neustart, keine Zeilen des fehlgeschlagenen Schreibvorgangs und identische Wiesenbytes. Eine zukünftige Version und ein geschlossener PostgreSQL-Port müssen den Start verhindern. [Betriebsschritte wiederholen](OPERATIONS_de.md#datenbankprofile). Kein Anmeldetest.
+JADV-41, JADV-43, A-17. Den [Test beider Profile](DEVELOPMENT_de.md#schemamigrationen) mit Wegwerfdaten starten. Sieben DatabaseIT-Fälle ohne Auslassung erwarten. Jede Schemaversion genau einmal und der bestätigte Testdatensatz nach Neustart, keine Zeilen des fehlgeschlagenen Schreibvorgangs und identische Wiesenbytes. Eine zukünftige Version und ein geschlossener PostgreSQL-Port müssen den Start verhindern. [Betriebsschritte wiederholen](OPERATIONS_de.md#datenbankprofile). Protokollanmeldung mit dem Testkonto prüfen.
 
 ### P13 Konten
 
@@ -484,7 +484,7 @@ JADV-79, A-49. scripts/check-database --roleplay GearTest,PackingTest,Attributes
 
 ### P76 Befristete Effekte
 
-JADV-80, A-50. scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest ausführen. Nach Auffrischung zwei Impulse zu sieben Punkten pro Sekunde bis zum exakten Endtermin prüfen. Effekte aussetzen, entfernen und wiederherstellen. 300 Impulse in 256 und 44 aufteilen. Auf beiden Datenbanken betrachten zwei unbewegte Figuren eine Aura für einen Schritt. Im zweiten verschwindet die entfernte Figur und das erkundete Gelände bleibt bekannt. Bei Blindheit darf sich auch der nahe Schmied nicht ansprechen lassen. In EffectsTest.backlog zwei Gruppen mit je 256 periodischen Effekten ablaufen lassen. Alle 256 Dauerboni müssen weiter Platz haben und fällige Impulse weiter eintreffen.
+JADV-80, A-50. scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest ausführen. Nach Auffrischung zwei Impulse zu sieben Punkten pro Sekunde bis zum exakten Endtermin prüfen. Effekte aussetzen, entfernen und wiederherstellen. 300 Impulse in 256 und 44 aufteilen. Auf beiden Datenbanken betrachten zwei unbewegte Figuren eine Aura für einen Schritt. Im zweiten verschwindet die entfernte Figur und das erkundete Gelände bleibt bekannt. Bei Blindheit darf sich auch der nahe Schmied nicht ansprechen lassen. In EffectsTest.backlog zwei Gruppen mit je 256 periodischen Effekten ablaufen lassen. Alle 256 Dauerboni müssen weiter Platz haben und fällige Impulse weiter eintreffen. 300 Intervalle vorrücken, stärkere Quelle aktivieren und ohne Zeitfortschritt nachholen. Erst 256, dann 44 Impulse erwarten, danach drei stärkere und zwei schwächere. Bei 605 Intervallen nach Intervall 600 einen stärkeren Dauerbonus für drei Intervalle hinzufügen. 256, 256 und 90 Impulse erwarten.
 
 ### P77 Gegenstandsvarianten
 
@@ -520,7 +520,7 @@ JADV-88, A-58. clean verify, scripts/check-layout und python3 -B scripts/check-a
 
 ### P85 Waffenintervall
 
-JADV-89, A-59. scripts/check-database --roleplay ActionsTest,PerceptionTest,PatrolTest,NavigationTest,GearTest und die Tests des Client-Reaktors ausführen. Nach vier vollen Sprintschritten fehlt ein Punkt. Fliehendes Ziel, Mauer, Höhe, deckungsgleiche Körper, beide Seiten des Kegels, eine ersetzte Folgeaktion und unverändertes Intervall prüfen. Bei Schritt 20 Speicherung unterbrechen und den Wechsel je Datenbank einmal wiederholen.
+JADV-89, A-59. scripts/check-database --roleplay ActionsTest,CraftTest,PerceptionTest,PatrolTest,NavigationTest,GearTest und die Tests des Client-Reaktors ausführen. Nach vier vollen Sprintschritten fehlt ein Punkt. Fliehendes Ziel, Mauer, Höhe, deckungsgleiche Körper, beide Seiten des Kegels, eine ersetzte Folgeaktion und unverändertes Intervall prüfen. Bei Schritt 20 Speicherung unterbrechen und den Wechsel je Datenbank einmal wiederholen. Intakten und defekten Streitkolben, Dolch in der Nebenhand und Ersatzschwert vergleichen. Instanz, 1,5 m Reichweite und Rückfall auf unbewaffnet prüfen.
 
 ### P86 Fähigkeitsquellen
 
@@ -560,7 +560,7 @@ JADV-98, A-68. scripts/check-database --roleplay EncounterTest,SettlementTest,Pe
 
 ### P95 Beiträge und Beuterecht
 
-JADV-99, A-69. scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest ausführen. Schritt 19 und 20, toten Heiler, wiederholte Mitgliedschaft, Ausschluss, Zuschauer, Flucht und ausdrücklichen Weltboss prüfen. Nach Rücksetzung des vorigen Angriffs den Drachen besiegen. Beleg des alten Versuchs ablehnen.
+JADV-99, A-69. scripts/check-database --roleplay PerceptionTest,GroupsTest,EncounterTest,SettlementTest ausführen. Schritt 19 und 20, toten Heiler, wiederholte Mitgliedschaft, Ausschluss, Zuschauer, Flucht und ausdrücklichen Weltboss prüfen. Nach Rücksetzung des vorigen Angriffs den Drachen besiegen. Beleg des alten Versuchs ablehnen. Einen von fünf Beteiligten vor der Buchung löschen. Gefallene und getrennte Figuren behalten. 101 Kupfer für vier Empfänger buchen und nach Neustart ohne zweite Auszahlung wiederholen.
 
 ### P96 Persönlicher Aufstieg
 
@@ -648,7 +648,7 @@ JADV-120, A-90. scripts/check-database --stories ausführen. Hinweis in zwölf M
 
 ### P117 Tägliche Lieferungen
 
-JADV-121, A-91. scripts/check-database --stories ausführen. Zwei Eicheln abgeben, wiederholen und die dritte um 23:59:59 UTC übergeben. Nach Mitternacht wiederholen. Zweite Lieferung genau um Mitternacht versuchen, Plätze füllen, Beute ablehnen und zwei Löhne gleichzeitig wählen.
+JADV-121, A-91. scripts/check-database --stories ausführen. Zwei Eicheln abgeben, wiederholen und die dritte um 23:59:59 UTC übergeben. Nach Mitternacht wiederholen. Zweite Lieferung genau um Mitternacht versuchen, Plätze füllen, Beute ablehnen und zwei Löhne gleichzeitig wählen. Drei Eicheln einlagern. Sammeln und Abgabe ablehnen. Altbestand ergänzen, abschließen und das Ende des Questschutzes der drei eingelagerten Stücke prüfen. Nur den Questschutz entfernen. Eine persönliche Sperre muss erhalten bleiben.
 
 ### P118 Örtliche Wiedergutmachung
 
@@ -680,7 +680,7 @@ JADV-128, A-98. scripts/check-database --stories StudioTest,WizardTest,EditorTes
 
 ### P125 Das Abenteuer auf der Drachenwiese
 
-JADV-129, A-99. scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest und scripts/check-accounts.py --exchange ausführen. Beide Wege abschließen, sammeln und schmieden, Sieg prüfen, denselben Beleg wiederholen und nach Seitenwechsel zurückkehren.
+JADV-129, A-99. scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest und scripts/check-accounts.py --exchange ausführen. Beide Wege abschließen, sammeln und schmieden, Sieg prüfen, denselben Beleg wiederholen und nach Seitenwechsel zurückkehren. Beide Orte einzeln prüfen. Nur der Schmied nimmt den Brief an. Nur der Bauer bietet Hilfe an. In der Ferne scheitern beide Aktionen.
 
 ### P126 Nachvollziehbare Gegenbuchungen
 
@@ -696,7 +696,7 @@ JADV-132, A-102. 10, 50 und 100 Teilnehmer messen. Mit 19 Schritten pro Sekunde,
 
 ### P129 Lokale Gesamtabnahme
 
-JADV-133, A-103. Mit `./mvnw clean verify` beginnen und `scripts/check-database` für die isolierte PostgreSQL-Integration ausführen. Letzteres je einmal mit `--roleplay`, `--economy` und `--stories` wiederholen. Die Pakethinweise mit `python3 scripts/check-rights.py packages` prüfen. Sichtbaren Desktop und die in der Entwicklungsanleitung beschriebene Browserumgebung verwenden.
+JADV-133, A-103. Mit `./mvnw clean verify` beginnen und `scripts/check-database` für die isolierte PostgreSQL-Integration ausführen. Letzteres je einmal mit `--roleplay`, `--economy` und `--stories` wiederholen. Die Pakethinweise mit `python3 scripts/check-rights.py packages` prüfen. Sichtbaren Desktop und die in der Entwicklungsanleitung beschriebene Browserumgebung verwenden. Mit `python3 -B scripts/test-isolation.py` und P12 prüfen. Bei Kontoeinstellungen vor Demostart Exit 2 erwarten. Begrenzte Wartezeiten, erzwungenes Prozessende, fehlende oder falsche Clusterkennung und Ablehnung einer benutzten Datenbank prüfen.
 
 `python3 -B scripts/check-accounts.py` getrennt mit `--classes`, `--frontier --wizard --studio`, `--exchange` und `--sessions` ausführen. Die Wahl mit zwei Clients über `scripts/check-database --exchange` wiederholen. Beide persönlichen Wege, die gemeinsame Schmiedeaufgabe, verweigerten Editorzugriff nach Entzug und persönliche Belohnungen nach dem Kampf prüfen. `scripts/check-play` einmal ohne Levelvorgabe sowie je einmal mit `JADV_TEST_LEVEL=gesperrt` und `JADV_TEST_LEVEL=frei` ausführen. P105 sowie P125 bis P128 für Klassenausgleich, weiteren Spielverlauf, Betrieb, Wiederanlauf und Last einbeziehen. Durchläufe in der Anwendung und kontrolliert ausgelöste Ereignisse getrennt ausweisen.
 

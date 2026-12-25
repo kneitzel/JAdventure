@@ -5,15 +5,15 @@ import java.util.List;
 import java.util.concurrent.*;
 import org.jadv.protocol.AccountConnection;
 
-/** Shared result deadline and bounded cleanup for a pair of competing test workers. */
+/** Shared result deadline and bounded cleanup for competing test workers. */
 final class ProbeTasks implements AutoCloseable {
     /** Virtual workers never keep the test process alive. */
     private final ExecutorService pool=Executors.newVirtualThreadPerTaskExecutor();
-    /** All workers, including the second request when the first one fails. */
+    /** All workers, including outstanding requests after a failure. */
     private final List<Future<?>> work=new ArrayList<>();
     /** Transports to abort only on incomplete work. */
     private final List<AccountConnection> clients;
-    /** One deadline across submission, gates and both replies. */
+    /** One deadline across submission, gates and all replies. */
     private final long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
 
     /** @param clients optional clients to interrupt on failure */

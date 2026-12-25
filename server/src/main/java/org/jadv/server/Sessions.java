@@ -345,9 +345,9 @@ final class Sessions {
                 }
                 if (action.equals("delivery")) {
                     String story=text(body,"story");
-                    if (!java.util.Set.of(Conversations.FARM,Delivery.DAILY,Adventure.WATCH,Adventure.HOME).contains(story)
-                            || current.farmer(binding.selected)==null && (!current.station(binding.selected)
-                            || !story.equals(Conversations.FARM))) throw new IllegalArgumentException("Ansprechpartner fehlt");
+                    if (!Delivery.contact(story,text(body,"mode"),current.farmer(binding.selected)!=null,
+                            story.equals(Conversations.FARM) && current.station(binding.selected)))
+                        throw new IllegalArgumentException("Ansprechpartner fehlt");
                     var result=Delivery.respond(accounts,binding.selected,body,clock.millis());
                     if (java.util.Set.of("coins","potion").contains(text(body,"mode"))) {
                         var state=accounts.classes.read(binding.selected);

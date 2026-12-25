@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import time
 from test_operator import Operator
+from test_processes import stop_all
 
 
 def check(temp, settings, start, url, web, logins=False):
@@ -77,11 +78,7 @@ def check(temp, settings, start, url, web, logins=False):
             if driver.wait(timeout=20):
                 raise RuntimeError('Unexpected driver exit')
         finally:
-            for process in [driver, server]:
-                if process is not None and process.poll() is None:
-                    process.kill()
-                    process.wait(timeout=10)
-            os.close(terminal)
+            stop_all(driver, server, terminal=terminal)
 
     probe('seed')
     if logins:

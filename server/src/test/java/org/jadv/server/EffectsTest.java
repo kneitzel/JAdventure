@@ -265,4 +265,29 @@ final class EffectsTest {
         assertEquals(2,effects.bonus("vision"));
         assertEquals(44*7,points(effects.advance(300,0,true,true)));
     }
+
+    /** Later winners cannot cancel debt already due at their start. */
+    @Test void delayedWinner() {
+        effects.apply(new Rule("weak",1,"mode","heal",Basis.PLAY,305,1,1,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),a,a);
+        assertEquals(256,points(effects.advance(300,300,true,true)));
+        effects.apply(new Rule("strong",1,"mode","heal",Basis.PLAY,3,1,7,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),b,b);
+        assertEquals(44,points(effects.advance(300,0,true,true)));
+        assertEquals(3*7+2,points(effects.advance(305,5,true,true)));
+    }
+
+    /** A continuous winner may expire before the next batch reaches its start. */
+    @Test void delayedOverlap() {
+        effects.apply(new Rule("weak",1,"mode","heal",Basis.PLAY,605,1,1,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),a,a);
+        assertEquals(256,points(effects.advance(600,600,true,true)));
+        effects.apply(new Rule("strong",1,"mode","heal",Basis.PLAY,3,0,7,Repeat.STRONGEST,
+                Scope.GLOBAL,1,false,true,false),b,b);
+        assertEquals(256,points(effects.advance(605,5,true,true)));
+        var last=effects.advance(605,0,true,true);
+        assertEquals(90,points(last));
+        assertFalse(last.stream().anyMatch(event->event instanceof Pulse p && p.due()>600 && p.due()<=603));
+        assertTrue(effects.empty());
+    }
 }

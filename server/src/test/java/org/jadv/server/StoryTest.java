@@ -44,6 +44,7 @@ final class StoryTest {
             db.initialize();
             ObjectiveProbe.read(db,pair,deed);
             DeliveryProbe.run(db,pair);
+            DeliveryProbe.storage(db);
             JusticeProbe.run(db,pair);
             BookProbe.run(db,pair);
             AcademyProbe.run(db);

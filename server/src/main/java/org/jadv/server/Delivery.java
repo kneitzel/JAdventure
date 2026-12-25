@@ -42,6 +42,21 @@ final class Delivery {
         Rewards.reserve(c,chosen.hero(),new Rewards.Claim(piece("letter",chosen,CatalogStore.current(c)),0));
     }
 
+    /** @param story requested definition
+     * @param mode requested action
+     * @param farmer whether the farmer is available
+     * @param smith whether the smith is available
+     * @return whether the specific action has a reachable contact */
+    static boolean contact(String story,String mode,boolean farmer,boolean smith) {
+        if (story.equals(Conversations.FARM)) return switch (mode) {
+            case "deliver" -> smith;
+            case "help" -> farmer;
+            case "coins","potion" -> farmer || smith;
+            default -> false;
+        };
+        return farmer && Set.of(DAILY,Adventure.WATCH,Adventure.HOME).contains(story);
+    }
+
     /** @param service server
      * @param hero verified owner
      * @param request private command
@@ -74,7 +89,10 @@ final class Delivery {
                 } else {
                     if (run==null || !run.id().toString().equals(expected)) throw new IllegalArgumentException("Durchlauf geändert");
                     // JADV-121 fixes entitlement at delivery. A later choice cannot expire it.
-                    if (run.status()==Status.READY) message=complete(c,run,mode,now);
+                    if (run.status()==Status.READY) {
+                        message=complete(c,run,mode,now);
+                        release(run,goods);
+                    }
                     else if (run.deadline()>0 && now>=run.deadline()) {
                         expire(c,run,goods);
                         message="Frist abgelaufen, nichts verbraucht";
@@ -94,8 +112,21 @@ final class Delivery {
      * @throws SQLException on write failure */
     private static void expire(Connection c,Run run,Merchandise goods) throws SQLException {
         save(c,run.end(Status.FAILED));
-        goods.pieces.replaceAll((id,item)->run.hero().toString().equals(item.owner()) && item.typeId().equals("acorn")
-                && item.lot()!=null && item.lot().properties().equals("run/"+run.id())?item.guarded(null):item);
+        release(run,goods);
+    }
+
+    /** @param run finished attempt
+     * @param goods release even surplus banked pieces from older attempts */
+    private static void release(Run run,Merchandise goods) {
+        if (!run.definition().id().equals(DAILY)) return;
+        goods.pieces.replaceAll((id,item)->{
+            var guard=item.guard();
+            if (guard==null || !guard.quest() || !run.hero().toString().equals(item.owner())
+                    || !item.typeId().equals("acorn") || item.lot()==null
+                    || !item.lot().properties().equals("run/"+run.id())) return item;
+            return item.guarded(guard.locked() || guard.trading()
+                    ?new Custody.Guard(guard.locked(),false,guard.trading(),guard.floor()):null);
+        });
     }
 
     /** @param c owning transaction
@@ -110,11 +141,11 @@ final class Delivery {
         var hero=run.hero();
         boolean daily=run.definition().id().equals(DAILY);
         String type=daily?"acorn":"letter";
-        var carried=goods.pieces.values().stream().filter(p->hero.toString().equals(p.owner())
-                && p.typeId().equals(type) && !Custody.stored(p) && p.lot()!=null
+        var owned=goods.pieces.values().stream().filter(p->hero.toString().equals(p.owner())
+                && p.typeId().equals(type) && p.lot()!=null
                 && p.lot().properties().equals("run/"+run.id())).sorted(java.util.Comparator.comparing(ItemInstance::id)).toList();
         if (daily && mode.equals("gather")) {
-            if (carried.stream().mapToInt(ItemInstance::units).sum()+run.count("DELIVER:acorn")>=3)
+            if (owned.stream().mapToInt(ItemInstance::units).sum()+run.count("DELIVER:acorn")>=3)
                 throw new IllegalArgumentException("Genug Eicheln");
             goods.add(piece(type,run,goods.edition));
             return "Eichel dieses Durchlaufs gefunden";
@@ -127,6 +158,7 @@ final class Delivery {
             Objectives.apply(c,Set.of(hero),new Objectives.Event(key,Objectives.Kind.VISIT,"help",1,now));
             return "Hilfe geholt";
         }
+        var carried=owned.stream().filter(p->!Custody.stored(p)).toList();
         if (!mode.equals("deliver") || carried.isEmpty() || !run.current().tasks().containsKey("DELIVER:"+type)
                 && !(run.definition().edition()<3 && type.equals("letter") && run.current().tasks().containsKey("letter")))
             throw new IllegalArgumentException("Passendes Stück fehlt");

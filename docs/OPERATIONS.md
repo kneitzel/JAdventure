@@ -329,7 +329,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-98 · Death and recovery.** During a sealed attempt only internal combat rescue is available. If a reply is lost, inspect the current life and retry the same choice. A confirmed ordinary return grants three seconds of protection until offensive action and reduces outgoing damage and healing by 20 % for 60 seconds.
 
-**JADV-99 · Contribution and eligibility.** JADV_OPEN_DRAGON_LOOT=true permits late hostile groups independently of entry locks. The default is off. The smith returns after 30 seconds, the dragon after 180 seconds if the spawn is clear. An unfinished trial has no restart award.
+**JADV-99 · Contribution and eligibility.** JADV_OPEN_DRAGON_LOOT=true permits late hostile groups independently of entry locks. The default is off. The smith returns after 30 seconds, the dragon after 180 seconds if the spawn is clear. An unfinished trial has no restart award. Check the victory receipt before investigating missing payouts. Permanently deleted heroes have no new share. Never recreate their wallets manually.
 
 **JADV-100 · Personal advancement.** Inspect the character and cause before repeating an award. Keep the same table version and input. At a higher cap keep earned ability points and apply only the remaining experience to normal levels. Ability points cannot be spent yet.
 
@@ -407,7 +407,7 @@ Deploy matching server and client builds together. Use Grenzland only on a trust
 
 **JADV-132 · Role playing load tests.** After packaging, run python3 -B scripts/check-accounts.py --rpg-load and scripts/check-database --rpg-load separately in a visible desktop session. Leave the client visible. Initial setup, credential checks and shutdown are outside the 15 second window. Do not mix the test copy with real player data.
 
-**JADV-133 · Complete local rehearsal.** Use isolated test directories, loopback listeners and a new database for each walkthrough. Keep the two-display trial, platform validation and publication decisions separate. Measure capacity on the intended hardware before choosing an operating limit.
+**JADV-133 · Complete local rehearsal.** Use isolated test directories, loopback listeners and a new database for each walkthrough. Keep the two-display trial, platform validation and publication decisions separate. Measure capacity on the intended hardware before choosing an operating limit. Start scripts/check-play in a shell without JADV_DB_* or JADV_ACCOUNT_LEVEL. Exit 2 protects account data. For PostgreSQL use scripts/check-database to create a fresh cluster. Do not reuse credentials from a failed run. If the runner reports an unconfirmed exit, restrict access to the retained temporary profile. Confirm that the test children have stopped before deleting the reported directory.
 
 ### Operating the server
 

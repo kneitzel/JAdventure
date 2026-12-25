@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.jadv.protocol.AccountConnection;
 import org.jadv.protocol.Command;
@@ -70,7 +69,7 @@ public final class CrowdCheck {
      * @throws Exception on a failed or missing arrival
      */
     private static void wave(List<Player> group,boolean out) throws Exception {
-        try (var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool=new LoadTasks(30)) {
             var ready=new CountDownLatch(group.size());
             var go=new CountDownLatch(1);
             var results=new ArrayList<Future<Integer>>();
@@ -80,15 +79,15 @@ public final class CrowdCheck {
                 var target=out ? new Point(17.5+1.25*Math.cos(angle),15+1.25*Math.sin(angle)) : new Point(17.5,15);
                 results.add(pool.submit(() -> {
                     ready.countDown();
-                    go.await();
+                    pool.await(go);
                     return player.travel(target);
                 }));
             }
-            ready.await();
+            pool.await(ready);
             long start=System.nanoTime();
             go.countDown();
             int packets=0;
-            for (var result : results) packets+=result.get();
+            for (var result : results) packets+=pool.read(result);
             System.out.printf("wave users=%d out=%s replies=%d ms=%d%n",group.size(),out,packets,
                     (System.nanoTime()-start)/1_000_000);
         }

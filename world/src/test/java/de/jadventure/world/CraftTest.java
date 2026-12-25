@@ -79,4 +79,23 @@ final class CraftTest {
                     ()->socket(protectedStock,"hero",sword,ring,true,true,Custody.Consent.VALUABLE));
         }
     }
+
+    /** Bind the swing to the exact intact main hand, including the paladin starter. */
+    @Test @Tag("JADV-89") @Tag("JADV-91") void mainHand() {
+        var id=UUID.randomUUID().toString();
+        var owner=UUID.randomUUID().toString();
+        var state=new State("Keule",COMMON,20,0,10,9,3,Clock.PLAY,100,binding,Extraction.SMITH,Map.of());
+        var mace=new ItemInstance(id,"mace",null,null,owner,true).crafted(state);
+        var held=Actions.melee(mace);
+        assertEquals(id,held.key());
+        assertEquals(1.5,held.reach());
+        var hit=Damage.melee(mace.typeId(),10,10,false).parts().getFirst();
+        assertEquals(17,hit.min());
+        assertEquals(25,hit.max());
+        assertEquals(Actions.melee(null),Actions.melee(mace.crafted(state.spend(9,0))));
+        assertEquals(Actions.melee(null),Actions.melee(new ItemInstance(id,"dagger",null,null,owner,true,null,"off")));
+        assertEquals(new Actions.Weapon(id,1.5,8,16,36,0),held);
+        var replacement=UUID.randomUUID().toString();
+        assertEquals(replacement,Actions.melee(new ItemInstance(replacement,"sword",null,null,owner,true)).key());
+    }
 }
