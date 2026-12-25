@@ -73,13 +73,15 @@ line replaces it. The publisher validates both the location and the side.
 
 After a complete review, the publisher selects open Sol threads on earlier
 commits that GitHub marks outdated and the model explicitly identifies as
-fixed in a complete file. It passes the entire list to the isolated
-`resolve` job. The review body may shorten its link list to fit the comment
+fixed in a complete file. Before posting any part of the review, it prepares the
+complete list and a matrix of starting offsets. Each isolated `resolve` job
+validates the full handoff and processes only its own slice. The review body may shorten its link list to fit the comment
 budget. The job output carries the exact count and four chunks of compressed
-data under the existing 400,000-character transport budget. An oversized
-payload fails explicitly. A missing chunk or mismatched count stops all writes.
+data under the existing 400,000-character transport budget. The matrix has at most 256 jobs of up to
+250 candidates each. Exceeding either budget fails before any review is posted. A missing chunk or mismatched count stops all writes.
 
-Follow the log in groups of 50. Every group is processed. Before each write
+The jobs run one at a time with independent timeouts and fail-fast disabled.
+Inspect each offset's log in groups of 50. Before each write
 the job checks the PR identity, open state, head and target branch, the
 root author, marker and earlier commit, the outdated flag and the absence
 of replies. The log gives the thread ID and outcome. A new head, a closed
@@ -90,12 +92,12 @@ block merging. Resolve current positions, replies and accepted findings
 manually after verification.
 
 Run the offline tests above first. For an interrupted run with valid
-publisher outputs and the same PR revision, select only **resolve** in
+publisher outputs and the same PR revision, select the failed **resolve** matrix job in
 the original Actions run and re-run that job after any cooldown. GitHub
-reuses the publisher outputs. The job skips previously resolved threads.
+reuses the publisher outputs. Only the selected slice is checked again. The job skips previously resolved threads.
 It has no model key and makes no model request. Do not select the whole
 workflow or the analysis job for this recovery. A retry uses the original
 workflow revision and cannot recover candidates omitted by an older version.
-Allow one second between writes and up to 60 minutes per job. GitHub quotas
+Allow one second between writes and up to 60 minutes per slice. GitHub quotas
 and permissions still apply. If the outputs are incomplete, inspect the
 publisher log and handle remaining conversations manually.

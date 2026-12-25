@@ -319,19 +319,56 @@ class ResolutionTest(unittest.TestCase):
              patch.object(review, "graphql", side_effect=self.fake), patch.object(review, "analyze_part") as model, \
              patch.dict(os.environ, GITHUB_OUTPUT=work+"/result", OUTCOME="success"):
             review.main("publish")
-            for line in Path(work, "result").read_text().splitlines():
-                name, value = line.split("=", 1)
-                os.environ[name.upper()] = value
-            self.assertEqual(ids, review.read_candidates())
-            with contextlib.redirect_stdout(log):
-                with self.assertRaisesRegex(ValueError, "Re-run only"):
+            outputs = dict(line.split("=", 1) for line in Path(work, "result").read_text().splitlines())
+            self.assertEqual(set(outputs), {"candidate_count", "candidates_0", "candidates_1",
+                                            "candidates_2", "candidates_3", "batches"})
+            self.assertEqual(outputs.pop("batches"), "[0]")
+            with patch.dict(os.environ, {k.upper(): v for k, v in outputs.items()}, clear=True,
+                            BATCH_START="0", BASE_BRANCH="main"):
+                self.assertEqual(ids, review.read_candidates())
+                with contextlib.redirect_stdout(log):
+                    with self.assertRaisesRegex(ValueError, "Re-run only"):
+                        review.main("resolve")
+                    self.assertEqual(self.attempted, ids)
                     review.main("resolve")
-                self.assertEqual(self.attempted, ids)
-                review.main("resolve")
-            self.assertIn("Resolved 219, skipped 0, failed 1", log.getvalue())
-            self.assertIn("Resolved 1, skipped 219, failed 0", log.getvalue())
-            self.assertEqual(self.attempted, ids+["T51"])
+                self.assertIn("Resolved 219, skipped 0, failed 1", log.getvalue())
+                self.assertIn("Resolved 1, skipped 219, failed 0", log.getvalue())
+                self.assertEqual(self.attempted, ids+["T51"])
             model.assert_not_called()
+
+    def test_over_budget_does_not_post_any_review(self):
+        history = {"T":dict(path="A.java", key="fix", url="u", resolved=False, outdated=True, commit="b"*40)}
+        report = dict(count=1, fixed={"T"}, findings=[])
+        with patch.object(review, "current", return_value=dict(base=dict(sha="c"*40))), \
+             patch.object(review, "changes", return_value=[example()]), patch.object(review, "threads", return_value=history), \
+             patch.object(review, "unpack", return_value=report), patch.object(review, "api") as api, \
+             patch.object(review, "pack", side_effect=ValueError("budget")):
+            with self.assertRaisesRegex(ValueError, "budget"):
+                review.publish()
+            api.assert_not_called()
+        self.assertEqual(review.candidate_outputs([]), {})
+        with self.assertRaisesRegex(ValueError, "matrix"):
+            review.candidate_outputs(["T"]*(256*review.BATCH_SIZE+1))
+
+    def test_retry_last_batch_without_revisiting_earlier_batches(self):
+        import json
+        ids = [f"T{i}" for i in range(6001)]
+        outputs = review.candidate_outputs(ids)
+        offsets = json.loads(outputs.pop("batches"))
+        self.assertEqual([i for k in offsets for i in ids[k:k+review.BATCH_SIZE]], ids)
+        with patch.dict(os.environ, {k.upper(): v for k, v in outputs.items()}, clear=True,
+                        BASE_BRANCH="main", BATCH_START=str(offsets[-1])), \
+             patch.object(review, "current", return_value=dict(node_id="P")), \
+             patch.object(review, "graphql", side_effect=self.fake) as call:
+            review.main("resolve")
+            review.main("resolve")
+            self.assertEqual(self.attempted, ["T6000"])
+            self.assertEqual(call.call_count, 3)
+            for offset in ["-250", "1", "6250"]:
+                os.environ["BATCH_START"] = offset
+                with self.assertRaises(ValueError):
+                    review.main("resolve")
+            self.assertEqual(call.call_count, 3)
 
     def test_large_output_and_truncation(self):
         import random

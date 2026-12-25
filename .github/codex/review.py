@@ -76,6 +76,12 @@ def current():
     return pr
 
 
+def sol_marker(comment):
+    """Recognize only the publisher's marker at the beginning of a bot comment."""
+    if (comment["author"] or {}).get("login") == "github-actions":
+        return re.match(re.escape(MARKER) + r"([a-z0-9-]{1,80}) -->", comment["body"])
+
+
 def threads():
     owner, repo = REPO.split("/")
     cursor = None
@@ -95,11 +101,10 @@ def threads():
         page = data["repository"]["pullRequest"]["reviewThreads"]
         for thread in page["nodes"]:
             comment = thread["comments"]["nodes"][0]
-            if (comment["author"] or {}).get("login") != "github-actions":
+            marker = sol_marker(comment)
+            if not marker:
                 continue
-            key, sep, body = comment["body"].removeprefix(MARKER).partition(" -->")
-            if not (comment["body"].startswith(MARKER) and sep and re.fullmatch("[a-z0-9-]{1,80}", key)):
-                continue
+            key, body = marker[1], comment["body"][marker.end():]
             result[thread["id"]] = dict(path=thread["path"], key=key, message=body.strip()[:1200],
                                         resolved=thread["isResolved"], outdated=thread["isOutdated"],
                                         commit=(comment["originalCommit"] or {}).get("oid"),
@@ -334,6 +339,20 @@ def fallback_bodies(group):
         yield body
 
 
+BATCH_SIZE = 250
+
+
+def candidate_outputs(ids):
+    """Plan bounded, independently retryable matrix jobs before posting any review."""
+    if not ids:
+        return {}
+    batches = list(range(0, len(ids), BATCH_SIZE))
+    require(len(batches) <= 256, "Resolver exceeds the Actions matrix limit")
+    blocks = pack(dict(head=HEAD, pr=NUMBER, ids=ids))
+    return dict(candidate_count=str(len(ids)), batches=json.dumps(batches),
+                **{f"candidates_{i}": block for i, block in enumerate(blocks)})
+
+
 def publish():
     base = current()
     files = changes(base)
@@ -343,6 +362,7 @@ def publish():
     candidates = {key: old for key, old in previous.items()
                   if key in report["fixed"] and not old["resolved"] and old["outdated"]
                   and old["commit"] not in (None, HEAD)}
+    outputs = candidate_outputs(list(candidates))
     body = (f"[Sol review]({RUN}) · `{MODEL}` · `{HEAD}`\n\n"
             f"Reviewed {len(files)} files in {report['count']} parts. "
             f"{len(notes)} new finding(s). Binary contents excluded ({sum(f['binary'] for f in files)}).")
@@ -378,7 +398,7 @@ def publish():
     unchanged()
     api(PULL + "/reviews", dict(commit_id=HEAD, event="COMMENT", body=body))
     unchanged()
-    return list(candidates)
+    return outputs
 
 
 def resolution_reason(node, pull_id):
@@ -398,8 +418,7 @@ def resolution_reason(node, pull_id):
     if comments["totalCount"] != 1:
         return "active discussion"
     root = comments["nodes"][0]
-    if ((root["author"] or {}).get("login") != "github-actions"
-            or not re.match(re.escape(MARKER) + r"[a-z0-9-]{1,80} -->", root["body"])):
+    if not sol_marker(root):
         return "unverified origin"
     commit = (root["originalCommit"] or {}).get("oid")
     if not commit or commit == HEAD:
@@ -477,20 +496,22 @@ def main(mode):
         current()
         try:
             require(os.environ["OUTCOME"] == "success", "Analysis failed. See analyze job.")
-            candidates = publish()
-            if candidates:
-                blocks = pack(dict(head=HEAD, pr=NUMBER, ids=candidates))
+            outputs = publish()
+            if outputs:
                 with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                    print(f"candidate_count={len(candidates)}", file=out)
-                    for i, block in enumerate(blocks):
-                        print(f"candidates_{i}={block}", file=out)
+                    for key, value in outputs.items():
+                        print(f"{key}={value}", file=out)
         except Exception:
             status("failure")
             raise
         status("success")
     elif mode == "resolve":
         pr = current()
-        resolve(read_candidates(), pr["node_id"])
+        ids = read_candidates()
+        offset = int(os.environ["BATCH_START"])
+        require(offset in range(0, len(ids), BATCH_SIZE), "Invalid resolver batch")
+        print(f"Candidates {offset+1}–{min(offset+BATCH_SIZE, len(ids))} of {len(ids)}", flush=True)
+        resolve(ids[offset:offset+BATCH_SIZE], pr["node_id"])
     else:
         raise ValueError("Unknown command")
 
