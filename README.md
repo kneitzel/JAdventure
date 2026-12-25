@@ -2,9 +2,23 @@
 
 # JAdventure · Drachenwiese
 
-Two players, five shared items and a dragon that can block your path even in flight. One local Java server decides who owns the shield. Each JavaFX window draws its own 3D view.
+**Your first adventure.** Choose a permanent class, meet the farmer and take a personal route through the shared meadow. [Village walkthrough](docs/USER_GUIDE.md#first-steps-in-the-village) · [Verification and limits](docs/VERIFICATION.md#limits) · [Local rehearsal](docs/ACCEPTANCE.md#p129-complete-local-rehearsal)
 
-**Testing the game?** Start with the [eleven game checks](docs/ACCEPTANCE.md). For the two-handed sword, jump to [P5](docs/ACCEPTANCE.md#p5-gear-and-reconnect) and compare the two windows. [Decisions and assumptions](docs/ASSUMPTIONS.md) distinguish agreed rules from implementation choices.
+In account games the server controls visibility, remembers exploration and supports shared starts. With the wizard role, open [wizard mode](docs/USER_GUIDE.md#wizard-mode) for the online editor, terrain versions and [image requirements](docs/RIGHTS.md).
+
+In the meadow, use **Ansicht** to [arrange the tool windows](docs/USER_GUIDE.md#arrange-tools). The screenshots below show the earlier fixed panel.
+
+For a private test, [start the account server](docs/OPERATIONS.md#database-profiles) in a terminal and change the initial password at `http://127.0.0.1:8788/`. [Combined check](docs/ACCEPTANCE.md#p31-account-world).
+
+For server administration see [monitoring and restore](docs/OPERATIONS.md#monitoring-and-restore), the [local limits](docs/VERIFICATION.md#limits) and the [combined check](docs/ACCEPTANCE.md#p61-local-operation).
+
+Open the app directly for [account login](docs/USER_GUIDE.md#desktop-account). Use `Spielen.command` for the local meadow.
+
+Operators can also [prepare database storage](docs/OPERATIONS.md#database-profiles). Choose **Spielfiguren → Neue Figur**, then select **Welt betreten**. Your character, position and equipment belong to that server. The two local test profiles use separate files.
+
+**Local meadow.** Two players, five shared items and a dragon that can block your path even in flight. One local Java server decides who owns the shield. Each JavaFX window draws its own 3D view.
+
+**Testing the game?** Start with the [game and account checks](docs/ACCEPTANCE.md). For the two-handed sword, jump to [P5](docs/ACCEPTANCE.md#p5-gear-and-reconnect) and compare the two windows. [Decisions and assumptions](docs/ASSUMPTIONS.md) distinguish agreed rules from implementation choices.
 
 ![Robin and Mira with the five items and the dragon](docs/images/drachenwiese.png)
 

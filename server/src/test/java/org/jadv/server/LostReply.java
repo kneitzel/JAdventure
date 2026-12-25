@@ -1,0 +1,118 @@
+package org.jadv.server;
+
+import com.zaxxer.hikari.HikariDataSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
+
+/** JADV-42, JADV-48, JADV-87, JADV-102, JADV-115. Fail a read or a real commit reply and its verification. */
+final class LostReply extends HikariDataSource {
+    /** Original pool owned by the test database. */
+    private final HikariDataSource delegate;
+    /** One-shot query or insert prefix. */
+    private volatile String prefix;
+    /** Number of subsequent reads to reject. */
+    private int unavailable;
+    /** Fail only after closing the next connection. */
+    boolean failClose;
+
+    /** Install a one-shot failure on a private test pool.
+     * @param db disposable store
+     * @param table affected insert
+     * @param reads unavailable connections immediately after commit
+     * @throws ReflectiveOperationException if the private pool changes */
+    LostReply(Database db,String table,int reads) throws ReflectiveOperationException {
+        db.retain();
+        var pool=Database.class.getDeclaredField("pool");
+        pool.setAccessible(true);
+        delegate=(HikariDataSource)pool.get(db);
+        prefix="INSERT INTO game_world."+table+" ";
+        unavailable=reads;
+        pool.set(db,this);
+    }
+
+    /** Reject the next matching query before any rows are returned.
+     * @param db disposable store
+     * @param query SQL fragment identifying the read
+     * @throws ReflectiveOperationException if the test pool changes */
+    static void rejectRead(Database db,String query) throws ReflectiveOperationException {
+        var fault=new LostReply(db,"unused",0);
+        fault.prefix=query;
+    }
+
+    @Override public void close() { delegate.close(); }
+
+    @Override public Connection getConnection() throws SQLException {
+        synchronized (this) {
+            if (prefix==null && unavailable>0) {
+                unavailable--;
+                throw new SQLException("Readback unavailable","08006");
+            }
+        }
+        var actual=delegate.getConnection();
+        if (prefix==null) return actual;
+        boolean[] affected={false};
+        var markers=new java.util.IdentityHashMap<java.sql.Savepoint,Boolean>();
+        return (Connection)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{Connection.class},
+                (proxy,method,args)->{
+                    boolean matching=false;
+                    if (method.getName().equals("prepareStatement") && args!=null) {
+                        synchronized (this) {
+                            if (prefix!=null && args[0].toString().contains(prefix)) {
+                                if (prefix.startsWith("SELECT")) {
+                                    prefix=null;
+                                    throw new SQLException("Unavailable read","08006");
+                                }
+                                matching=true;
+                            }
+                        }
+                    }
+                    try {
+                        Object result=method.invoke(actual,args);
+                        if (matching) return observe((java.sql.PreparedStatement)result,affected);
+                        if (method.getName().equals("close") && failClose) {
+                            failClose=false;
+                            throw new SQLException("Cleanup after commit");
+                        }
+                        switch (method.getName()) {
+                            case "setSavepoint" -> markers.put((java.sql.Savepoint)result,affected[0]);
+                            case "releaseSavepoint" -> markers.remove(args[0]);
+                            case "rollback" -> {
+                                affected[0]=args!=null && Boolean.TRUE.equals(markers.get(args[0]));
+                                if (args==null) markers.clear();
+                            }
+                            case "commit" -> markers.clear();
+                        }
+                        if (affected[0] && method.getName().equals("commit")) {
+                            synchronized (this) {
+                                if (prefix!=null) {
+                                    prefix=null;
+                                    throw new SQLException("Lost reply","08006");
+                                }
+                            }
+                        }
+                        return result;
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+    }
+
+    /** @param statement matching insert
+     * @param affected transaction marker
+     * @return statement that marks only a successful execution */
+    private java.sql.PreparedStatement observe(java.sql.PreparedStatement statement,boolean[] affected) {
+        return (java.sql.PreparedStatement)Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{java.sql.PreparedStatement.class},(proxy,method,args)->{
+                    try {
+                        var result=method.invoke(statement,args);
+                        if (method.getName().startsWith("execute") && method.getParameterCount()==0
+                                && statement.getLargeUpdateCount()>0) affected[0]=true;
+                        return result;
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+    }
+}

@@ -38,7 +38,7 @@ final class NavigationTest {
 
     /** The map supports each item from both spawns without crossing obstacles. */
     @Test @Tag("JADV-08") void allFivePickupsHaveSafeApproaches() {
-        var path = new Navigation(Game.MEADOW, Game.PLAYER_RADIUS, List.of());
+        var path = new Navigation(Game.meadow(), Game.PLAYER_RADIUS, List.of());
         for (String name : List.of("Robin", "Mira")) {
             for (Point item : ItemSpawn.defaults().values().stream().map(ItemSpawn::position).toList()) {
                 Point current = LevelDefinition.meadow(ItemSpawn.defaults()).starts().get(name);
@@ -72,5 +72,12 @@ final class NavigationTest {
         var barrier = new MapData(10, 4, List.of(new Obstacle("pond", 5, 2, 2)), List.of());
         var map = new Navigation(barrier, Game.PLAYER_RADIUS, List.of());
         assertTrue(map.route(new Point(1, 2), new Point(9, 2), 0).isEmpty());
+    }
+
+    /** An open long segment does not need a search near its destination. */
+    @Test void distant() {
+        var planner=new Navigation(new ChunkMap(4096,32,(x,y)->'g'),.3,List.of());
+        var target=new Point(4050,15);
+        assertEquals(List.of(target),List.copyOf(planner.route(new Point(1,15),target,0)));
     }
 }

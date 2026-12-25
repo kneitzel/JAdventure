@@ -15,22 +15,29 @@ import java.util.NoSuchElementException;
  * @param pieces every live instance, indexed by its ID
  * @param vacant sites without an offer, mapped to UTC epoch milliseconds or zero for exhausted
  */
-record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, Map<String,Long> vacant) {
+public record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, Map<String,Long> vacant) {
     /** Bound worst-case ground data in the client's 65,536-character full frame. */
     static final int MAX_GROUND = 128;
     /** Reserve space for both public equipment sets as well as this inventory. */
     static final int MAX_OWNED = 256;
 
     /** Reject missing, duplicate or contradictory locations and spawn states. */
-    ItemStock {
+    public ItemStock {
         spawns = Map.copyOf(spawns);
         pieces = Map.copyOf(pieces);
         vacant = Map.copyOf(vacant);
         var sites = new HashSet<>(spawns.keySet());
         var occupied = new HashSet<String>();
         var ownership = new HashMap<String,Integer>();
+        var bank=new HashMap<String,Integer>();
         long free = pieces.values().stream().filter(it -> it.position()!=null && it.spawnId()==null).count();
-        if (spawns.size() + free > MAX_GROUND) throw new IllegalArgumentException("Zu viele Bodenstücke");
+        if (spawns.size() + free > 10_000) throw new IllegalArgumentException("Zu viele Bodenstücke");
+        if (spawns.size()+free>MAX_GROUND) {
+            var density=new HashMap<Long,Integer>();
+            for (var site:spawns.values()) count(density,site.position());
+            for (var piece:pieces.values()) if (piece.position()!=null && piece.spawnId()==null)
+                count(density,piece.position());
+        }
         for (String site : sites) {
             if (site.isBlank()) throw new IllegalArgumentException("Leere Fundstellen-ID");
         }
@@ -48,17 +55,21 @@ record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, 
                     || !piece.typeId().equals(spawns.get(site).typeId())))) {
                 throw new IllegalArgumentException("Ungültige Zuordnung zur Fundstelle");
             }
-            if (piece.owner()!=null && ownership.merge(piece.owner(), 1, Integer::sum) > MAX_OWNED) {
+            if (piece.owner()!=null && !Custody.stored(piece) && ownership.merge(piece.owner(), 1, Integer::sum) > MAX_OWNED) {
                 throw new IllegalArgumentException("Zu viele Gegenstände im Besitz");
             }
+            if (Custody.stored(piece) && bank.merge(piece.owner(),1,Integer::sum)>Custody.PLACES)
+                throw new IllegalArgumentException("Lager voll");
             if (piece.equipped()) {
-                for (String slot : Game.ITEM_TYPES.get(piece.typeId()).slots()) {
+                for (String slot : Gear.slots(piece)) {
                     if (!occupied.add(piece.owner() + "/" + slot)) {
                         throw new IllegalArgumentException("Doppelter Ausrüstungsplatz");
                     }
                 }
             }
         }
+        Gear.validate(pieces);
+        Craft.validate(pieces);
         if (!sites.isEmpty()) throw new IllegalArgumentException("Fehlender Fundstellenzustand");
     }
 
@@ -66,7 +77,7 @@ record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, 
      * @param spawns configured sites
      * @return one independent piece per site
      */
-    static ItemStock fresh(Map<String,ItemSpawn> spawns) {
+    public static ItemStock fresh(Map<String,ItemSpawn> spawns) {
         var pieces = new HashMap<String,ItemInstance>();
         spawns.forEach((site, spawn) -> {
             var item = ItemInstance.create(spawn.typeId(), spawn.position(), site);
@@ -100,7 +111,7 @@ record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, 
             next.remove(id);
             if (old.spawnId() != null) empty.put(old.spawnId(), 0L);
         } else {
-            next.put(id, new ItemInstance(id, old.typeId(), destination, old.spawnId(), null, false));
+            next.put(id, new ItemInstance(id, old.typeId(), destination, old.spawnId(), null, false, old.lot(),null,old.craft(),old.guard()));
         }
         return new ItemStock(spawns, next, empty);
     }
@@ -111,12 +122,13 @@ record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, 
      * @param now pickup timestamp in UTC milliseconds
      * @return new stock
      */
-    ItemStock take(ItemInstance piece, String owner, long now) {
-        if (piece.position() == null || !piece.equals(pieces.get(piece.id()))) {
+    public ItemStock take(ItemInstance piece, String owner, long now) {
+        if (!Custody.available(piece,owner,now) || piece.position() == null || !piece.equals(pieces.get(piece.id()))) {
             throw new IllegalStateException("Gegenstand nicht verfügbar");
         }
         var next = new HashMap<>(pieces);
-        next.put(piece.id(), piece.held(owner, false));
+        next.remove(piece.id());
+        Packing.fill(next,piece.held(owner, false));
         var empty = new HashMap<>(vacant);
         if (piece.spawnId() != null) {
             Long delay = spawns.get(piece.spawnId()).respawnSeconds();
@@ -142,11 +154,20 @@ record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, 
         return new ItemStock(spawns, next, vacant);
     }
 
+    /** @param now current UTC milliseconds
+     * @return only unexpired placements, leaving ordinary spawn data unchanged */
+    public ItemStock expire(long now) {
+        if (Custody.earliest(pieces)>now) return this;
+        var active=new HashMap<>(pieces);
+        active.values().removeIf(item->Custody.floor(item)!=null && now>=Custody.floor(item).expires());
+        return new ItemStock(spawns,active,vacant);
+    }
+
     /** Refills each elapsed vacancy once, even after long downtime.
      * @param now UTC epoch milliseconds
      * @return this snapshot when no write is needed, otherwise the next snapshot
      */
-    ItemStock replenish(long now) {
+    public ItemStock replenish(long now) {
         if (vacant.values().stream().noneMatch(due -> due > 0 && due <= now)) return this;
         var next = new HashMap<>(pieces);
         var empty = new HashMap<>(vacant);
@@ -159,5 +180,15 @@ record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, 
             }
         });
         return new ItemStock(spawns, next, empty);
+    }
+
+    /**
+     * @param density count by 32 metre page, including empty sites
+     * @param point offer position
+     */
+    private static void count(Map<Long,Integer> density,Point point) {
+        long key=((long)(point.x()/32)<<32) | ((long)(point.y()/32)&0xffffffffL);
+        if (density.merge(key,1,Integer::sum)>MAX_GROUND)
+            throw new IllegalArgumentException("Zu viele Bodenstücke im Bereich");
     }
 }

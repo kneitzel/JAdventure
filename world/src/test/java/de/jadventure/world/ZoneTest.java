@@ -256,7 +256,7 @@ final class ZoneTest {
                     var now = current.get(a);
                     var old = previous.get(a);
                     double radius = a == 2 ? Game.DRAGON_RADIUS : Game.PLAYER_RADIUS;
-                    assertTrue(new Navigation(Game.MEADOW, radius, List.of()).canMove(at(old), at(now)));
+                    assertTrue(new Navigation(Game.meadow(), radius, List.of()).canMove(at(old), at(now)));
                     for (int b = 0; b < a; b++) {
                         var other = current.get(b);
                         var before = previous.get(b);

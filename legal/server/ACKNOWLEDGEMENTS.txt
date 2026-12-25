@@ -12,3 +12,14 @@ Additional CRaC source headers, BSD 2-Clause (see crac.txt):
 Copyright 2023 Azul Systems, Inc.
 See SOURCES.txt for the license choices and the accompanying source files.
 No redistribution clearance.
+
+H2 2.5.252, Copyright 2004-2026 H2 Group. MPL 2.0 option (MPL-2.0.txt).
+PostgreSQL JDBC 42.7.14, Copyright (c) 1997 PostgreSQL Global Development Group.
+Bundled SCRAM client/common 3.2 and Stringprep/SASLprep 2.2:
+Copyright (c) 2017, 2019, 2021 OnGres, Inc. Retain the BSD-2-Clause texts in the
+original driver (META-INF/LICENSE and META-INF/licenses/).
+
+Protocol Buffers Java 4.35.0, Google Inc., BSD-3-Clause. See shared/Protobuf-LICENSE.txt.
+
+HikariCP 7.1.0, Copyright (C) 2013-2017, 2019, 2025 Brett Wooldridge.
+Apache License 2.0. See shared/Apache-2.0.txt and SOURCES.txt.

@@ -192,12 +192,7 @@ final class PartEditor {
      * @return left toolbox
      */
     private VBox palette() {
-        var ground=new GridPane(8,7);
-        String[] names={"Gras","Weg","Wasser","Brücke"};
-        for (int i=0;i<names.length;i++) {
-            String symbol="gw~=".substring(i,i+1);
-            ground.add(brush(symbol,names[i],new Part(List.of(symbol.repeat(2)),List.of())),i%2,i/2);
-        }
+        var ground=GroundBrushes.palette(brushes);
         var solids=new GridPane(8,7);
         int i=0;
         for (String kind:List.of("pine","rock","stump","pond","marker")) {

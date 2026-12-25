@@ -51,3 +51,15 @@
 .hero { -fx-background-color: #10392ae6; -fx-text-fill: #ddffb0; }
 
 .inventory, .inventory > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
+#gameMenu, .context-menu, .tab-pane > .tab-header-area > .tab-header-background { -fx-background-color: #132d30; }
+.menu:hover, .menu:showing, .menu-item:focused, .tab:selected { -fx-background-color: #35645b; }
+.tab { -fx-background-color: #234343; }
+.tab .tab-label { -fx-text-fill: #fff3d4; }
+.tab .tab-close-button { -fx-background-color: #f0d195; }
+.dock-edge-area, .tab-content-area { -fx-background-color: #112c2e; }
+.dock-area-divider, .dock-divider { -fx-background-color: #52716a; }
+#events, #surroundings, .inventory, .inventory .viewport { -fx-background-color: #112c2e; }
+.list-cell { -fx-background-color: #163635; -fx-text-fill: #fff3d4; -fx-padding: 7 11; }
+.list-cell:odd { -fx-background-color: #193d3b; }
+.list-cell:selected { -fx-background-color: #35645b; }
+.list-cell:empty { -fx-background-color: #112c2e; }

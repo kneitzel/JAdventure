@@ -1,6 +1,7 @@
 package org.jadv.client.editor;
 
 import de.jadventure.world.ItemSpawn;
+import de.jadventure.world.GroundDraft;
 import de.jadventure.world.WorldCatalog.Part;
 import org.jadv.protocol.Obstacle;
 import org.jadv.protocol.Point;
@@ -109,10 +110,12 @@ final class PartDraft {
         var from=previous==null ? to : previous;
         int dx=(int)(to.x()-from.x()), dy=(int)(to.y()-from.y());
         int steps=Math.max(1,Math.max(Math.abs(dx),Math.abs(dy)));
+        var scope=new GroundDraft.Scope(GroundDraft.Target.PART,width(),height(),"Datei");
         var rows=new ArrayList<>(part.rows());
         for (int i=0;i<=steps;i++) {
             int x=(int)(from.x()+i*dx/(double)steps);
             int y=(int)(from.y()+i*dy/(double)steps);
+            GroundDraft.rectangle(scope,x,y,1,1,terrain);
             var row=new StringBuilder(rows.get(y));
             row.setCharAt(x,terrain);
             rows.set(y,row.toString());

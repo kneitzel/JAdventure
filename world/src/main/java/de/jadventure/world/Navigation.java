@@ -1,6 +1,6 @@
 package de.jadventure.world;
 
-import org.jadv.protocol.MapData;
+import org.jadv.protocol.Terrain;
 import org.jadv.protocol.Obstacle;
 import org.jadv.protocol.Point;
 
@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.PriorityQueue;
 
@@ -20,7 +21,7 @@ final class Navigation {
     /** Number of grid intervals per map unit. */
     private static final int SCALE = 2;
     /** Map dimensions and stationary barriers. */
-    private final MapData map;
+    private final Terrain map;
     /** Moving bodies, sampled when planning begins. */
     private final List<Obstacle> actors;
     /** Radius around the walker's center. */
@@ -44,7 +45,7 @@ final class Navigation {
      * @param radius moving body's radius
      * @param actors other bodies, excluding the moving one
      */
-    Navigation(MapData map, double radius, List<Obstacle> actors) {
+    Navigation(Terrain map, double radius, List<Obstacle> actors) {
         this.map = map;
         this.radius = radius;
         this.actors = List.copyOf(actors);
@@ -108,14 +109,18 @@ final class Navigation {
      * @return true if the whole segment stays on dry ground
      */
     private boolean dry(Point from, Point to, double r) {
-        if (map.rows().isEmpty()) return true;
+        if (map instanceof org.jadv.protocol.MapData small && small.rows().isEmpty()) return true;
+        if ((map.width()>64 || map.height()>64) && distance(from,to)>4) {
+            var middle=new Point((from.x()+to.x())*.5,(from.y()+to.y())*.5);
+            return dry(from,middle,r) && dry(middle,to,r);
+        }
         int left = Math.max(0, (int)Math.floor(Math.min(from.x(),to.x()) - r));
         int top = Math.max(0, (int)Math.floor(Math.min(from.y(),to.y()) - r));
         double right = Math.min(map.width()-1, Math.max(from.x(),to.x()) + r);
         double bottom = Math.min(map.height()-1, Math.max(from.y(),to.y()) + r);
         for (int y=top; y<=bottom; y++) {
             for (int x=left; x<=right; x++) {
-                if (map.cell(x,y) != '~') continue;
+                if (!map.solid(x,y)) continue;
                 if (intersects(from,to,x-r,y,x+1+r,y+1) || intersects(from,to,x,y-r,x+1,y+1+r)) return false;
                 for (int cx=x; cx<=x+1; cx++) {
                     for (int cy=y; cy<=y+1; cy++) {
@@ -186,8 +191,25 @@ final class Navigation {
      * @return future waypoints in order, or an empty queue on failure or arrival
      */
     Deque<Point> route(Point from, Point target, double reach) {
+        long started=System.nanoTime();
+        try { return compute(from,target,reach); }
+        finally { paths.record(System.nanoTime()-started); }
+    }
+
+    /** Per-process path costs. */
+    static final Timings paths=new Timings();
+
+    /**
+     * @param from initial position
+     * @param target goal
+     * @param reach permitted distance
+     * @return remaining route
+     */
+    private Deque<Point> compute(Point from,Point target,double reach) {
+        if (!inside(from) || reach==0 && !inside(target)) return new ArrayDeque<>();
         if (reached(from, target, reach)) return new ArrayDeque<>();
         if (canMove(from, target)) return new ArrayDeque<>(List.of(target));
+        if ((map.width()>64 || map.height()>64)) return sparseRoute(from,target,reach);
         if (reach == 0 && !canMove(target, target)) return new ArrayDeque<>();
         double[] costs = new double[width * height];
         int[] previous = new int[costs.length];
@@ -209,6 +231,70 @@ final class Navigation {
             visitNeighbors(next.cell(), here, next.distance(), target, costs, previous, queue);
         }
         return new ArrayDeque<>();
+    }
+
+    /**
+     * @param point grid or start point
+     * @param previous predecessor, null at start
+     * @param distance path length in metres
+     * @param estimate weighted remaining cost plus distance
+     */
+    private record Step(Point point,Step previous,double distance,double estimate) {}
+
+    /** Upper limit on stored candidates per request, including superseded entries. */
+    static final int SEARCH_LIMIT=8192;
+    /** Steps in half-metre cells, longest first. */
+    private static final int[] STRIDES={16,1};
+
+    /**
+     * Mixes half-metre edges for narrow passages with long open-ground strides.
+     * Each candidate has a checked connection to its predecessor. No array spans the map.
+     * @param from current centre
+     * @param target goal
+     * @param reach collection radius
+     * @return validated segments, or no route within the search budget
+     */
+    private Deque<Point> sparseRoute(Point from,Point target,double reach) {
+        var path=new ArrayDeque<Point>();
+        if (reach==0 && !canMove(target,target)) return path;
+        var open=new PriorityQueue<Step>(Comparator.comparingDouble(Step::estimate)
+                .thenComparingDouble(step -> step.point().x()).thenComparingDouble(step -> step.point().y()));
+        var best=new HashMap<Point,Step>();
+        var first=new Step(from,null,0,distance(from,target));
+        open.add(first);
+        best.put(from,first);
+        int allocated=1;
+        while (!open.isEmpty()) {
+            var step=open.remove();
+            var point=step.point();
+            if (best.get(point)!=step) continue;
+            double remaining=distance(point,target);
+            boolean arrived=remaining<=reach && reached(point,target,reach);
+            if (arrived || remaining<=32 && canMove(point,target)) {
+                if (!arrived) path.add(target);
+                for (var link=step;link.previous()!=null;link=link.previous()) path.addFirst(link.point());
+                return path;
+            }
+            if (allocated>=SEARCH_LIMIT) continue;
+            int cx=(int)Math.round(point.x()*SCALE),cy=(int)Math.round(point.y()*SCALE);
+            expand: for (int stride : STRIDES) {
+                for (int dy=-1;dy<=1;dy++) for (int dx=-1;dx<=1;dx++) {
+                    if (dx==0 && dy==0) continue;
+                    var next=new Point((cx+dx*stride)/(double)SCALE,(cy+dy*stride)/(double)SCALE);
+                    if (!inside(next)) continue;
+                    double cost=step.distance()+distance(point,next);
+                    var other=best.get(next);
+                    if (other!=null && other.distance()<=cost) continue;
+                    if (!canMove(point,next)) continue;
+                    if (allocated>=SEARCH_LIMIT) break expand;
+                    allocated++;
+                    var link=new Step(next,step,cost,cost+1.25*distance(next,target));
+                    best.put(next,link);
+                    open.add(link);
+                }
+            }
+        }
+        return path;
     }
 
     /**
@@ -268,8 +354,17 @@ final class Navigation {
         if (canMove(saved, saved)) return saved;
         Point best = null;
         double min = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < width * height; i++) {
-            Point candidate = center(i);
+        int left=0,top=0,right=width-1,bottom=height-1;
+        if ((map.width()>64 || map.height()>64)) {
+            if (!inside(saved)) throw new IllegalStateException("Start außerhalb der Karte");
+            int cx=(int)Math.round(saved.x()*SCALE),cy=(int)Math.round(saved.y()*SCALE);
+            left=Math.max(0,cx-32);
+            top=Math.max(0,cy-32);
+            right=Math.min(right,cx+32);
+            bottom=Math.min(bottom,cy+32);
+        }
+        for (int y=top;y<=bottom;y++) for (int x=left;x<=right;x++) {
+            Point candidate = center(y*width+x);
             double distance = distance(candidate, saved);
             if (distance < min && canMove(candidate, candidate)) {
                 min = distance;

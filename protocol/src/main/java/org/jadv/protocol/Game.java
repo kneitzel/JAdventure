@@ -10,6 +10,12 @@ import java.util.Objects;
 
 /** Trusted game data shared by the renderer and simulation. */
 public final class Game {
+    /** Stationary smith outside the character name alphabet. */
+    public static final String SMITH = "Dorfschmied · NPC";
+    /** NPC label outside the permitted character name alphabet. */
+    public static final String ACCOUNT_DRAGON = "Drache · NPC";
+    /** Farmer label cannot collide with a legal character name. */
+    public static final String FARMER = "Bauer · NPC";
     /** Wire format revision. */
     public static final int VERSION = 3;
     /** Layout revision. */
@@ -23,10 +29,37 @@ public final class Game {
     /** JSON mapper with no polymorphic deserialization. */
     public static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    /** Original terrain retained for the default level and save upgrades. */
-    public static final MapData MEADOW = read("/meadow.json", MapData.class);
+    /** @return original terrain from server resources for local profiles and save upgrades */
+    public static MapData meadow() { return read("/meadow.json",MapData.class); }
     /** Item rules keyed by type ID. */
     public static final Map<String,ItemType> ITEM_TYPES = catalog();
+
+    /** Additional account materials have no equipment slots. */
+    public static final Map<String,ItemType> ACCOUNT_TYPES = accountTypes();
+
+    /** @return combined types without changing the local scenario */
+    private static Map<String,ItemType> accountTypes() {
+        var items=new LinkedHashMap<>(ITEM_TYPES);
+        Map.of("potion","Heiltrank","poison","Giftdosis","ore","Eisenerz","acorn","Eichel","letter","Brief des Bauern").forEach((id,label)->
+                items.put(id,new ItemType(id,label,java.util.List.of(),"bag")));
+        Map.of("pick","Spitzhacke","hammer","Schmiedehammer","hatchet","Holzfälleraxt","sickle","Sichel",
+                "manual","Anleitung Kurzschwert","wood","Holz","crystal","Kristall","herb","Kraut").forEach((id,label)->
+                items.put(id,new ItemType(id,label,java.util.List.of(),"bag")));
+        items.put("arrow",new ItemType("arrow","Pfeil",java.util.List.of("ammo"),"bag"));
+        Map.of("bag","Ledertasche","quiver","Köcher","pack","Leichter Rucksack","ring","Ring")
+                .forEach((id,label)->items.put(id,new ItemType(id,label,java.util.List.of("accessory"),"bag")));
+        Map.of("wand","Zauberstab","staff","Stab","dagger","Dolch","mace","Streitkolben","bow","Kurzbogen",
+                "boots","Stiefel","bread","Brot","mana","Manatrank").forEach((id,label)->{
+            var slots=switch (id) {
+                case "boots" -> java.util.List.of("feet");
+                case "bread","mana" -> java.util.List.<String>of();
+                case "staff","bow" -> java.util.List.of("main","off");
+                default -> java.util.List.of("main");
+            };
+            items.put(id,new ItemType(id,label,slots,"bag"));
+        });
+        return Collections.unmodifiableMap(items);
+    }
 
     /** Loads the definitions independently of world placements.
      * @return immutable catalog in display order

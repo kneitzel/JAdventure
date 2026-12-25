@@ -1,18 +1,46 @@
 #!/bin/bash
 # Test only on a separate loopback port with a fresh, disposable world.
 set -euo pipefail
+# JADV-133. Refuse account mode before allocating a directory or running Java.
+if [[ -n "${!JADV_DB_@}" || -n "${JADV_ACCOUNT_LEVEL+x}" ]]; then
+    echo "Demo requires an environment without JADV_DB_* or JADV_ACCOUNT_LEVEL" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/.."
 . .mvn/temurin.sh
 dest=$(mktemp -d "$PWD/client/target/play-XXXXXX")
 echo "Nachweise in $dest"
+mkdir "$dest/home"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Duser.home=\"$dest/home\""
 port=${JADV_TEST_PORT:-18787}
 url="ws://127.0.0.1:$port"
 host=""
 peer=""
-finish() {
-    for pid in "$peer" "$host"; do
-        if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+driver=""
+# A stalled toolkit must not leave the disposable server or the other player running.
+stop_test_process() {
+    local pid=$1
+    if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then return; fi
+    kill "$pid" 2>/dev/null || true
+    for i in {1..30}; do
+        if ! kill -0 "$pid" 2>/dev/null; then break; fi
+        sleep .1
     done
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" || true
+}
+capture_test_threads() {
+    for pid in "$driver" "$peer"; do
+        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+            kill -QUIT "$pid" 2>/dev/null || true
+        fi
+    done
+    sleep 1
+}
+finish() {
+    stop_test_process "$driver"
+    stop_test_process "$peer"
+    stop_test_process "$host"
 }
 trap finish EXIT
 if [[ ${JADV_TRACE_LIBRARIES:-} == 1 ]]; then export DYLD_PRINT_LIBRARIES=1; fi
@@ -30,7 +58,48 @@ for i in {1..100}; do
 done
 grep -q 'Listening on:' "$dest/server.log" || { cat "$dest/server.log"; exit 1; }
 app=${JADV_TEST_APP:-client/target/app/JAdventure.app}
-"$app/Contents/MacOS/JAdventure" --server="$url" --player=Mira > "$dest/mira.log" 2>&1 &
+# Only the disposable copy contains the test wrapper. It invokes Launcher with the original arguments.
+copy="$dest/Mira.app"
+ditto "$app" "$copy"
+mkdir -p "$copy/Contents/app/peer/org/jadv/client"
+cp client/target/test-classes/org/jadv/client/{PeerCheck,FxFailure}.class "$copy/Contents/app/peer/org/jadv/client/"
+sed -i '' 's/^app.mainclass=org.jadv.client.Launcher$/app.mainclass=org.jadv.client.PeerCheck\napp.classpath=$APPDIR\/peer/' "$copy/Contents/app/JAdventure.cfg"
+JADV_TEST_FINISH="$dest/finish" "$copy/Contents/MacOS/JAdventure" --server="$url" --player=Mira > "$dest/mira.log" 2>&1 &
 peer=$!
-java --module-path client/target/fx-modules --add-modules javafx.controls,javafx.swing --enable-native-access=javafx.graphics \
-    -cp 'client/target/test-classes:client/target/classes:client/target/image-input/*' org.jadv.client.PlayCheck "$dest" "$url"
+docking=(client/target/image-input/fx-*.jar)
+[[ ${#docking[@]} == 1 && -f "${docking[0]}" ]] || exit 1
+java --module-path "client/target/fx-modules:${docking[0]}" --add-modules javafx.controls,javafx.swing,fx --enable-native-access=javafx.graphics,fx \
+    -cp 'client/target/test-classes:client/target/classes:client/target/image-input/*' org.jadv.client.PlayCheck "$dest" "$url" >"$dest/robin.log" 2>&1 &
+driver=$!
+# Keep both test processes observable. Start the shutdown deadline at the actual signal.
+left=150
+for i in {1..1800}; do
+    if ! kill -0 "$driver" 2>/dev/null && ! kill -0 "$peer" 2>/dev/null; then break; fi
+    if [[ -f "$dest/finish" ]] || ! kill -0 "$driver" 2>/dev/null; then
+        left=$((left-1))
+        if ((left==0)); then break; fi
+    fi
+    sleep .1
+done
+if kill -0 "$driver" 2>/dev/null || kill -0 "$peer" 2>/dev/null; then
+    echo "Client shutdown timeout"
+    capture_test_threads
+    for log in "$dest/robin.log" "$dest/mira.log"; do
+        grep -E '^(peer |finish |Exception|Caused by:|java.lang.AssertionError)' "$log" | head -20 || true
+    done
+    exit 1
+fi
+result=0
+wait "$driver" || result=$?
+driver=""
+cat "$dest/robin.log"
+if [[ "$result" != 0 || ! -f "$dest/finish" ]]; then exit 1; fi
+result=0
+wait "$peer" || result=$?
+peer=""
+if [[ "$result" != 0 ]] || ! grep -q '^OK: peer returned to profile selection' "$dest/mira.log"; then
+    tail -25 "$dest/mira.log"
+    exit 1
+fi
+if grep -E 'Exception in thread|fatal error has been detected' "$dest/robin.log" "$dest/mira.log"; then exit 1; fi
+echo 'OK: second client closed normally'

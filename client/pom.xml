@@ -7,7 +7,32 @@
         <version>0.1-SNAPSHOT</version>
     </parent>
     <artifactId>client</artifactId>
+    <repositories>
+        <repository>
+            <id>gitea-neitzellib</id>
+            <url>https://gitea.neitzel.de/api/packages/konrad/maven</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
     <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+        <!-- Docking uses the existing JavaFX runtime and SLF4J only. -->
+        <dependency>
+            <groupId>de.neitzel.lib</groupId>
+            <artifactId>fx</artifactId>
+            <version>${neitzellib.version}</version>
+            <exclusions>
+                <exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.jadv</groupId>
             <artifactId>protocol</artifactId>
@@ -80,7 +105,9 @@
                                     <arg value="--main-class"/><arg value="org.jadv.client.Launcher"/>
                                     <arg value="--module-path"/><arg value="${fx.module.path}"/>
                                     <arg value="--add-modules"/><arg value="javafx.controls,javafx.swing,java.net.http,java.logging,java.naming,java.sql"/>
-                                    <arg value="--java-options"/><arg value="--enable-native-access=javafx.graphics"/>
+                                    <arg value="--java-options"/><arg value="--module-path=$APPDIR/fx-${neitzellib.version}.jar"/>
+                                    <arg value="--java-options"/><arg value="--add-modules=fx"/>
+                                    <arg value="--java-options"/><arg value="--enable-native-access=javafx.graphics,fx"/>
                                 </exec>
                             </target>
                         </configuration>

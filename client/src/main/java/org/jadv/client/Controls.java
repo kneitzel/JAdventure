@@ -151,42 +151,88 @@ final class Controls {
     }
 
     /** The inventory and occupied slots are replaced together on every ownership change. */
-    static final class Sheet extends VBox {
+    static final class Sheet {
         /** Rule data sent during admission. */
         private final Welcome welcome;
         /** Submits equipment changes. */
         private final Consumer<Command> send;
         /** Avoids rebuilding the model for positional updates. */
         private Set<String> worn;
+        /** Server attributes, absent in local mode. */
+        Race race;
         /** Last inventory view. */
         private Set<String> carried;
         /** Number of connected players. */
         private final Label online=text("","online");
-        /** Session exit. */
-        private final Button logout;
+        /** Contents survive closing and reopening a tab. */
+        final VBox character = panel("character");
+        /** Live slot controls. */
+        final VBox equipment = panel("equipment");
+        /** Private items only. */
+        final VBox inventory = panel("inventory");
+        /** Public actors and ground objects. */
+        final ListView<String> surroundings = new ListView<>();
+        /** This session's latest feedback, newest first. */
+        final ListView<String> events = new ListView<>();
+        /** Current local position. */
+        private final Label position = text("","muted");
+        /** Last projected list, to avoid layout churn on each movement. */
+        private List<String> nearby = List.of();
 
-        /** Creates the private sidebar.
+        /**
          * @param welcome received profile
          * @param send action handler
-         * @param leave disconnect handler
          */
-        Sheet(Welcome welcome,Consumer<Command> send,Runnable leave) {
-            super(7);
+        Sheet(Welcome welcome,Consumer<Command> send) {
             this.welcome=welcome;
             this.send=send;
-            logout=button("leave","Abmelden",leave);
-            logout.setGraphic(icon("exit"));
-            logout.getStyleClass().add("quiet");
-            setMinWidth(278);
-            setPrefWidth(278);
-            setMaxWidth(278);
-            getStyleClass().add("sheet");
-            setPadding(new Insets(20,18,14,18));
-            heightProperty().addListener((observable,before,after)->{
-                boolean compact=after.doubleValue()<730;
-                setSpacing(compact ? 2 : 7);
-                setPadding(compact ? new Insets(6,18,6,18) : new Insets(20,18,14,18));
-            });
+            surroundings.setPlaceholder(text("Niemand und nichts in Sicht.","muted"));
+            events.setPlaceholder(text("Noch keine Meldungen.","muted"));
+            surroundings.setId("surroundings");
+            position.setId("accountPosition");
+            events.setId("events");
+        }
+
+        /**
+         * @param id stable control name
+         * @return padded tool content
+         */
+        private static VBox panel(String id) {
+            var box = new VBox(7);
+            box.setId(id);
+            box.setMinWidth(255);
+            box.setPadding(new Insets(12));
+            box.getStyleClass().add("sheet");
+            return box;
+        }
+
+        /** @param message feedback belonging to this game */
+        void notice(String message) {
+            var rows = events.getItems();
+            rows.addFirst(message);
+            if (rows.size()>100) rows.removeLast();
+            events.scrollTo(0);
+        }
+
+        /**
+         * @param frame current visible world
+         * @param self local character
+         */
+        private void observe(Frame frame,Actor self) {
+            position.setText(String.format(Locale.ROOT,"Position  %.1f / %.1f",self.x(),self.y()).replace('.',','));
+            var visible = new ArrayList<String>();
+            frame.actors().stream().filter(actor -> !actor.name().equals(self.name()))
+                    .map(Actor::name).sorted().forEach(visible::add);
+            frame.ground().keySet().stream().map(frame.types()::get)
+                    .map(type -> switch (type) {
+                        case "outline" -> "Gegenstand";
+                        case "light" -> "Licht";
+                        default -> welcome.itemTypes().get(type).name();
+                    }).sorted().forEach(visible::add);
+            if (!visible.equals(nearby)) {
+                nearby = visible;
+                surroundings.getItems().setAll(visible);
+            }
         }
 
         /** Refreshes the slots without exposing other players' inventories.
@@ -194,9 +240,10 @@ final class Controls {
          * @param self local character
          */
         void show(Frame frame,Actor self) {
-            int n=frame.actors().size()-1;
-            online.setText("●  "+n+" von 2 online");
-            if (self.equipped().equals(worn) && frame.inventory().equals(carried)) return;
+            observe(frame,self);
+            long n=frame.actors().stream().filter(a->!a.name().equals(self.name())).count();
+        online.setText(race==null ? "●  "+(frame.actors().size()-1)+" von 2 online" : "●  "+n+" weitere Figuren sichtbar");
+        if (self.equipped().equals(worn) && frame.inventory().equals(carried)) return;
             worn=self.equipped();
             carried=frame.inventory();
             var copies = new HashMap<String,List<String>>();
@@ -206,7 +253,13 @@ final class Controls {
             badge.getStyleClass().add("medallion");
             var row=new HBox(12,badge,new VBox(4,text(self.name(),"name"),online));
             row.setAlignment(Pos.CENTER_LEFT);
-            getChildren().setAll(row,title("Ausrüstung",""));
+            var attributes=text(race==null ? "Noch keine Attribute." :
+                    race.label()+" · "+race.heightCm()+" cm · Radius "+race.radiusCm()+" cm\nSehstärke "+
+                    race.vision()+" · Sichtbarkeit "+race.visibility()+" %","muted");
+            attributes.setId("accountAttributes");
+            attributes.setWrapText(true);
+            character.getChildren().setAll(row,position,attributes);
+            equipment.getChildren().clear();
             String[] keys={"chest","legs","main","off"};
             String[] labels={"Brust","Beine","Haupthand","Nebenhand"};
             for (int i=0;i<keys.length;i++) {
@@ -214,14 +267,14 @@ final class Controls {
                 String id=worn.stream().filter(piece -> welcome.itemTypes().get(frame.types().get(piece))
                         .slots().contains(key)).findFirst().orElse(null);
                 ItemType item=id==null ? null : welcome.itemTypes().get(frame.types().get(id));
-                getChildren().add(line("slot-"+key,id,item,item==null ? List.of() : copies.get(item.id()),labels[i],key.equals("main")?"sword":key.equals("off")?"shield":key));
+                equipment.getChildren().add(line("slot-"+key,id,item,item==null ? List.of() : copies.get(item.id()),labels[i],key.equals("main")?"sword":key.equals("off")?"shield":key));
             }
-            getChildren().add(title("Inventar",Integer.toString(carried.size())));
+            inventory.getChildren().setAll(title("Gegenstände",Integer.toString(carried.size())));
             if (carried.isEmpty()) {
                 var help=text("Klicke auf ein Fundstück, um es einzusammeln.","muted");
                 help.setWrapText(true);
                 help.setMaxWidth(235);
-                getChildren().add(help);
+                inventory.getChildren().add(help);
             }
             var list = new VBox(4);
             for (String id : carried.stream().sorted(Comparator.<String,String>comparing(frame.types()::get)
@@ -236,9 +289,8 @@ final class Controls {
                 scroll.getStyleClass().add("inventory");
                 scroll.setMinHeight(44);
                 VBox.setVgrow(scroll,Priority.ALWAYS);
-                getChildren().add(scroll);
+                inventory.getChildren().add(scroll);
             }
-            getChildren().addAll(space(),logout);
         }
 
         /** Builds a section heading.
@@ -273,6 +325,8 @@ final class Controls {
                 var control=button(key,slot==null?"Anlegen":"Ablegen",
                         ()->send.accept(Link.action(slot==null?"equip":"unequip",id)));
                 control.getStyleClass().add("change");
+                control.setVisible(Game.ITEM_TYPES.containsKey(item.id()));
+                control.setManaged(control.isVisible());
                 String suffix = copies.size()>1 ? " · "+(copies.indexOf(id)+1) : "";
                 var label=text(item.name()+suffix,"item");
                 label.setTooltip(new Tooltip(item.name()+" · "+id));

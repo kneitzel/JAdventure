@@ -39,7 +39,7 @@ if [[ ${1:-} == --two ]]; then
         children+=("$!")
     done
 else
-    "$app" "--server=ws://127.0.0.1:$port" &
+    "$app" --meadow "--server=ws://127.0.0.1:$port" &
     children+=("$!")
 fi
 for child in "${!children[@]}"; do

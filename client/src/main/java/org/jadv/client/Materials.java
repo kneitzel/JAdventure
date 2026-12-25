@@ -1,0 +1,64 @@
+package org.jadv.client;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import org.jadv.protocol.AccountConnection;
+import org.jadv.protocol.Patch;
+import org.jadv.protocol.Surface;
+import static org.jadv.protocol.Wizard.*;
+
+/** One ordinary login's public material set. Never shared with the wizard session. */
+final class Materials {
+    /** Public versions already resolved on this connection. */
+    private final Map<Character,Surface> known=new HashMap<>();
+
+    /** Empty per-login catalogue. */
+    Materials() {}
+
+    /**
+     * @param connection authorised source
+     * @param type visible definition
+     * @return checked PNG or empty for a solid colour
+     * @throws IOException on an interrupted transfer
+     */
+    static byte[] image(AccountConnection connection,Surface type) throws IOException {
+        if (type.texture().isEmpty()) return new byte[0];
+        var cache=new TextureCache(Path.of(System.getProperty("user.home"),".jadventure","textures"));
+        return cache.load(type.texture(),()->Base64.getDecoder().decode(text(connection.resource(type.symbol(),true),"bytes")));
+    }
+
+    /** @param image fetch and validate one observed surface image
+     * @return image or empty bytes to use the surface colour for this visit
+     * @throws IOException on an interrupted transfer */
+    static byte[] optionalImage(TextureCache.Source image) throws IOException {
+        try {
+            return image.download();
+        } catch (IllegalArgumentException invalidImage) {
+            return new byte[0];
+        }
+    }
+
+    /**
+     * @param connection current game transport
+     * @param patch newly observed terrain
+     * @return newly required definitions and their verified images
+     * @throws IOException on a broken connection
+     */
+    Map<Surface,byte[]> fetch(AccountConnection connection,Patch patch) throws IOException {
+        var result=new HashMap<Surface,byte[]>();
+        if (patch==null) return result;
+        for (int i=0;i<patch.cells().length();i++) {
+            char c=patch.cells().charAt(i);
+            if (!Surface.dynamic(c) || known.containsKey(c)) continue;
+            var reply=connection.resource(c,false);
+            if (index(reply,"symbol")!=c) throw new IOException("Unpassende Version.");
+            var surface=Surface.read(reply,c,index(reply,"version"));
+            result.put(surface,optionalImage(()->image(connection,surface)));
+            known.put(c,surface);
+        }
+        return result;
+    }
+}

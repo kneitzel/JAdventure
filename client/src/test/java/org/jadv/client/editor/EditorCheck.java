@@ -1,5 +1,7 @@
 package org.jadv.client.editor;
 
+import org.jadv.client.FxFailure;
+
 import de.jadventure.world.WorldCatalog;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -174,6 +176,7 @@ public final class EditorCheck {
         // verifies: JADV-31 JADV-32 JADV-33
         Path out=Path.of(args[0]);
         Path file=Files.copy(Path.of("docs/examples/muehlenweg.json"),out.resolve("world.json"));
+        var outcome=new FxFailure();
         Thread.ofPlatform().daemon().start(() -> {
             try {
                 await("part-wald");
@@ -242,12 +245,12 @@ public final class EditorCheck {
                 if (!extra.mapId().equals("ufer") || !extra.objects().isEmpty()) throw new AssertionError(extra);
                 System.out.println("OK: part, history, starts, site validation, hidden object, new map, sibling and server load");
                 parts(file,out);
-                Platform.runLater(() -> find("atlas").getScene().getWindow().hide());
+                fx(()->{ find("atlas").getScene().getWindow().hide(); outcome.passed(); return null; });
             } catch (Throwable ex) {
-                ex.printStackTrace();
-                System.exit(1);
+                outcome.stop(ex);
             }
         });
         Application.launch(WorldEditor.class,"--editor",file.toString());
+        outcome.finish();
     }
 }
