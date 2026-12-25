@@ -7,12 +7,10 @@ import java.util.UUID;
 import org.jadv.protocol.Point;
 
 /** Durable account-world positions, independent of local profile saves. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Positions {
     /** Selected database. */
     private final Database database;
-
-    /** @param database store shared by all characters */
-    Positions(Database database) { this.database=database; }
 
     /**
      * @param id verified character

@@ -299,9 +299,9 @@ public final class Party {
         var point=w.navigation(patrol.blocksPlayers() && patrol.alive()?List.of(patrol):List.of()).freeSpawn(offer.point());
         long now=clock.millis();
         var next=w.book.life.restore(w.book,offer,now);
-        var recall=offer.route()==Revival.Route.RECALL?recalls.get(choice):null;
+        var recall=offer.route()==Revival.Route.RECALL?recalls.ticket(choice):null;
         Runnable install=()->{
-            if (recall!=null && recall.attempt.equals(attempt())) spentRecalls.add(recall.group);
+            recalls.confirm(recall,attempt());
             // A confirmed recall is spent even if its recipient left or entered with a new body.
             if (walkers.get(id)!=w) return;
             w.position=w.before=point;
@@ -364,7 +364,7 @@ public final class Party {
         var hero=source.responsible().hero;
         if (target!=null && target==smith && hero!=null) trial(smith);
         if (target!=patrol || hero==null) return;
-        if (encounter.status()!=Encounter.Status.ACTIVE) { recalls.clear(); spentRecalls.clear(); }
+        if (encounter.status()!=Encounter.Status.ACTIVE) recalls.reset();
         if (encounter.attack(hero,walkers.keySet()) && sealed())
             for (var member:walkers.values()) if (member.alive()) engage(member,patrol);
         trial(patrol);
@@ -1175,7 +1175,7 @@ public final class Party {
     public void tick(boolean durable,Runnable beforeMotion) {
         reconcileRevival();
         ticks++;
-        if (!recalls.isEmpty()) recalls.values().removeIf(t->t.until<=clock.millis());
+        recalls.expire(clock.millis());
         if (!respawns.isEmpty()) respawn();
         if (durable && stock!=null && !walkers.isEmpty()) refill();
         store.effects(clock.millis(),java.util.Collections.unmodifiableSet(walkers.keySet()));
@@ -1300,6 +1300,11 @@ public final class Party {
             maintain(w);
         }
         for (var npc:List.copyOf(alerted)) respond(npc);
+        settleCombat();
+    }
+
+    /** Resolve simultaneous effects before informing observers or advancing combat clocks. */
+    private void settleCombat() {
         credits=health.finish(ticks,clock.millis(),policy);
         participation();
         fallen();
@@ -1740,28 +1745,19 @@ public final class Party {
     /** @param authority server effect owner */
     public void cleanser(Cleanser authority) { cleanse=authority; }
 
-    /** @param group original group
-     * @param attempt original attempt
-     * @param until offer expiry */
-    private record Recall(UUID group,UUID attempt,long until) {}
-
-    /** Only the active attempt consumes a shared allowance. */
-    private final Set<UUID> spentRecalls=new HashSet<>();
-    /** Active offer keys. */
-    private final Map<UUID,Recall> recalls=new LinkedHashMap<>();
-    /** Explicit boss setting. */
-    private boolean allowRecall=true;
+    /** Battle resurrection authority for this instance. */
+    private final Recalls recalls=new Recalls();
 
     /** @param allowed deployment encounter rule */
-    public void recalls(boolean allowed) { allowRecall=allowed; }
+    public void recalls(boolean allowed) { recalls.enabled=allowed; }
 
     /** @param w dead member
      * @param id personal offer
      * @return permission checked before the atomic location transaction */
     private boolean mayAccept(Walker w,UUID id) {
-        var ticket=recalls.get(id);
-        return allowRecall && ticket!=null && encounter.status()==Encounter.Status.ACTIVE && ticket.attempt.equals(attempt())
-                && ticket.group.equals(team.apply(w.hero)) && !spentRecalls.contains(ticket.group);
+        var ticket=recalls.ticket(id);
+        return ticket!=null && ticket.group().equals(team.apply(w.hero))
+                && recalls.available(ticket.group(),ticket.attempt(),encounter);
     }
 
     /** @param owner origin
@@ -2010,10 +2006,9 @@ public final class Party {
         if (Priest.raises(name)) {
             if (!target.book.life.space(clock.millis()) || !target.book.life.saved().death().equals(p.death)) return false;
             if (name.equals("Wiederbelebung")) return !sealed() && !retained(w.hero) && target.combat.session()==null;
-            return allowRecall && encounter.status()==Encounter.Status.ACTIVE && attempt().equals(p.attempt)
+            return recalls.available(p.group,p.attempt,encounter)
                     && encounter.members().contains(target.hero) && encounter.members().contains(w.hero)
-                    && p.group!=null && p.group.equals(team.apply(w.hero)) && p.group.equals(team.apply(target.hero))
-                    && !spentRecalls.contains(p.group);
+                    && p.group.equals(team.apply(w.hero)) && p.group.equals(team.apply(target.hero));
         }
         return target.alive() && switch (name) {
             case "Heilkreis" -> ground(w,p.ground,20);
@@ -2079,7 +2074,7 @@ public final class Party {
             case "Rückruf","Wiederbelebung" -> {
                 boolean battle=p.action.equals("Rückruf");
                 var offer=offer(t.hero,w.name,battle?Revival.Route.RECALL:Revival.Route.PRAYER);
-                if (battle) recalls.put(offer.id(),new Recall(p.group,p.attempt,offer.until()));
+                if (battle) recalls.offer(offer.id(),new Recalls.Ticket(p.group,p.attempt,offer.until()));
             }
             case "Erneuerung" -> bless(w,t,50000L+2000L*wisdom,6);
             case "Heilkreis" -> bless(w,null,30000L+2000L*wisdom,8);

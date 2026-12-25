@@ -23,6 +23,21 @@ final class EffectsTest {
     /** Isolated target. */
     private final Effects effects=new Effects(UUID.randomUUID(),0);
 
+    /** Pulses due before a stack change retain the former strength even across a checkpoint.
+     * @throws java.sql.SQLException on snapshot failure */
+    @Test void stackedDebt() throws java.sql.SQLException {
+        var rule=new Rule("stack",1,"stack","heal",Basis.PLAY,2000,1,1,Repeat.STACK,Scope.GLOBAL,3,false,true,false);
+        effects.apply(rule,a,a);
+        assertEquals(256,effects.advance(300,300,true,true).size());
+        effects.apply(rule,a,a);
+        var batch=effects.advance(600,300,true,true);
+        assertEquals(44+212*2,batch.stream().map(Pulse.class::cast).mapToInt(Pulse::amount).sum());
+        effects.apply(rule,a,a);
+        var resumed=restore(CatalogStore.decode(CatalogStore.encode(effects.snapshot()),Snapshot.class),600);
+        var rest=resumed.advance(601,1,true,true);
+        assertEquals(88*2+3,rest.stream().map(Pulse.class::cast).mapToInt(Pulse::amount).sum());
+    }
+
     /** Created by JUnit. */
     EffectsTest() {}
 
@@ -233,7 +248,7 @@ final class EffectsTest {
     @Test void negativeClocks() {
         assertThrows(IllegalArgumentException.class,()->new Effects(a,-1));
         assertThrows(IllegalArgumentException.class,()->effects.advance(-1,1,true,true));
-        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of()),1));
+        assertThrows(IllegalArgumentException.class,()->restore(new Snapshot(a,0,-1,0,List.of(),List.of(),List.of()),1));
     }
 
     /** One full cohort awaiting pulses leaves all live slots available. */

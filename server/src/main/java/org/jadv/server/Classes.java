@@ -21,6 +21,7 @@ import org.jadv.protocol.Vocation;
 import static org.jadv.protocol.Wizard.*;
 
 /** Character class identity is independent of every account privilege. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Classes {
     /** Identity is a release key, separate from the training family. */
     static final List<String> SCHEMA=List.of("""
@@ -38,9 +39,6 @@ final class Classes {
 
     /** Current database. */
     private final Database db;
-
-    /** @param db game database */
-    Classes(Database db) { this.db=db; }
 
     /** @param owner controlling character
      * @param type released piece

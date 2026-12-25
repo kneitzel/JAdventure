@@ -17,6 +17,7 @@ import java.util.UUID;
 import static org.jadv.protocol.Wizard.*;
 
 /** One verified two-second unit per character. Unfinished work has no durable effects. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Workshop {
     /** @param key series
      * @param unit one-based number
@@ -31,9 +32,6 @@ final class Workshop {
     final Map<UUID,Work> active=new HashMap<>();
     /** Shared training and inventory. */
     private final Trades trades;
-
-    /** @param trades training authority */
-    Workshop(Trades trades) { this.trades=trades; }
 
     /** @param material cost for repeatable purchases
      * @param result highest resale
@@ -59,7 +57,13 @@ final class Workshop {
         var held=active.get(hero);
         if (held!=null && now>=held.due+30000) cancel(hero);
         trades.expire(hero,now);
-        if (mode.equals("cancel")) { cancel(hero); return data("message","Abgebrochen"); }
+        if (mode.equals("cancel")) {
+            var current=active.get(hero);
+            if (current==null || !current.key.toString().equals(text(input,"key")) || current.unit!=index(input,"unit"))
+                return data("message","Auftrag nicht mehr aktiv");
+            cancel(hero);
+            return data("message","Abgebrochen");
+        }
         try {
             /** Publish only after a successful transaction.
              * @param value private response

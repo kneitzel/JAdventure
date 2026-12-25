@@ -15,6 +15,10 @@
         </repository>
     </repositories>
     <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
         <!-- Docking uses the existing JavaFX runtime and SLF4J only. -->
         <dependency>
             <groupId>de.neitzel.lib</groupId>

@@ -316,7 +316,7 @@ JADV-40, JADV-48, JADV-51. Run UpdatesTest and P12. Compare a compact update to 
 
 ### P34 Group selection
 
-JADV-50, JADV-51, A-26. Run scripts/check-accounts.py after packaging. Falk2 and Luna1 enter from separate profiles. Both select the other from the shared label. Leave one list open. Click two destinations in the same JavaFX callback and compare the marker with the unchanged starting position. Expect the final position at 20 / 15 and the old list to close when both names separate.
+JADV-50, JADV-51, A-26. Run python3 -B scripts/check-accounts.py after packaging. Falk2 and Luna1 enter from separate profiles. Both select the other from the shared label. Leave one list open. Click two destinations in the same JavaFX callback and compare the marker with the unchanged starting position. Expect the final position at 20 / 15 and the old list to close when both names separate.
 
 ### P35 Shared meadow
 
@@ -484,7 +484,7 @@ JADV-79, A-49. Run scripts/check-database --roleplay GearTest,PackingTest,Attrib
 
 ### P76 Timed effects
 
-JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest. Verify two seven-point pulses per second after refresh through the exact final deadline. Suspend, remove and restore effects. Confirm a 300 pulse batch splits into 256 and 44. On both stores two stationary figures observe an aura for one step. The second step removes the remote figure but leaves previously observed terrain. Apply blindness and verify that the nearby smith cannot be addressed. In EffectsTest.backlog advance two sets of 256 periodic effects past expiry. All 256 continuous bonuses must still fit and pending pulses must continue to drain. Advance 300 intervals, activate a stronger source and drain without advancing time. Expect 256 then 44, followed by three stronger and two weaker pulses. With 605 intervals, add a stronger continuous bonus after interval 600 for three intervals. Expect 256, 256 and 90 pulses. Also check EffectsTest.delayedResume, EffectsTest.delayedSuspension, GameEventsTest.tiedAlarms. Keep eligibility at the due instant across suspension and restoration. Break ties between otherwise identical alarms in scheduling order.
+JADV-80, A-50. Run scripts/check-database --roleplay EffectsTest,GameEventsTest,AttributesTest,KnowledgeTest,SightTest,TravelTest,SessionsTest. Verify two seven-point pulses per second after refresh through the exact final deadline. Suspend, remove and restore effects. Confirm a 300 pulse batch splits into 256 and 44. On both stores two stationary figures observe an aura for one step. The second step removes the remote figure but leaves previously observed terrain. Apply blindness and verify that the nearby smith cannot be addressed. In EffectsTest.backlog advance two sets of 256 periodic effects past expiry. All 256 continuous bonuses must still fit and pending pulses must continue to drain. Advance 300 intervals, activate a stronger source and drain without advancing time. Expect 256 then 44, followed by three stronger and two weaker pulses. With 605 intervals, add a stronger continuous bonus after interval 600 for three intervals. Expect 256, 256 and 90 pulses. Also check EffectsTest.delayedResume, EffectsTest.delayedSuspension, GameEventsTest.tiedAlarms. Keep eligibility at the due instant across suspension and restoration. Break ties between otherwise identical alarms in scheduling order. In EffectsTest.stackedDebt check 256 pulses, then 44 old and 212 doubled pulses, then 88 doubled and one tripled after restoration.
 
 ### P77 Item variants
 
@@ -500,7 +500,7 @@ JADV-83, A-53. Run scripts/check-database --roleplay GearTest,PackingTest,Effect
 
 ### P80 Adventure groups
 
-JADV-84, A-54. Run ./mvnw -pl server -am -Dtest=GroupsTest,SessionsTest -Dsurefire.failIfNoSpecifiedTests=false test. Compete for seat six. Change leadership while seat three is locked. Release the successor’s combat first and check the seat stays locked. Verify 29999, 30000, 329999 and 330000 ms, takeover, voluntary departure, refusal, simultaneous memberships, expired offers and a fresh authority.
+JADV-84, A-54. Run ./mvnw -pl server -am -Dtest=GroupsTest,SessionsTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test. Compete for seat six. Change leadership while seat three is locked. Release the successor’s combat first and check the seat stays locked. Verify 29999, 30000, 329999 and 330000 ms, takeover, voluntary departure, refusal, simultaneous memberships, expired offers and a fresh authority. Inspect TacticsTest.permissions and SessionsTest.gate. Check public vitals across levels with no coordinates and an offline seat without live details. Run `python3 -B scripts/check-accounts.py --login-errors` after packaging to check the seat and the value below one.
 
 ### P81 Group visibility
 
@@ -512,7 +512,7 @@ JADV-86, A-56. Run scripts/check-database --roleplay ChatTest,TacticsTest,Groups
 
 ### P83 Local travel
 
-JADV-87, A-57. Run scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest and python3 -B scripts/check-accounts.py after packaging. Try closed and combat-blocked crossings and an unfunded trip. Roll back after a tentative debit. Retry a paid trip with the same key. Verify six remaining units from ten, a single location, retained exploration and group, isolated speech, a new NPC after 60000 ms and the same receipt after pool restart. Complete both directions in the application. Restore an unknown location, a secondary location without a receipt and a confirmed arrival after reopening the pool. Only the confirmed visitor returns to the secondary level.
+JADV-87, A-57. Run scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest and python3 -B scripts/check-accounts.py after packaging. Try closed and combat-blocked crossings and an unfunded trip. Roll back after a tentative debit. Retry a paid trip with the same key. Verify six remaining units from ten, a single location, retained exploration and group, isolated speech, a new NPC after 60000 ms and the same receipt after pool restart. Complete both directions in the application. Restore an unknown location, a secondary location without a receipt and a confirmed arrival after reopening the pool. Only the confirmed visitor returns to the secondary level. SessionsTest.lostJourney commits to H2 and injects response and read failures. Check resync, a waiting peer, takeover, cleanup, confirmed arrival and return. Replaying the outward receipt must preserve the return.
 
 ### P84 Target and focus
 
@@ -556,7 +556,7 @@ JADV-97, A-67. Run the packaged account check with two profiles. Observe the blo
 
 ### P94 Death and recovery
 
-JADV-98, A-68. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent.
+JADV-98, A-68. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent.
 
 ### P95 Contribution and eligibility
 
@@ -572,7 +572,7 @@ JADV-101, A-71. Run LootTest, CraftTest and GearTest. Verify 1040 gold marks for
 
 ### P98 Victory and collection
 
-JADV-102, A-72. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries.
+JADV-102, A-72. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
 
 ### P99 Choosing a class
 
@@ -580,23 +580,23 @@ JADV-103, A-73. Run scripts/check-database --roleplay GearTest,SessionsTest and 
 
 ### P100 Warrior combat
 
-JADV-104, A-74. Run WarriorTest with the combat and settlement tests and scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands.
+JADV-104, A-74. Run WarriorTest with the combat and settlement tests and python3 -B scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands.
 
 ### P101 Mage schools
 
-JADV-105, A-75. Run MageTest and SpellsTest and the packaged scripts/check-accounts.py --classes scenario. Check 17 paid fireballs without regeneration, rejected next cast, independent frost after a fire lock, continuing burns, channel refund, wall rejection, fixed field, barrier and one companion through path change. Move during preparation in two separate profiles.
+JADV-105, A-75. Run MageTest and SpellsTest and the packaged python3 -B scripts/check-accounts.py --classes scenario. Check 17 paid fireballs without regeneration, rejected next cast, independent frost after a fire lock, continuing burns, channel refund, wall rejection, fixed field, barrier and one companion through path change. Move during preparation in two separate profiles.
 
 ### P102 Priest and recall
 
-JADV-106, A-76. Run PriestTest, SettlementTest and EffectsTest, then scripts/check-accounts.py --classes in the packaged client. Verify six pulses for 48, refresh by two priests, surplus healing, unused protection, removal without consuming a beneficial effect, concurrent recall, decline, failure before commit and reset under a sealed boss. Also check PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Use the fixed centre for each healing circle pulse and check current group membership. Resolve uncertain acceptance by reading the saved offer identifier before another recall.
+JADV-106, A-76. Run PriestTest, SettlementTest and EffectsTest, then python3 -B scripts/check-accounts.py --classes in the packaged client. Verify six pulses for 48, refresh by two priests, surplus healing, unused protection, removal without consuming a beneficial effect, concurrent recall, decline, failure before commit and reset under a sealed boss. Also check PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Use the fixed centre for each healing circle pulse and check current group membership. Resolve uncertain acceptance by reading the saved offer identifier before another recall.
 
 ### P103 Rogue and ammunition
 
-JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check two guards, overlap, switching at five, blocked release, last arrow, one charge per contact and restart. Use scripts/check-accounts.py --classes to refuse a premature finisher. Also check RogueTest.unlearnMark. Clear Waldläufermarke and its target when the job or path changes.
+JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check two guards, overlap, switching at five, blocked release, last arrow, one charge per contact and restart. Use python3 -B scripts/check-accounts.py --classes to refuse a premature finisher. Also check RogueTest.unlearnMark. Clear Waldläufermarke and its target when the job or path changes.
 
 ### P104 Paladin and auras
 
-JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres, two sources, 32 healing, 27 and 28 life, immunity and all three paths. Use scripts/check-accounts.py --classes to cast Handauflegen in the packaged client.
+JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres, two sources, 32 healing, 27 and 28 life, immunity and all three paths. Use python3 -B scripts/check-accounts.py --classes to cast Handauflegen in the packaged client.
 
 ### P105 Class comparison
 
@@ -608,7 +608,7 @@ JADV-110, A-80. Run scripts/check-database --economy PricesTest,ConditionsTest w
 
 ### P107 Merchant cart
 
-JADV-111, A-81. Run scripts/check-database --economy and scripts/check-accounts.py --market after packaging. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking.
+JADV-111, A-81. Run scripts/check-database --economy and python3 -B scripts/check-accounts.py --market after packaging. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking.
 
 ### P108 Personal buyback
 
@@ -616,7 +616,7 @@ JADV-112, A-82. Run scripts/check-database --economy. After restart buy back the
 
 ### P109 Direct exchange
 
-JADV-113, A-83. Run scripts/check-database --economy and scripts/check-accounts.py --exchange. Exchange items with both backpacks full. Edit after signing, retry the obsolete signature and verify balances. Cancel a reservation, expire another and gift half a stack. Confirm a sword transfer from two application profiles. Reject an internal split of a reserved item. Check the revision again after a failed transfer.
+JADV-113, A-83. Run P12, scripts/check-database --economy PricesTest,PackingTest and python3 -B scripts/check-accounts.py --exchange. Exchange items with both backpacks full. Edit after signing, retry the obsolete signature and verify balances. Cancel a reservation, expire another and gift half a stack. Confirm a sword transfer from two application profiles. Reject an internal split of a reserved item. Check the revision again after a failed transfer.
 
 ### P110 Training and gathering
 
@@ -624,7 +624,7 @@ JADV-114, A-84. Run scripts/check-database --economy. Teach the same recipe twic
 
 ### P111 Work at the forge
 
-JADV-115, A-85. Run scripts/check-database --economy and scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials. Use the desktop check in P82. Reject cancellation once and lose the next reply. Expect a running timer first, then a stopped timer with a receipt lookup. Keep the reservation for early or unrelated requests. Change inventory and finish the original order to free its materials.
+JADV-115, A-85. Run scripts/check-database --economy and python3 -B scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials. Use the desktop check in P82. Reject cancellation once and lose the next reply. Expect a running timer first, then a stopped timer with a receipt lookup. Keep the reservation for early or unrelated requests. Change inventory and finish the original order to free its materials. WorkshopProbe.read must retain reservations after a foreign key or earlier unit and release them for a matching cancel. Check RecoveryTest.cancellation in the full build.
 
 ### P112 Continuity across ownership changes
 
@@ -640,7 +640,7 @@ JADV-118, A-88. Run scripts/check-database --stories. Race two acceptances, publ
 
 ### P115 Farmer conversations
 
-JADV-119, A-89. Run scripts/check-database --stories and scripts/check-accounts.py --market. Confirm two different replies, invalidate a preview, replay a receipt and switch allegiance. Check two clients for independent acceptance.
+JADV-119, A-89. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --market. Confirm two different replies, invalidate a preview, replay a receipt and switch allegiance. Check two clients for independent acceptance. Also run P80. SessionsTest.changedOffer must reject the old confirmation, allow a new preview and replay its successful receipt.
 
 ### P116 Shared discoveries
 
@@ -656,31 +656,31 @@ JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attac
 
 ### P119 Private journal
 
-JADV-123, A-93. Run scripts/check-database --stories and scripts/check-accounts.py --exchange. Group two visitors, share a clue and choose different exits. Inspect both journals and verify the field allowlist, including the absence of another character's warrant.
+JADV-123, A-93. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --exchange. Group two visitors, share a clue and choose different exits. Inspect both journals and verify the field allowlist, including the absence of another character's warrant.
 
 ### P120 Learning a specialisation
 
-JADV-124, A-94. Run scripts/check-database --stories and scripts/check-accounts.py --classes. Try early entry, all fifteen solo trials and an attempt with a fallen partner. Switch and restore a set. Compare possessions, experience and points. Repeat class tests up to level fifty.
+JADV-124, A-94. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --classes. Try early entry, all fifteen solo trials and an attempt with a fallen partner. Switch and restore a set. Compare possessions, experience and points. Repeat class tests up to level fifty.
 
 ### P121 Editing definitions
 
-JADV-125, A-95. Run StudioTest and WizardTest plus scripts/check-accounts.py --frontier --wizard --studio. Create an item and a derived NPC. Test malformed values, missing code, inactive mode and privilege withdrawal.
+JADV-125, A-95. Run StudioTest and WizardTest plus python3 -B scripts/check-accounts.py --frontier --wizard --studio. Create an item and a derived NPC. Test malformed values, missing code, inactive mode and privilege withdrawal.
 
 ### P122 Connected rule forms
 
-JADV-126, A-96. Run StudioTest and scripts/check-accounts.py --frontier --wizard --studio. Remove the mage weapon, correct it and inspect every class and quality. Try an invalid successor, impossible threshold, incomplete chance row and profitable recipe.
+JADV-126, A-96. Run StudioTest and python3 -B scripts/check-accounts.py --frontier --wizard --studio. Remove the mage weapon, correct it and inspect every class and quality. Try an invalid successor, impossible threshold, incomplete chance row and profitable recipe.
 
 ### P123 Isolated preview and exchange
 
-JADV-127, A-97. Run StudioTest and scripts/check-accounts.py --frontier --wizard --studio. Repeat two imports at the same instant and seed. Reject unknown origins, account fields, executable additions and trailing data. Compare a local file before adopting it. In the desktop check from P82 start two comparisons in succession. Only one sends blocks. After closing, a delayed callback sends none.
+JADV-127, A-97. Run StudioTest and python3 -B scripts/check-accounts.py --frontier --wizard --studio. Repeat two imports at the same instant and seed. Reject unknown origins, account fields, executable additions and trailing data. Compare a local file before adopting it. In the desktop check from P82 start two comparisons in succession. Only one sends blocks. After closing, a delayed callback sends none.
 
 ### P124 Atomic publication and restoration
 
-JADV-128, A-98. Run scripts/check-database --stories StudioTest,WizardTest,EditorTest,PricesTest. Merge two authors, reject conflict and revocation, then restore 0 as 3. Check occupied bridge separately. Publish via scripts/check-accounts.py --frontier --wizard --studio.
+JADV-128, A-98. Run scripts/check-database --stories StudioTest,WizardTest,EditorTest,PricesTest. Merge two authors, reject conflict and revocation, then restore 0 as 3. Check occupied bridge separately. Publish via python3 -B scripts/check-accounts.py --frontier --wizard --studio.
 
 ### P125 The meadow adventure
 
-JADV-129, A-99. Run scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest and scripts/check-accounts.py --exchange. Complete the two choices, gather and forge, check victory credit, repeat the same receipt and return after a change of allegiance. Try both contacts separately. Only the smith takes the letter. Only the farmer offers help. Neither action works away from both.
+JADV-129, A-99. Run scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest and python3 -B scripts/check-accounts.py --exchange. Complete the two choices, gather and forge, check victory credit, repeat the same receipt and return after a change of allegiance. Try both contacts separately. Only the smith takes the letter. Only the farmer offers help. Neither action works away from both.
 
 In AdventureProbe check that an early victory leaves the second visitor at the forge. Forge with that visitor, win again, settle the return and reject another acceptance for both characters.
 
@@ -690,7 +690,7 @@ JADV-130, A-100. Run scripts/check-database --stories AccountWebTest,ChatTest,Gr
 
 ### P127 Controlled shutdown and recovery
 
-JADV-131, A-101. Run scripts/check-database --stories AccountWebTest, scripts/check-database --roleplay AbilitiesTest, scripts/check-accounts.py --recovery and scripts/check-database --recovery. Check failed activation, transaction boundaries, controlled stop and a single replacement after expiry. Reject an unknown phase, a linked H2 file, a foreign PostgreSQL cluster and an existing pgdata schema before writes.
+JADV-131, A-101. Run scripts/check-database --stories AccountWebTest, scripts/check-database --roleplay AbilitiesTest, python3 -B scripts/check-accounts.py --recovery and scripts/check-database --recovery. Check failed activation, transaction boundaries, controlled stop and a single replacement after expiry. Reject an unknown phase, a linked H2 file, a foreign PostgreSQL cluster and an existing pgdata schema before writes.
 
 Check both cells (300,15) and (400,15) independently. Expect both unknown after forced exit and both known after controlled stop and restore. In RewardsCrash require no claim before commit. After commit match stored identities, contents and deadlines to the replayed receipt and collect both pieces.
 
@@ -702,7 +702,7 @@ Run LoadCheckTest.coverage and stalled. Expect REDUCED with any missing or late 
 
 ### P129 Complete local rehearsal
 
-JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database.
+JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database. A terminal failure alone permits cleanup. A nested failure with a live child must preserve the directory. Check for zero Lombok archives in the app and server.
 
 Run `python3 -B scripts/check-accounts.py` separately with `--classes`, `--frontier --wizard --studio`, `--exchange` and `--sessions`. Repeat the two-client choice with `scripts/check-database --exchange`. Verify the two private branches, the shared forge objective, denied editor access after revocation and individual rewards after combat. Run `scripts/check-play` once without a level override and once each with `JADV_TEST_LEVEL=gesperrt` and `JADV_TEST_LEVEL=frei`. Check P105 and P125 through P128 for balance, the rest of the story, operations, recovery and load. Record which steps ran in the desktop app and which used controlled events.
 

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.jadv.protocol.Point;
 
 /** Personal rogue actions. Detection is always computed by the observer. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Rogue {
     /** Training authority. */
     final Training state;
@@ -42,9 +43,6 @@ final class Rogue {
     int spent;
     /** Next independent off-hand attack. */
     long secondary;
-
-    /** @param state combatant */
-    Rogue(Training state) { this.state=state; }
 
     /** @param name exact title
      * @param level first level

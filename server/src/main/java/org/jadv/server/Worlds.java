@@ -48,7 +48,8 @@ final class Worlds {
             var attempt=party.victory().attempt();
             var pending=delivery.computeIfAbsent(attempt,key->{
                 var booking=accounts.rewards.book(party.victory(),now,area.boss);
-                return booking.fresh()?new java.util.ArrayDeque<>(booking.result().shares()):new java.util.ArrayDeque<>();
+                // The queue proves delivery is outstanding even if the first commit response was lost.
+                return new java.util.ArrayDeque<>(booking.result().shares());
             });
             while (!pending.isEmpty()) {
                 var row=pending.getFirst();
@@ -91,6 +92,32 @@ final class Worlds {
         var group=groups.view(id);
         if (group!=null) for (var member:group.members())
             if (member.connected() && !member.reserved()) message.accept(member.actor().id(),group.name(id)+" ist gefallen");
+    }
+
+    /** One provisional arrival under the session monitor. No simulation or checkpoint may pass it.
+     * @param id travelling character
+     * @param request durable receipt key
+     * @param origin previous instance
+     * @param target reserved destination */
+    private record Transfer(UUID id,UUID request,Area origin,Area target) {}
+    /** Present only after both the booking response and the immediate receipt lookup failed. */
+    private Transfer uncertain;
+    /** Throttle probes from all callers while the two instances are reserved. */
+    private long nextProbe;
+
+    /** Resolve the reservation before releasing either side for use. A failed read leaves it intact. */
+    private void resolveTransfer() {
+        var trip=uncertain;
+        if (trip==null) return;
+        long now=clock.millis();
+        if (now<nextProbe) throw new Journeys.Unconfirmed(null);
+        nextProbe=now+1000;
+        Journeys.Result receipt;
+        try { receipt=accounts.journeys.prior(trip.id,trip.request); }
+        catch (IllegalStateException unavailable) { throw new Journeys.Unconfirmed(unavailable); }
+        if (receipt==null) trip.target.party.detach(trip.id);
+        else arrive(trip);
+        uncertain=null;
     }
 
     /** Common road linking the two initial maps. */
@@ -155,6 +182,7 @@ final class Worlds {
     /** @param key stable level
      * @return existing instance or new simulation from its definition */
     Area load(String key) {
+        resolveTransfer();
         if (!Set.of(Frontier.ID,"drachenwiese").contains(key)) throw new IllegalArgumentException("Unbekanntes Gebiet.");
         return areas.computeIfAbsent(key,level->{
             var store=new LocalStore(accounts.possessions,level,accounts.level().equals(level));
@@ -165,8 +193,16 @@ final class Worlds {
             party.cleanser((id,magic,apply)->accounts.possessions.effects(id,clock.millis()).dispel(magic,apply));
             party.rules(p->Math.hypot(p.x()-ROAD.x(),p.y()-ROAD.y())<=1,groups::allies,false,groups::combat);
             idle.put(level,clock.millis());
-            return new Area(party,new Tactics(groups,clock,party,accounts.possessions,gap),Releases.boss(accounts.talks.db));
+            return new Area(party,new Tactics(groups,clock,party,accounts.possessions,gap,this::instance),Releases.boss(accounts.talks.db));
         });
+    }
+
+    /** Locate a group member without admitting a new actor.
+     * @param id verified group member
+     * @return existing instance without loading terrain or activating a character */
+    private Party instance(UUID id) {
+        var area=active.get(id);
+        return area==null?null:area.party;
     }
 
     /** @param a first participant
@@ -180,6 +216,7 @@ final class Worlds {
     /** @param id verified active character
      * @return controlling instance */
     Area area(UUID id) {
+        resolveTransfer();
         var current=active.get(id);
         if (current==null) throw new IllegalArgumentException("Keine aktive Figur.");
         return current;
@@ -195,6 +232,7 @@ final class Worlds {
 
     /** Flush pending confirmed actions before abandoning the instance. */
     void finish() {
+        resolveTransfer();
         for (var area:areas.values()) publish(area,clock.millis());
     }
 
@@ -263,8 +301,17 @@ final class Worlds {
         if (source.party.population()==0) idle.put(source.party.level(),clock.millis());
     }
 
+    /** Stop on the controlling side even if another transfer cannot read its receipt.
+     * @param id disconnected or leaving actor */
+    void stop(UUID id) {
+        var current=active.get(id);
+        current.tactics.cancel(id);
+        current.party.stop(id);
+    }
+
     /** @param id verified character exiting the game */
     void leave(UUID id) {
+        resolveTransfer();
         var current=active.remove(id);
         current.tactics.cancel(id);
         current.party.leave(id);
@@ -279,6 +326,7 @@ final class Worlds {
      * @param fare server-defined fee
      * @return immutable original trip result */
     Journeys.Result cross(Hero hero,Race race,UUID request,String source,long fare) {
+        resolveTransfer();
         UUID id=hero.id();
         var previous=accounts.journeys.prior(id,request);
         if (previous!=null) {
@@ -298,15 +346,30 @@ final class Worlds {
         known.saved();
         // Preflight under the session monitor. Only the source can receive actions until commit.
         target.party.enter(hero,race,new Party.Location(key,ROAD),memory);
+        var trip=new Transfer(id,request,origin,target);
         Journeys.Result result;
         try {
             if (!hero.vocation().isEmpty()) accounts.classes.apply(target.party,id,accounts.classes.read(id));
             var next=new Party.Location(key,target.party.point(id));
             result=accounts.journeys.book(id,request,source,next,fare,clock.millis());
+        } catch (Journeys.Unconfirmed failure) {
+            uncertain=trip;
+            nextProbe=clock.millis()+1000;
+            throw failure;
         } catch (RuntimeException failed) {
             target.party.detach(id);
             throw failed;
         }
+        arrive(trip);
+        return result;
+    }
+
+    /** Install the confirmed destination and release the old body.
+     * @param trip confirmed transfer, including a recovered commit */
+    private void arrive(Transfer trip) {
+        var id=trip.id;
+        var origin=trip.origin;
+        var target=trip.target;
         var skills=origin.party.abilities(id);
         skills.cancel();
         if (skills.primary().equals("Energie")) skills.adjust("Kombopunkte",-5000,clock.millis());
@@ -316,13 +379,14 @@ final class Worlds {
         origin.party.detach(id);
         accounts.possessions.travel(id);
         active.put(id,target);
-        idle.remove(key);
+        idle.remove(target.party.level());
         vacant(origin);
-        return result;
     }
 
     /** @param durable whether scheduled writes are available */
     void tick(boolean durable) {
+        if (!durable && uncertain!=null) return;
+        resolveTransfer();
         long now=clock.millis();
         accounts.possessions.effects(now,Set.copyOf(active.keySet()));
         for (var area:List.copyOf(areas.values())) {

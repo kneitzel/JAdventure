@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Selections are scoped to one play screen and uninterrupted personal observations. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Targets {
     /** Own public label. */
     private final String self;
@@ -19,9 +20,6 @@ final class Targets {
     private Actor hover;
     /** Local safety switch. */
     boolean protect=true;
-
-    /** @param self own public label */
-    Targets(String self) { this.self=self; }
 
     /** @param actors full authorised view */
     void update(List<Actor> actors) {

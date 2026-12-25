@@ -6,6 +6,7 @@ import java.util.List;
 import org.jadv.protocol.Point;
 
 /** Holy training and its independently timed contributions. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Paladin {
     /** Training authority. */
     final Training state;
@@ -29,9 +30,6 @@ final class Paladin {
     long due;
     /** Extra hostile targets permitted. */
     boolean extra;
-    /** @param state combatant */
-    Paladin(Training state) { this.state=state; }
-
     /** @param key exact blessing
      * @param now real milliseconds
      * @return strongest active contribution, never more than one */

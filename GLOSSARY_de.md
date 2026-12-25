@@ -96,10 +96,10 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Ability grant · Fähigkeitsquelle | Eine konkrete Möglichkeit, eine Fähigkeit mit bestimmtem Rang, eigenen Kosten und festgelegtem Geltungsbereich der Abklingzeit einzusetzen. |
 | Weapon interval · Waffenintervall | Mindestabstand zweier Angriffsbeginnzeiten, auch nach Unterbrechung und Waffenwechsel. |
 | Target focus · Fokusziel | Separat gemerkte Beobachtung, die mit dem Ende der persönlichen Sicht verfällt. |
-| Local journey · Lokale Reise | Ausdrücklicher Ortswechsel der Figur mit einer bestätigten Ankunft und ursprünglichem Beleg auf demselben Server. |
+| Local journey · Lokale Reise | Ausdrücklicher Ortswechsel der Figur mit einer bestätigten Ankunft und ursprünglichem Beleg auf demselben Server. Bei einer unbestätigten Reise hält der Server beide Seiten bis zum Abgleich mit dem ursprünglichen Beleg frei. |
 | Live chat · Livechat | Persönliche Zustellung an verbundene Empfänger. Optionale Betriebsnachweise bleiben vom Spielerkanal getrennt. |
 | Group signal · Gruppensignal | Zeitlich begrenzter Gruppenhinweis oder Prioritätssymbol. Beide gewähren keine Sicht. |
-| Adventure group · Abenteuergruppe | Vorübergehender Zusammenschluss auf dem Server mit einer Leitung und festem nummeriertem Platz je Mitglied. |
+| Adventure group · Abenteuergruppe | Vorübergehender Zusammenschluss auf dem Server mit einer Leitung und festem nummeriertem Platz je Mitglied. Der Gruppenstatus fasst freigegebene Werte für Mitglieder zusammen. Er erteilt keine Gelände- oder Positionsfreigabe. |
 | Personal shortcut · Persönlicher Schnellzugriff | Lokaler Verweis der Figur auf ein bestimmtes Ausrüstungsstück oder ein geeignetes Stück eines Typs. Fehlende Einzelstücke bleiben sichtbar unverfügbar. |
 | Voluntary drop · Freiwillige Ablage | Persönlicher Gegenstand mit befristetem Aufnahmevorrang und eigenem Ablauf unabhängig von Erzeugungspunkten. |
 | Item quality · Gegenstandsstufe | Erzeugte Grundqualität. Unabhängige Verbesserungen gehören zum selben Exemplar und ändern dessen Stufe nie. |

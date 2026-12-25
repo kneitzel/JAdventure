@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.jadv.protocol.Point;
 
 /** Local portal transaction. One authoritative location and a receipt under the character lock. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Journeys {
     /** First wallet in indivisible units. */
     static final List<String> SCHEMA=List.of("""
@@ -26,11 +27,15 @@ final class Journeys {
      * @param fare amount charged
      * @param time original UTC confirmation */
     record Result(String from,Location to,long fare,long time) {}
+    /** The transaction ended without a usable reply and the immediate lookup failed too. */
+    static final class Unconfirmed extends IllegalStateException {
+        /** Represent a delayed lookup or an unavailable receipt.
+         * @param failure unavailable receipt */
+        Unconfirmed(Throwable failure) { super("Reise wird abgeglichen.",failure); }
+    }
+
     /** Storage authority. */
     private final Database db;
-
-    /** @param db server database */
-    Journeys(Database db) { this.db=db; }
 
     /** @param c transaction
      * @param id verified hero
@@ -70,11 +75,29 @@ final class Journeys {
         }
     }
 
+    /** Wait for a booking on a lost connection to finish before interpreting an absent receipt.
+     * @param c current transaction
+     * @param id travelling character
+     * @throws SQLException on lock failure */
+    private static void lock(Connection c,UUID id) throws SQLException {
+        try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
+            lock.setObject(1,id);
+            try (var row=lock.executeQuery()) {
+                if (!row.next()) throw new IllegalArgumentException("Unbekannte Figur");
+            }
+        }
+    }
+
     /** @param id verified hero
      * @param key original request
      * @return recorded journey or null */
     Result prior(UUID id,UUID key) {
-        try { return db.transaction(c->read(c,id,key)); }
+        try {
+            return db.transaction(c->{
+                lock(c,id);
+                return read(c,id,key);
+            });
+        }
         catch (SQLException failure) { throw new IllegalStateException("Reisebeleg nicht verfügbar.",failure); }
     }
 
@@ -89,12 +112,7 @@ final class Journeys {
         if (fare<0 || source.equals(arrival.level())) throw new IllegalArgumentException("Ungültige Reise");
         try {
             return db.transaction(c->{
-                try (var lock=c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
-                    lock.setObject(1,id);
-                    try (var row=lock.executeQuery()) {
-                        if (!row.next()) throw new IllegalArgumentException("Unbekannte Figur");
-                    }
-                }
+                lock(c,id);
                 var existing=read(c,id,key);
                 if (existing!=null) {
                     if (!existing.from.equals(source) || !existing.to.equals(arrival) || existing.fare!=fare)
@@ -133,7 +151,12 @@ final class Journeys {
                 return new Result(source,arrival,fare,now);
             });
         } catch (SQLException failure) {
-            var result=prior(id,key);
+            Result result;
+            try { result=prior(id,key); }
+            catch (IllegalStateException unavailable) {
+                unavailable.addSuppressed(failure);
+                throw new Unconfirmed(unavailable);
+            }
             if (result!=null && result.from.equals(source) && result.to.equals(arrival) && result.fare==fare) return result;
             throw new IllegalStateException("Reise nicht bestätigt.",failure);
         }

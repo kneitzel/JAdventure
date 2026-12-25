@@ -36,6 +36,10 @@ final class RecoveryTest {
     @Test @Tag("JADV-115") void cancellation() {
         for (String action:java.util.List.of("occupation","workshop")) {
             var start=org.jadv.protocol.Wizard.data("action",action,"mode","start","key","a","unit",4,"recipe","white");
+            var cancel=BookingChecks.jobRequest(start,"cancel");
+            assertEquals("cancel",org.jadv.protocol.Wizard.text(cancel,"mode"));
+            if (action.equals("workshop")) assertEquals(4,org.jadv.protocol.Wizard.index(cancel,"unit"));
+            else assertFalse(cancel.containsFields("unit"));
             var query=BookingChecks.completion(start);
             assertEquals("a",org.jadv.protocol.Wizard.text(query,"key"));
             assertEquals(action,org.jadv.protocol.Wizard.text(query,"action"));

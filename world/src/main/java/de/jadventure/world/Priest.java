@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.jadv.protocol.Point;
 
 /** Priest curriculum and original beneficiary of a prepared action. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Priest {
     /** Training authority. */
     final Training state;
@@ -31,9 +32,6 @@ final class Priest {
     long started;
     /** Base healing proficiency. */
     int healing=15;
-
-    /** @param state caster */
-    Priest(Training state) { this.state=state; }
 
     /** @param name exact prayer
      * @param level first level

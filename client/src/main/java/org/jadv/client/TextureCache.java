@@ -8,12 +8,10 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.LinkOption;
 
 /** Content-addressed PNG cache. No server-controlled paths or executable content. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class TextureCache {
     /** Directory containing only verified content. */
     private final Path directory;
-
-    /** @param directory private local path */
-    TextureCache(Path directory) { this.directory=directory; }
 
     /** Fetch only when the exact bytes are unavailable. */
     @FunctionalInterface interface Source {

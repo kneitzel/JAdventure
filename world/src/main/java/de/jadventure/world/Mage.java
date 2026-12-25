@@ -9,6 +9,7 @@ import java.util.random.RandomGenerator;
 import org.jadv.protocol.Point;
 
 /** Arcane training, personal school choices and released field effects. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Mage {
     /** @param title school action
      * @param level first level
@@ -54,9 +55,6 @@ final class Mage {
     String enemy="";
     /** Next companion attack. */
     long next;
-
-    /** @param state current combatant */
-    Mage(Training state) { this.state=state; }
 
     /** @return authorised spells only */
     List<Art> arts() {

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /** Server-owned timeline. Every participant advances after all movement for this tick. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Actions {
     /** @param key exact equipment instance, empty for an unarmed strike
      * @param reach effective boundary distance
@@ -73,9 +74,6 @@ final class Actions {
     private Runnable swap;
     /** True when the current path belongs to the approach. */
     private boolean pursuing;
-
-    /** @param owner controlling combatant */
-    Actions(Body owner) { this.owner=owner; }
 
     /** @return whether the channel needs a step */
     boolean busy() { return current!=null || queued!=null || phase!=Phase.FREE; }

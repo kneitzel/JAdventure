@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 
 /** Local, versioned workspace geometry. Never serialises a control or a game object. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PRIVATE)
 enum ToolLayout {
     /** Main game workspace. */
     GAME("game"),
@@ -30,9 +31,6 @@ enum ToolLayout {
             .addMixIn(TabPosition.class, Position.class)
             .addMixIn(DockableId.class, Id.class)
             .addMixIn(Rectangle2D.class, Bounds.class).build();
-
-    /** @param key local file suffix */
-    ToolLayout(String key) { this.key = key; }
 
     /** @return local path independent of server addresses, accounts and character names */
     Path file() { return file(null); }

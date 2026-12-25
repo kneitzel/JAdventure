@@ -17,9 +17,17 @@ final class BookingChecks {
      * @param request active gathering task or forge unit
      * @return read-only query safe to retain across an uncertain cancellation */
     static Struct completion(Struct request) {
+        return jobRequest(request,"receipt");
+    }
+
+    /** Correlate a cancellation or receipt with the correct work.
+     * @param request active task
+     * @param mode receipt or cancel
+     * @return request scoped to the original gathering task or exact forge unit */
+    static Struct jobRequest(Struct request,String mode) {
         String action=text(request,"action"),key=text(request,"key");
-        return action.equals("workshop") ? data("action",action,"mode","receipt","key",key,"unit",index(request,"unit"))
-                : data("action",action,"mode","receipt","key",key);
+        return action.equals("workshop") ? data("action",action,"mode",mode,"key",key,"unit",index(request,"unit"))
+                : data("action",action,"mode",mode,"key",key);
     }
 
     /** @param request original intent before transport, on the application thread */

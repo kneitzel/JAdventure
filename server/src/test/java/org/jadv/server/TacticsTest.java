@@ -49,7 +49,7 @@ final class TacticsTest {
             var repo=new Possessions(db);
             var team=new Groups(clock,6);
             var world=new Party(clock,repo,Frontier.ID,Frontier.create(),new Point(17.5,15),new Point(26,15));
-            var tactics=new Tactics(team,clock,world,repo,2);
+            var tactics=new Tactics(team,clock,world,repo,2,id->world);
             var a=UUID.randomUUID();
             var b=UUID.randomUUID();
             var first=new Hero(a,"Amber","human");
@@ -65,7 +65,30 @@ final class TacticsTest {
             tactics.act(b,data("action","accept","key",text(invitation,"key")));
             var follow=data("action","follow","name","Boris");
             assertThrows(IllegalArgumentException.class,()->tactics.act(a,follow));
-            assertFalse(rows(tactics.act(a,read),"members").getLast().containsFields("x"));
+            repo.effects(b,0).apply(rule("heal"),b,b);
+            repo.effects(b,0).apply(rule("private"),b,b);
+            team.combat(b,UUID.randomUUID());
+            var status=rows(tactics.act(a,read),"members").getLast();
+            assertEquals(java.util.Set.of("name","seat","race","role","state","area","combat","vitals","effects"),
+                    status.getFieldsMap().keySet());
+            assertEquals("Grenzland",text(status,"area"));
+            assertEquals("Im Kampf",text(status,"combat"));
+            assertTrue(text(status,"effects").startsWith("Heilung"));
+            assertFalse(text(status,"effects").contains("private"));
+            var values=rows(status,"vitals");
+            assertEquals(java.util.List.of("Leben","Mana","Ausdauer"),values.stream().map(v->text(v,"name")).toList());
+            for (var value:values) {
+                String pool=text(value,"name");
+                assertEquals(world.abilities(b).amount(pool),index(value,"current"));
+                assertEquals(world.abilities(b).maximum(pool),index(value,"max"));
+            }
+            team.combat(b,null);
+            world.abilities(b).physical(true);
+            assertEquals(2,rows(rows(tactics.act(a,read),"members").getLast(),"vitals").size());
+            team.lost(b);
+            assertEquals(java.util.Set.of("name","seat","race","role","state"),
+                    rows(tactics.act(a,read),"members").getLast().getFieldsMap().keySet());
+            team.resume(b);
             tactics.act(b,data("action","pin","x",23,"y",15,"label","Gefahr"));
             var symbol=data("action","symbol","label","2");
             tactics.act(b,symbol);

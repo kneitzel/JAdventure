@@ -128,6 +128,24 @@ final class GroupTools {
         channel.accept(queue.isEmpty()?data("action","read"):queue.remove());
     }
 
+    /** Format only the values in the latest member projection.
+     * @param member public seat with optional current resource values
+     * @return current display text, empty for an offline seat or an older server */
+    static String details(Struct member) {
+        if (!member.containsFields("vitals")) return "";
+        var line=new StringBuilder(" · ").append(text(member,"combat"));
+        if (!text(member,"area").isEmpty()) line.append(" · ").append(text(member,"area"));
+        for (var value:rows(member,"vitals")) {
+            int balance=index(value,"current");
+            line.append("\n").append(text(value,"name")).append(' ')
+                .append(balance>0 && balance<1000?"<1":Integer.toString(balance/1000))
+                .append(" / ").append(index(value,"max")/1000);
+        }
+        String effects=text(member,"effects");
+        if (!effects.isEmpty()) line.append("\n").append(effects);
+        return line.toString();
+    }
+
     /** @param result response for the still-active login */
     void answer(AccountPacket result) {
         waiting=false;
@@ -159,11 +177,12 @@ final class GroupTools {
             var location=member.containsFields("x")?String.format(" · %.1f / %.1f",number(member,"x"),number(member,"y")):"";
             var seat=seatButtons.computeIfAbsent(number,n->{
                 var control=button("seat"+n,"",()->{});
+                control.setWrapText(true);
                 seats.getChildren().add(control);
                 return control;
             });
             seat.setText(number+" · "+who+" · "+text(member,"role")+" · "+text(member,"race")
-                    +"\n"+text(member,"state")+location);
+                    +"\n"+text(member,"state")+location+details(member));
             seat.setOnAction(e->{ name.setText(who); field.selectMember(who); });
         }
         seatButtons.entrySet().removeIf(e->!occupied.contains(e.getKey()) && seats.getChildren().remove(e.getValue()));

@@ -9,12 +9,10 @@ import org.jadv.protocol.Texture;
 import static org.jadv.protocol.Wizard.*;
 
 /** Per-world, immutable content with an uploader declaration and exact byte identity. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Textures {
     /** Persistent account database. */
     private final Database db;
-
-    /** @param db world database */
-    Textures(Database db) { this.db=db; }
 
     /**
      * @param key exact digest

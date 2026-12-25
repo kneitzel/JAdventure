@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /** Synchronous, simulation-owned event dispatch. Level data never loads Java classes. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 public final class GameEvents {
     /** Offered instances cannot participate in competing inventory transactions. */
     final Set<String> reserved=java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -231,9 +232,6 @@ public final class GameEvents {
 
     /** New world with no registered code. */
     public GameEvents() { this(System::nanoTime); }
-
-    /** @param timer monotonic nanoseconds */
-    GameEvents(java.util.function.LongSupplier timer) { this.timer = timer; }
 
     /** Placement-specific changes to a type definition. */
     public enum Mode {

@@ -14,6 +14,7 @@ import org.jadv.protocol.Vocation;
 import static org.jadv.protocol.Wizard.*;
 
 /** Isolated, turn-based solo drills. Props, opponents and the practice partner never enter the world ledger. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Academy {
     /** @param title public objective
      * @param actions permitted practice moves */
@@ -121,9 +122,6 @@ final class Academy {
     final Map<UUID,Trial> trials=new HashMap<>();
     /** Shared inventory and training store. */
     private final Accounts accounts;
-    /** @param accounts server */
-    Academy(Accounts accounts) { this.accounts=accounts; }
-
     /** @param hero visitor
      * @param vocation fixed class
      * @param request accepted practice move

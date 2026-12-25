@@ -39,6 +39,8 @@ final class Tactics {
     private final Party world;
     /** Grant authority. */
     private final Possessions grants;
+    /** Live group members can belong to different loaded levels. */
+    private final java.util.function.Function<UUID,Party> instance;
     /** Follow intents keyed by actor. */
     private final Map<UUID,Follow> following=new HashMap<>();
     /** One active rendezvous per group. */
@@ -54,8 +56,11 @@ final class Tactics {
      * @param clock server clock
      * @param world loaded simulation
      * @param grants effect store
-     * @param gap following distance */
-    Tactics(Groups groups,Clock clock,Party world,Possessions grants,double gap) {
+     * @param gap following distance
+     * @param instance current instance or null for a departed body */
+    Tactics(Groups groups,Clock clock,Party world,Possessions grants,double gap,
+            java.util.function.Function<UUID,Party> instance) {
+        this.instance=instance;
         this.groups=groups;
         this.clock=clock;
         this.world=world;
@@ -151,6 +156,29 @@ final class Tactics {
         return new Frame(own.revision(),actors,own.ground(),own.types(),own.inventory(),own.gait(),own.notice(),own.replyId());
     }
 
+    /** Project only the public vital signs and approved effect descriptions.
+     * @param member confirmed seat
+     * @return public resources in thousandths, independent of terrain and position permission */
+    private Struct status(Groups.Member member) {
+        if (!member.connected() || member.reserved()) return Struct.getDefaultInstance();
+        var id=member.actor().id();
+        var party=instance.apply(id);
+        if (party==null || !party.present(id)) return Struct.getDefaultInstance();
+        var book=party.abilities(id);
+        var vitals=new ArrayList<Struct>();
+        for (String key:List.of("Leben","Mana","Ausdauer")) {
+            if (key.equals("Mana") && !book.primary().equals(key)) continue;
+            vitals.add(data("name",key,"current",book.amount(key),"max",book.maximum(key)));
+        }
+        String area=switch (party.level()) {
+            case "drachenwiese" -> "Drachenwiese";
+            case Frontier.ID -> "Grenzland";
+            default -> "";
+        };
+        return data("area",area,"vitals",vitals,"combat",groups.fighting(id)?"Im Kampf":"Außer Kampf",
+                "effects",String.join(" · ",grants.visible(id)));
+    }
+
     /** @param id character under current game control
      * @param input action or poll
      * @return permitted group status, offers and coordination only */
@@ -215,7 +243,7 @@ final class Tactics {
                 var row=data("seat",m.seat(),"name",m.actor().name(),"race",m.actor().race(),"role",role,
                         "state",m.reserved()?"Reserviert":m.connected()?"Online":"Getrennt");
                 if (p!=null) row=row.toBuilder().putAllFields(data("x",p.x(),"y",p.y()).getFieldsMap()).build();
-                members.add(row);
+                members.add(row.toBuilder().putAllFields(status(m).getFieldsMap()).build());
             }
             var pin=pins.get(team.id());
             if (pin!=null && world.present(pin.sender)) for (var member:team.members()) if (member.actor().id().equals(pin.sender))

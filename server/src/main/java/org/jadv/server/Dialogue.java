@@ -10,6 +10,7 @@ import static org.jadv.protocol.Wizard.*;
 import static org.jadv.server.Conditions.*;
 
 /** One live smith. Access is serialized with movement by Sessions. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Dialogue {
     /** One permanent introduction per character, independent of NPC lifetimes. */
     static final List<String> SCHEMA = List.of("""
@@ -25,9 +26,6 @@ final class Dialogue {
     private UUID npc = UUID.randomUUID();
     /** Temporary relationship overrides for the live instance. */
     private final Map<UUID,Grade> relations = new java.util.HashMap<>();
-
-    /** @param database authoritative character store */
-    Dialogue(Database database) { this.database = database; }
 
     /** Discard transient attitudes when replacing this level's smith. */
     void respawn() {

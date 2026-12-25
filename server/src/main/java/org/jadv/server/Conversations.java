@@ -11,6 +11,7 @@ import java.util.UUID;
 import static org.jadv.protocol.Wizard.*;
 
 /** Farmer dialogue. The chosen character and the speaker incarnation are never supplied by a client. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Conversations {
     /** Durable response for a lost approval reply. */
     static final List<String> SCHEMA=List.of("""
@@ -24,18 +25,16 @@ final class Conversations {
      * @param key personal offer
      * @param until exclusive expiry
      * @param run frozen task
+     * @param offer exact definition offered before starting a quest
      * @param standing directed membership context
      * @param choices permitted replies
      * @param selected previewed action */
-    record Menu(UUID speaker,UUID key,long until,Quests.Run run,Factions.State standing,Map<String,String> choices,String selected) {}
+    record Menu(UUID speaker,UUID key,long until,Quests.Run run,Quests.Definition offer,Factions.State standing,Map<String,String> choices,String selected) {}
 
     /** One outstanding conversation per character under the session monitor. */
     final Map<UUID,Menu> menus=new HashMap<>();
     /** Transaction service. */
     final Database db;
-
-    /** @param db server */
-    Conversations(Database db) { this.db=db; }
 
     /** @return original story template */
     static Quests.Definition farm() {
@@ -119,20 +118,22 @@ final class Conversations {
                 var run=Quests.open(c,hero,FARM);
                 var state=Factions.read(c,hero);
                 var choices=choices(c,hero,state,run);
+                var offer=choices.containsKey("accept")?Quests.find(c,FARM,0):null;
+                if (offer==null && choices.containsKey("accept")) offer=farm();
                 if (mode.equals("menu")) {
-                    menus.put(hero,new Menu(speaker,ticket,now+30000,run,state,choices,""));
+                    menus.put(hero,new Menu(speaker,ticket,now+30000,run,offer,state,choices,""));
                     return data("state","menu","message",run==null?"Der Bauer grüßt dich.":run.current().title(),
                             "key",ticket.toString(),"rows",choices.entrySet().stream()
                                     .map(e->data("id",e.getKey(),"label",e.getValue())).toList());
                 }
                 if (prior==null || !ticket.equals(prior.key) || !speaker.equals(prior.speaker) || now>=prior.until
                         || !java.util.Objects.equals(run,prior.run) || !state.equals(prior.standing)
-                        || !choices.equals(prior.choices)) throw new IllegalArgumentException("Gespräch abgelaufen");
+                        || !java.util.Objects.equals(offer,prior.offer) || !choices.equals(prior.choices)) throw new IllegalArgumentException("Gespräch abgelaufen");
                 if (mode.equals("preview")) {
                     String choice=text(input,"id");
                     if (!choices.containsKey(choice)) throw new IllegalArgumentException("Antwort fehlt");
                     var key=UUID.randomUUID();
-                    menus.put(hero,new Menu(speaker,key,prior.until,run,state,choices,choice));
+                    menus.put(hero,new Menu(speaker,key,prior.until,run,offer,state,choices,choice));
                     return data("message","Verbindliche Wahl · "+choices.get(choice),"state","preview","key",key.toString());
                 }
                 var selected=prior.selected;
@@ -140,7 +141,8 @@ final class Conversations {
                 switch (selected) {
                     case "accept" -> {
                         if (Quests.find(c,FARM,0)==null) Quests.publish(c,farm());
-                        Quests.accept(c,hero,FARM,ticket,Conditions.Status.PASSED,0);
+                        var accepted=Quests.accept(c,hero,FARM,ticket,Conditions.Status.PASSED,0);
+                        if (!accepted.definition().equals(prior.offer)) throw new IllegalArgumentException("Auftrag geändert");
                     }
                     case "clue" -> Objectives.apply(c,Releases.shared(c,run)?nearby.get():java.util.Set.of(hero),new Objectives.Event(ticket,Objectives.Kind.VISIT,"clue",1,now));
                     case "letter","help" -> {

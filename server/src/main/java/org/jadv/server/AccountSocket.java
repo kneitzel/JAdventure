@@ -128,6 +128,8 @@ public class AccountSocket {
         boolean ready;
         /** Pending takeover confirmation. */
         boolean offer;
+        /** A possibly committed journey requires a fresh session projection. */
+        boolean reconnect;
         /** Server-side binding, absent before login. */
         String token = "";
 
@@ -148,9 +150,11 @@ public class AccountSocket {
                 sessions.logout(token);
                 updates.clear();
                 token = "";
+                reconnect = false;
                 offer = false;
                 return reply(id,"signedOut","",null,sessions.registrations(),"");
             }
+            if (reconnect) return reply(id,"resync","",null,false,"Reise wird abgeglichen.");
             boolean issue = false;
             if (token.isEmpty()) {
                 switch (op) {
@@ -164,13 +168,22 @@ public class AccountSocket {
                         offer = access.offer();
                         if (offer) return reply(id,"offer","",null,false,"");
                     }
-                    case "resume" -> token = sessions.resume(p.token());
+                    case "resume" -> {
+                        try { token=sessions.resume(p.token()); }
+                        catch (IllegalStateException unavailable) {
+                            // No token has rotated. The next connection can safely retry the same credential.
+                            return reply(id,"resync","",null,false,"Wiederanschluss ausstehend.");
+                        }
+                    }
                     default -> { return failure(id,"Anmeldung erforderlich."); }
                 }
                 issue = true;
             } else if (offer) {
                 if (!op.equals("take")) return failure(id,"Übernahme bestätigen oder abbrechen.");
-                token = sessions.take(token);
+                try { token=sessions.take(token); }
+                catch (Journeys.Unconfirmed pending) {
+                    return reply(id,"waiting","",null,false,"Reise wird abgeglichen. Übernahme erneut versuchen.");
+                }
                 offer = false;
                 issue = true;
             } else if (op.equals("social")) {
@@ -194,12 +207,23 @@ public class AccountSocket {
                 var data=sessions.wizard(token,p.special());
                 return AccountPacket.command(id,"wizard","","","","").special(data).encode();
             } else if (op.equals("play") || op.equals("frame")) {
-                var view = sessions.play(token,p,updates);
+                org.jadv.protocol.Play view;
+                try { view=sessions.play(token,p,updates); }
+                catch (Journeys.Unconfirmed pending) {
+                    return reply(id,"waiting","",null,false,"Welt wartet auf Reisebestätigung.");
+                }
                 return new AccountPacket(id,AccountPacket.VERSION,"frame","","","","","",
                         false,sessions.privileged(token),false,Roster.EMPTY,view,null).encode();
             } else if (op.equals("enter") || op.equals("journey") || op.equals("leave") || op.equals("roster") || op.equals("create")
                     || op.equals("select") || op.equals("prepareDelete") || op.equals("delete")) {
-                var data = sessions.roster(token,op,p.roster());
+                Roster data;
+                try { data=sessions.roster(token,op,p.roster()); }
+                catch (IllegalStateException unavailable) {
+                    if (!op.equals("journey")) throw unavailable;
+                    updates.clear();
+                    reconnect=true;
+                    return reply(id,"resync","",null,false,"Reise wird abgeglichen.");
+                }
                 if (op.equals("enter") || op.equals("journey") || op.equals("leave")) updates.clear();
                 return AccountPacket.command(id,"roster","","","","").withRoster(data).encode();
             } else if (op.equals("password")) {

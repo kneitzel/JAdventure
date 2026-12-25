@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** One in-memory attempt for a placed enemy, independent of contribution and reward records. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Encounter {
     /** Attempt disposition. */
     enum Status {
@@ -52,9 +53,6 @@ final class Encounter {
     private int phase;
     /** First tick without a capable participant. */
     private long empty=-1;
-
-    /** @param definition per-instance policy */
-    Encounter(Definition definition) { this.definition=definition; }
 
     /** @param first verified attacker
      * @param present eligible residents

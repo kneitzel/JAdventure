@@ -10,6 +10,7 @@ import java.util.function.BiPredicate;
 import org.jadv.protocol.Point;
 
 /** Spell channel for a single body. Projectiles have no scheduled second impact. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Spells {
     /** Explicit targeting modes. */
     enum Shape {
@@ -90,9 +91,6 @@ final class Spells {
     private long silence;
     /** Single active companion. */
     private Spirit spirit;
-
-    /** @param owner controlling actor */
-    Spells(Body owner) { this.owner=owner; }
 
     /** @return whether the spell channel is occupied */
     boolean active() { return spell!=null; }

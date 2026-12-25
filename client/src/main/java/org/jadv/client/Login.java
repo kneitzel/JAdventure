@@ -401,6 +401,37 @@ public final class Login extends Application {
         form.getChildren().add(status);
     }
 
+    /** One request on the current account connection. */
+    @FunctionalInterface
+    private interface Request {
+        /** Exchange a private tool message.
+         * @param session captured session
+         * @param body request to send
+         * @return matching reply
+         * @throws java.io.IOException on transport failure */
+        AccountPacket send(AccountConnection session,com.google.protobuf.Struct body) throws java.io.IOException;
+    }
+
+    /** Ignore stale callbacks after a screen change.
+     * @param expected owning game generation
+     * @param request server operation
+     * @param answer screen-local callback, receiving null on transport failure
+     * @return asynchronous channel bound to this screen */
+    private java.util.function.Consumer<com.google.protobuf.Struct> channel(long expected,Request request,
+                                                                          java.util.function.Consumer<AccountPacket> answer) {
+        return body->{
+            if (generation!=expected) return;
+            var active=connection;
+            Thread.startVirtualThread(()->{
+                AccountPacket result;
+                try { result=request.send(active,body); }
+                catch (java.io.IOException failure) { result=null; }
+                var reply=result;
+                Platform.runLater(()->{ if (generation==expected) answer.accept(reply); });
+            });
+        };
+    }
+
     /** @param roster authoritative selection after entry, takeover or resume */
     private void enter(Roster roster) {
         pulse.stop();
@@ -433,139 +464,19 @@ public final class Login extends Application {
                 trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
             else game.toast("Reise läuft oder Magiermodus aktiv.");
         };
-        game.group.connect(request -> {
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.social(request);
-                    Platform.runLater(()->{ if (generation==expected) game.group.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.group.answer(null); });
-                }
-            });
-        });
+        game.group.connect(channel(expected,AccountConnection::social,game.group::answer));
         game.career.select(hero.vocation());
-        game.career.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.career.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.career.answer(null); });
-                }
-            });
-        };
-        game.loot.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.loot.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.loot.answer(null); });
-                }
-            });
-        };
-        game.market.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.market.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.market.answer(null); });
-                }
-            });
-        };
-        game.trade.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.trade.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.trade.answer(null); });
-                }
-            });
-        };
-        game.workshop.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.workshop.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.workshop.answer(null); });
-                }
-            });
-        };
-        game.story.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.story.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.story.answer(null); });
-                }
-            });
-        };
-        game.journal.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.journal.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.journal.answer(null); });
-                }
-            });
-        };
-        game.fight.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.fight.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.fight.answer(null); });
-                }
-            });
-        };
-        game.skills.channel=request->{
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.skills.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.skills.answer(null); });
-                }
-            });
-        };
-        game.possessions.connect(hero.id(),request -> {
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.belongings(request);
-                    Platform.runLater(()->{ if (generation==expected) game.possessions.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.possessions.answer(null); });
-                }
-            });
-        });
-        game.dialogue=request -> {
-            var active=connection;
-            Thread.startVirtualThread(()->{
-                try {
-                    var reply=active.dialogue(request);
-                    Platform.runLater(()->{ if (generation==expected) game.answer(reply); });
-                } catch (java.io.IOException failure) {
-                    Platform.runLater(()->{ if (generation==expected) game.answer(null); });
-                }
-            });
-        };
+        game.career.channel=channel(expected,AccountConnection::belongings,game.career::answer);
+        game.loot.channel=channel(expected,AccountConnection::belongings,game.loot::answer);
+        game.market.channel=channel(expected,AccountConnection::belongings,game.market::answer);
+        game.trade.channel=channel(expected,AccountConnection::belongings,game.trade::answer);
+        game.workshop.channel=channel(expected,AccountConnection::belongings,game.workshop::answer);
+        game.story.channel=channel(expected,AccountConnection::belongings,game.story::answer);
+        game.journal.channel=channel(expected,AccountConnection::belongings,game.journal::answer);
+        game.fight.channel=channel(expected,AccountConnection::belongings,game.fight::answer);
+        game.skills.channel=channel(expected,AccountConnection::belongings,game.skills::answer);
+        game.possessions.connect(hero.id(),channel(expected,AccountConnection::belongings,game.possessions::answer));
+        game.dialogue=channel(expected,AccountConnection::dialogue,game::answer);
         game.wizard().setOnAction(event -> {
             if (wizard!=null) wizard.close();
             else if (expected==generation && game.wizard().isVisible()) {
@@ -606,6 +517,10 @@ public final class Login extends Application {
                 var additions=materials.fetch(active,response.play()==null?null:response.play().patch());
                 Platform.runLater(() -> {
                     if (expected!=generation) return;
+                    if (response.operation().equals("resync")) {
+                        recover("Reiseziel prüfen. ");
+                        return;
+                    }
                     if (travel!=null) {
                         trip=null;
                         if (response.operation().equals("roster")) {
@@ -623,6 +538,14 @@ public final class Login extends Application {
                         }
                         game.toast(response.message());
                         poll(expected,materials);
+                        return;
+                    }
+                    if (response.operation().equals("waiting")) {
+                        if (intent!=null) game.toast("Reiseabgleich läuft. Eingabe bitte wiederholen.");
+                        if (outstandingItem!=null) receiptQuery=outstandingItem;
+                        pulse.setDuration(Duration.seconds(1));
+                        pulse.setOnFinished(event -> poll(expected,materials));
+                        pulse.playFromStart();
                         return;
                     }
                     if (response.play()==null) {
@@ -732,6 +655,7 @@ public final class Login extends Application {
                     if (!"ready".equals(candidate.send("hello").operation())) throw new IOException();
                     attempt.check(until);
                     var reply = candidate.send("resume","","","",previous);
+                    if (reply.operation().equals("resync")) throw new IOException("Wiederanschluss ausstehend");
                     AccountConnection resumed = candidate;
                     Platform.runLater(() -> {
                         if (generation != expected) { resumed.close(); return; }
@@ -817,6 +741,7 @@ public final class Login extends Application {
         switch (reply.operation()) {
             case "registered" -> { remember(); entry("Konto erstellt. Bitte anmelden."); }
             case "offer" -> offer();
+            case "waiting" -> status.setText(reply.message());
             case "account" -> { account(reply,op.equals("password")); remember(); }
             case "signedOut" -> entry("Abgemeldet.");
             case "error" -> {

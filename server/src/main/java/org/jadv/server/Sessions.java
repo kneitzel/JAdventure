@@ -228,10 +228,14 @@ final class Sessions {
                     binding.windowLevel=null;
                     binding.menu=null;
                     binding.playing=true;
-                    binding.stop=() -> { accounts.academy.trials.remove(id); accounts.talks.menus.remove(id); accounts.workshop.cancel(id); accounts.trades.tasks.remove(id); accounts.exchange.cancel(id); chat.disconnect(id); worlds.area(id).tactics().cancel(id); worlds.party(id).stop(id); };
+                    binding.stop=() -> {
+                        cancelActivities(id);
+                        chat.disconnect(id);
+                        worlds.stop(id);
+                    };
                     binding.release=() -> {
                         checkpoint(Map.of(id,worlds.location(id)));
-                        accounts.academy.trials.remove(id); accounts.talks.menus.remove(id); accounts.workshop.cancel(id); accounts.trades.tasks.remove(id); accounts.exchange.cancel(id);
+                        cancelActivities(id);
                         chat.disconnect(id);
                         worlds.leave(id);
                     };
@@ -244,15 +248,13 @@ final class Sessions {
                 var hero=heroes.require(owner,binding.selected);
                 var race=heroes.races().stream().filter(r->r.id().equals(hero.race())).findFirst().orElseThrow();
                 var source=worlds.area(binding.selected);
-                worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
-                if (worlds.area(binding.selected)==source) break;
-                binding.windowLevel=null;
-                accounts.academy.trials.remove(binding.selected);
-                accounts.talks.menus.remove(binding.selected);
-                accounts.workshop.cancel(binding.selected);
-                accounts.trades.tasks.remove(binding.selected);
-                accounts.exchange.cancel(binding.selected);
-                binding.menu=null;
+                try {
+                    worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
+                } catch (Journeys.Unconfirmed failure) {
+                    resetAfterTravel(binding);
+                    throw failure;
+                }
+                if (worlds.area(binding.selected)!=source) resetAfterTravel(binding);
             }
             case "leave" -> {
                 if (binding.playing) {
@@ -270,6 +272,24 @@ final class Sessions {
         }
         return new Roster("","",binding.selected,heroes.list(owner),heroes.races(),
                 binding.playing?worlds.party(binding.selected).level():accounts.level(),"",heroes.limit);
+    }
+
+    /** Invalidate level-local actions and camera history.
+     * @param binding session leaving the source level or waiting for its receipt */
+    private void resetAfterTravel(Binding binding) {
+        binding.windowLevel=null;
+        binding.menu=null;
+        cancelActivities(binding.selected);
+    }
+
+    /** End every outstanding local preparation.
+     * @param id actor losing access to outstanding local interactions */
+    private void cancelActivities(UUID id) {
+        accounts.academy.trials.remove(id);
+        accounts.talks.menus.remove(id);
+        accounts.workshop.cancel(id);
+        accounts.trades.tasks.remove(id);
+        accounts.exchange.cancel(id);
     }
 
     /**
@@ -563,9 +583,7 @@ final class Sessions {
                 checkpoint = now + 10_000;
             }
         } catch (IllegalStateException failure) {
-            if (!(failure.getCause() instanceof java.sql.SQLException)) throw failure;
-            if (failedSince < 0) failedSince = now;
-            retryAt = now + 1000;
+            deferStorage(failure,now);
         }
     }
 
@@ -762,11 +780,12 @@ final class Sessions {
      */
     synchronized String take(String offer) {
         expire();
-        var request = offers.remove(offer);
+        var request = offers.get(offer);
         if (request == null) throw expired();
         var previous = bindings.entrySet().stream()
                 .filter(e -> e.getValue().until!=0 && e.getValue().id.equals(request.session())).findFirst().orElseThrow(Sessions::expired);
         var binding = previous.getValue();
+        if (binding.playing) worlds.area(binding.selected);
         var actor=binding.playing?accounts.heroes.require(binding.user,binding.selected):null;
         binding.stop.run();
         if (actor!=null) groups.enter(actor);
@@ -852,6 +871,7 @@ final class Sessions {
         expire();
         var binding = bindings.get(token);
         if (binding == null || binding.web || binding.until == Long.MAX_VALUE || clock.millis()>=binding.until) throw expired();
+        if (binding.playing) worlds.area(binding.selected);
         var owner=accounts.get(binding.user);
         if (!owner.active() || owner.change()) throw expired();
         bindings.remove(token);
@@ -1078,6 +1098,17 @@ final class Sessions {
     /** Set only after the final transaction succeeds. */
     private volatile boolean stopping;
 
+    /** Schedule one recovery attempt for a storage interruption.
+     * @param failure checkpoint or session cleanup error
+     * @param now current UTC milliseconds
+     * @throws IllegalStateException for failures unrelated to storage */
+    private void deferStorage(IllegalStateException failure,long now) {
+        if (!(failure instanceof Journeys.Unconfirmed) && !(failure.getCause() instanceof java.sql.SQLException))
+            throw failure;
+        if (failedSince<0) failedSince=now;
+        retryAt=now+1000;
+    }
+
     /** Runs one scheduled step, including expired session cleanup. */
     void update() {
         long now=System.nanoTime();
@@ -1088,9 +1119,7 @@ final class Sessions {
                 if (failedSince<0) {
                     try { expire(); }
                     catch (IllegalStateException failure) {
-                        if (!(failure.getCause() instanceof java.sql.SQLException)) throw failure;
-                        failedSince=clock.millis();
-                        retryAt=failedSince+1000;
+                        deferStorage(failure,clock.millis());
                     }
                 }
                 tick();
@@ -1155,13 +1184,7 @@ final class Sessions {
         worlds.finish();
         save();
         stopping=true;
-        for (var id:worlds.locations().keySet()) {
-            accounts.exchange.cancel(id);
-            accounts.workshop.cancel(id);
-            accounts.trades.tasks.remove(id);
-            accounts.talks.menus.remove(id);
-            accounts.academy.trials.remove(id);
-        }
+        worlds.locations().keySet().forEach(this::cancelActivities);
         bindings.clear();
         offers.clear();
         for (var close:List.copyOf(sockets.values())) {

@@ -15,6 +15,7 @@ import org.jadv.protocol.Game;
 import static org.jadv.protocol.Wizard.*;
 
 /** Character-private learned ranks, resource checkpoints and durable execution receipts. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Skills {
     /** Definitions are server-owned. Lending never writes a learned rank. */
     static final List<String> SCHEMA=List.of("""
@@ -30,9 +31,6 @@ final class Skills {
 
     /** Deployment ledger. */
     private final Database db;
-
-    /** @param db server database */
-    Skills(Database db) { this.db=db; }
 
     /** @param hero verified character
      * @param now clock

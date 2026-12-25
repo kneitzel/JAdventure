@@ -147,14 +147,22 @@ final class Effects {
      * @param play active character clock
      * @param world active instance clock
      * @param entries permanent application records
-     * @param gaps suppression intervals still relevant to undelivered pulses */
-    record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries,List<Gap> gaps) {
+     * @param gaps suppression intervals still relevant to undelivered pulses
+     * @param history earlier stack counts still relevant to undelivered pulses */
+    record Snapshot(UUID target,long utc,long play,long world,List<Entry> entries,List<Gap> gaps,List<StackWindow> history) {
         /** Freeze before storage. */
         Snapshot {
             entries=List.copyOf(entries);
             gaps=gaps==null?List.of():List.copyOf(gaps);
+            history=history==null?List.of():List.copyOf(history);
         }
     }
+
+    /** Preserve the previous strength of overdue pulses.
+     * @param id stacked timer
+     * @param through last instant before the increment, inclusive
+     * @param count previous stack count */
+    record StackWindow(UUID id,long through,int count) {}
 
     /** Preserve an interval of ineligible pulses across a checkpoint.
      * @param id receiver of the suppression
@@ -188,11 +196,16 @@ final class Effects {
         var saved=entries.values().stream()
                 .filter(e->!e.rule.dependent && e.rule.basis!=Basis.VOLATILE).toList();
         var gaps=new ArrayList<Gap>();
+        var history=new ArrayList<StackWindow>();
         for (var entry:saved) {
             var windows=suppressed.get(entry.id);
             if (windows!=null) windows.forEach((start,end)->gaps.add(new Gap(entry.id,start,end)));
         }
-        return new Snapshot(target,utc,play,world,saved,gaps);
+        for (var entry:saved) {
+            var counts=stacks.get(entry.id);
+            if (counts!=null) counts.forEach((until,n)->history.add(new StackWindow(entry.id,until,n)));
+        }
+        return new Snapshot(target,utc,play,world,saved,gaps,history);
     }
 
     /** @param saved stored causes
@@ -217,6 +230,17 @@ final class Effects {
                     || gap.through>state.time(entry.rule)) throw new IllegalArgumentException("Impulslücke");
             state.suppressed.computeIfAbsent(gap.id,key->new java.util.TreeMap<>()).put(gap.after,gap.through);
         }
+        for (var window:saved.history) {
+            var entry=state.entries.get(window.id);
+            if (entry==null || entry.rule.repeat!=Repeat.STACK || entry.next==0 || window.through<entry.next
+                    || window.through>state.time(entry.rule) || window.through>=entry.end
+                    || window.count<1 || window.count>=entry.stacks)
+                throw new IllegalArgumentException("Stapelverlauf");
+            var counts=state.stacks.computeIfAbsent(window.id,key->new java.util.TreeMap<>());
+            if (!counts.isEmpty() && (counts.lastKey()>=window.through || counts.lastEntry().getValue()>=window.count))
+                throw new IllegalArgumentException("Stapelreihenfolge");
+            counts.put(window.through,window.count);
+        }
         state.pending.addAll(state.advance(now,0,false,false));
         return state;
     }
@@ -227,6 +251,8 @@ final class Effects {
     private final Map<UUID,Entry> entries=new LinkedHashMap<>();
     /** Disjoint intervals (start, end] still relevant to undelivered pulses, by weaker source. */
     private final Map<UUID,java.util.TreeMap<Long,Long>> suppressed=new HashMap<>();
+    /** Inclusive cutoffs, bounded by the stack cap, retained only while pulses are overdue. */
+    private final Map<UUID,java.util.TreeMap<Long,Integer>> stacks=new HashMap<>();
     /** Active protections per category. */
     private final Map<String,Immunity> protections=new HashMap<>();
     /** Pending notifications, drained once per simulation step. */
@@ -317,6 +343,8 @@ final class Effects {
                 end=entry.end+Math.min(rule.duration,cap-entry.end);
             }
             int count=rule.repeat==Repeat.STACK ? Math.min(rule.cap,entry.stacks+1) : entry.stacks;
+            if (count>entry.stacks && entry.next>0 && entry.next<=now)
+                stacks.computeIfAbsent(entry.id,k->new java.util.TreeMap<>()).putIfAbsent(now,entry.stacks);
             entries.put(entry.id,new Entry(entry.id,rule,entry.caster,entry.source,entry.started,end,entry.next,count,entry.paused));
             return entry.id;
         }
@@ -435,7 +463,10 @@ final class Effects {
                     cursor+=((skip-cursor)/rule.interval)*rule.interval;
                 } else {
                     if (budget==0) continue;
-                    pending.add(new Pulse(target,entry.id,entry.source,rule.key,entry.magnitude(),cursor));
+                    var counts=stacks.get(entry.id);
+                    var past=counts==null?null:counts.ceilingEntry(cursor);
+                    int amount=past==null?entry.magnitude():Math.multiplyExact(rule.strength,past.getValue());
+                    pending.add(new Pulse(target,entry.id,entry.source,rule.key,amount,cursor));
                     budget--;
                 }
                 // Zero denotes an unrepresentable next instant. Keep the application until its own end.
@@ -443,6 +474,11 @@ final class Effects {
                 var changed=new Entry(entry.id,rule,entry.caster,entry.source,entry.started,entry.end,cursor,
                         entry.stacks,entry.paused);
                 entries.put(entry.id,changed);
+                var counts=stacks.get(entry.id);
+                if (counts!=null) {
+                    counts.headMap(cursor).clear();
+                    if (cursor==0 || counts.isEmpty()) stacks.remove(entry.id);
+                }
                 var windows=suppressed.get(entry.id);
                 if (windows!=null) {
                     while (!windows.isEmpty() && windows.firstEntry().getValue()<cursor) windows.pollFirstEntry();
@@ -491,6 +527,7 @@ final class Effects {
         var removed=entries.remove(id);
         if (removed!=null) {
             suppressed.remove(id);
+            stacks.remove(id);
             pending.add(new Ended(target,id,reason));
         }
     }

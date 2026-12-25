@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Stance changes, shield windows and anger budget of one fighter. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Warrior {
     /** Training and its owner. */
     final Training school;
@@ -44,9 +45,6 @@ final class Warrior {
     int pulses;
     /** Next healing tick. */
     long pulse;
-
-    /** @param school current character */
-    Warrior(Training school) { this.school=school; }
 
     /** Discard transient effects on death or path replacement. */
     void clear() {

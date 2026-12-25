@@ -10,15 +10,13 @@ import org.jadv.protocol.Hero;
 import org.jadv.protocol.Race;
 
 /** Account-scoped character store. The authenticated session supplies the owner. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Heroes {
     /** Published roster capacity. */
     final int limit=Math.clamp(Integer.parseInt(System.getenv().getOrDefault("JADV_HERO_LIMIT","5")),1,25);
 
     /** One world per configured database. */
     private final Database database;
-
-    /** @param database account and world storage */
-    Heroes(Database database) { this.database = database; }
 
     /** @return public descriptions grouped by account for the authorised operator */
     java.util.Map<UUID,List<String>> overview() {

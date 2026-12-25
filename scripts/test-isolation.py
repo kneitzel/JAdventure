@@ -37,6 +37,18 @@ class Isolation(unittest.TestCase):
         with self.assertRaises(OSError):
             stop_all(terminal=-1)
 
+    def test_nested_shutdown_preserves_profile(self):
+        stuck = Mock()
+        stuck.poll.return_value = None
+        stuck.terminate.side_effect = OSError('still running')
+        with self.assertRaises(ShutdownError), disposable_profile() as profile:
+            try:
+                stop_all(stuck)
+            finally:
+                stop_all(terminal=-1)
+        self.assertTrue(profile.is_dir())
+        profile.rmdir()
+
     def test_cluster(self):
         with unittest.mock.patch('subprocess.check_output', side_effect=['42|t', '43|t', '42|f']):
             require_fresh_cluster(5432, '42', 'synthetic')

@@ -96,10 +96,10 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Ability grant · Fähigkeitsquelle | One specific way of using an ability at a given rank with its own costs and a declared cooldown scope. |
 | Weapon interval · Waffenintervall | Minimum separation between starts, retained across interruptions and weapon changes. |
 | Target focus · Fokusziel | Separately pinned observation that expires when its personal visibility ends. |
-| Local journey · Lokale Reise | An explicit character transition with one confirmed arrival and its original receipt on the same server. |
+| Local journey · Lokale Reise | An explicit character transition with one confirmed arrival and its original receipt on the same server. An unconfirmed journey reserves both sides while the server checks the original receipt. |
 | Live chat · Livechat | Private delivery to connected recipients. Optional operator records are isolated from the player channel. |
 | Group signal · Gruppensignal | Time-limited group pin or priority symbol. Neither confers sight. |
-| Adventure group · Abenteuergruppe | Temporary server association with one leader and a stable numbered seat for each member. |
+| Adventure group · Abenteuergruppe | Temporary server association with one leader and a stable numbered seat for each member. Group status is a public summary for members. It grants no terrain or coordinates. |
 | Personal shortcut · Persönlicher Schnellzugriff | A local character reference to an exact equipment piece or an eligible piece of a type. Missing exact references stay unresolved. |
 | Voluntary drop · Freiwillige Ablage | Individual property placed on the ground with a temporary pickup priority and a deadline independent of spawns. |
 | Item quality · Gegenstandsstufe | Generated base grade. Independent enhancements belong to the same piece and never change that grade. |

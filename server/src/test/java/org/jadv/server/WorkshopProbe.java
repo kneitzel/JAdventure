@@ -86,7 +86,9 @@ final class WorkshopProbe {
      * @param last exact receipt
      * @throws SQLException on storage failure */
     static void read(Database db,UUID hero,Struct last) throws SQLException {
-        var w=new Accounts(db).workshop;
+        var accounts=new Accounts(db);
+        var w=accounts.workshop;
+        var reserved=accounts.possessions.events.reserved;
         w.respond(hero,last,18000);
         var stock=new Possessions(db).load();
         var pieces=stock.pieces().values().stream().filter(p->hero.toString().equals(p.owner())).toList();
@@ -116,6 +118,12 @@ final class WorkshopProbe {
         w.respond(hero,last,23000);
         assertEquals(3,w.active.get(hero).unit());
         var held=w.active.get(hero);
+        for (var stale:java.util.List.of(request(UUID.randomUUID(),3,"white","","cancel",""),
+                request(held.key(),2,"white","","cancel",""))) {
+            w.respond(hero,stale,23000);
+            assertSame(held,w.active.get(hero));
+            assertTrue(reserved.containsAll(held.ids()));
+        }
         w.active.put(hero,new Workshop.Work(held.key(),held.unit(),held.recipe(),held.item(),
                 held.revision()-1,held.ids(),held.due()));
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,
@@ -124,7 +132,18 @@ final class WorkshopProbe {
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,aborted,24000));
         assertFalse(w.active.containsKey(hero));
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,aborted,24000));
+        var cancelled=UUID.randomUUID();
+        start(w,hero,cancelled,1,"green","",24500);
+        var materials=w.active.get(hero).ids();
+        assertFalse(materials.isEmpty());
+        assertTrue(reserved.containsAll(materials));
+        var cancel=request(cancelled,1,"green","","cancel","");
+        w.respond(hero,cancel,24750);
+        assertFalse(w.active.containsKey(hero));
+        assertTrue(java.util.Collections.disjoint(materials,reserved));
         var green=start(w,hero,UUID.randomUUID(),1,"green","",25000);
+        w.respond(hero,cancel,25100);
+        assertTrue(reserved.containsAll(w.active.get(hero).ids()));
         assertThrows(IllegalArgumentException.class,()->w.respond(hero,green,26999));
         assertTrue(w.active.containsKey(hero));
         w.respond(hero,green,27000);

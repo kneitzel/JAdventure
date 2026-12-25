@@ -88,7 +88,7 @@ final class WorkshopTools {
             if (active==null) return;
             timer.pause();
             if (text(active,"mode").equals("start")) checks.job=BookingChecks.completion(active);
-            send(data("action",text(active,"action"),"mode","cancel","key",text(active,"key")));
+            send(BookingChecks.jobRequest(active,"cancel"));
         });
         retry.setDisable(checks.job==null);
         retry.setOnAction(e->send(checks.job));

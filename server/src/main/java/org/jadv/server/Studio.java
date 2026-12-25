@@ -9,6 +9,7 @@ import java.util.UUID;
 import static org.jadv.protocol.Wizard.*;
 
 /** One privileged editor session. Only approved data contracts may reach the draft. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Studio {
     /** Server-deployed behaviour contract. */
     static final String SMITH=Smith.class.getName();
@@ -55,9 +56,6 @@ final class Studio {
     int version;
     /** Isolated mutable working set. */
     Map<String,Entry> entries=new TreeMap<>();
-
-    /** @param owner server-derived editor */
-    Studio(UUID owner) { this.owner=owner; }
 
     /** @param entry member of proposed release
      * @param all proposed package

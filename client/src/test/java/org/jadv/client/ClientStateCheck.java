@@ -68,13 +68,19 @@ final class ClientStateCheck {
      * @param group local member controls
      * @param scene temporary scene */
     private static void group(GroupTools group,Scene scene) {
-        var member=data("seat",1,"name","Arno","role","lead","race","Mensch","state","active");
+        var member=data("seat",1,"name","Arno","role","lead","race","Mensch","state","active",
+                "area","Grenzland","combat","Im Kampf","effects","Heilung",
+                "vitals",List.of(data("name","Leben","current",41500,"max",50000),
+                        data("name","Ausdauer","current",1,"max",10000)));
         var packet=response(data("logging","","messages",List.of(),"following","Arno","pins",List.of(),
                 "symbol","","members",List.of(member),"offers",List.of()));
         group.connect(request->{});
         group.answer(packet);
         var following=(Label)scene.lookup("#following");
         if (scene.lookup("#group-seat1")==null || following.getText().isEmpty()) throw new AssertionError("no seat");
+        var seat=(Button)scene.lookup("#group-seat1");
+        if (!seat.getText().contains("Ausdauer <1 / 10") || !seat.getText().contains("Leben 41 / 50") || !seat.getText().contains("Im Kampf · Grenzland")
+                || !seat.getText().contains("Heilung")) throw new AssertionError("missing public values");
         group.answer(null);
         if (scene.lookup("#group-seat1")!=null || !following.getText().isEmpty()) throw new AssertionError("stale seat");
         group.answer(packet);

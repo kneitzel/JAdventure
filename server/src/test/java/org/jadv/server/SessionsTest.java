@@ -291,6 +291,11 @@ final class SessionsTest {
         assertEquals(Frontier.ID,s.roster(token,"journey",command).level());
         s.tick();
         var read=org.jadv.protocol.Wizard.data("action","read");
+        var distant=org.jadv.protocol.Wizard.rows(s.social(other,read),"members").stream()
+                .filter(row->org.jadv.protocol.Wizard.text(row,"name").equals("Karla")).findFirst().orElseThrow();
+        assertEquals("Grenzland",org.jadv.protocol.Wizard.text(distant,"area"));
+        assertFalse(distant.containsFields("x"));
+        assertEquals(3,org.jadv.protocol.Wizard.rows(distant,"vitals").size());
         for (String channel:java.util.List.of("SAY","GROUP")) {
             s.social(token,org.jadv.protocol.Wizard.data("action","chat","channel",channel,"name","","body","Hallo"));
             var messages=org.jadv.protocol.Wizard.rows(s.social(other,read),"messages");
@@ -493,6 +498,99 @@ final class SessionsTest {
         assertTrue(first.commit(first.reconcile(stale),null,null));
     }
 
+    /** Require a new approval after a story update.
+     * @throws Exception if a changed definition can be accepted with a stale approval */
+    @Test @Tag("JADV-119") void changedOffer() throws Exception {
+        setup();
+        var a=new Accounts(db);
+        var owner=a.create("visitor","visitor-test-password",false,false,false);
+        var hero=a.heroes.create(owner.id(),"Miriam","human","mage").id();
+        var npc=java.util.UUID.randomUUID();
+        var approval=TalkProbe.preview(a.talks,hero,npc,"accept");
+        var old=Conversations.farm();
+        var next=new Quests.Definition(old.id(),old.edition()+1,old.title(),old.first(),old.stages(),82,false);
+        db.transaction(c->{ Quests.publish(c,next); return null; });
+        assertThrows(IllegalArgumentException.class,()->a.talks.respond(hero,npc,approval,130));
+        assertNull(db.transaction(c->Quests.open(c,hero,old.id())));
+        var fresh=TalkProbe.preview(a.talks,hero,npc,"accept");
+        var accepted=a.talks.respond(hero,npc,fresh,135);
+        assertEquals(accepted,a.talks.respond(hero,null,fresh,140));
+        assertEquals(next,db.transaction(c->Quests.open(c,hero,old.id())).definition());
+    }
+
+    /** Reconcile travel before resuming the session or saving another position.
+     * @throws Exception if an unconfirmed transition loses its durable destination */
+    @Test @Tag("JADV-87") void lostJourney() throws Exception {
+        var s=setup();
+        try {
+            var token=s.login("player","user-test-password",false).token();
+            var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
+            s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+            var trip=org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),"drachenwiese",hero.id());
+            var guestToken=s.login("root","root-test-password",false).token();
+            var guest=s.roster(guestToken,"create",org.jadv.protocol.Roster.command("Lisa","human",null).choose("mage")).heroes().getFirst();
+            s.roster(guestToken,"enter",org.jadv.protocol.Roster.command("","",guest.id()).choose("mage"));
+            var origin=s.worlds.party(guest.id());
+
+            origin.command(guest.id(),new org.jadv.protocol.Command("move","approach","",16,15));
+            var state=new AccountSocket.State();
+            state.ready=true;
+            state.token=token;
+            var frame=org.jadv.protocol.AccountPacket.command(1,"frame","","","","");
+            state.apply(frame,s);
+            var request=org.jadv.protocol.AccountPacket.command(2,"journey","","","","").withRoster(trip);
+            var other=new AccountSocket.State();
+            other.ready=true;
+            other.token=guestToken;
+            var takeover=s.login("player","user-test-password",false).token();
+            new LostReply(db,"journey",2);
+            assertEquals("resync",org.jadv.protocol.AccountPacket.decode(state.apply(request,s)).operation());
+            assertEquals("resync",org.jadv.protocol.AccountPacket.decode(state.apply(frame,s)).operation());
+            assertEquals("waiting",org.jadv.protocol.AccountPacket.decode(other.apply(frame,s)).operation());
+            var replacing=new AccountSocket.State();
+            replacing.token=takeover;
+            replacing.ready=replacing.offer=true;
+            var take=org.jadv.protocol.AccountPacket.command(4,"take","","","","");
+            assertEquals("waiting",org.jadv.protocol.AccountPacket.decode(replacing.apply(take,s)).operation());
+            assertTrue(replacing.offer);
+            assertEquals(takeover,replacing.token);
+            s.lost(guestToken);
+            s.lost(token);
+            var candidate=new AccountSocket.State();
+            candidate.ready=true;
+            var resume=org.jadv.protocol.AccountPacket.command(3,"resume","","","",token);
+            assertEquals("resync",org.jadv.protocol.AccountPacket.decode(candidate.apply(resume,s)).operation());
+            assertTrue(candidate.token.isEmpty());
+            assertThrows(IllegalStateException.class,s::save);
+            assertThrows(Journeys.Unconfirmed.class,()->s.logout(guestToken));
+            s.update();
+            time=999;
+            s.tick();
+            time=1000;
+            s.tick();
+            assertThrows(IllegalStateException.class,s::save);
+            time=2000;
+            s.tick();
+            s.save();
+            assertFalse(origin.present(guest.id()));
+            var resumed=org.jadv.protocol.AccountPacket.decode(candidate.apply(resume,s));
+            assertEquals("account",resumed.operation());
+            token=resumed.token();
+            assertEquals(Frontier.ID,resumed.roster().level());
+            assertEquals(Frontier.ID,s.active(token).level());
+            assertEquals(Frontier.ID,new Positions(db).load(hero.id()).level());
+            assertEquals(Frontier.ID,s.roster(token,"journey",trip).level());
+            assertFalse(s.worlds.load("drachenwiese").party().present(hero.id()));
+            var back=org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),Frontier.ID,hero.id());
+            assertEquals("drachenwiese",s.roster(token,"journey",back).level());
+            assertEquals("drachenwiese",s.roster(token,"journey",trip).level());
+            assertEquals("account",org.jadv.protocol.AccountPacket.decode(replacing.apply(take,s)).operation());
+            assertFalse(replacing.offer);
+            s.logout(replacing.token);
+            assertEquals("drachenwiese",new Positions(db).load(hero.id()).level());
+        } finally { db.release(); }
+    }
+
     /** @throws Exception if a notification failure loses or duplicates a committed victory */
     @Test @Tag("JADV-102") void deliverAgain() throws Exception {
         var s=setup();
@@ -514,6 +612,24 @@ final class SessionsTest {
             assertEquals(hero.id(),id);
             if (notices.incrementAndGet()==1) throw new IllegalStateException("test notification");
         };
+        try {
+            new LostReply(db,"victory",0);
+            assertThrows(IllegalStateException.class,s.worlds::finish);
+            assertEquals(victory,world.victory());
+            assertEquals(0,notices.get());
+            retryDelivery(s,hero,world,victory,notices);
+        } finally { db.release(); }
+    }
+
+    /** Retry notifications without paying twice.
+     * @param s service
+     * @param hero owner
+     * @param world pending queue
+     * @param victory sealed event
+     * @param notices attempted deliveries
+     * @throws Exception on database failure */
+    private void retryDelivery(Sessions s,org.jadv.protocol.Hero hero,de.jadventure.world.Party world,
+                               de.jadventure.world.Participation.Victory victory,AtomicInteger notices) throws Exception {
         var failure=assertThrows(IllegalStateException.class,()->s.worlds.tick(true));
         assertEquals("test notification",failure.getMessage());
         assertEquals(victory,world.victory());

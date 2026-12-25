@@ -10,6 +10,8 @@ import subprocess
 
 def stop_all(*children, terminal=None, grace=10, forced=5):
     """Stop each child even if a sibling cannot be reaped. Always release the terminal."""
+    # An outer finally may close the terminal after a separate child cleanup failed.
+    previous = sys.exception()
     errors = []
     try:
         for child in children:
@@ -31,6 +33,8 @@ def stop_all(*children, terminal=None, grace=10, forced=5):
                 os.close(terminal)
             except OSError as failure:
                 if not errors:
+                    if isinstance(previous, ShutdownError):
+                        raise ShutdownError('Incomplete nested shutdown', [previous, failure]) from previous
                     raise
                 errors.append(failure)
     if errors:
