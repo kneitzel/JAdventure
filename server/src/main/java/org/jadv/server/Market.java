@@ -439,10 +439,14 @@ final class Market {
     private static Struct absent() { return data("state","absent","message","Keine Buchung. Angebote erneut laden."); }
 
     /**
-     * @param response returned only after all required commits
-     * @param payment detached personal booking or null
-     * @param waiting older committed refill to deliver outside this transaction
-     * @param preview immutable proposal to publish after commit
+     * Describes the next step after inspecting a trade under the stock lock.
+     * If an older refill is pending, {@code prepare} delivers it outside the transaction
+     * and retries the inspection. Otherwise a menu or receipt needs only a response.
+     * A quote carries a preview and a confirmed purchase carries a payment, never both.
+     * @param response reply to release after all required commits, null while waiting for a refill
+     * @param payment detached personal booking for a confirmed purchase, otherwise null
+     * @param waiting earlier committed refill requiring a retry, otherwise null
+     * @param preview immutable proposal to publish after commit, otherwise null
      * @param version global guard observed under lock
      */
     private record Decision(Struct response,Purchase payment,Followups.Message waiting,Preview preview,long version) {}
