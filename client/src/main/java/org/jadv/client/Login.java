@@ -65,6 +65,8 @@ public final class Login extends Application {
     private final PauseTransition deadline = new PauseTransition(Duration.seconds(RECOVERY_SECONDS));
     /** Monotonic end of the current recovery, even when FX is busy. */
     private long resumeUntil;
+    /** The only supported operator price in this release, in copper. */
+    private static final long FARE=1;
     /** Pending connection, cancelled before showing sign-in again. */
     private Recovery recovery;
     /** Invalidates old callbacks when the account changes. */
@@ -102,6 +104,9 @@ public final class Login extends Application {
         }
     }
 
+    /** The isolated reference run selects polling before opening any socket. */
+    private boolean streaming=true;
+
     /** Reused main stage. */
     private Stage window;
     /** Login and selection container. */
@@ -128,10 +133,14 @@ public final class Login extends Application {
     /** Query this receipt once after automatic resume. */
     private String receiptQuery;
 
+    /** Dispatcher for the current visit only. */
+    private Visit visit;
+
     /** Created by the JavaFX launcher. */
     public Login() {}
 
     @Override public void start(Stage stage) {
+        streaming=!getParameters().getRaw().contains("--pull");
         try {
             if (Files.exists(history)) servers.getItems().addAll(recent(Files.readAllLines(history)));
         } catch (IOException ignored) { /* Optional local history. */ }
@@ -449,7 +458,7 @@ public final class Login extends Application {
                 Platform.runLater(()->{
                     if (generation!=expected) return;
                     toolRequests--;
-                    answer.accept(reply);
+                    answer.accept(active.authorised(reply));
                 });
             });
             return true;
@@ -458,7 +467,7 @@ public final class Login extends Application {
 
     /** @return true while a tool still holds an unsent action or work in progress */
     private boolean toolsBusy() {
-        return game.group.queued() || game.loot.queued() || game.fight.queued() || game.workshop.busy();
+        return visit!=null && visit.disabling || game.group.queued() || game.loot.queued() || game.fight.queued() || game.workshop.busy();
     }
 
     /** Install a fresh game view and bind its tools to this generation.
@@ -483,7 +492,10 @@ public final class Login extends Application {
             if (cmd.op().equals("move") && !pending.isEmpty() && pending.getLast().op().equals("move")) {
                 pending.removeLast();
             }
-            if (pending.size()<32) pending.addLast(cmd);
+            if (pending.size()<32) {
+                pending.addLast(cmd);
+                if (visit!=null) visit.drive();
+            }
             else game.toast("Warteschlange voll. Eingabe verworfen, bitte erneut versuchen.");
         },() -> {
             if (expected!=generation) return;
@@ -495,18 +507,20 @@ public final class Login extends Application {
                 trip=Roster.EMPTY;
                 game.travelling(true);
                 pending.clear();
+                visit.drive();
             }
         },hero.id(),checks.computeIfAbsent(hero.id(),ignored->new BookingChecks()));
         game.toast("Ziel anklicken · Dorfschmied ansprechen · Inventar und Klasse im Ansichtsmenü");
         game.journey=()->{
             if (expected!=generation) return;
-            if (trip==null && wizard==null) {
+            if (trip==null && wizard==null && !visit.retryDisable) {
                 if (toolsBusy()) {
                     game.toast("Ausstehende Aktionen abwarten, dann erneut reisen.");
                     return;
                 }
                 trip=Roster.command(java.util.UUID.randomUUID().toString(),level,hero.id());
                 game.travelling(true);
+                visit.drive();
             } else game.toast("Reise läuft oder Magiermodus aktiv.");
         };
         game.group.connect(channel(expected,AccountConnection::social,game.group::answer));
@@ -523,113 +537,333 @@ public final class Login extends Application {
         game.possessions.connect(hero.id(),channel(expected,AccountConnection::belongings,game.possessions::answer)::dispatch);
         game.dialogue=channel(expected,AccountConnection::dialogue,game::answer);
         game.wizard().setOnAction(event -> {
-            if (expected!=generation || trip!=null) return;
+            if (expected!=generation || trip!=null || game.wizard().isDisable()) return;
             if (wizard!=null) wizard.close();
+            else if (visit.retryDisable) visit.disableEditor();
             else if (game.wizard().isVisible()) {
                 game.wizard().setText("Magiermodus beenden");
-                wizard=new WizardWindow(window,connection,wizardQueue,()->{
-                    wizard=null;
-                    if (game!=null) game.wizard().setText("Magiermodus");
-                });
+                wizard=new WizardWindow(window,connection,wizardQueue,visit::disableEditor);
             }
         });
-        poll(expected,new Materials());
+        visit=new Visit(expected,connection);
+        visit.invalidated=connection.invalidations();
+        visit.editor=connection.editorLosses();
+        connection.observe(visit::notice);
+        visit.drive();
     }
 
-    /** Poll only for the owning view generation. A due receipt precedes queued commands and travel.
-     * On waiting, poll again without replaying the rejected command. On resync, recover the session.
-     * @param expected current game generation, invalidated on exit or transport loss
-     * @param materials only the current ordinary view's surfaces
-     */
-    private void poll(long expected,Materials materials) {
-        if (expected!=generation) return;
-        var active=connection;
-        var head=pending.peekFirst();
-        boolean item=head!=null && java.util.Set.of("take","equip","unequip").contains(head.op());
-        if (outstandingItem!=null && System.nanoTime()-receiptDue>=0) receiptQuery=outstandingItem;
-        String query=receiptQuery;
-        var intent=query==null && (!item || outstandingItem==null)?pending.pollFirst():null;
-        if (intent!=null && item) {
-            outstandingItem=intent.requestId();
-            receiptDue=System.nanoTime()+5_000_000_000L;
-        }
-        var travel=intent==null && query==null && outstandingItem==null && toolRequests==0 ? trip:null;
-        var camera=game.camera();
-        Thread.startVirtualThread(() -> {
-            try {
-                active.look(camera);
-                var response = travel!=null ? active.send(travel==Roster.EMPTY?"leave":"journey",travel)
-                        : query != null ? active.receipt(query)
-                        : intent == null ? active.send("frame") : active.play(intent);
-                var additions=materials.fetch(active,response.play()==null?null:response.play().patch());
-                Platform.runLater(() -> {
-                    if (expected!=generation) return;
-                    if (response.operation().equals("resync")) {
-                        recover("Reiseziel prüfen. ");
-                        return;
-                    }
-                    if (travel!=null) {
-                        trip=null;
-                        game.travelling(false);
-                        if (response.operation().equals("roster")) {
-                            if (travel==Roster.EMPTY) {
-                                closeGame();
-                                figures(response.roster());
-                                watch();
-                                return;
-                            }
-                            var lines=game.group.chat.displayed();
-                            closeGame();
-                            enter(response.roster());
-                            if (travel.selected().equals(response.roster().selected())) lines.forEach(game.group.chat::append);
-                            return;
-                        }
-                        game.toast(response.message());
-                        poll(expected,materials);
-                        return;
-                    }
-                    if (response.operation().equals("waiting")) {
-                        if (intent!=null) game.toast("Reiseabgleich läuft. Eingabe bitte wiederholen.");
-                        if (outstandingItem!=null) receiptQuery=outstandingItem;
-                        pulse.setDuration(Duration.seconds(1));
-                        pulse.setOnFinished(event -> poll(expected,materials));
-                        pulse.playFromStart();
-                        return;
-                    }
-                    if (response.play()==null) {
-                        entry(response.message().isEmpty() ? "Sitzung beendet." : response.message());
-                        return;
-                    }
-                    game.wizard().setVisible(response.wizard());
-                    if (!response.wizard() && wizard!=null) wizard.close();
-                    additions.forEach(game::material);
-                    if (response.play().base()==0 || response.play().patch()!=null)
-                        game.terrain(response.play().patch());
-                    game.update(intent,response.play().frame());
-                    if (query != null || response.play().result()!=null) {
-                        var result = response.play().result();
-                        game.toast(result == null ? "Kein Beleg. Inventar prüfen."
-                                : "Bestätigt · " + result.message() + " · Stand " + result.revision());
-                        receiptQuery = outstandingItem = null;
-                    } else if (outstandingItem != null && outstandingItem.equals(response.play().frame().replyId())) {
-                        outstandingItem = null;
-                    } else if (outstandingItem!=null && intent!=null && !item
-                            && java.util.Set.of("move","stop","attack","once").contains(intent.op())) {
-                        receiptQuery=outstandingItem;
-                    }
-                    pulse.setDuration(Duration.millis(50));
-                    pulse.setOnFinished(event -> poll(expected,materials));
-                    pulse.playFromStart();
-                });
-            } catch (IOException | RuntimeException failure) {
-                Platform.runLater(() -> { if (expected==generation) recover(""); });
+    /** Identify the matching closure confirmation and preserve an explicit refusal.
+     * @param reply correlated server response
+     * @return empty on confirmed closure, otherwise the reason to show */
+    static String disableFailure(AccountPacket reply) {
+        if ("wizard".equals(reply.operation()) && reply.special()!=null
+                && "disable".equals(org.jadv.protocol.Wizard.text(reply.special(),"action"))) return "";
+        return reply.message().isBlank()?"Magiermodus nicht bestätigt.":reply.message();
+    }
+
+    /** One JavaFX visit. The receiver applies the ordered stream before signalling the display. */
+    @lombok.RequiredArgsConstructor
+    private final class Visit {
+        /** Generation captured at entry. */
+        private final long expected;
+        /** Immutable transport owner. */
+        private final AccountConnection active;
+        /** At most one outstanding display callback, even when FX is stalled. */
+        private final java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
+        /** Authorised surface versions, independent of the editor. */
+        private final Materials materials=new Materials();
+        /** Most recent requested camera. */
+        private org.jadv.protocol.Point camera;
+        /** Visible terrain, retained only for this visit. */
+        private org.jadv.protocol.Patch patch;
+        /** Latest terrain waiting for a background material lookup. */
+        private org.jadv.protocol.Patch needed;
+        /** Subscription, one ordered input and one independent resource fetch. */
+        private boolean started,busy,fetching;
+        /** Applies to one exact request and is cleared before transport admission. */
+        private Roster confirmed;
+        /** Last displayed sequence on this visit. */
+        private long shown;
+
+        /** Last transport invalidation already applied to every detached tool. */
+        private long invalidated;
+        /** Last explicit loss of editor access handled on this screen. */
+        private long editor;
+        /** Only one retry for a failed material batch until another view arrives. */
+        private boolean retried;
+
+        /** Suppress a second click until the serial editor queue finishes the closure. */
+        private boolean disabling;
+        /** A rejected closure requires a deliberate retry before opening or travelling. */
+        private boolean retryDisable;
+
+        /** Clear the local owner immediately and check the server result on the same visit. */
+        private void disableEditor() {
+            wizard=null;
+            if (expected!=generation || disabling) return;
+            var latest=active.latest();
+            // The server already closed inspection on revocation. A second disable could delay leaving.
+            if (editor!=active.editorLosses() || latest!=null && !latest.wizard()) {
+                retryDisable=false;
+                game.wizard().setText("Magiermodus");
+                return;
             }
-        });
+            disabling=true;
+            var menu=game.wizard();
+            menu.setDisable(true);
+            wizardQueue.execute(()->{
+                String failure;
+                try { failure=disableFailure(active.wizard(org.jadv.protocol.Wizard.data("action","disable"))); }
+                catch (java.io.IOException | RuntimeException unavailable) { failure="Keine Bestätigung erhalten."; }
+                var reason=failure;
+                Platform.runLater(()->{
+                    if (expected!=generation) return;
+                    disabling=false;
+                    var view=active.latest();
+                    retryDisable=!reason.isEmpty() && (view==null || view.wizard());
+                    menu.setDisable(trip!=null);
+                    menu.setText(retryDisable?"Magiermodus beenden":"Magiermodus");
+                    if (!reason.isEmpty()) game.toast(reason);
+                });
+            });
+        }
+
+        /** Hide an old permission before showing any successor, even in one FX pulse. */
+        private void refresh() {
+            if (active.inputClosed()) { lost(); return; }
+            if (editor!=active.editorLosses()) {
+                if (wizard!=null) wizard.close();
+                editor=active.editorLosses();
+            }
+            var latest=active.latest();
+            var losses=active.invalidations();
+            if (losses!=invalidated) {
+                invalidated=losses;
+                display(null);
+                latest=active.latest();
+            }
+            if (latest!=null) display(latest);
+        }
+
+        /** Only unexpected transport loss permits reconnection. */
+        private void lost() {
+            if (active.revoked()) entry("Sitzung beendet.");
+            else recover("");
+        }
+
+        /** Called by the WebSocket reader. Never touch JavaFX or wait for rendering here. */
+        void notice() {
+            if (!queued.compareAndSet(false,true)) return;
+            Platform.runLater(()->{
+                queued.set(false);
+                if (expected!=generation) return;
+                refresh();
+            });
+        }
+
+        /** Display only the latest authorised reconstruction.
+         * @param response permitted personal view or null on withdrawal */
+        private void display(AccountPacket response) {
+            if (response==null) {
+                game.conceal();
+                patch=needed=null;
+                return;
+            }
+            game.wizard().setVisible(response.wizard());
+            if (!response.wizard()) {
+                retryDisable=false;
+                game.wizard().setText("Magiermodus");
+                if (wizard!=null) wizard.close();
+            }
+            var view=response.play();
+            if (view.sequence()<=shown) return;
+            long reset=active.mapReset();
+            if (shown!=0 && reset>shown && reset<=view.sequence()) {
+                game.terrain(null);
+                patch=needed=null;
+            }
+            shown=view.sequence();
+            if ((streaming || view.base()==0 || view.patch()!=null) && !java.util.Objects.equals(patch,view.patch())) {
+                patch=view.patch();
+                game.terrain(patch);
+                needed=patch;
+                retried=false;
+                fetch();
+            }
+            game.confirmed(view);
+            if (outstandingItem!=null && outstandingItem.equals(view.frame().replyId())) {
+                receiptQuery=outstandingItem;
+                if (!busy) drive();
+            }
+        }
+
+        /** Resolve authorised materials independently of input, coalescing unstarted windows. */
+        private void fetch() {
+            if (fetching || needed==null) return;
+            var terrain=needed;
+            long losses=active.invalidations();
+            needed=null;
+            fetching=true;
+            Thread.startVirtualThread(()->{
+                try {
+                    var additions=materials.fetch(active,terrain);
+                    Platform.runLater(()->{
+                        if (expected!=generation) return;
+                        fetching=false;
+                        if (losses==active.invalidations() && terrain.equals(patch) && (!streaming || active.latest()!=null)) {
+                            additions.forEach(game::material);
+                            materials.applied(additions.keySet());
+                        }
+                        fetch();
+                    });
+                } catch (IOException | RuntimeException failure) {
+                    Platform.runLater(()->{
+                        if (expected!=generation) return;
+                        fetching=false;
+                        if (active.inputClosed()) { lost(); return; }
+                        if (!retried && losses==active.invalidations() && terrain.equals(patch)) {
+                            retried=true;
+                            needed=patch;
+                        }
+                        fetch();
+                    });
+                }
+            });
+        }
+
+        /** Local checks for camera movement, outstanding receipts and delayed travel. No idle image request.
+         * @param millis time until the next check */
+        private void later(int millis) {
+            pulse.setDuration(Duration.millis(millis));
+            pulse.setOnFinished(event->drive());
+            pulse.playFromStart();
+        }
+
+        /** Submit the next pending action as soon as its predecessor is settled. */
+        void drive() {
+            if (busy || expected!=generation) return;
+            pulse.stop();
+            var head=pending.peekFirst();
+            boolean item=head!=null && java.util.Set.of("take","equip","unequip").contains(head.op());
+            if (outstandingItem!=null && System.nanoTime()-receiptDue>=0) receiptQuery=outstandingItem;
+            String query=receiptQuery;
+            var intent=query==null && (!item || outstandingItem==null)?pending.pollFirst():null;
+            if (intent!=null && item) {
+                outstandingItem=intent.requestId();
+                receiptDue=System.nanoTime()+5_000_000_000L;
+            }
+            var travel=intent==null && query==null && outstandingItem==null && toolRequests==0?trip:null;
+            var centre=game.camera();
+            if (streaming && started && !active.needsMemory() && travel==null && query==null && intent==null && java.util.Objects.equals(camera,centre)) {
+                later(50);
+                return;
+            }
+            boolean paid=travel!=null && travel==confirmed;
+            if (travel!=null) confirmed=null;
+            busy=started=true;
+            camera=centre;
+            Thread.startVirtualThread(()->{
+                try {
+                    active.look(centre);
+                    var reply=paid?active.depart(travel,FARE):travel!=null?active.send(travel==Roster.EMPTY?"leave":"journey",travel)
+                            :query!=null?active.receipt(query):intent==null?active.send("frame"):active.play(intent);
+                    Platform.runLater(()->complete(reply,travel,intent,query));
+                } catch (IOException | RuntimeException failure) {
+                    Platform.runLater(()->{ if (expected==generation) lost(); });
+                }
+            });
+        }
+
+        /** Apply the result only while its owning screen is active.
+         * @param response correlated result
+         * @param travel transition or null
+         * @param intent input or null
+         * @param query requested receipt or null */
+        private void complete(AccountPacket response,Roster travel,Command intent,String query) {
+            if (expected!=generation) return;
+            if ("resync".equals(response.operation())) { recover("Reiseziel prüfen. "); return; }
+            if ("expired".equals(response.operation())) { entry("Sitzung beendet."); return; }
+            if ("destination".equals(response.operation())) { transfer(response); return; }
+            if (travel!=null) {
+                if ("fare".equals(response.operation()) && travel!=Roster.EMPTY && Long.toString(FARE).equals(response.message())) {
+                    var dialog=new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
+                            "Für "+FARE+" Kupfer zum anderen Spielserver reisen?");
+                    dialog.initOwner(window);
+                    dialog.setHeaderText("Reise bestätigen");
+                    var answer=dialog.showAndWait();
+                    if (expected!=generation) return;
+                    busy=false;
+                    trip=confirmed=answer.orElse(null)==javafx.scene.control.ButtonType.OK?travel:null;
+                    if (trip==null) game.travelling(false);
+                    drive();
+                    return;
+                }
+                busy=false;
+                trip=null;
+                game.travelling(false);
+                if ("roster".equals(response.operation())) {
+                    var lines=game.group.chat.displayed();
+                    closeGame();
+                    if (travel==Roster.EMPTY) {
+                        figures(response.roster());
+                        watch();
+                    } else {
+                        enter(response.roster());
+                        if (travel.selected().equals(response.roster().selected())) lines.forEach(game.group.chat::append);
+                    }
+                    return;
+                }
+                game.toast("fare".equals(response.operation())?"Reisepreis nicht unterstützt.":response.message());
+                drive();
+                return;
+            }
+            if ("outcome".equals(response.operation())) {
+                if (active.latest()!=null && active.invalidations()==invalidated) game.received(intent);
+                if (response.play()!=null && response.play().result()!=null) {
+                    game.toast(response.play().result().message());
+                    receiptQuery=outstandingItem=null;
+                } else if (query!=null) {
+                    game.toast("Kein Beleg. Inventar prüfen.");
+                    receiptQuery=outstandingItem=null;
+                } else if (!response.message().isBlank()) game.toast(response.message());
+                busy=false;
+                drive();
+                return;
+            }
+            if (response.play()==null) {
+                busy=false;
+                game.toast(response.message().isEmpty()?"Auftrag abgewiesen.":response.message());
+                if (outstandingItem!=null) receiptQuery=outstandingItem;
+                started=false;
+                later(1000);
+                return;
+            }
+            if (active.invalidations()!=invalidated) refresh();
+            if (expected!=generation) return;
+            var permitted=streaming?active.latest():active.currentPull(response)?response:null;
+            // A queued push may already have displayed the correlated view.
+            if (permitted!=null) game.received(intent);
+            display(permitted);
+            if (query!=null || response.play().result()!=null) {
+                var result=response.play().result();
+                game.toast(result==null?"Kein Beleg. Inventar prüfen."
+                        :"Bestätigt · "+result.message()+" · Stand "+result.revision());
+                receiptQuery=outstandingItem=null;
+            } else if (outstandingItem!=null && intent!=null
+                    && java.util.Set.of("move","stop","attack","once").contains(intent.op())) {
+                receiptQuery=outstandingItem;
+            }
+            busy=false;
+            if (streaming) drive();
+            else later(50);
+        }
     }
 
     /** Detaches floating windows and drops input before replacing a connection. */
     private void closeGame() {
         if (game==null) return;
+        if (visit!=null) visit.active.observe(()->{});
+        visit=null;
         generation++;
         pulse.stop();
         pulse.setDuration(Duration.seconds(2));
@@ -686,6 +920,27 @@ public final class Login extends Application {
         retry(warning);
     }
 
+    /** Negotiate a replacement connection before transmitting a credential.
+     * @param endpoint previously validated address
+     * @param attempt cancellation scope
+     * @param until original monotonic deadline
+     * @return negotiated, unauthenticated transport
+     * @throws IOException on timeout, cancellation or protocol rejection */
+    private AccountConnection negotiate(URI endpoint,Recovery attempt,long until) throws IOException {
+        attempt.check(until);
+        var candidate=new AccountConnection(endpoint,streaming);
+        attempt.opened(candidate::close);
+        try {
+            attempt.check(until);
+            if (!"ready".equals(candidate.send("hello").operation())) throw new IOException();
+            attempt.check(until);
+            return candidate;
+        } catch (IOException | RuntimeException failure) {
+            candidate.close();
+            throw failure;
+        }
+    }
+
     /** Retry only within the original deadline and install a confirmed session once.
      * @param warning message to retain after reconnecting */
     private void retry(String warning) {
@@ -699,12 +954,7 @@ public final class Login extends Application {
             Thread.startVirtualThread(() -> {
                 AccountConnection candidate = null;
                 try {
-                    attempt.check(until);
-                    candidate = new AccountConnection(endpoint);
-                    attempt.opened(candidate::close);
-                    attempt.check(until);
-                    if (!"ready".equals(candidate.send("hello").operation())) throw new IOException();
-                    attempt.check(until);
+                    candidate=negotiate(endpoint,attempt,until);
                     var reply = candidate.send("resume","","","",previous);
                     if (reply.operation().equals("resync")) throw new IOException("Wiederanschluss ausstehend");
                     AccountConnection resumed = candidate;
@@ -717,6 +967,7 @@ public final class Login extends Application {
                         recovery=null;
                         deadline.stop();
                         connection = resumed;
+                        if ("destination".equals(reply.operation())) { transfer(reply); return; }
                         if ("account".equals(reply.operation()) && !reply.token().isEmpty()) {
                             account(reply,false);
                             form.setDisable(false);
@@ -759,7 +1010,7 @@ public final class Login extends Application {
                     } catch (IllegalArgumentException invalid) {
                         throw new IOException(invalid.getMessage());
                     }
-                    connection = new AccountConnection(address);
+                    connection = new AccountConnection(address,streaming);
                     if (closed) { connection.close(); return; }
                     var hello = connection.send("hello");
                     if (!"ready".equals(hello.operation())) {
@@ -792,6 +1043,7 @@ public final class Login extends Application {
         form.setDisable(false);
         switch (reply.operation()) {
             case "registered" -> { remember(); entry("Konto erstellt. Bitte anmelden."); }
+            case "destination" -> transfer(reply);
             case "offer" -> offer();
             case "waiting" -> status.setText(reply.message());
             case "account" -> { account(reply,op.equals("password")); remember(); }
@@ -802,6 +1054,53 @@ public final class Login extends Application {
             }
             default -> entry("Bitte erneut anmelden.");
         }
+    }
+
+    /** Drop the complete previous visit and send only the one-use permit to the approved address.
+     * @param reply matching departure or recovery reply */
+    private void transfer(AccountPacket reply) {
+        var source=connection;
+        disconnect();
+        receiptQuery=null;
+        outstandingItem=null;
+        URI target;
+        try {
+            target=source.destination(reply.message());
+        } catch (IllegalArgumentException unsafe) { entry("Reiseziel prüfen. Bitte erneut anmelden."); return; }
+        long expected=generation;
+        var attempt=new Recovery();
+        recovery=attempt;
+        heading("Unterwegs","Verbindung zum Ziel wird aufgebaut …");
+        form.getChildren().add(status);
+        form.setDisable(true);
+        long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(RECOVERY_SECONDS);
+        servers.setValue(target.toString());
+        String missing="Ankunft unbestätigt. Bitte am Ziel "+target+" erneut anmelden. Reise nicht erneut buchen.";
+        deadline.setOnFinished(event->entry(missing));
+        deadline.playFromStart();
+        Thread.startVirtualThread(()->{
+            try {
+                var candidate=negotiate(target,attempt,until);
+                var result=candidate.arrive(reply.token(),reply.roster());
+                Platform.runLater(()->{
+                    if (generation!=expected) { candidate.close(); return; }
+                    if (System.nanoTime()-until>=0 || !"account".equals(result.operation()) || result.token().isEmpty()
+                            || !java.util.Objects.equals(reply.roster().selected(),result.roster().selected())) {
+                        entry(missing);
+                        return;
+                    }
+                    recovery=null;
+                    deadline.stop();
+                    connection=candidate;
+                    address=target;
+                    form.setDisable(false);
+                    account(result,false);
+                    remember();
+                });
+            } catch (IOException | RuntimeException unavailable) {
+                Platform.runLater(()->{ if (generation==expected) entry(missing); });
+            }
+        });
     }
 
     /** Maintains a bounded, most recently used list without user or credential data. */

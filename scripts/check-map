@@ -1,0 +1,12 @@
+#!/bin/sh
+# Measure the local map or transport state in a separate test JVM after packaging.
+set -eu
+cd "$(dirname "$0")/.."
+. .mvn/temurin.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+echo 'Premain-Class: org.jadv.protocol.MapFootprint' >"$tmp/manifest"
+jar cfm "$tmp/probe.jar" "$tmp/manifest" -C protocol/target/test-classes org/jadv/protocol/MapFootprint.class
+java -Xmx512m --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED \
+    -javaagent:"$tmp/probe.jar" -cp "protocol/target/classes:server/target/quarkus-app/lib/main/*:$tmp/probe.jar" \
+    org.jadv.protocol.MapFootprint "$@"

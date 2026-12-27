@@ -11,6 +11,9 @@ final class Patrol extends Npc {
     /** Centre of the initial patrol route. */
     private Point home;
 
+    /** Respawns at the currently released patrol centre. */
+    @Override Patrol respawn() { return new Patrol(geometry,home); }
+
     /** @return current centre for validating future steps */
     Point home() { return home; }
     /** Phase names use the existing dragon model. */
@@ -25,7 +28,7 @@ final class Patrol extends Npc {
      * @param start validated centre
      */
     Patrol(Terrain map,Point start) {
-        super(map,Game.ACCOUNT_DRAGON,start,Game.DRAGON_RADIUS);
+        super(map,Game.ACCOUNT_DRAGON,start,Game.DRAGON_RADIUS,new GameCharacter.PlacementId("dragon"));
         home=start;
         change(true,true,java.util.List.of());
     }

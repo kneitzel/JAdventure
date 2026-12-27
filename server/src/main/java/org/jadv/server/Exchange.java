@@ -79,6 +79,13 @@ final class Exchange {
      * @param repo ledger */
     Exchange(Database db,Possessions repo) { this.db=db; this.repo=repo; }
 
+    /**
+     * Check both parties before admitting another transaction.
+     * @param hero prospective buyer
+     * @return true during a live offer
+     */
+    boolean active(UUID hero) { return active.containsKey(hero); }
+
     /** @param hero leaving visitor */
     void cancel(UUID hero) {
         var deal=active.get(hero);

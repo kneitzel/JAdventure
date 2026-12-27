@@ -19,6 +19,20 @@ final class LootTest {
     /** Personal identity. */
     private final UUID me=UUID.randomUUID();
 
+    /** Admission identity selects the victory stream independently of worker order.
+     * @throws Exception on interrupted workers or missing outcome */
+    @Test @Tag("JADV-153") void replay() throws Exception {
+        var attempt=new UUID(1,2);
+        var expected=Loot.BOSS.roll(me,Profession.MAGE,Map.of(me,0),Rewards.draws(37,attempt));
+        assertNotNull(expected);
+        try (var workers=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var unrelated=workers.submit(()->Rewards.draws(37,new UUID(1,3)).nextLong());
+            var repeated=workers.submit(()->Loot.BOSS.roll(me,Profession.MAGE,Map.of(me,0),Rewards.draws(37,attempt)));
+            assertEquals(expected,repeated.get(3,java.util.concurrent.TimeUnit.SECONDS));
+            assertNotEquals(Rewards.draws(37,attempt).nextLong(),unrelated.get(3,java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
     /** Five gold filters plus silver and gold. */
     @Test void six() {
         var circle=new HashMap<UUID,Integer>();

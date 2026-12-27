@@ -2,6 +2,9 @@ package de.jadventure.world;
 
 import java.util.Map;
 import org.jadv.protocol.Point;
+import org.jadv.protocol.TerrainSurvey;
+import org.jadv.protocol.Patch;
+import org.jadv.protocol.Updates;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +15,48 @@ import static org.junit.jupiter.api.Assertions.*;
 final class KnowledgeTest {
     /** Created by JUnit. */
     KnowledgeTest() {}
+
+    /** Eviction reads the same saved page and never discards unconfirmed observations. */
+    @Test @Tag("JADV-134") void eviction() {
+        var disk=new java.util.HashMap<Integer,String>();
+        var reads=new java.util.ArrayList<Integer>();
+        var memory=new Knowledge(1,key->{ reads.add(key); return disk.get(key); });
+        disk.put(0,"g".repeat(1024));
+        disk.put(1,"t".repeat(1024));
+        disk.forEach(memory::restore);
+        assertEquals(1,memory.resident());
+        assertEquals('g',memory.known(0,0));
+        assertEquals('t',memory.known(32,0));
+        assertEquals('g',memory.known(0,0));
+        assertTrue(reads.size()>=2);
+        var terrain=new ChunkMap(256,16,(x,y)->'.');
+        memory.observe(terrain,new Point(31,15),new Sight(100));
+        assertTrue(memory.changes().size()>=2);
+        assertEquals('.',memory.known(32,15));
+        disk.putAll(memory.changes());
+        memory.saved();
+        assertEquals(1,memory.resident());
+        assertEquals('.',memory.known(31,15));
+        assertEquals('.',memory.known(32,15));
+        assertTrue(memory.changes().isEmpty());
+    }
+
+    /** A late acknowledgement clears neither a changed page nor a newly discovered one. */
+    @Test @Tag("JADV-136") void late() {
+        var map=new ChunkMap(256,16,(x,y)->'.');
+        var memory=new Knowledge(Map.of());
+        var sight=new Sight(20);
+        memory.observe(map,new Point(5,15),sight);
+        var early=memory.changes();
+        assertEquals(1,early.size());
+        memory.observe(map,new Point(31,15),sight);
+        var latest=memory.changes();
+        assertTrue(latest.size()>=2);
+        memory.saved(early);
+        assertEquals(latest,memory.changes());
+        memory.saved(latest);
+        assertTrue(memory.changes().isEmpty());
+    }
 
     /** A distant change cannot rewrite the remembered bridge even on another device. */
     @Test void bridge() {
@@ -52,6 +97,69 @@ final class KnowledgeTest {
         assertFalse(fresh.current(64,Integer.MAX_VALUE));
         assertFalse(fresh.window(0,0).remembered(index));
         assertEquals('=',knowledge.known(64,15));
+    }
+
+    /** Compare every visible and remembered cell against the authoritative view along a real route. */
+    @Test @Tag("JADV-148") void journey() {
+        var gate=new char[]{'#'};
+        var terrain=new ChunkMap(256,144,16,(x,y)->x==64 && y%9!=0?gate[0]:(x+y)%5==0?'=':'g');
+        var knowledge=new Knowledge(Map.of());
+        var writer=new Updates();
+        var reader=new Updates();
+        var frame=new org.jadv.protocol.Frame(1,java.util.List.of(),Map.of(),Map.of(),java.util.Set.of(),"walk","","");
+        for (int step=0;step<200;step++) {
+            if (step==37) {
+                gate[0]='w';
+                terrain.invalidate();
+            }
+            var eye=new Point(16.5+step,65.5+Math.sin(step*.3));
+            knowledge.observe(terrain,eye,step==71?Sight.BLIND:new Sight(step<100?70:100));
+            var view=knowledge.window(Patch.origin(eye.x(),256),Patch.origin(eye.y(),144));
+            var survey=new TerrainSurvey(eye,knowledge.strength(),view,view,view);
+            var update=writer.project(frame,step,reader.sequence(),survey,null);
+            assertEquals(frame,reader.apply(update));
+            assertEquals(view,reader.terrain(),"step "+step);
+            var idle=writer.project(frame,step,reader.sequence(),survey,null);
+            assertNull(idle.terrain());
+            assertEquals(frame,reader.apply(idle));
+        }
+    }
+
+    /** A world edit does not invalidate history until the owner actually observes the replacement. */
+    @Test @Tag("JADV-148") void replacement() {
+        var bridge=new char[]{'='};
+        var terrain=new ChunkMap(256,16,(x,y)->x==23 && y==15?bridge[0]:'w');
+        var knowledge=new Knowledge(Map.of());
+        var writer=new Updates();
+        var reader=new Updates();
+        var frame=new org.jadv.protocol.Frame(1,java.util.List.of(),Map.of(),Map.of(),java.util.Set.of(),"walk","","");
+        var home=new Point(24.5,15.5);
+        var away=new Point(189.5,15.5);
+        var sight=new Sight(100);
+        knowledge.observe(terrain,home,sight);
+        knowledge.observe(terrain,away,sight);
+        var known=knowledge.window(0,0);
+        assertTrue(known.remembered(15*96+23));
+        var start=new TerrainSurvey(away,100,known,known,known);
+        reader.apply(writer.project(frame,1,0,start,null,knowledge.replacements()));
+        var other=knowledge.window(160,0);
+        var far=new TerrainSurvey(away,100,other,other,other);
+        reader.apply(writer.project(frame,2,1,far,null,knowledge.replacements()));
+        bridge[0]='~';
+        terrain.invalidate();
+        knowledge.observe(terrain,away,sight);
+        var hidden=writer.project(frame,3,2,far,null,knowledge.replacements());
+        assertNull(hidden.terrain());
+        reader.apply(hidden);
+        knowledge.observe(terrain,home,sight);
+        knowledge.observe(terrain,away,sight);
+        var recent=knowledge.window(0,0);
+        var back=new TerrainSurvey(away,100,recent,recent,recent);
+        var correction=writer.project(frame,4,3,back,null,knowledge.replacements());
+        assertEquals(1,correction.terrain().count());
+        assertNotNull(reader.apply(correction));
+        assertEquals(recent,reader.terrain());
+        assertEquals('~',reader.terrain().cells().charAt(15*96+23));
     }
 
     /** The wall may be learned, the cell behind it cannot. */
@@ -135,5 +243,74 @@ final class KnowledgeTest {
         assertEquals(1,map.routeMap(terrain).obstacles().size());
         map.observe(terrain,new Point(15.5,13.5),new Sight(100));
         assertEquals(1,map.barriers());
+    }
+
+    /** Use the same coordinates on two different maps with equal revision numbers. */
+    @Test @Tag("JADV-146") void proof() {
+        var source=new ChunkMap(96,96,16,(x,y)->'g');
+        var map=new Editions(source);
+        var eye=new Point(35.5,30.5);
+        var vision=new Sight(100);
+        var observed=new Knowledge(Map.of());
+        observed.observe(map,eye,vision);
+        var initial=observed.window(0,0);
+        map.regions.object(new Point(34,30));
+        observed.observe(map,eye,vision);
+        assertSame(initial,observed.window(0,0));
+        ChunkMapTest.paint(map,88,88,'w');
+        observed.observe(map,eye,vision);
+        assertSame(initial,observed.window(0,0));
+        var door=new org.jadv.protocol.Surface((char)org.jadv.protocol.Surface.FIRST,
+                "door",1,"Door","Door","#ffffff","",false,100,0,200);
+        map.register(door);
+        ChunkMapTest.paint(map,39,30,door.symbol());
+        observed.observe(map,eye,vision);
+        assertTrue(observed.current(39,30));
+        assertFalse(observed.current(40,30));
+        assertTrue(observed.window(0,0).remembered(30*96+40));
+        ChunkMapTest.paint(map,39,30,'g');
+        observed.observe(map,eye,vision);
+        assertTrue(observed.current(40,30));
+        observed.observe(map,eye,Sight.BLIND);
+        assertFalse(observed.current(35,30));
+        assertEquals('g',observed.known(40,30));
+        observed.observe(source,eye,vision);
+        assertTrue(observed.current(40,30));
+        var other=new ChunkMap(96,16,(x,y)->x==39?'#':'g');
+        observed.observe(other,eye,vision);
+        assertFalse(observed.current(40,30));
+        observed.release();
+        assertFalse(observed.current(35,30));
+        assertEquals(0,map.regions.links());
+    }
+
+    /** Compare the resulting patches and persisted page contents over movement, reload and blindness. */
+    @Test @Tag("JADV-146") void reference() {
+        var wall=new boolean[]{true};
+        var original=new ChunkMap(144,144,32,(x,y)->wall[0] && x==63 && y%9!=0?'#':'g');
+        var indexed=new Editions(original);
+        var actual=new Knowledge(Map.of());
+        var reference=new Knowledge(Map.of());
+        for (int i=0;i<18;i++) {
+            if (i==8) { wall[0]=false; original.invalidate(); }
+            var eye=new Point(30.5+5*i,55.5);
+            var sight=i==14?Sight.BLIND:new Sight(i%3==0?60:100);
+            actual.observe(indexed,eye,sight);
+            reference.observe(original,eye,sight);
+            var patch=actual.window(16,8);
+            assertEquals(reference.window(16,8),patch);
+            assertEquals(reference.changes(),actual.changes());
+            if (i==8) {
+                actual.release();
+                actual=new Knowledge(actual.changes());
+                reference=new Knowledge(reference.changes());
+            }
+        }
+        var complete=new org.jadv.protocol.Patch(16,8,"g".repeat(9216)).released(Map.of());
+        var eye=new Point(63.5,55.5);
+        var sight=new Sight(100);
+        var client=sight.observe(complete,eye,(x,y,v)->{});
+        actual.observe(indexed,eye,sight);
+        for (int y=0;y<144;y++) for (int x=0;x<144;x++) assertEquals(actual.current(x,y),client.current(x,y));
     }
 }

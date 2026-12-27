@@ -142,4 +142,130 @@ final class SightTest {
         assertEquals(IDENTITY,EYES.detail(terrain,new Point(.5,0),new Point(5.5,0),HUMAN,false));
         assertTrue(EYES.sees(terrain,new Point(.5,3.5),3,3));
     }
+
+    /** Both neighbours of a crossed corner matter, including a tile boundary. */
+    @Test @Tag("JADV-146") void corners() {
+        for (int wall:new int[]{7,8}) {
+            var map=new Editions(new ChunkMap(65,33,8,(x,y)->x==wall && y==15-wall?'#':'g'));
+            var from=new Point(6.5,6.5);
+            var to=new Point(9.5,9.5);
+            assertEquals(HIDDEN,EYES.detail(map,from,to,HUMAN,false));
+            assertEquals(HIDDEN,EYES.detail(map,to,from,HUMAN,false));
+            assertFalse(EYES.observe(map,from,(x,y,v)->{}).current(9,9));
+            assertTrue(EYES.observe(map,from,(x,y,v)->{}).current(wall,15-wall));
+        }
+        var edge=new Editions(new ChunkMap(65,33,8,(x,y)->x==64 && y==32?'#':'g'));
+        var eye=new Point(63.5,32.5);
+        assertTrue(EYES.observe(edge,eye,(x,y,v)->{}).current(64,32));
+        assertFalse(EYES.sees(edge,eye,65,32));
+        assertEquals(HIDDEN,EYES.detail(edge,eye,new Point(64.5,32.5),HUMAN,false));
+        assertFalse(Sight.BLIND.sees(edge,eye,63,32));
+        assertEquals(HIDDEN,Sight.BLIND.detail(edge,eye,eye,HUMAN,true));
+    }
+
+    /** The near face is at x=32. A radius above half a metre reaches the previous page. */
+    @Test @Tag("JADV-146") void face() {
+        var eye=new Point(27.5,5.5);
+        for (double radius:new double[]{.25,.5,.75}) {
+            var map=new Editions(new org.jadv.protocol.MapData(64,12,java.util.List.of(
+                    new org.jadv.protocol.Obstacle("rock",32.5,5.5,radius)),java.util.List.of()));
+            assertEquals(radius<=.5,EYES.sees(map,eye,32,5));
+            var result=EYES.observe(map,eye,(x,y,v)->{});
+            assertEquals(radius<=.5,result.current(32,5));
+            assertFalse(result.current(33,5));
+        }
+        var pine=new Editions(new org.jadv.protocol.MapData(64,12,java.util.List.of(
+                new org.jadv.protocol.Obstacle("pine",32.5,8.25,1.5)),java.util.List.of()));
+        var start=new Point(28.5,7.5);
+        assertFalse(pine.open(28,7,36,7));
+        assertFalse(EYES.observe(pine,start,(x,y,v)->{}).current(36,7));
+    }
+
+    /** Entering a target immediately in the negative direction has zero approach length. */
+    @Test @Tag("JADV-146") void immediate() {
+        var eye=new Point(4,4);
+        var map=new Editions(new org.jadv.protocol.MapData(8,8,java.util.List.of(
+                new org.jadv.protocol.Obstacle("rock",3.5,3.5,.25)),java.util.List.of()));
+        assertTrue(EYES.sees(map,eye,3,3));
+        assertTrue(EYES.observe(map,eye,(x,y,v)->{}).current(3,3));
+    }
+
+    /** At the exact cell boundary even one representable step changes the expected result. */
+    @Test @Tag("JADV-146") void grazing() {
+        for (double radius:new double[]{.5,Math.nextUp(.5)}) {
+            var map=new Editions(new org.jadv.protocol.MapData(64,64,java.util.List.of(
+                    new org.jadv.protocol.Obstacle("rock",32.5,32.5,radius)),java.util.List.of()));
+            for (var eye:java.util.List.of(new Point(30.3,32.5),new Point(32.5,30.3),
+                    new Point(34.7,32.5),new Point(32.5,34.7))) {
+                assertEquals(radius==.5,EYES.sees(map,eye,32,32));
+                assertEquals(radius==.5,EYES.observe(map,eye,(x,y,v)->{}).current(32,32));
+            }
+        }
+    }
+
+    /** A 3-4-5 approach has an exact 5/8 metre gap at the vertical or horizontal face. */
+    @Test @Tag("JADV-146") void diagonalFace() {
+        for (double radius:new double[]{.625,Math.nextUp(.625)}) {
+            var map=new Editions(new org.jadv.protocol.MapData(64,64,java.util.List.of(
+                    new org.jadv.protocol.Obstacle("rock",32.5,32.5,radius)),java.util.List.of()));
+            for (var eye:java.util.List.of(new Point(29.5,30.25),new Point(30.25,29.5),
+                    new Point(35.5,34.75),new Point(34.75,35.5))) {
+                assertEquals(radius==.625,EYES.sees(map,eye,32,32));
+                assertEquals(radius==.625,EYES.observe(map,eye,(x,y,v)->{}).current(32,32));
+            }
+        }
+    }
+
+    /** The rounded difference 20.5 - nextDown(4.5) would lose the tiny overhang. */
+    @Test @Tag("JADV-146") void longApproach() {
+        var map=new Editions(new org.jadv.protocol.MapData(64,64,java.util.List.of(
+                new org.jadv.protocol.Obstacle("rock",20.5,20.5,.625)),java.util.List.of()));
+        for (double x:new double[]{4.5,Math.nextDown(4.5),Math.nextUp(4.5)}) {
+            var eye=new Point(x,8.5);
+            assertEquals(x>=4.5,EYES.sees(map,eye,20,20));
+            assertEquals(x>=4.5,EYES.observe(map,eye,(i,j,v)->{}).current(20,20));
+        }
+    }
+
+    /** A cached identity is local to the observer's current map and eyesight. */
+    @Test @Tag("JADV-146") void visits() {
+        var open=new ChunkMap(64,4,(x,y)->'g');
+        var closed=new ChunkMap(64,4,(x,y)->x==3?'#':'g');
+        var other=new Body(open,"Probe",new Point(5.5,.5),.3);
+        var observer=new Perception(100);
+        assertEquals(open.generation(),closed.generation());
+        assertTrue(observer.identifies(open,START,other,HUMAN,0));
+        assertFalse(observer.identifies(closed,START,other,HUMAN,0));
+        assertTrue(observer.identifies(open,START,other,HUMAN,0));
+        observer.revise(0);
+        assertFalse(observer.identifies(open,START,other,HUMAN,0));
+        var geometry=new Editions(open);
+        var first=EYES.observe(geometry,START,(x,y,v)->{});
+        var wall=new org.jadv.protocol.Surface((char)org.jadv.protocol.Surface.FIRST,
+                "wall",1,"Wall","Wall","#ffffff","",false,100,0,200);
+        geometry.register(wall);
+        ChunkMapTest.paint(geometry,3,0,wall.symbol());
+        var next=EYES.observe(geometry,START,(x,y,v)->{});
+        assertEquals(org.jadv.protocol.Visibility.Change.RETAINED,next.change(first,3,0));
+        assertEquals(org.jadv.protocol.Visibility.Change.LEFT,next.change(first,4,0));
+        ChunkMapTest.paint(geometry,3,0,'g');
+        var restored=EYES.observe(geometry,START,(x,y,v)->{});
+        assertEquals(org.jadv.protocol.Visibility.Change.ENTERED,restored.change(next,4,0));
+    }
+
+    /** Compare 4,096,000 cells to exact traversal of identical unindexed geometry. */
+    @Test @Tag("JADV-146") void comparisonGrid() {
+        var random=new Random(168);
+        for (int i=0;i<1000;i++) {
+            var walls=new java.util.BitSet();
+            for (int j=0;j<i%45;j++) walls.set(random.nextInt(4096));
+            var source=new ChunkMap(64,4,(x,y)->walls.get(64*y+x)?'#':'g');
+            var map=new Editions(source,true);
+            var eye=new Point(random.nextInt(128)*.5,random.nextInt(128)*.5);
+            var result=EYES.observe(map,eye,(x,y,v)->assertEquals(source.cell(x,y),v));
+            if (walls.isEmpty()) assertEquals(0,result.rays());
+            for (int y=0;y<64;y++) for (int x=0;x<64;x++)
+                if (EYES.sees(source,eye,x,y)!=result.current(x,y)) fail(i+" at "+x+"/"+y);
+        }
+    }
 }

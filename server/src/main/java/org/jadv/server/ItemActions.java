@@ -48,6 +48,7 @@ final class ItemActions {
                 LEFT JOIN game_world.item_receipt r ON a.hero_id=r.hero_id AND a.request_id=r.request_id
                 WHERE a.hero_id=? AND a.request_id=?
                 """)) {
+            sql.setQueryTimeout(4);
             sql.setObject(1, hero);
             sql.setString(2, request);
             try (var row = sql.executeQuery()) {
@@ -66,7 +67,51 @@ final class ItemActions {
      * @param applied true only for the transaction that performed the change */
     record Result(Receipt receipt, boolean applied) {}
 
-    /** @param c transaction
+    /**
+     * Take the shared ledger lock before the personal lock, also for uncertain outcomes.
+     * @param c active transaction
+     * @param hero buyer
+     * @return locked stock version
+     * @throws SQLException on missing ledger or query failure
+     * @throws IllegalArgumentException without a durable character
+     */
+    static long lock(Connection c,UUID hero) throws SQLException {
+        long version=lockLedger(c);
+        lockHero(c,hero);
+        return version;
+    }
+
+    /** Serialize the stock receiver and offers, even after the original buyer has been removed.
+     * @param c active transaction
+     * @return current version
+     * @throws SQLException on a missing ledger or query failure */
+    static long lockLedger(Connection c) throws SQLException {
+        try (var ledger=c.createStatement()) {
+            ledger.setQueryTimeout(2);
+            try (var row=ledger.executeQuery("SELECT version FROM game_world.item_state WHERE id=1 FOR UPDATE")) {
+                if (!row.next()) throw new SQLException("Bestandskopf fehlt","JA005");
+                return row.getLong(1);
+            }
+        }
+    }
+
+    /** Lock the buyer after the global stock row.
+     * @param c transaction holding the ledger
+     * @param hero verified buyer
+     * @throws SQLException on query failure
+     * @throws IllegalArgumentException without a durable character */
+    private static void lockHero(Connection c,UUID hero) throws SQLException {
+        try (var lock = c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
+            lock.setQueryTimeout(2);
+            lock.setObject(1, hero);
+            try (var row = lock.executeQuery()) {
+                if (!row.next()) throw new IllegalArgumentException("Figur nicht verfügbar.");
+            }
+        }
+    }
+
+    /** Persist a complete inventory change with a replayable result.
+     * @param c transaction
      * @param old previous committed stock
      * @param next server-validated result
      * @param order immutable intent
@@ -78,29 +123,62 @@ final class ItemActions {
      * @throws SQLException for storage failures */
     static Result apply(Connection c, ItemLedger.State old, ItemStock next, Order order, long now,
                         String message, GameEvents events,de.jadventure.world.Packing.Limits limits) throws SQLException {
-        // Cached callers must take the same ledger-first lock order as ItemLedger.load.
-        try (var ledger=c.createStatement()) {
-            ledger.setQueryTimeout(2);
-            try (var row=ledger.executeQuery("SELECT version FROM game_world.item_state WHERE id=1 FOR UPDATE")) {
-                if (!row.next()) throw new SQLException("Bestandskopf fehlt","JA005");
-            }
-        }
-        try (var lock = c.prepareStatement("SELECT id FROM game_world.hero WHERE id=? FOR UPDATE")) {
-            lock.setQueryTimeout(2);
-            lock.setObject(1, order.hero());
-            try (var row = lock.executeQuery()) {
-                if (!row.next()) throw new IllegalArgumentException("Figur nicht verfügbar.");
-            }
-        }
+        lock(c,order.hero());
         Receipt prior = find(c, order.hero(), order.request());
         if (prior != null) return new Result(prior.match(order), false);
-        long version = revision(c, order.hero());
-        if (order.expected() != -1 && order.expected() != version)
-            throw new IllegalArgumentException("Inventar veraltet. Neu laden.");
+        return applyLocked(c,old,next,order,now,message,events,limits);
+    }
+
+    /**
+     * Apply once after locking both heads and ruling out a prior receipt.
+     * @param c active transaction
+     * @param old original stock
+     * @param next validated replacement
+     * @param order exact command
+     * @param now transaction time
+     * @param message receipt message
+     * @param events trusted prerequisites
+     * @param limits carrying capacity
+     * @return newly created receipt
+     * @throws SQLException on storage failure
+     * @throws IllegalArgumentException on conflict or rejected terms
+     */
+    static Result applyLocked(Connection c, ItemLedger.State old, ItemStock next, Order order, long now,
+                              String message, GameEvents events,de.jadventure.world.Packing.Limits limits) throws SQLException {
+        permit(old,next,order,events);
+        return write(c,old,next,order,now,message,limits);
+    }
+
+    /** Check the authoritative simulation once before handing off immutable data.
+     * @param old confirmed predecessor
+     * @param next proposed stock
+     * @param order immutable command
+     * @param events current dispatcher
+     * @throws IllegalArgumentException on conflict or rejected terms */
+    static void permit(ItemLedger.State old,ItemStock next,Order order,GameEvents events) {
         for (String id:events.reserved)
             if (!java.util.Objects.equals(old.stock().pieces().get(id),next.pieces().get(id)))
                 throw new IllegalArgumentException("Im Tausch reserviert");
         if (!events.allows(order)) throw new IllegalArgumentException("Aktion derzeit nicht möglich.");
+    }
+
+    /** Write an authorised operation under ledger and hero locks after excluding replay.
+     * @param c active transaction
+     * @param old confirmed predecessor
+     * @param next validated replacement
+     * @param order immutable command
+     * @param now transaction time
+     * @param message receipt message
+     * @param limits carrying capacity
+     * @return new receipt
+     * @throws SQLException on storage failure
+     * @throws IllegalArgumentException on a stale or invalid proposal */
+    static Result write(Connection c, ItemLedger.State old, ItemStock next, Order order, long now,
+                        String message,de.jadventure.world.Packing.Limits limits) throws SQLException {
+        long version = revision(c, order.hero());
+        if (order.expected() != -1 && order.expected() != version)
+            throw new IllegalArgumentException("Inventar veraltet. Neu laden.");
+
         String owner=order.hero().toString();
         de.jadventure.world.Packing.verify(old.stock(),next,owner,limits);
         var source=old.stock().pieces().get(order.item());

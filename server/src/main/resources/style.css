@@ -21,3 +21,10 @@ article { border-top: 1px solid #d5ded6; padding: 1.65rem 0 1rem; }
 summary { color: #175947; cursor: pointer; }
 h3 { font-size: 1rem; }
 #metrics { max-width: 100%; overflow-x: auto; }
+.operations { overflow-wrap: anywhere; }
+.operations nav { max-width: 52rem; margin: auto; }
+.operations pre { white-space: pre-wrap; max-height: 36rem; overflow: auto; padding: 1rem; background: #edf4ee; }
+.operations .receipt { border-left: .35rem solid #b78429; }
+.operations select { display: block; width: 100%; padding: .65rem; font: inherit; margin-top: .25rem; }
+.operations h2 { margin: .3rem 0; }
+.operations small { max-width: 65ch; }

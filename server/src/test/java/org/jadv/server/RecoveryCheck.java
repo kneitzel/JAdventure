@@ -219,8 +219,10 @@ public final class RecoveryCheck {
                 }
                 verify(view.inventory().contains(sword),"confirmed pickup");
             }
-            verify(player.wizard(data("action","enable")).operation().equals("wizard"),"wizard");
-            var move=data("action","teleport","key",id.toString(),"x",crash?300.5:400.5,"y",15);
+            var enabled=player.wizard(data("action","enable"));
+            verify(enabled.operation().equals("wizard"),"wizard");
+            var arrival=org.jadv.protocol.Wizard.text(enabled.special(),"arrival");
+            var move=data("action","teleport","key",id.toString(),"arrival",arrival,"x",crash?300.5:400.5,"y",15);
             verify(player.wizard(move).operation().equals("wizard"),"teleport");
             if (!crash) {
                 invalid(uri);

@@ -138,13 +138,8 @@ final class PlayScreen implements AutoCloseable {
         StackPane.setAlignment(conversation,Pos.CENTER_LEFT);
         StackPane.setMargin(conversation,new Insets(18));
         field.speak=()->ask(Wizard.data("action","menu"));
-        inventory.surroundings.setOnMouseClicked(event -> {
-            String name=inventory.surroundings.getSelectionModel().getSelectedItem();
-            if (name!=null && field.targets.actor(name)!=null) field.selectMember(name);
-            if ((event.getClickCount()==2 || event.getButton()==javafx.scene.input.MouseButton.SECONDARY)
-                    && Game.SMITH.equals(inventory.surroundings.getSelectionModel().getSelectedItem()))
-                field.speak.run();
-        });
+        inventory.surroundings.setOnMouseClicked(event->inventory.choose(field,event.getClickCount()==2
+                || event.getButton()==javafx.scene.input.MouseButton.SECONDARY));
         resetMenu();
         map.setMinSize(0,0);
         var clip=new javafx.scene.shape.Rectangle();
@@ -190,7 +185,7 @@ final class PlayScreen implements AutoCloseable {
                     button("cancelAttack","Angriff beenden",()->send.accept(Link.action("cancel",null))),
                     button("sprint","Sprint",()->send.accept(Link.action("sprint",null))),
                     button("pinFocus","Fokus setzen",()->{field.targets.pin(); field.targetStatus.setText(field.targets.status());}),
-                    button("useFocus","Fokus wählen",()->{field.targets.recall(); field.selectMember(field.targets.selected());}),
+                    button("useFocus","Fokus wählen",()->{field.targets.recall(); field.selectMember(field.targets.key());}),
                     button("selfTarget","Eigene Figur",()->field.selectMember(profile))),"left",false);
             group=new GroupTools(workspace,field,this::toast);
             career=new ClassTools(workspace,this::toast);
@@ -249,7 +244,10 @@ final class PlayScreen implements AutoCloseable {
      * @param type observed version
      * @param bytes validated optional image
      */
-    void material(org.jadv.protocol.Surface type,byte[] bytes) { field.material(type,bytes); }
+    void material(org.jadv.protocol.Surface type,byte[] bytes) {
+        field.material(type,bytes);
+        if (explorer!=null) explorer.material(type.symbol());
+    }
 
     /** Close offers without retaining the previous request token. */
     private void resetMenu() {
@@ -287,26 +285,48 @@ final class PlayScreen implements AutoCloseable {
         conversation.getChildren().add(button("smithClose","Gespräch beenden",this::resetMenu));
     }
 
-    /** @param intent input sent with this poll, absent on a passive poll
-     * @param next server-confirmed snapshot */
-    void update(Command intent,Frame next) {
+    /** Hide previous information immediately while a personal baseline is missing. */
+    void conceal() {
+        field.setVisible(false);
+        field.withdraw();
+        inventory.conceal();
+        group.conceal();
+        wizard().setVisible(false);
+        conversation.setVisible(false);
+        current=null;
+        displayed=0;
+    }
+
+    /** Last sequence actually applied on the JavaFX thread. */
+    private long displayed;
+
+    /** Advance the display from a validated game view.
+     * @param play complete, contiguous personal projection */
+    void confirmed(org.jadv.protocol.Play play) {
+        field.confirmed(play.tick(),play.base()==0 || play.base()!=displayed);
+        displayed=play.sequence();
+        field.setVisible(true);
+        update(play.frame());
+    }
+
+    /** Record a correlated pickup response independently of display coalescing.
+     * @param intent submitted command, absent for view and receipt queries */
+    void received(Command intent) {
         if (intent!=null && intent.op().equals("take")) field.submittedPickup=intent;
-        update(next);
     }
 
     /** @param next server-confirmed snapshot */
     void update(Frame next) {
-        if (current!=null && next.revision()<=current.revision()) return;
+        if (current!=null && (next.revision()<current.revision() || displayed==0 && next.revision()==current.revision())) return;
         boolean changed=current==null || !next.replyId().equals(current.replyId())
                 || !next.notice().equals(current.notice());
         current=next;
-        boolean present=dialogue!=null && next.actors().stream().anyMatch(a->Game.SMITH.equals(a.name()));
+        boolean present=dialogue!=null && next.actors().stream().anyMatch(a->a.reference()>0 && Game.SMITH.equals(a.name()));
         if (!present && conversation.isVisible()) resetMenu();
         conversation.setVisible(present);
         var local=next.actors().stream().filter(a->a.name().equals(profile)).findFirst().orElseThrow();
         field.update(next);
         if (fight!=null) fight.observe(next);
-        if (explorer!=null) explorer.update(local);
         inventory.show(next,local);
         bar.select(next.gait(),local.action());
         if (changed && !next.notice().isBlank()) toast(next.notice());

@@ -16,6 +16,18 @@ final class ProbeTasks implements AutoCloseable {
     /** One deadline across submission, gates and all replies. */
     private final long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
 
+    /**
+     * Allow three seconds for admission or persistence to reach the expected state.
+     * @param condition observable queue or checkpoint state
+     * @throws AssertionError on timeout without the expected state
+     * @throws InterruptedException on cancelled coordination
+     */
+    static void until(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        while (!condition.getAsBoolean() && end-System.nanoTime()>0) Thread.sleep(1);
+        if (!condition.getAsBoolean()) throw new AssertionError("Missing admission");
+    }
+
     /** @param clients optional clients to interrupt on failure */
     ProbeTasks(AccountConnection... clients) { this.clients=List.of(clients); }
 

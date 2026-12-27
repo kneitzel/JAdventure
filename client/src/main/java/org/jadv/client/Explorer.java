@@ -9,7 +9,6 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import org.jadv.client.terrain.Landscape;
-import org.jadv.protocol.Actor;
 import org.jadv.protocol.Patch;
 import org.jadv.protocol.Point;
 
@@ -18,7 +17,7 @@ final class Explorer extends VBox {
     /** Physical width in JavaFX logical pixels. */
     private static final int SIZE=240;
     /** One pixel per disclosed cell, scaled without smoothing. */
-    private final WritableImage image=new WritableImage(Patch.SIDE,Patch.SIDE);
+    private WritableImage image;
     /** Canvas for terrain and player marker. */
     private final Canvas map=new Canvas(SIZE,SIZE);
     /** Coordinates stay visible when the camera is far from the player. */
@@ -34,6 +33,7 @@ final class Explorer extends VBox {
     Explorer(Field field) {
         super(9);
         this.field=field;
+        field.projection=this::update;
         setId("explorer");
         map.setId("exploration");
         setPadding(new Insets(12));
@@ -49,18 +49,42 @@ final class Explorer extends VBox {
             else if (event.getButton()==MouseButton.PRIMARY) {
                 int col=(int)(event.getX()*Patch.SIDE/SIZE);
                 int row=Patch.SIDE-1-(int)(event.getY()*Patch.SIDE/SIZE);
-                if (col>=0 && col<Patch.SIDE && row>=0 && row<Patch.SIDE)
+                if (col>=0 && col<Patch.SIDE && row>=0 && row<Patch.SIDE
+                        && painted.left()+col<painted.width() && painted.top()+row<painted.height())
                     field.move(new Point(painted.left()+col+.5,painted.top()+row+.5));
             }
         });
     }
 
-    /** @param self latest confirmed character */
-    void update(Actor self) {
+    /** Revoke the old map even if this tool is floating or not selected. */
+    private void conceal() {
+        image=null;
+        painted=null;
+        position=null;
+        map.getGraphicsContext2D().clearRect(0,0,SIZE,SIZE);
+        coordinates.setText("");
+    }
+
+    /** Refresh a previously unresolved material without waiting for another movement.
+     * @param symbol newly available colour */
+    void material(char symbol) {
+        if (painted!=null && painted.cells().indexOf(symbol)>=0) {
+            painted=null;
+            update(position);
+        }
+    }
+
+    /** Synchronise the chart with the shared camera projection.
+     * @param point latest confirmed position or null on withdrawal */
+    private void update(Point point) {
         var next=field.window();
-        var point=new Point(self.x(),self.y());
-        if (next==null || next==painted && point.equals(position)) return;
+        if (next==null || point==null) {
+            if (painted!=null) conceal();
+            return;
+        }
+        if (next==painted && point.equals(position)) return;
         if (painted!=next) {
+            if (image==null) image=new WritableImage(Patch.SIDE,Patch.SIDE);
             for (int i=0;i<next.cells().length();i++) {
                 int rgb=field.baseColour(next.cells().charAt(i));
                 if (next.remembered(i)) rgb=Landscape.grey(rgb);

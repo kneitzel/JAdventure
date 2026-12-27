@@ -132,11 +132,12 @@ def check_rules():
                     ("ARCHITECTURE", "DEVELOPMENT", "OPERATIONS")]
         acceptance = DOCS / ("ACCEPTANCE" + suffix)
         assumptions = DOCS / ("ASSUMPTIONS" + suffix)
-        for number in range(70, 134):
+        for number in range(70, 157):
             key = f"JADV-{number}"
-            step = f"P{number - 4}"
+            step = f"P{number - 4 if number < 154 else number - 3}"
             check(key in expected, spec, f"missing role-playing rule {key}")
-            check(f"| A-{number - 30} |" in PAGES[assumptions], assumptions, f"missing assumption for {key}")
+            assumption = {134: 105, 135: 107, 136: 108, 137: 109, 138: 110, 139: 111, 140: 112, 141: 113, 142: 114, 143: 115, 144: 116, 145: 117, 146: 118, 147: 119, 148: 120, 149: 121, 150: 122, 151: 123, 152: 124, 153: 125, 154: 126, 155: 127, 156: 128}.get(number, number - 30)
+            check(f"| A-{assumption} |" in PAGES[assumptions], assumptions, f"missing assumption for {key}")
             check(f"### {step} " in PAGES[acceptance], acceptance, f"missing check {step}")
             evidence = [line for line in PAGES[matrix].splitlines() if line.startswith(f"| {key}/")]
             check(any(".java)" in line and f"| {step} |" in line for line in evidence),

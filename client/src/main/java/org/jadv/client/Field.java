@@ -74,6 +74,12 @@ final class Field extends Pane {
     private final Meadow meadow;
     /** Visible portion of the large map. */
     private final Landscape landscape;
+    /** Private to this field and its single login, character and instance. */
+    private final PersonalMap chart=new PersonalMap();
+    /** Confirmed follow position. Rendering interpolation never changes knowledge. */
+    private Point position;
+    /** Notify the docked or floating chart synchronously, including camera-only changes. */
+    Consumer<Point> projection=point->{};
     /** Detached centre or null to follow. */
     private Point camera;
     /** World position held under the right mouse button. */
@@ -98,7 +104,7 @@ final class Field extends Pane {
     private final Map<String,Puppet> puppets = new HashMap<>();
     /** Objects on the ground, indexed independently of their 3D appearance. */
     private final Map<String,Drop> drops = new LinkedHashMap<>();
-    /** Visible representative for each named character. */
+    /** Visible representative for each observation key. */
     private final Map<String,String> groups=new LinkedHashMap<>();
     /** Scrollable picker, attached only while needed. */
     private final ScrollPane picker=new ScrollPane();
@@ -116,7 +122,7 @@ final class Field extends Pane {
     Runnable character=()->{};
     /** Current directed attack. */
     Runnable attack=()->{};
-    /** Last pickup sent by this screen for which a server frame arrived. */
+    /** Last pickup answered by the server during this view, irrespective of success. */
     Command submittedPickup;
     /** Most recent move awaiting confirmation. */
     private String pending="";
@@ -132,6 +138,33 @@ final class Field extends Pane {
     private double zoom=1;
     /** Timestamp of the latest authoritative update. */
     private long received;
+    /** Time of the previous accepted projection in simulation steps. */
+    private long confirmedTick=-1;
+    /** Confirmed movement interval capped at two simulation steps. */
+    private double interval=.05;
+    /** On baseline replacement never interpolate from a previous permission. */
+    private boolean snap;
+
+    /** Clear interactive references while resynchronising. */
+    void withdraw() {
+        targets.update(List.of());
+        context.hide();
+        dismiss();
+        mark(null);
+        confirmedTick=-1;
+        pending="";
+        terrain(null);
+        submittedPickup=null;
+    }
+
+    /** Choose the interpolation window from two confirmed steps.
+     * @param tick authoritative simulation time
+     * @param baseline complete replacement or new visit */
+    void confirmed(long tick,boolean baseline) {
+        snap=baseline || confirmedTick<0 || tick<=confirmedTick || tick-confirmedTick>2;
+        interval=Motion.interval(tick-confirmedTick);
+        confirmedTick=tick;
+    }
 
     /** Small account level uses the same bounded protocol as the frontier. */
     private final boolean small;
@@ -257,13 +290,7 @@ final class Field extends Pane {
             }
             if (!options.isEmpty()) {
                 select(options.getFirst());
-                if (event.getClickCount()==2 && !options.getFirst().item()) {
-                    var chosen=options.getFirst().key();
-                    if (player.equals(chosen)) character.run();
-                    else if (targets.attack()!=0) attack.run();
-                    else if (Game.SMITH.equals(chosen)) speak.run();
-                    else if (address!=null) address.accept(chosen);
-                }
+                if (event.getClickCount()==2 && !options.getFirst().item()) activate();
                 return;
             }
             move(unproject(local.getX(),local.getY()));
@@ -275,6 +302,16 @@ final class Field extends Pane {
         clock.start();
     }
 
+    /** Run the double-click action using the current personal selection. */
+    void activate() {
+        var chosen=targets.selected();
+        if (chosen.isEmpty()) return;
+        if (player.equals(chosen)) character.run();
+        else if (targets.attack()!=0) attack.run();
+        else if (Game.SMITH.equals(chosen)) speak.run();
+        else if (address!=null) address.accept(chosen);
+    }
+
     /** @param hit original choice, checked again against the current frame
      * @param x screen column
      * @param y screen row */
@@ -283,10 +320,10 @@ final class Field extends Pane {
         if (!valid(hit)) return;
         contextActor=targets.refresh(hit.actor());
         if (contextActor==null) return;
-        if (address!=null) address.accept(hit.key());
+        if (address!=null) address.accept(contextActor.name());
         context.getItems().clear();
         option("Als Fokus",hit,()->{ targets.pin(); labels(); });
-        if (Game.SMITH.equals(hit.key())) option("Sprechen",hit,speak);
+        if (Game.SMITH.equals(contextActor.name())) option("Sprechen",hit,speak);
         if (player.equals(hit.key())) option("Charakter",hit,character);
         if (contextActor.attitude()!=0) option("Angreifen",hit,attack);
         context.show(this,x,y);
@@ -304,7 +341,7 @@ final class Field extends Pane {
     /**
      * @param projection displayed drop instance or null for actors
      * @param actor selected observation or null for items
-     * @param key actor name or instance UUID
+     * @param key observation key or instance UUID
      * @param item whether to collect the target
      * @param group current representative or empty for a drop
      */
@@ -322,12 +359,12 @@ final class Field extends Pane {
                 result.add(new Hit(id,true,"",null,drop));
             }
         });
-        if (!legacy) groups.forEach((name,leader) -> {
+        if (!legacy) groups.forEach((key,leader) -> {
             var puppet=puppets.get(leader);
             if (!puppet.base.isVisible()) return;
             var centre=project(puppet.base.getTranslateX(),puppet.base.getTranslateZ(),.85);
             if (puppet.label.getBoundsInParent().contains(local) || centre.distance(local)<max(12,unit()*.55)) {
-                if (targets.actor(name)!=null) result.add(new Hit(name,false,leader,targets.actor(name),null));
+                if (targets.actor(key)!=null) result.add(new Hit(key,false,leader,targets.actor(key),null));
             }
         });
         return result;
@@ -350,7 +387,7 @@ final class Field extends Pane {
         var buttons=new VBox(2);
         for (var hit : choices) {
             var button=new Button(hit.item() ? "Aufnehmen · "+drops.get(hit.key()).label.getText()
-                    : hit.key()+(player.equals(hit.key())?" (ich)":""));
+                    : targets.label(hit.actor())+(player.equals(hit.key())?" (ich)":""));
             button.setMaxWidth(Double.MAX_VALUE);
             button.setOnAction(event -> action.accept(hit));
             buttons.getChildren().add(button);
@@ -404,19 +441,19 @@ final class Field extends Pane {
         frame.actors().stream().filter(a -> a.name().equals(player)).findFirst()
                 .ifPresent(a -> leaders.put(player,a));
         for (var actor : frame.actors()) {
-            String name=actor.name();
-            String leader=name;
-            if (!legacy && !name.equals(Game.ACCOUNT_DRAGON)) {
+            String key=actor.key();
+            String leader=key;
+            if (!legacy && !actor.name().equals(Game.ACCOUNT_DRAGON)) {
                 for (var other : leaders.values()) {
                     if (other.name().startsWith("Drache · ")) continue;
                     if (hypot(other.x()-actor.x(),other.y()-actor.y())<.72) {
-                        leader=other.name();
+                        leader=other.key();
                         break;
                     }
                 }
             }
-            groups.put(name,leader);
-            if (leader.equals(name)) leaders.put(name,actor);
+            groups.put(key,leader);
+            if (leader.equals(key)) leaders.put(key,actor);
         }
         return leaders;
     }
@@ -424,15 +461,15 @@ final class Field extends Pane {
     /** Display the number of hidden members and the current selection on the leader. */
     private void labels() {
         targetStatus.setText(targets.status());
-        String selected=targets.selected();
+        String selected=targets.key();
         var counts=new HashMap<String,Integer>();
-        groups.values().forEach(name -> counts.merge(name,1,Integer::sum));
-        puppets.forEach((name,puppet) -> {
-            int extra=counts.get(name)-1;
-            String label=puppet.dragon?"Jungdrache":name;
-            if (name.equals(Game.ACCOUNT_DRAGON) && !priority.isBlank()) label+=" ◆ "+priority;
+        groups.values().forEach(key -> counts.merge(key,1,Integer::sum));
+        puppets.forEach((key,puppet) -> {
+            int extra=counts.get(key)-1;
+            String label=puppet.dragon?"Jungdrache":targets.label(puppet.next);
+            if (puppet.next.name().equals(Game.ACCOUNT_DRAGON) && !priority.isBlank()) label+=" ◆ "+priority;
             if (extra>0) label+="  +"+extra;
-            if (name.equals(groups.get(selected))) label+=name.equals(selected)?"  ✓":"  ·  "+selected;
+            if (key.equals(groups.get(selected))) label+=key.equals(selected)?"  ✓":"  ·  "+targets.label(targets.actor(selected));
             puppet.label.setText(label);
         });
     }
@@ -442,6 +479,8 @@ final class Field extends Pane {
         var command=new Command("move",UUID.randomUUID().toString(),null,point.x(),point.y());
         if (!legacy) {
             pending=command.requestId();
+            sentMove=System.nanoTime();
+            confirmedMove=renderedMove=0;
             expires=System.nanoTime()+2_000_000_000L;
             mark(point);
         }
@@ -454,9 +493,12 @@ final class Field extends Pane {
         dismiss();
         targets.update(List.of());
         clock.stop();
+        terrain(null);
+        if (landscape!=null) landscape.dispose();
     }
 
-    /** @param name public group row, resolved against personal observations only */
+    /** Select a personal observation and refresh its visible marker.
+     * @param name observation key or unique group label, resolved against personal observations only */
     void selectMember(String name) {
         targets.select(name);
         labels();
@@ -475,7 +517,17 @@ final class Field extends Pane {
 
     /** @param patch replacement from the current socket */
     void terrain(Patch patch) {
-        if (landscape!=null) landscape.accept(patch);
+        if (landscape==null) return;
+        chart.replace(patch);
+        if (patch==null) position=null;
+        reframe();
+    }
+
+    /** Project both displays from one local window, without blocking on the next reply. */
+    private void reframe() {
+        if (landscape==null) return;
+        landscape.accept(chart.window(camera==null?position:camera));
+        projection.accept(position);
     }
 
     /**
@@ -496,7 +548,8 @@ final class Field extends Pane {
     /** @return currently rendered cell count for the streaming terrain */
     int drawn() { return landscape==null?0:landscape.drawn(); }
 
-    /** @return buffered server window, absent on a legacy map */
+    /** Read the same window that supplies the exploration tool.
+     * @return current local projection, absent on a legacy map */
     Patch window() { return landscape==null?null:landscape.current(); }
 
     /** @return current magnification */
@@ -506,6 +559,7 @@ final class Field extends Pane {
     void follow() {
         dismiss();
         camera=null;
+        reframe();
         describe();
     }
 
@@ -515,9 +569,13 @@ final class Field extends Pane {
      */
     void pan(double dx,double dy) {
         dismiss();
-        cx=Math.clamp(cx+dx,0,small?35:map==null?Patch.SIZE-1:map.width()-1);
-        cy=Math.clamp(cy+dy,0,small?25:map==null?Patch.SIZE-1:map.height()-1);
+        var terrain=window();
+        int width=terrain==null?Patch.SIZE:terrain.width();
+        int height=terrain==null?Patch.SIZE:terrain.height();
+        cx=Math.clamp(cx+dx,0,small?35:map==null?width-1:map.width()-1);
+        cy=Math.clamp(cy+dy,0,small?25:map==null?height-1:map.height()-1);
         camera=new Point(cx,cy);
+        reframe();
         describe();
     }
 
@@ -578,9 +636,12 @@ final class Field extends Pane {
             return true;
         });
         for (Actor actor : leaders.values()) {
-            var puppet=puppets.computeIfAbsent(actor.name(),Puppet::new);
+            var puppet=puppets.computeIfAbsent(actor.key(),ignored->new Puppet(actor.name()));
             puppet.accept(actor,frame);
             if (player.equals(actor.name())) {
+                position=new Point(actor.x(),actor.y());
+                reframe();
+                if (!pending.isEmpty() && pending.equals(frame.replyId())) confirmedMove=sentMove;
                 if (pending.equals(frame.replyId()) || received>=expires) pending="";
                 if (pending.isEmpty()) mark(actor.target());
             }
@@ -600,19 +661,23 @@ final class Field extends Pane {
         else if (!choices.isEmpty()) picker.toFront();
     }
 
-    /** Interpolates between two confirmed poses over a single server tick.
+    /** Interpolates between two confirmed poses over the measured step interval.
      * @param now monotonic clock in nanoseconds
      */
     private void render(long now) {
         Puppet hero=puppets.get(player);
         if (hero==null || getWidth()<2 || getHeight()<2) return;
         rendered++;
+        if (confirmedMove!=0 && isVisible()) {
+            renderedMove=System.nanoTime()-confirmedMove;
+            confirmedMove=0;
+        }
         if (!pending.isEmpty() && now>=expires) {
             pending="";
             mark(hero.next.target());
         }
-        double age=Math.clamp((now-received)/1e9,0,.1);
-        double t=min(1,age*20);
+        double age=Math.max(0,(now-received)/1e9);
+        double t=Motion.fraction(age,interval);
         for (var puppet:puppets.values()) puppet.sample(t,age);
         double distance=LENS*getHeight()/unit();
         eye.setTranslateZ(-distance);
@@ -768,6 +833,8 @@ final class Field extends Pane {
         final boolean dragon;
         /** Current equipment model. */
         Figures model;
+        /** Public model keys including changes of type under a retained piece ID. */
+        private java.util.Set<String> equipment=java.util.Set.of();
         /** Previous state. */
         Actor last;
         /** Newest state. */
@@ -789,6 +856,7 @@ final class Field extends Pane {
          * @param frame item identities for this view
          */
         void accept(Actor actor, Frame frame) {
+            var models=actor.equipped().isEmpty()?java.util.Set.<String>of():Controls.models(frame,actor);
             if (!legacy && actor.name().startsWith("Gestalt · ")) {
                 if (next==null) {
                     var shape=new javafx.scene.shape.Sphere(.4);
@@ -797,13 +865,14 @@ final class Field extends Pane {
                     shape.setMaterial(new PhongMaterial(Color.web("#454855")));
                     base.getChildren().add(shape);
                 }
-            } else if (model==null || !next.equipped().equals(actor.equipped())) {
+            } else if (model==null || !equipment.equals(models)) {
+                equipment=models;
                 if (model!=null) base.getChildren().remove(model.node());
-                model=dragon?Figures.dragon():Figures.human(actor.name(),Controls.models(frame, actor));
+                model=dragon?Figures.dragon():Figures.human(actor.name(),models);
                 model.node().getTransforms().addAll(facing,new Scale(.0105,.0105,.0105));
                 base.getChildren().add(model.node());
             }
-            last=next==null?actor:next;
+            last=next==null || snap || !legacy && Motion.jump(next,actor)?actor:next;
             next=actor;
         }
 
@@ -818,14 +887,24 @@ final class Field extends Pane {
             if (model!=null) {
                 model.node().setRotationAxis(javafx.scene.transform.Rotate.X_AXIS);
                 model.node().setRotate(next.action().equals("dead")?90:0);
-                model.pose(next.action(),next.elapsed()+age);
+                model.pose(next.action(),legacy?next.elapsed()+age:Motion.phase(last,next,t));
             }
         }
     }
+
+    /** Start of the last submitted movement and that of the acknowledged movement awaiting a pulse. */
+    private long sentMove,confirmedMove;
+    /** Input-to-render latency in nanoseconds, zero until confirmation reaches a visible pulse. */
+    @lombok.Getter(value=lombok.AccessLevel.PACKAGE) @lombok.experimental.Accessors(fluent=true)
+    private long renderedMove;
 
     /** Number of active render pulses for this field. */
     private long rendered;
 
     /** @return pulses with a live hero and non-empty viewport */
     long rendered() { return rendered; }
+
+    /** Measure time since the field last displayed an update.
+     * @return nanoseconds since the most recently displayed update, negative while unavailable */
+    long age() { return isVisible() && received!=0?System.nanoTime()-received:-1; }
 }

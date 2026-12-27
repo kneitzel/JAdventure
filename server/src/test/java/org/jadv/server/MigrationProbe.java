@@ -29,6 +29,9 @@ final class MigrationProbe {
             try (var sql = c.createStatement()) {
                 sql.executeUpdate("DELETE FROM game_world.item_location");
                 sql.executeUpdate("DELETE FROM game_world.item_state");
+                // Repeat a partially installed operational schema without resetting either singleton.
+                assertEquals(1,sql.executeUpdate("UPDATE accounts.preferences SET revision=7,warning=42 WHERE id=1"));
+                assertEquals(1,sql.executeUpdate("UPDATE accounts.fellowship SET revision=11 WHERE id=1"));
                 sql.executeUpdate("DELETE FROM accounts.schema_history WHERE version>=13");
             }
             try (var remove = c.prepareStatement("DELETE FROM game_world.binding WHERE id=?")) {
@@ -63,6 +66,15 @@ final class MigrationProbe {
             return null;
         });
         assertTrue(db.initialize());
+        db.transaction(c->{
+            assertEquals(new Orders.Settings(7,false,false,42),Orders.desired(c,false));
+            try (var sql=c.createStatement();var row=sql.executeQuery("SELECT revision FROM accounts.fellowship")) {
+                assertTrue(row.next());
+                assertEquals(11,row.getLong(1));
+                assertFalse(row.next());
+            }
+            return null;
+        });
         var store = new Possessions(db);
         assertEquals(copy, store.load());
         var stale = new Possessions(db);
@@ -73,6 +85,8 @@ final class MigrationProbe {
                     new Catalog.Value(Catalog.Type.STRING, "Nord"), false);
             return null;
         });
+        assertEquals(copy,store.load());
+        assertEquals(43,(long)db.transaction(ItemActions::lockLedger));
         var moved = new HashMap<>(pieces);
         moved.put(first.toString(), new ItemInstance(first.toString(), "shield", new Point(16, 15), null, null, false));
         var newer = new ItemStock(copy.spawns(), moved, copy.vacant());
@@ -85,7 +99,7 @@ final class MigrationProbe {
             assertEquals(2, changed.revision());
             assertEquals("Nord", changed.patch().values().get("core.item.name").text());
             assertEquals(0, CatalogStore.binding(c, second).revision());
-            assertEquals(43, ItemLedger.load(c).version());
+            assertEquals(44, ItemLedger.load(c).version());
             return null;
         });
     }

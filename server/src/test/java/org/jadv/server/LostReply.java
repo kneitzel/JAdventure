@@ -14,6 +14,16 @@ final class LostReply extends HikariDataSource {
     private volatile String prefix;
     /** Number of subsequent reads to reject. */
     private int unavailable;
+    /** Optional fault in an isolated child immediately before the real commit. */
+    Runnable before=()->{};
+    /** Optional fault in an isolated child after commit but before the reply. */
+    Runnable after=()->{};
+    /** Optional signal while the insert is still uncommitted. */
+    final java.util.concurrent.CountDownLatch committing=new java.util.concurrent.CountDownLatch(1);
+    /** Test-controlled release before committing. */
+    java.util.concurrent.CountDownLatch resume=new java.util.concurrent.CountDownLatch(0);
+    /** When true, use the same commit gate without discarding the database acknowledgement. */
+    boolean acknowledge;
     /** Fail only after closing the next connection. */
     boolean failClose;
 
@@ -30,6 +40,19 @@ final class LostReply extends HikariDataSource {
         prefix="INSERT INTO game_world."+table+" ";
         unavailable=reads;
         pool.set(db,this);
+    }
+
+    /** Hold a matching read after the worker acquired its guard.
+     * @param db disposable store
+     * @param query prepared SELECT prefix
+     * @return gate to observe and release
+     * @throws ReflectiveOperationException if the private pool changes */
+    static LostReply holdRead(Database db,String query) throws ReflectiveOperationException {
+        var gate=new LostReply(db,"unused",0);
+        gate.resume=new java.util.concurrent.CountDownLatch(1);
+        gate.acknowledge=true;
+        gate.prefix=query;
+        return gate;
     }
 
     /** Reject the next matching query before any rows are returned.
@@ -57,18 +80,28 @@ final class LostReply extends HikariDataSource {
         return (Connection)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{Connection.class},
                 (proxy,method,args)->{
                     boolean matching=false;
+                    boolean holding=false;
                     if (method.getName().equals("prepareStatement") && args!=null) {
                         synchronized (this) {
                             if (prefix!=null && args[0].toString().contains(prefix)) {
                                 if (prefix.startsWith("SELECT")) {
                                     prefix=null;
-                                    throw new SQLException("Unavailable read","08006");
-                                }
-                                matching=true;
+                                    if (!acknowledge) throw new SQLException("Unavailable read","08006");
+                                    holding=true;
+                                } else matching=true;
                             }
                         }
                     }
+                    if (holding) {
+                        committing.countDown();
+                        if (!resume.await(8,java.util.concurrent.TimeUnit.SECONDS)) throw new SQLException("Read gate");
+                    }
                     try {
+                        if (affected[0] && method.getName().equals("commit")) {
+                            before.run();
+                            committing.countDown();
+                            if (!resume.await(8,java.util.concurrent.TimeUnit.SECONDS)) throw new SQLException("Commit gate");
+                        }
                         Object result=method.invoke(actual,args);
                         if (matching) return observe((java.sql.PreparedStatement)result,affected);
                         if (method.getName().equals("close") && failClose) {
@@ -87,8 +120,9 @@ final class LostReply extends HikariDataSource {
                         if (affected[0] && method.getName().equals("commit")) {
                             synchronized (this) {
                                 if (prefix!=null) {
+                                    after.run();
                                     prefix=null;
-                                    throw new SQLException("Lost reply","08006");
+                                    if (!acknowledge) throw new SQLException("Lost reply","08006");
                                 }
                             }
                         }

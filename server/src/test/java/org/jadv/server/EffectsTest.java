@@ -57,8 +57,21 @@ final class EffectsTest {
 
     /** @param events individual pulse stream
      * @return total healing */
-    private static int points(List<GameEvents.Signal> events) {
+    private static int points(List<de.jadventure.world.Events.Signal> events) {
         return events.stream().filter(Pulse.class::isInstance).map(Pulse.class::cast).mapToInt(Pulse::amount).sum();
+    }
+
+    /** The last pulse is delivered at the exact end, independent of behavior timers. */
+    @Test @Tag("JADV-144") void fivePulses() {
+        effects.apply(new Rule("renew",1,"renew","heal",Basis.PLAY,5000,1000,7,Repeat.REFRESH,
+                Scope.PER_CASTER,1,false,true,false),a,a);
+        for (int i=1;i<=5;i++) {
+            var batch=effects.advance(1000L*i,1000,true,true);
+            assertEquals(7,points(batch));
+            assertEquals(1000L*i,batch.stream().filter(Pulse.class::isInstance)
+                    .map(Pulse.class::cast).findFirst().orElseThrow().due());
+        }
+        assertEquals(0,points(effects.advance(6000,1000,true,true)));
     }
 
     /** Inspecting a removable category cannot consume it or remove a beneficial effect. */

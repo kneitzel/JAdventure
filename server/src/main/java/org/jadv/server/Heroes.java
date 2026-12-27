@@ -10,10 +10,31 @@ import org.jadv.protocol.Hero;
 import org.jadv.protocol.Race;
 
 /** Account-scoped character store. The authenticated session supplies the owner. */
-@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Heroes {
+    /** Invalidate the owning projection before a starter kit can change its version. */
+    private final Runnable changingStock;
+
     /** Published roster capacity. */
-    final int limit=Math.clamp(Integer.parseInt(System.getenv().getOrDefault("JADV_HERO_LIMIT","5")),1,25);
+    final int limit;
+
+    /**
+     * Uses the same deployment limit for all rosters.
+     * @param database account store
+     */
+    Heroes(Database database) {
+        this(database,()->{});
+    }
+
+    /**
+     * Shares invalidation with the local inventory authority.
+     * @param database account store
+     * @param changingStock mark the current projection stale, including on an uncertain commit
+     */
+    Heroes(Database database,Runnable changingStock) {
+        this.changingStock=changingStock;
+        this.database=database;
+        limit=database.settings.gameplay.heroes();
+    }
 
     /** One world per configured database. */
     private final Database database;
@@ -108,6 +129,7 @@ final class Heroes {
                 lock.setObject(2,owner);
                 try (var row=lock.executeQuery()) { if (!row.next()) throw new IllegalArgumentException("Figur fehlt"); }
             }
+            changingStock.run();
             Classes.assign(c,hero.id(),key,true);
             prepare.accept(Progress.read(c,hero.id()),Classes.path(c,hero.id()));
             return null;
@@ -152,7 +174,10 @@ final class Heroes {
                 sql.setString(5,race);
                 if (sql.executeUpdate()!=1) throw new IllegalArgumentException("Rasse nicht spielbar.");
             }
-            if (!vocation.isEmpty()) Classes.assign(connection,hero.id(),vocation,false);
+            if (!vocation.isEmpty()) {
+                changingStock.run();
+                Classes.assign(connection,hero.id(),vocation,false);
+            }
             return hero;
         });
     }

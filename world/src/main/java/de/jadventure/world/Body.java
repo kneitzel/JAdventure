@@ -85,6 +85,9 @@ class Body {
     final Actions actions=new Actions(this);
     /** Current animation identifier. */
     private String action = "idle";
+    /** Local revision for an animation switch, including a restart in the same step. */
+    @lombok.Getter(lombok.AccessLevel.PACKAGE) @lombok.experimental.Accessors(fluent=true)
+    private long animation;
     /** Tick on which this animation started. */
     private long started;
 
@@ -110,6 +113,7 @@ class Body {
      */
     void animate(String next, long tick, boolean restart) {
         if (restart || !action.equals(next)) {
+            animation++;
             action = next;
             started = tick;
         }
@@ -144,14 +148,44 @@ class Body {
      * @return true on an accepted step, false when replanning is required
      */
     boolean advance(double speed, Collection<Body> actors) {
-        Point next = path.getFirst();
-        double dx = next.x() - position.x();
-        double dy = next.y() - position.y();
+        try { return travel(speed*factor(),actors); }
+        catch (ChunkMap.Unavailable pending) { return false; }
+    }
+
+    /** Read the surface before authorizing a step.
+     * @return speed multiplier at the current position
+     * @throws ChunkMap.Unavailable if the starting page needs to be reloaded */
+    double factor() {
         var surface=geometry.type(geometry.cell(position.x(),position.y()));
-        if (surface!=null) speed*=surface.speed()/100.0;
-        double fraction = Math.min(1, speed / HZ / distance(position, next));
-        Point end = fraction == 1 ? next : new Point(position.x() + dx * fraction, position.y() + dy * fraction);
-        if (!navigation(actors).canMove(position, end)) return false;
+        return surface==null?1:surface.speed()/100.0;
+    }
+
+    /** Release the previous movement when a combat approach takes over or ends. */
+    void clearRoute() {
+        path.clear();
+        target=null;
+    }
+
+    /** Identify the next attempted position without moving the body.
+     * @param speed metres per second after surface adjustment
+     * @return bounded endpoint of the next simulation step */
+    Point endpoint(double speed) {
+        Point next=path.getFirst();
+        double distance=distance(position,next);
+        if (distance<=speed/HZ) return next;
+        double fraction=speed/HZ/distance;
+        return new Point(position.x()+(next.x()-position.x())*fraction,position.y()+(next.y()-position.y())*fraction);
+    }
+
+    /** Apply one adjusted movement segment.
+     * @param speed metres per second after surface adjustment
+     * @param actors potential collisions
+     * @return whether the step was accepted
+     * @throws ChunkMap.Unavailable when a missing page requires retrying the same step */
+    boolean travel(double speed,Collection<Body> actors) {
+        Point end=endpoint(speed);
+        double dx=end.x()-position.x(),dy=end.y()-position.y();
+        if (!navigation(actors).clearMove(position, end)) return false;
         for (Body other : actors) {
             if (other != this && !Navigation.separated(position.x() - other.before.x(),
                     position.y() - other.before.y(), end.x() - other.position.x(),
@@ -161,7 +195,7 @@ class Body {
         }
         heading = Math.toDegrees(Math.atan2(dx, -dy));
         position = end;
-        if (fraction == 1) path.removeFirst();
+        if (end==path.getFirst()) path.removeFirst();
         return true;
     }
 }

@@ -344,6 +344,7 @@ final class WarriorTest {
             var off=dagger.crafted(broken?state.spend(9,0):state);
             var stock=new ItemStock(Map.of(),Map.of(blade.id(),blade,off.id(),off),Map.of());
             var world=new Party(Clock.systemUTC(),new Party.Store() {
+                @Override public List<String> smithGear() { return List.of("sword","shield","greatsword","ring"); }
                 @Override public ItemStock load() { return stock; }
                 @Override public boolean commit(ItemStock value,UUID key,String request) { fail(); return false; }
                 @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
@@ -362,6 +363,7 @@ final class WarriorTest {
             world.abilities(id,unit.book);
             unit.book.adjust("Wut",50000,0);
             var target=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+            assertEquals(java.util.Set.of("worn-sword","worn-shield"),target.equipped());
             var ref=Long.toString(target.reference());
             if (broken) {
                 int rage=unit.book.available("Wut"),stamina=world.stamina(id);
@@ -376,9 +378,15 @@ final class WarriorTest {
             world.tick();
             var credit=world.credits.getFirst();
             var smith=(Npc)credit.target();
+            assertEquals(java.util.Set.of("worn-greatsword"),world.view(id).actors().stream()
+                    .filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow().equipped());
             assertEquals(List.of(24L*Damage.ONE,5L*Damage.ONE),world.credits.stream()
                     .filter(c->c.target()==smith && id.equals(c.source().hero) && c.kind().equals("damage"))
                     .map(Settlement.Credit::amount).toList());
+            var attacker=credit.source().training;
+            attacker.warrior.weak=smith;
+            attacker.rogue.marked=smith;
+            attacker.paladin.marked=smith;
             smith.training.begin("Verlangsamung",1,1000);
             long value=300*Damage.ONE;
             var hit=new Damage.Hit(Damage.Reaction.HIT,false,List.of(new Damage.Portion("slash",value,0,value)),value);
@@ -388,10 +396,26 @@ final class WarriorTest {
             smith.wards.add(new Settlement.Ward(smith,1,1000,java.util.Set.of(),10));
             smith.links.add(new Settlement.Link(credit.source(),3000,0));
             for (int i=0;i<600;i++) world.tick();
-            assertTrue(smith.alive());
-            assertFalse(smith.training.has("Verlangsamung",602));
-            assertTrue(smith.wards.isEmpty());
-            assertTrue(smith.links.isEmpty());
+            assertFalse(smith.alive());
+            assertNull(attacker.warrior.weak);
+            assertNull(attacker.rogue.marked);
+            assertNull(attacker.paladin.marked);
+            assertFalse(smith.threat.busy());
+            var fresh=world.view(id).actors().stream().filter(a->a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+            assertNotEquals(target.reference(),fresh.reference());
+            assertEquals(java.util.Set.of("worn-sword","worn-shield"),fresh.equipped());
+            world.command(id,new org.jadv.protocol.Command("once","stale",ref,0,0));
+            assertEquals("Ziel nicht freigegeben",world.view(id).notice());
+            world.command(id,new org.jadv.protocol.Command("once","fresh",Long.toString(fresh.reference()),0,0));
+            for (int step=0;step<40 && world.credits.isEmpty();step++) world.tick();
+            var replacement=(Npc)world.credits.getFirst().target();
+            assertNotSame(smith,replacement);
+            assertNotEquals(smith.character.id,replacement.character.id);
+            assertEquals(smith.character.placement,replacement.character.placement);
+            assertTrue(replacement.alive());
+            assertFalse(replacement.training.has("Verlangsamung",world.step()));
+            assertTrue(replacement.wards.isEmpty());
+            assertTrue(replacement.links.isEmpty());
         }
     }
 }

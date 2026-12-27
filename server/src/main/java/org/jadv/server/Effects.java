@@ -122,11 +122,11 @@ final class Effects {
      * @param key effect definition
      * @param amount amount to apply
      * @param due original scheduled instant */
-    record Pulse(UUID target,UUID id,UUID source,String key,int amount,long due) implements GameEvents.Signal {}
+    record Pulse(UUID target,UUID id,UUID source,String key,int amount,long due) implements de.jadventure.world.Events.Signal {}
     /** @param target recipient
      * @param id application
      * @param reason specific termination */
-    record Ended(UUID target,UUID id,End reason) implements GameEvents.Signal {}
+    record Ended(UUID target,UUID id,End reason) implements de.jadventure.world.Events.Signal {}
     /** Track activation and the pending pulse independently of refreshes.
      * @param id application
      * @param rule immutable version
@@ -266,7 +266,7 @@ final class Effects {
     /** Active protections per category. */
     private final Map<String,Immunity> protections=new HashMap<>();
     /** Pending notifications, drained once per simulation step. */
-    private final List<GameEvents.Signal> pending=new ArrayList<>();
+    private final List<de.jadventure.world.Events.Signal> pending=new ArrayList<>();
     /** Real time. */
     private long utc;
     /** Maximum simultaneous applications per target. */
@@ -437,7 +437,7 @@ final class Effects {
      * @return ordered pulse and termination notifications
      * @throws IllegalArgumentException if UTC or elapsed time is negative
      * @throws ArithmeticException if a running clock would overflow */
-    List<GameEvents.Signal> advance(long utcNow,long elapsed,boolean present,boolean running) {
+    List<de.jadventure.world.Events.Signal> advance(long utcNow,long elapsed,boolean present,boolean running) {
         if (utcNow<0 || elapsed<0) throw new IllegalArgumentException("Zeitschritt");
         long oldUtc=utc,oldPlay=play,oldWorld=world;
         long nextWorld=running?Math.addExact(world,elapsed):world;
@@ -505,6 +505,32 @@ final class Effects {
         var events=List.copyOf(pending);
         pending.clear();
         return events;
+    }
+
+    /**
+     * A change in the availability of one effect at an observation boundary.
+     * @param id instance
+     * @param state new state
+     * @param at basis-specific instant
+     */
+    record Transition(UUID id,State state,long at) implements de.jadventure.world.Events.Signal {}
+
+    /** Only subscribed instances need a comparison with the last announced state. */
+    private final Map<UUID,State> announced=new HashMap<>();
+
+    /**
+     * Report first activation, suppression and resumption once, excluding completed effects.
+     * @return detached transition signals
+     */
+    List<Transition> transitions() {
+        var result=new ArrayList<Transition>();
+        announced.keySet().retainAll(entries.keySet());
+        for (var entry:entries.values()) {
+            var current=state(entry.id);
+            if (current!=State.EXPIRED && announced.put(entry.id,current)!=current)
+                result.add(new Transition(entry.id,current,time(entry.rule)));
+        }
+        return result;
     }
 
     /** Set a durable rule. Rebuild live aura and equipment sources separately.

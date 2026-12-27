@@ -231,6 +231,28 @@ final class GroupsTest {
         groups.decide(ids[6],groups.propose(ids[1],ids[6],false).id(),true);
     }
 
+    /** Serialize the retired captain separately from the roster until the original combat ends.
+     * @throws java.sql.SQLException on malformed state */
+    @Test @Tag("JADV-155") void retainedAcrossRefresh() throws java.sql.SQLException {
+        var owner=UUID.randomUUID();
+        for (var id:ids) groups.checkOwner(id,owner,true);
+        for (int i=1;i<=5;i++) join(i);
+        groups.combat(ids[0],UUID.randomUUID());
+        groups.leave(ids[5]);
+        groups.lost(ids[0]);
+        now=330_000;
+        groups.expire();
+        var copy=Groups.Codec.restore(clock,6,Groups.Codec.encode(groups),java.util.Set.of(owner));
+        assertFalse(copy.connected(ids[0]));
+        assertTrue(copy.owned(ids[0],owner));
+        assertTrue(copy.fighting(ids[0]));
+        assertThrows(IllegalArgumentException.class,()->copy.propose(ids[1],ids[6],false));
+        copy.combat(ids[0],null);
+        var free=Groups.Codec.restore(clock,6,Groups.Codec.encode(copy));
+        assertFalse(free.owned(ids[0],owner));
+        free.decide(ids[6],free.propose(ids[1],ids[6],false).id(),true);
+    }
+
     /** A returning member cannot pass the original lock to a new recruit. */
     @Test void seatStillBound() {
         for (boolean reconnect:new boolean[]{false,true}) {

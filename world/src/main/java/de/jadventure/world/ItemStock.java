@@ -1,5 +1,7 @@
 package de.jadventure.world;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jadv.protocol.Game;
 import org.jadv.protocol.Point;
 
@@ -9,26 +11,64 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * Immutable transaction boundary for ownership and offers.
- * @param spawns definitions bound to the save
- * @param pieces every live instance, indexed by its ID
- * @param vacant sites without an offer, mapped to UTC epoch milliseconds or zero for exhausted
- */
-public record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> pieces, Map<String,Long> vacant) {
+/** Immutable transaction boundary. Only the three authoritative maps participate in storage and equality. */
+@lombok.EqualsAndHashCode(exclude="loads")
+@lombok.ToString(exclude="loads")
+@lombok.experimental.Accessors(fluent=true)
+public final class ItemStock {
+    /** Definitions bound to the save. */
+    @JsonProperty("spawns") @lombok.Getter
+    private final Map<String,ItemSpawn> spawns;
+    /** Every live instance, indexed by its ID. */
+    @JsonProperty("pieces") @lombok.Getter
+    private final Map<String,ItemInstance> pieces;
+    /** Vacant sites with UTC respawn times or zero for exhausted. */
+    @JsonProperty("vacant") @lombok.Getter
+    private final Map<String,Long> vacant;
+    /** Derived once from validated pieces. No previous snapshot or cross-level cache. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private final Map<String,Inventory.Loadout> loads;
+
     /** Bound worst-case ground data in the client's 65,536-character full frame. */
     static final int MAX_GROUND = 128;
     /** Reserve space for both public equipment sets as well as this inventory. */
     static final int MAX_OWNED = 256;
 
-    /** Reject missing, duplicate or contradictory locations and spawn states. */
-    public ItemStock {
-        spawns = Map.copyOf(spawns);
-        pieces = Map.copyOf(pieces);
-        vacant = Map.copyOf(vacant);
+    /**
+     * Validate ownership and spawn states before deriving personal inventory data.
+     * @param spawns definitions bound to the save
+     * @param pieces every live instance, indexed by its ID
+     * @param vacant vacant sites with UTC respawn times or zero for exhausted
+     * @throws IllegalArgumentException on conflicting placements or invalid spawn states
+     */
+    @JsonCreator
+    public ItemStock(@JsonProperty("spawns") Map<String,ItemSpawn> spawns,
+                     @JsonProperty("pieces") Map<String,ItemInstance> pieces,
+                     @JsonProperty("vacant") Map<String,Long> vacant) {
+        this.spawns = Map.copyOf(spawns);
+        this.pieces = Map.copyOf(pieces);
+        this.vacant = Map.copyOf(vacant);
+        loads=index();
+    }
+
+    /**
+     * Look up carried pieces without traversing unrelated holdings.
+     * @param owner controlling character
+     * @return the same immutable personal projection throughout this snapshot
+     */
+    public Inventory.Loadout loadout(String owner) {
+        return loads.getOrDefault(owner,Inventory.Loadout.EMPTY);
+    }
+
+    /**
+     * Group carried pieces while enforcing the ownership bound.
+     * @return personal projections without ground or stored pieces
+     * @throws IllegalArgumentException on invalid stock
+     */
+    private Map<String,Inventory.Loadout> index() {
         var sites = new HashSet<>(spawns.keySet());
         var occupied = new HashSet<String>();
-        var ownership = new HashMap<String,Integer>();
+        var ownership = new HashMap<String,java.util.List<ItemInstance>>();
         var bank=new HashMap<String,Integer>();
         long free = pieces.values().stream().filter(it -> it.position()!=null && it.spawnId()==null).count();
         if (spawns.size() + free > 10_000) throw new IllegalArgumentException("Zu viele Bodenstücke");
@@ -55,8 +95,10 @@ public record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> p
                     || !piece.typeId().equals(spawns.get(site).typeId())))) {
                 throw new IllegalArgumentException("Ungültige Zuordnung zur Fundstelle");
             }
-            if (piece.owner()!=null && !Custody.stored(piece) && ownership.merge(piece.owner(), 1, Integer::sum) > MAX_OWNED) {
-                throw new IllegalArgumentException("Zu viele Gegenstände im Besitz");
+            if (piece.owner()!=null && !Custody.stored(piece)) {
+                var personal=ownership.computeIfAbsent(piece.owner(),key->new java.util.ArrayList<>());
+                if (personal.size()>=MAX_OWNED) throw new IllegalArgumentException("Zu viele Gegenstände im Besitz");
+                personal.add(piece);
             }
             if (Custody.stored(piece) && bank.merge(piece.owner(),1,Integer::sum)>Custody.PLACES)
                 throw new IllegalArgumentException("Lager voll");
@@ -71,6 +113,9 @@ public record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> p
         Gear.validate(pieces);
         Craft.validate(pieces);
         if (!sites.isEmpty()) throw new IllegalArgumentException("Fehlender Fundstellenzustand");
+        var result=new HashMap<String,Inventory.Loadout>();
+        ownership.forEach((owner,items)->result.put(owner,Inventory.Loadout.from(pieces,items)));
+        return Map.copyOf(result);
     }
 
     /** Seeds only a new world.
@@ -174,7 +219,7 @@ public record ItemStock(Map<String,ItemSpawn> spawns, Map<String,ItemInstance> p
         vacant.forEach((site, due) -> {
             if (due > 0 && due <= now) {
                 ItemSpawn spawn = spawns.get(site);
-                var item = ItemInstance.create(spawn.typeId(), spawn.position(), site);
+                var item = ItemFactory.respawn(site,spawn);
                 next.put(item.id(), item);
                 empty.remove(site);
             }

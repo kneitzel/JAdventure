@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Domain regression on a fresh H2 file and optionally the dedicated disposable PostgreSQL cluster. */
-@Tag("JADV-107") @Tag("JADV-103") @Tag("JADV-102") @Tag("JADV-100") @Tag("JADV-99") @Tag("JADV-98") @Tag("JADV-94") @Tag("JADV-90") @Tag("JADV-89") @Tag("JADV-87") @Tag("JADV-86") @Tag("JADV-83") @Tag("JADV-82") @Tag("JADV-81") @Tag("JADV-80") @Tag("JADV-79") @Tag("JADV-78")
+@Tag("JADV-144") @Tag("JADV-134") @Tag("JADV-107") @Tag("JADV-103") @Tag("JADV-102") @Tag("JADV-100") @Tag("JADV-99") @Tag("JADV-98") @Tag("JADV-94") @Tag("JADV-90") @Tag("JADV-89") @Tag("JADV-87") @Tag("JADV-86") @Tag("JADV-83") @Tag("JADV-82") @Tag("JADV-81") @Tag("JADV-80") @Tag("JADV-79") @Tag("JADV-78")
 final class RolePlayTest {
     /** Created by JUnit. */
     RolePlayTest() {}
@@ -24,6 +24,7 @@ final class RolePlayTest {
         var db=new Database(settings);
         try {
             db.initialize();
+            SmithProbe.run(db);
             EquipmentProbe.exercise(db);
             EffectsTest.visibility(db);
             var expected=CraftProbe.write(db);
@@ -52,6 +53,7 @@ final class RolePlayTest {
             ProgressProbe.run(db);
             ParticipationProbe.run(db);
             JourneyProbe.restore(db,arrival);
+            SimulationProbe.run(db);
             SkillProbe.read(db,skills);
             RevivalProbe.read(db,fallen,expected);
             System.out.println("RolePlayTest passed on "+settings.get("JADV_DB_PROFILE"));

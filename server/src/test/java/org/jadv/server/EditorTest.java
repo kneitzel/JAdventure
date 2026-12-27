@@ -49,7 +49,9 @@ final class EditorTest {
      * @param x new column
      */
     private static void move(Sessions world,String token,String key,double x) {
-        world.wizard(token,data("action","teleport","key",key,"x",x,"y",15.5));
+        var page=world.wizard(token,data("action","inspect","offset",0));
+        var target=rows(page,"rows").stream().filter(row->text(row,"key").equals(key)).findFirst().orElseThrow();
+        world.wizard(token,data("action","teleport","key",key,"arrival",text(target,"arrival"),"x",x,"y",15.5));
     }
 
     /**
@@ -105,7 +107,8 @@ final class EditorTest {
             move(world,a,heroes[0],68.5);
             world.wizard(a,edit("editApply",2,"INSTANCE",0,data("x",68,"y",15,"value","w"),
                     data("x",69,"y",13,"value","w")));
-            world.wizard(a,data("action","teleport","key",heroes[0],"x",69.5,"y",13.5));
+            world.wizard(a,data("action","teleport","key",heroes[0],
+                    "arrival",world.worlds.arrival(java.util.UUID.fromString(heroes[0])),"x",69.5,"y",13.5));
             assertThrows(IllegalArgumentException.class,()->world.wizard(a,edit("editApply",3,"INSTANCE",3)));
             move(world,a,heroes[0],68.5);
             world.wizard(a,edit("editApply",3,"INSTANCE",1));

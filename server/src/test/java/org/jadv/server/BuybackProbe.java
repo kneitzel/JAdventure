@@ -37,7 +37,7 @@ final class BuybackProbe {
             proposed.add(blade);
             proposed.add(dagger);
             ItemLedger.update(c,old,proposed.result());
-            Market.put(c,"meadow/arrow",new Market.Supply(3,100000));
+            Market.put(c,new Market.Pool(null,"arrow"),new Market.Supply(3,100000));
             return lot;
         });
         var m=new Accounts(db).market;
@@ -63,6 +63,16 @@ final class BuybackProbe {
         });
         assertEquals(3,privateStack.units());
         assertNotEquals(arrows.id(),privateStack.id());
+        db.transaction(c->{
+            long current=CatalogStore.current(c);
+            var prior=CatalogStore.load(c,current);
+            var templates=new java.util.HashMap<>(prior.content.templates());
+            var sword=templates.get("sword");
+            templates.put("sword",new Catalog.Template(sword.kind(),sword.parent(),sword.packs(),
+                    Map.of("core.item.name",new Catalog.Value(Catalog.Type.STRING,"Nachfolger"))));
+            return CatalogStore.publish(c,current,new Catalog(new Catalog.Content(prior.content.groups(),
+                    prior.content.packs(),templates),prior.properties));
+        });
         return List.of(blade,privateStack,dagger);
     }
 
@@ -96,6 +106,15 @@ final class BuybackProbe {
                 .noneMatch(r->text(r,"id").startsWith("back/")));
         var pieces=new Possessions(db).load().pieces();
         assertEquals(items.getFirst(),pieces.get(items.getFirst().id()));
+        assertNotSame(items.getFirst(),pieces.get(items.getFirst().id()));
+        db.transaction(c->{
+            var binding=CatalogStore.binding(c,UUID.fromString(items.getFirst().id()));
+            assertTrue(binding.edition()<CatalogStore.current(c));
+            var original=CatalogStore.load(c,binding.edition());
+            assertNotEquals("Nachfolger",original.read("sword",binding.patch(),
+                    new Catalog.PropertyKey<>("core.item.name",String.class)));
+            return null;
+        });
         assertEquals(items.get(1),pieces.get(items.get(1).id()));
         assertFalse(pieces.containsKey(items.getLast().id()));
     }

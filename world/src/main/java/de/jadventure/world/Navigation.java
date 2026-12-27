@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.List;
 import java.util.PriorityQueue;
 
@@ -109,10 +108,20 @@ final class Navigation {
      * @return true if the whole segment stays on dry ground
      */
     private boolean dry(Point from, Point to, double r) {
+        return dry(from,to,r,false);
+    }
+
+    /** Compare the same swept segment with and without the unknown boundary.
+     * @param from starting centre
+     * @param to endpoint
+     * @param r radius
+     * @param probe ignore unknown cells only to identify an exploration edge
+     * @return whether the requested clearance holds */
+    private boolean dry(Point from,Point to,double r,boolean probe) {
         if (map instanceof org.jadv.protocol.MapData small && small.rows().isEmpty()) return true;
         if ((map.width()>64 || map.height()>64) && distance(from,to)>4) {
             var middle=new Point((from.x()+to.x())*.5,(from.y()+to.y())*.5);
-            return dry(from,middle,r) && dry(middle,to,r);
+            return dry(from,middle,r,probe) && dry(middle,to,r,probe);
         }
         int left = Math.max(0, (int)Math.floor(Math.min(from.x(),to.x()) - r));
         int top = Math.max(0, (int)Math.floor(Math.min(from.y(),to.y()) - r));
@@ -120,16 +129,29 @@ final class Navigation {
         double bottom = Math.min(map.height()-1, Math.max(from.y(),to.y()) + r);
         for (int y=top; y<=bottom; y++) {
             for (int x=left; x<=right; x++) {
-                if (!map.solid(x,y)) continue;
-                if (intersects(from,to,x-r,y,x+1+r,y+1) || intersects(from,to,x,y-r,x+1,y+1+r)) return false;
-                for (int cx=x; cx<=x+1; cx++) {
-                    for (int cy=y; cy<=y+1; cy++) {
-                        if (!separated(from.x()-cx,from.y()-cy,to.x()-cx,to.y()-cy,r)) return false;
-                    }
-                }
+                if (map instanceof Knowledge.Chart) {
+                    char cell=map.cell(x,y);
+                    if (cell=='?'?probe:!map.solid(cell)) continue;
+                } else if (!map.solid(x,y)) continue;
+                if (touches(from,to,r,x,y)) return false;
             }
         }
         return true;
+    }
+
+    /** Identify a changed square touched by the footprint, including rounded corners.
+     * @param from initial centre
+     * @param to endpoint
+     * @param r radius
+     * @param x column
+     * @param y row
+     * @return whether the edge depends on this square */
+    static boolean touches(Point from,Point to,double r,int x,int y) {
+        if (intersects(from,to,x-r,y,x+1+r,y+1) || intersects(from,to,x,y-r,x+1,y+1+r)) return true;
+        for (int cx=x;cx<=x+1;cx++) for (int cy=y;cy<=y+1;cy++) {
+            if (!separated(from.x()-cx,from.y()-cy,to.x()-cx,to.y()-cy,r)) return true;
+        }
+        return false;
     }
 
     /** Separating-axis test between a segment and an axis-aligned rectangle.
@@ -154,7 +176,7 @@ final class Navigation {
      * @param p proposed center
      * @return whether inside the closed walkable bounds
      */
-    private boolean inside(Point p) {
+    boolean inside(Point p) {
         return p.x() >= radius && p.x() < map.width() && p.x() <= map.width() - radius
                 && p.y() >= radius && p.y() < map.height() && p.y() <= map.height() - radius;
     }
@@ -166,8 +188,27 @@ final class Navigation {
      * @return whether the indicated move is legal
      */
     boolean canMove(Point from, Point to) {
+        try { return clearMove(from,to); }
+        catch (ChunkMap.Unavailable pending) { return false; }
+    }
+
+    /** A placement must distinguish unavailable data from an actual obstruction.
+     * @param from current position
+     * @param to requested endpoint
+     * @return true after a full geometry check
+     * @throws ChunkMap.Unavailable if the move needs to be retried after loading */
+    boolean clearMove(Point from,Point to) {
         return inside(from) && inside(to) && dry(from,to,radius) && clear(from, to, radius, map.obstacles())
                 && clear(from, to, radius, actors);
+    }
+
+    /** Used only after a failed clearance test on a personal map.
+     * @param from last safe point
+     * @param to proposed next point
+     * @return whether only unknown terrain prevented the segment */
+    boolean frontier(Point from,Point to) {
+        return map instanceof Knowledge.Chart && inside(from) && inside(to) && dry(from,to,radius,true)
+                && clear(from,to,radius,map.obstacles()) && clear(from,to,radius,actors);
     }
 
     /**
@@ -179,7 +220,8 @@ final class Navigation {
      * @return true if near enough with a free line of access
      */
     boolean reached(Point here, Point target, double reach) {
-        return distance(here, target) <= reach && dry(here,target,0) && clear(here, target, 0, map.obstacles());
+        try { return distance(here, target)<=reach && dry(here,target,0) && clear(here,target,0,map.obstacles()); }
+        catch (ChunkMap.Unavailable pending) { return false; }
     }
 
     /**
@@ -192,7 +234,10 @@ final class Navigation {
      */
     Deque<Point> route(Point from, Point target, double reach) {
         long started=System.nanoTime();
-        try { return compute(from,target,reach); }
+        try {
+            if (map instanceof Knowledge.Chart) return new RouteSearch(this).plan(from,target,reach).points();
+            return compute(from,target,reach);
+        }
         finally { paths.record(System.nanoTime()-started); }
     }
 
@@ -209,7 +254,7 @@ final class Navigation {
         if (!inside(from) || reach==0 && !inside(target)) return new ArrayDeque<>();
         if (reached(from, target, reach)) return new ArrayDeque<>();
         if (canMove(from, target)) return new ArrayDeque<>(List.of(target));
-        if ((map.width()>64 || map.height()>64)) return sparseRoute(from,target,reach);
+        if ((map.width()>64 || map.height()>64)) return new RouteSearch(this).sparse(from,target,reach).points();
         if (reach == 0 && !canMove(target, target)) return new ArrayDeque<>();
         double[] costs = new double[width * height];
         int[] previous = new int[costs.length];
@@ -233,69 +278,8 @@ final class Navigation {
         return new ArrayDeque<>();
     }
 
-    /**
-     * @param point grid or start point
-     * @param previous predecessor, null at start
-     * @param distance path length in metres
-     * @param estimate weighted remaining cost plus distance
-     */
-    private record Step(Point point,Step previous,double distance,double estimate) {}
-
     /** Upper limit on stored candidates per request, including superseded entries. */
     static final int SEARCH_LIMIT=8192;
-    /** Steps in half-metre cells, longest first. */
-    private static final int[] STRIDES={16,1};
-
-    /**
-     * Mixes half-metre edges for narrow passages with long open-ground strides.
-     * Each candidate has a checked connection to its predecessor. No array spans the map.
-     * @param from current centre
-     * @param target goal
-     * @param reach collection radius
-     * @return validated segments, or no route within the search budget
-     */
-    private Deque<Point> sparseRoute(Point from,Point target,double reach) {
-        var path=new ArrayDeque<Point>();
-        if (reach==0 && !canMove(target,target)) return path;
-        var open=new PriorityQueue<Step>(Comparator.comparingDouble(Step::estimate)
-                .thenComparingDouble(step -> step.point().x()).thenComparingDouble(step -> step.point().y()));
-        var best=new HashMap<Point,Step>();
-        var first=new Step(from,null,0,distance(from,target));
-        open.add(first);
-        best.put(from,first);
-        int allocated=1;
-        while (!open.isEmpty()) {
-            var step=open.remove();
-            var point=step.point();
-            if (best.get(point)!=step) continue;
-            double remaining=distance(point,target);
-            boolean arrived=remaining<=reach && reached(point,target,reach);
-            if (arrived || remaining<=32 && canMove(point,target)) {
-                if (!arrived) path.add(target);
-                for (var link=step;link.previous()!=null;link=link.previous()) path.addFirst(link.point());
-                return path;
-            }
-            if (allocated>=SEARCH_LIMIT) continue;
-            int cx=(int)Math.round(point.x()*SCALE),cy=(int)Math.round(point.y()*SCALE);
-            expand: for (int stride : STRIDES) {
-                for (int dy=-1;dy<=1;dy++) for (int dx=-1;dx<=1;dx++) {
-                    if (dx==0 && dy==0) continue;
-                    var next=new Point((cx+dx*stride)/(double)SCALE,(cy+dy*stride)/(double)SCALE);
-                    if (!inside(next)) continue;
-                    double cost=step.distance()+distance(point,next);
-                    var other=best.get(next);
-                    if (other!=null && other.distance()<=cost) continue;
-                    if (!canMove(point,next)) continue;
-                    if (allocated>=SEARCH_LIMIT) break expand;
-                    allocated++;
-                    var link=new Step(next,step,cost,cost+1.25*distance(next,target));
-                    best.put(next,link);
-                    open.add(link);
-                }
-            }
-        }
-        return path;
-    }
 
     /**
      * Relaxes each traversable edge of a grid cell or arbitrary start point.
@@ -348,10 +332,11 @@ final class Navigation {
      * Finds a free point near a saved location occupied during a player's absence.
      * @param saved preferred position
      * @return nearest free grid point or the original position
-     * @throws IllegalStateException if the zone is full
+     * @throws ChunkMap.Unavailable if the caller must retry after loading
+     * @throws IllegalStateException if no suitable point is in range
      */
     Point freeSpawn(Point saved) {
-        if (canMove(saved, saved)) return saved;
+        if (clearMove(saved, saved)) return saved;
         Point best = null;
         double min = Double.POSITIVE_INFINITY;
         int left=0,top=0,right=width-1,bottom=height-1;
@@ -364,9 +349,9 @@ final class Navigation {
             bottom=Math.min(bottom,cy+32);
         }
         for (int y=top;y<=bottom;y++) for (int x=left;x<=right;x++) {
-            Point candidate = center(y*width+x);
+            Point candidate = new Point(x/(double)SCALE,y/(double)SCALE);
             double distance = distance(candidate, saved);
-            if (distance < min && canMove(candidate, candidate)) {
+            if (distance < min && clearMove(candidate, candidate)) {
                 min = distance;
                 best = candidate;
             }

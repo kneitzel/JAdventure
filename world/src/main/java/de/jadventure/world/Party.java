@@ -14,9 +14,50 @@ import org.jadv.protocol.Frame;
 import org.jadv.protocol.Hero;
 import org.jadv.protocol.Point;
 import org.jadv.protocol.Race;
+import org.jadv.protocol.Updates;
 
 /** Account world, serialised by the session authority. Players share space freely. */
 public final class Party {
+    /** Spatial membership transitions for this activation. */
+    private final Triggers triggers;
+    /** Local observation state for subscribed characters only. */
+    private final Set<UUID> watching=new HashSet<>(),fighting=new HashSet<>();
+
+    /** Register a trusted area at level construction.
+     * @param key area identifier
+     * @param point centre
+     * @param radius radius in metres
+     * @throws IllegalArgumentException on invalid geometry or identifier */
+    public void trigger(String key,Point point,double radius) { triggers.put(key,point,radius); }
+
+    /**
+     * Publish membership changes for the actual accepted segment.
+     * @param id moving actor
+     * @param start old position or null on entry
+     * @param end new position or null on departure
+     * @param jump discontinuous movement
+     */
+    private void moved(UUID id,Point start,Point end,boolean jump) {
+        if (start!=null && end!=null && !start.equals(end)) geometry.regions.object(start,walkers.get(id).optics);
+        for (var change:triggers.changes(start,end,jump)) store.notice(id,change);
+    }
+
+    /**
+     * Compute private transitions only for actual subscribers.
+     * @param walker current authorized observer
+     */
+    private void observe(Walker walker) {
+        var id=walker.hero;
+        if (store.observes(id,Events.Combat.class)) {
+            boolean active=walker.combat.session()!=null;
+            if (active?fighting.add(id):fighting.remove(id)) store.notice(id,new Events.Combat(active));
+        }
+        if (smith!=null && store.observes(id,Events.Contact.class)) {
+            boolean visible=walker.alive() && smith.alive() && walker.eyes.identifies(geometry,walker.position,smith,GUARD,ticks);
+            if (visible?watching.add(id):watching.remove(id)) store.notice(id,new Events.Contact("smith",visible));
+        }
+    }
+
     /** Per-enemy ledgers. */
     private final Map<Npc,Participation> attempts=new LinkedHashMap<>();
     /** Server group identity, independent of formation and visibility. */
@@ -145,6 +186,14 @@ public final class Party {
         var id=offender.hero;
         history.credit(ticks,id,team.apply(id),kind,amount,true);
         if (npc!=smith) return;
+        smith.character.attacked();
+        if (store.scriptedSmith()) store.smithEvent(smithId().value(),new Events.Attacked(id,new Events.EncounterContext(smithPhase,smith.alive())));
+        else if (smith.alive()) for (var piece:smith.equipment().pieces().values())
+            if (piece.typeId().equals("greatsword") && !piece.equipped()) {
+                try { equipSmith(piece); }
+                catch (IllegalArgumentException refused) { /* Keep both old hand slots. The attack still happened. */ }
+                break;
+            }
         int seen=0;
         for (var witness:residents) if (witness.alive() && !(witness instanceof Spells.Spirit)
                 && (witness==smith || appearance(witness,smith))
@@ -159,8 +208,7 @@ public final class Party {
             if (npc==patrol && encounter.status()!=Encounter.Status.WON) continue;
             victories.addLast(attempts.remove(npc).finish(npc==patrol?"dragon":"smith"));
             respawns.put(npc,ticks+(npc==patrol?3600:600));
-            npc.actions.cancel();
-            npc.path.clear();
+            npc.threat.anchor(npc.threat.home());
             alerted.remove(npc);
         }
     }
@@ -171,15 +219,19 @@ public final class Party {
             if (ticks<respawns.get(npc)) continue;
             if (npc==patrol) {
                 if (walkers.values().stream().anyMatch(w->w.alive() && Navigation.distance(w.position,patrol.home())<w.radius+patrol.radius)) continue;
-                restoreBoss();
+                releaseTarget(npc);
+                geometry.regions.object(npc.position,Perception.DRAGON);
+                patrol=patrol.respawn();
+                geometry.regions.object(patrol.home(),Perception.DRAGON);
+                patrol.relocate(patrol.home(),ticks);
                 boss(lockBoss);
             } else {
-                clearHostile(npc);
-                npc.position=npc.before=npc.threat.home();
-                npc.threat.anchor(npc.position);
-                npc.book=new Abilities(10,10,10,10);
-                inhabitants.put(npc,npc.position);
-                walkers.values().forEach(w->w.eyes.forget(npc));
+                releaseTarget(npc);
+                withdraw(npc);
+                smith=npc.respawn();
+                armSmith();
+                residents.set(residents.indexOf(npc),smith);
+                admit(smith);
             }
             respawns.remove(npc);
         }
@@ -316,12 +368,13 @@ public final class Party {
             recalls.confirm(recall,attempt());
             // A confirmed recall is spent even if its recipient left or entered with a new body.
             if (walkers.get(id)!=w) return;
+            moved(id,w.position,point,true);
             w.position=w.before=point;
-            members.put(id,point);
+            locate(id,point);
             w.book=next;
             refreshLife(w);
-            w.knowledge.observe(geometry,point,w.eyes.sight);
             w.log("Wiederbelebt");
+            w.knowledge.arrive(geometry,point,w.eyes.sight);
         };
         try {
             commit.accept(new Location(level,point),next.save(now,false));
@@ -425,12 +478,43 @@ public final class Party {
         blessings.removeIf(blessing->blessing.target==target);
     }
 
+    /**
+     * Invalidates references before an incarnation disappears.
+     * @param retired defeated actor
+     */
+    private void releaseTarget(Npc retired) {
+        clearHostile(retired);
+        attempts.remove(retired);
+        alerted.remove(retired);
+        forgetTarget(retired);
+    }
+
+    /**
+     * Cancels every remaining local action and effect tied to a departing body.
+     * @param retired departed player, summon or replaced opponent
+     */
+    private void forgetTarget(Body retired) {
+        for (var actor:walkers.values()) {
+            actor.audience.forget(retired);
+            actor.sharing.forget(retired);
+            actor.eyes.forget(retired);
+            actor.spells.forget(retired);
+            actor.combat.end(ticks,retired);
+            if (actor.actions.target()==retired) actor.actions.cancel();
+            actor.training.forget(retired);
+            actor.wards.removeIf(ward->ward.source==retired);
+            actor.links.removeIf(link->link.protector()==retired);
+        }
+    }
+
     /** Release temporary NPC state. Leave character consumables untouched. */
     private void restoreBoss() {
         clearHostile(patrol);
         attempts.remove(patrol);
         alerted.remove(patrol);
+        geometry.regions.object(patrol.position,Perception.DRAGON);
         patrol.relocate(patrol.home(),ticks);
+        geometry.regions.object(patrol.position,Perception.DRAGON);
         patrol.book=new Abilities(10,10,10,10);
         patrol.defence=new Damage.Defence(new Damage.Chances(0,0,0),0,0,0,Set.of(),List.of(),0,0);
         for (var actor:walkers.values()) {
@@ -484,8 +568,30 @@ public final class Party {
     /** Step-local credited effects for combat systems. */
     List<Settlement.Credit> credits=List.of();
 
-    /** Per-instance server draws, replaceable by a fixed generator during replay. */
-    java.util.random.RandomGenerator rolls=new java.util.Random();
+    /** Optional scripted generator for isolated balance tests. */
+    java.util.random.RandomGenerator rolls;
+    /** Stable per-operation streams owned by this writer. */
+    private Draws draws=new Draws(new java.util.Random().nextLong());
+
+    /** Select a stream without using the current worker or unrelated actions.
+     * @param source acting body
+     * @param target affected body or null for a field
+     * @param purpose mechanic
+     * @return random draws scoped to this occurrence */
+    private java.util.random.RandomGenerator draw(Body source,Body target,String purpose) {
+        return rolls!=null?rolls:draws.forAction(ticks,source,target,purpose);
+    }
+
+    /**
+     * Select a deterministic combat stream when constructing a replay.
+     * @param seed recorded initial value
+     * @throws IllegalStateException once play has started
+     */
+    public void seed(long seed) {
+        if (ticks!=0) throw new IllegalStateException("Simulation läuft.");
+        rolls=null;
+        draws=new Draws(seed);
+    }
 
     /** Common geometry with private collision data. */
     private final Editions geometry;
@@ -498,13 +604,49 @@ public final class Party {
     /** Optional fixed light, supplied by the server level. */
     private final Point beacon;
     /** The patrol shares the simulation clock with players. */
-    private final Patrol patrol;
+    private Patrol patrol;
+
+    /**
+     * Resolves the current incarnation for a scoped group marker.
+     * @return hostile identity, never sent to the client
+     */
+    public GameCharacter.CharacterId dragonId() { return patrol.character.id; }
     /** Membership follows authoritative positions only. */
     private final SpatialIndex<UUID> members;
-    /** Largest currently needed search radius for vision 100. */
-    private double actorRange=26;
+    /** Candidate bands never grant sight. */
+    private final Optics<UUID> signatures;
+    /** Observers remain independently searchable by centre. */
+    private final SpatialIndex<UUID> observers;
+
+    /** Advance every spatial projection at the same admission boundary.
+     * @param id verified inhabitant
+     * @param point new centre */
+    private void locate(UUID id,Point point) {
+        var walker=walkers.get(id);
+        walker.eyes.release();
+        members.put(id,point);
+        observers.put(id,point);
+        signatures.put(id,point,walker.optics);
+        geometry.regions.object(point,walker.optics);
+        geometry.regions.require(point);
+    }
+
+    /** Locate observer centres.
+     * @param centre point of interest
+     * @param range inclusive search distance
+     * @return possible observers, without revealing visibility */
+    List<UUID> observers(Point centre,double range) { return observers.within(centre,range); }
+
+    /** Release the last spatial dependencies of a retiring activation. */
+    public void retire() {
+        for (var walker:walkers.values()) walker.release();
+        geometry.regions.close();
+    }
+
     /** Players indexed by durable identities, never by login. */
     private final Map<UUID,Walker> walkers = new LinkedHashMap<>();
+    /** Admission rank of the last accepted pickup in this activation. */
+    private long pickups;
     /** Simulation time in twentieths of a second. */
     private long ticks;
 
@@ -558,11 +700,28 @@ public final class Party {
          * @return existing result or null before first use */
         default Receipt prior(Order order) { return null; }
 
+        /** Reserve a cost before releasing the corresponding attack. Hold through settlement.
+         * @return false to retain the preparation and give due work priority on a later turn */
+        default boolean reserveCost() { return true; }
+
+        /** Reserve a direct player transfer until delivery on this same visit.
+         * @param next proposed stock
+         * @param order validated input
+         * @param now server UTC milliseconds
+         * @param message success notice
+         * @param completion confirmed receipt or rejection, invoked only under owner access
+         * @return true when the asynchronous writer owns this operation
+         * @throws IllegalArgumentException on a stale, reserved or refused piece
+         * @throws IllegalStateException on lost authority, a busy actor or full queue */
+        default boolean defer(ItemStock next,Order order,long now,String message,
+                              java.util.function.BiConsumer<Receipt,String> completion) { return false; }
+
         /** @param next proposed stock
          * @param order inventory intent
          * @param now server UTC milliseconds
          * @param message success notice
-         * @return true only after a new commit */
+         * @return true only after a new commit
+         * @throws IllegalStateException on a pending writer or unavailable storage */
         default boolean transfer(ItemStock next, Order order, long now, String message) {
             return commit(next, order.hero(), order.request());
         }
@@ -572,10 +731,10 @@ public final class Party {
          * @return derived carrying capacity */
         default Packing.Limits limits(ItemStock stock,String owner) { return Packing.DEFAULT; }
 
-        /** Allow stable carrying limits to be reused while the inventory is unchanged.
+        /** Permit reuse while stock and base strength match. Movement checks timed equipment separately.
          * @param stock current local stock revision
          * @param owner player identity
-         * @return stable base strength while this stock is unchanged, or null for time-dependent limits */
+         * @return current base strength, or null when the store cannot guarantee stable other inputs */
         default Integer stableStrength(ItemStock stock,UUID owner) { return null; }
 
         /** @param utc server time
@@ -597,6 +756,38 @@ public final class Party {
 
         /** @return whether the meadow contains a smith */
         default boolean smith() { return false; }
+
+        /** Check interest before computing private transitions.
+         * @param actor subject of a private transition
+         * @param kind event type
+         * @return true for an active subscription */
+        default boolean observes(UUID actor,Class<? extends Events.Fact> kind) { return false; }
+
+        /** Forward a confirmed transition.
+         * @param actor local subject
+         * @param fact change without private position data */
+        default void notice(UUID actor,Events.Fact fact) {}
+
+        /** Select the registered reaction path.
+         * @return whether the simulation controls workshop reactions */
+        default boolean scriptedSmith() { return false; }
+
+        /** Resolve the local conversation range.
+         * @return approved maximum conversation distance */
+        default double smithRange() { return 3; }
+
+        /** Bind the new incarnation.
+         * @param actor newly published seller */
+        default void smithSpawn(UUID actor) {}
+
+        /** Queue a verified trigger.
+         * @param actor current seller
+         * @param fact confirmed trigger for the next eligible decision */
+        default void smithEvent(UUID actor,Events.Fact fact) {}
+
+        /** Supplies the optional merchant loadout without transferring a durable player item.
+         * @return fresh templates for this placement, empty for an unarmed smith */
+        default List<String> smithGear() { return List.of(); }
 
         /** @return stationary nonblocking characters supplied by the level */
         default List<Point> residents() { return List.of(); }
@@ -650,7 +841,7 @@ public final class Party {
      * @param store inventory authority
      * @param meadow small reference profile
      */
-    private Party(Clock clock,Store store,LevelDefinition meadow) {
+    Party(Clock clock,Store store,LevelDefinition meadow) {
         this(clock,store,meadow.id(),meadow.collisionMap(),meadow.starts().get("Robin"),meadow.starts().get("Drache"));
     }
 
@@ -682,10 +873,64 @@ public final class Party {
         this.level=level;
         this.start=start;
         this.patrol=new Patrol(this.geometry,dragon);
-        this.inhabitants=new SpatialIndex<>(Math.max(geometry.width(),geometry.height()));
-        this.members=new SpatialIndex<>(Math.max(geometry.width(),geometry.height()));
+        int width=geometry.width(),height=geometry.height();
+        triggers=new Triggers(width,height);
+        inhabitants=new SpatialIndex<>(width,height,32);
+        members=new SpatialIndex<>(width,height,32);
+        observers=new SpatialIndex<>(width,height,32);
+        signatures=new Optics<>(width,height,32);
+        groundIndex=new SpatialIndex<>(width,height,32);
         this.clock=clock;
         this.store=store;
+    }
+
+    /**
+     * Builds terrain, stock and actor indexes before publication to an admission route.
+     * @throws IllegalStateException on inconsistent or unavailable storage
+     */
+    public void prepare() {
+        load();
+        refill();
+    }
+
+    /**
+     * Drops private item references without a database read during a transfer.
+     * @param id departing visitor
+     */
+    public void forgetInventory(UUID id) {
+        if (stock!=null) {
+            var keep=new LinkedHashMap<>(stock.pieces());
+            if (keep.values().removeIf(item->id.toString().equals(item.owner())))
+                publishStock(new ItemStock(stock.spawns(),keep,stock.vacant()));
+        }
+        scheduled=null;
+    }
+
+    /** Builds a fresh temporary kit and equips both ordinary hand slots before publication. */
+    private void armSmith() {
+        smithPhase=0;
+        called=false;
+        smith.provision(store.smithGear(),store.scriptedSmith());
+        for (var item:smith.equipment().pieces().values())
+            if (item.typeId().equals("sword") || item.typeId().equals("shield")) equipSmith(item);
+        store.smithSpawn(smithId().value());
+    }
+
+    /**
+     * Uses the same final carrying checks as a player change.
+     * @param piece selected transient weapon
+     * @return strength after complete validation
+     * @throws IllegalArgumentException on an illegal proposal
+     */
+    private int equipSmith(ItemInstance piece) {
+        var owner=smith.character.id;
+        var current=smith.equipment();
+        var proposal=smith.character.equip(current,piece,store.limits(current,piece.owner()),smith.combat.session()!=null);
+        var limits=store.limits(proposal,piece.owner());
+        Packing.verify(current,proposal,piece.owner(),limits);
+        smith.accept(owner,current,proposal);
+        geometry.regions.object(smith.position,GUARD);
+        return limits.strength();
     }
 
     /** Load on first use, after the database has completed its migrations. */
@@ -695,23 +940,24 @@ public final class Party {
         for (var revision:store.revisions()) geometry.publish(revision);
         var home=store.patrolHome();
         if (home!=null) patrol.relocate(home,ticks);
-        stock=store.load();
+        publishStock(store.load());
         if (stock!=null) for (var item:stock.pieces().values()) {
             var floor=Custody.floor(item);
             if (floor!=null && !level.equals(floor.level())) throw new IllegalStateException("Falscher Bodenort");
         }
         if (store.smith()) {
-            smith=new Npc(geometry,Game.SMITH,new Point(15.5,15),.3);
+            smith=new Npc(geometry,Game.SMITH,new Point(15.5,15),.3,new GameCharacter.PlacementId("smith"));
+            armSmith();
             residents.add(smith);
-            inhabitants.put(smith,smith.position);
-            farmer=new Npc(geometry,org.jadv.protocol.Game.FARMER,new Point(18.5,16),.3);
+            admit(smith);
+            farmer=new Npc(geometry,Game.FARMER,new Point(18.5,16),.3,new GameCharacter.PlacementId("farmer"));
             residents.add(farmer);
-            inhabitants.put(farmer,farmer.position);
+            admit(farmer);
         }
         for (var point:store.residents()) {
             var npc=new Npc(geometry,"Wache · "+residents.size(),point,.3);
             residents.add(npc);
-            inhabitants.put(npc,point);
+            admit(npc);
         }
     }
 
@@ -737,14 +983,14 @@ public final class Party {
 
     /** Handle downtime and empty instances using the same clock. */
     private void refill() {
-        stock = store.reconcile(stock);
+        publishStock(store.reconcile(stock));
         if (scheduled!=stock) {
             scheduled=stock;
             expireAt=Custody.earliest(stock.pieces());
         }
         long now=clock.millis();
         var next=(now>=expireAt ? stock.expire(now) : stock).replenish(now);
-        if (next!=stock && store.commit(next,null,null)) stock=next;
+        if (next!=stock && store.commit(next,null,null)) publishStock(next);
     }
 
     /**
@@ -757,6 +1003,8 @@ public final class Party {
      * @param hero verified identity
      * @param race catalogue attributes
      * @param saved previous location, absent on first entry
+     * @throws ChunkMap.Unavailable when landing must be retried after loading
+     * @throws IllegalStateException on duplicate entry or unavailable placement
      */
     public void enter(Hero hero,Race race,Location saved) {
         enter(hero,race,saved,Map.of());
@@ -767,12 +1015,21 @@ public final class Party {
      * @param race catalogue attributes
      * @param saved stored location
      * @param memory personal fixed terrain for this instance
+     * @throws ChunkMap.Unavailable when landing must be retried after loading
+     * @throws IllegalStateException on duplicate entry or unavailable placement
      */
     public void enter(Hero hero,Race race,Location saved,Map<Integer,String> memory) {
-        if (sealed()) throw new IllegalArgumentException("Gebiet gesperrt.");
-        load();
-        refill();
-        double radius = race.radiusCm()/100.0;
+        enter(hero,race,saved,new Knowledge(memory));
+    }
+
+    /** Verify a landing against the same geometry used by actual entry.
+     * @param race traveller dimensions
+     * @param saved intended location or null for the starting point
+     * @return safe placement
+     * @throws ChunkMap.Unavailable if the landing must be retried after loading
+     * @throws IllegalStateException if no placement exists */
+    public Point landing(Race race,Location saved) {
+        double radius=race.radiusCm()/100.0;
         var planner = new Navigation(geometry,radius,patrol.alive() && patrol.blocksPlayers() ? List.of(
                 new org.jadv.protocol.Obstacle("npc",patrol.position.x(),patrol.position.y(),patrol.radius)) : List.of());
         Point origin = saved==null || !level.equals(saved.level()) ? start : saved.point();
@@ -780,15 +1037,40 @@ public final class Party {
         Point spawn;
         try {
             spawn=planner.freeSpawn(origin);
+        } catch (ChunkMap.Unavailable pending) {
+            throw pending;
         } catch (IllegalStateException unavailable) {
             spawn=planner.freeSpawn(start);
         }
-        var walker = new Walker(hero.name(),spawn,radius,race,memory);
-        walker.hero=hero.id();
+        return spawn;
+    }
+
+    /**
+     * Accepts exclusive ownership of the arriving character's exploration.
+     * @param hero verified identity
+     * @param race catalogue attributes
+     * @param saved saved position or null
+     * @param memory private pages for exactly one stay
+     * @throws ChunkMap.Unavailable when landing must be retried after loading
+     * @throws IllegalStateException on duplicate entry or unavailable placement
+     * @throws IllegalArgumentException on a locked encounter
+     */
+    public void enter(Hero hero,Race race,Location saved,Knowledge memory) {
+        if (sealed()) throw new IllegalArgumentException("Gebiet gesperrt.");
+        if (walkers.containsKey(hero.id())) throw new IllegalStateException("Figur bereits aktiv.");
+        load();
+        refill();
+        double radius = race.radiusCm()/100.0;
+        var spawn=landing(race,saved);
+        var walker = new Walker(hero,spawn,radius,race,memory);
         if (!hero.vocation().isBlank()) walker.family=Gear.Profession.valueOf(org.jadv.protocol.Vocation.require(hero.vocation()).family());
-        if (walkers.putIfAbsent(hero.id(),walker)!=null) throw new IllegalStateException("Figur bereits aktiv.");
-        actorRange=Math.max(actorRange,Math.sqrt(new Sight(100).limit(walker.optics))*1.04);
-        members.put(hero.id(),spawn);
+        try { memory.observe(geometry,spawn,walker.eyes.sight); }
+        catch (RuntimeException failed) {
+            memory.release();
+            throw failed;
+        }
+        walkers.put(hero.id(),walker);
+        locate(hero.id(),spawn);
         joined(hero.id(),team.apply(hero.id()));
     }
 
@@ -804,7 +1086,21 @@ public final class Party {
         remaining.values().removeIf(item -> hero.toString().equals(item.owner()));
         var next=new ItemStock(stock.spawns(),remaining,stock.vacant());
         store.delete(owner,hero,next);
-        stock=next;
+        publishStock(next);
+    }
+
+    /**
+     * Keeps a disputed revival reserved even after the last connection was interrupted.
+     * @return whether the simulation must reconcile a pending life transition
+     */
+    public boolean pendingRevival() { return pendingRevival!=null; }
+
+    /**
+     * Counts resident exploration without refreshing observations or reading evicted pages.
+     * @return total across both controlling visitors and provisional arrivals
+     */
+    public int residentPages() {
+        return walkers.values().stream().mapToInt(w->w.knowledge.resident()).sum();
     }
 
     /** @return visitor count without allocating a checkpoint */
@@ -817,6 +1113,7 @@ public final class Party {
     /** @param id character released for a local journey */
     public void detach(UUID id) {
         var gone=walkers.remove(id);
+        gone.stop();
         status.accept(id,null);
         for (var npc:alerted) npc.threat.forget(gone);
         for (var other:gone.training.warrior.recipients) unlink(gone,gone.training.warrior,other);
@@ -825,8 +1122,32 @@ public final class Party {
         if (bond!=null) bond.links.removeIf(l->l.protector()==gone);
         gone.spells.cancel();
         removeSpirit(gone);
-        walkers.values().forEach(w->w.eyes.forget(gone));
+        wounds.removeIf(wound->wound.owner==gone);
+        flames.removeIf(flame->flame.caster==gone);
+        blessings.removeIf(blessing->blessing.owner==gone || blessing.target==gone);
+        forgetTarget(gone);
+        patrol.combat.end(ticks,gone);
+        if (smith!=null) smith.combat.end(ticks,gone);
+        if (smith!=null) smith.character.withdraw(id);
+        watching.remove(id);
+        fighting.remove(id);
         members.remove(id);
+        signatures.remove(id);
+        observers.remove(id);
+        gone.release();
+        gone.knowledge.release();
+        geometry.regions.object(gone.position,gone.optics);
+    }
+
+    /**
+     * Publish membership after a confirmed arrival or before committed removal.
+     * Prepared bodies have no right to publish a transition.
+     * @param id verified visitor
+     * @param present true on takeover, false on departure
+     */
+    public void membership(UUID id,boolean present) {
+        var point=walkers.get(id).position;
+        moved(id,present?null:point,present?point:null,true);
     }
 
     /** @param id verified departing character */
@@ -849,20 +1170,59 @@ public final class Party {
      * @return authoritative position for permission checks */
     public Point point(UUID actor) { reconcileRevival(); return walkers.get(actor).position; }
 
-    /** @param id verified follower
+    /** Resolve just one named group member without constructing a private frame.
+     * @param viewer current party member
+     * @param target other member in this instance
+     * @return current location only on personal identification, or null */
+    public Point identified(UUID viewer,UUID target) {
+        reconcileRevival();
+        var self=walkers.get(viewer);
+        var other=walkers.get(target);
+        return other==self || self.eyes.identifies(geometry,self.position,other,apparent(other,self.position),ticks)
+                ?other.position:null;
+    }
+
+    /** Issue a new follow order and discard any prior motion.
+     * @param id verified follower
      * @param target freshly permitted point in this world
-     * @param gap desired minimum separation in metres */
-    public void follow(UUID id,Point target,double gap) {
+     * @param gap desired minimum separation in metres
+     * @return whether the controller may keep this order active */
+    public boolean follow(UUID id,Point target,double gap) {
         var w=walkers.get(id);
-        if (!w.alive()) return;
-        if (Navigation.distance(w.position,target)<=gap) {
-            w.stop();
-            return;
-        }
-        if (target.equals(w.target) && gap==w.followGap && !w.path.isEmpty()) return;
+        w.actions.move();
         w.stop();
-        w.path=w.plan().route(w.position,target,gap);
-        if (!w.path.isEmpty()) { w.target=target; w.followGap=gap; }
+        w.tracking=true;
+        return track(id,target,gap);
+    }
+
+    /** Refresh a permitted target without restoring a cancelled order or its wait budget.
+     * @param id verified follower
+     * @param target freshly permitted point in this world
+     * @param gap desired minimum separation in metres
+     * @return whether this follow order remains active */
+    public boolean track(UUID id,Point target,double gap) {
+        var w=walkers.get(id);
+        if (!w.tracking) return false;
+        if (!w.alive()) { w.stop(); return false; }
+        if (Navigation.distance(w.position,target)<=gap) {
+            w.arrive();
+            return true;
+        }
+        if (target.equals(w.target) && gap==w.followGap && w.travelling()) return true;
+        if (w.pending!=null && w.pending.equals(RouteSearch.ahead(w.position,target))) {
+            w.target=target;
+            return true;
+        }
+        if (!patrol.blocks(w) || !patrol.position.equals(w.avoiding)) w.avoiding=null;
+        w.prepare(w.avoiding!=null?w.plan():w.chart(),target,gap);
+        if (!w.travelling() && w.avoiding!=null && !w.exhausted) {
+            w.avoiding=null;
+            w.prepare(w.chart(),target,gap);
+        }
+        if (!w.travelling()) { w.blocked(); return false; }
+        w.target=target;
+        w.followGap=gap;
+        return true;
     }
 
     /** @return snapshot of all positions for a single checkpoint */
@@ -896,6 +1256,16 @@ public final class Party {
      * @param command player intention
      * @param expected private inventory revision or -1 for a legacy client */
     public void command(UUID id, Command command, long expected) {
+        command(id,command,expected,null);
+    }
+
+    /** Execute with a detached receipt check. The transaction still checks the original key under lock.
+     * @param id verified character
+     * @param command player intention
+     * @param expected private inventory revision or -1
+     * @param checked prior receipt, empty for an unused key, null for synchronous storage
+     * @throws IllegalArgumentException on an invalid intention */
+    public void command(UUID id,Command command,long expected,java.util.Optional<Receipt> checked) {
         var w = walkers.get(id);
         if (!w.alive()) throw new IllegalArgumentException("Figur ist tot");
         if (w.training.has("Zeitgewinn",ticks)) throw new IllegalArgumentException("Zeitgewinn aktiv");
@@ -915,8 +1285,10 @@ public final class Party {
         if (inventory) {
             var order = new Order(id, command.requestId(), command.op(), command.item(), expected);
             try {
-                stock = store.reconcile(stock);
-                var prior = store.prior(order);
+                publishStock(store.reconcile(stock));
+                var prior = checked==null?store.prior(order):checked.orElse(null);
+                if (prior==null && w.delivered!=null && w.delivered.order().request().equals(order.request()))
+                    prior=w.delivered;
                 if (prior != null) {
                     w.notice = prior.match(order).message();
                     w.reply = order.request();
@@ -931,14 +1303,16 @@ public final class Party {
         String feedback = "";
         switch (command.op()) {
             case "take" -> {
+                w.actions.move();
                 w.stop();
                 var item=stock.pieces().get(command.item());
                 if (item==null || item.position()==null || !view(id).ground().containsKey(command.item())) feedback="Bereits aufgenommen oder außer Sicht";
                 else {
                     w.pickup=command;
+                    w.rank=++pickups;
                     w.expected=expected;
                     w.target=item.position();
-                    w.path=w.plan().route(w.position,w.target,Game.REACH);
+                    w.prepare(w.chart(),w.target,Game.REACH);
                     collect(id,w);
                     return;
                 }
@@ -951,11 +1325,10 @@ public final class Party {
                 else if (item.lot()!=null && !item.typeId().equals("arrow") || Craft.inserted(item) || Custody.stored(item)) feedback="Nicht anlegbar";
                 else if ((w.actions.busy() || retained(id)) && !w.committing) {
                     if (!Set.of("main","off","ammo").containsAll(Gear.slots(item))) feedback="Im Kampf gesperrt";
-                    else feedback=w.switchWeapon(()->command(id,command,expected));
+                    else feedback=w.switchWeapon(()->command(id,command,expected,checked));
                 }
                 else try {
-                    var next=equip ? Gear.equip(stock,item.owner(),List.of(new Gear.Selection(item.id(),"")),
-                            store.limits(stock,item.owner()),Map.of(),false) : stock.wear(item,false);
+                    var next=equip ? w.character.equip(stock,item,store.limits(stock,item.owner()),false) : stock.wear(item,false);
                     feedback=change(next,id,command,expected,equip ? "Angelegt" : "Abgelegt");
                 } catch (IllegalArgumentException denied) {
                     feedback=denied.getMessage();
@@ -965,10 +1338,9 @@ public final class Party {
                 w.actions.move();
                 var goal = new Point(command.x(),command.y());
                 w.stop();
-                var navigation = w.plan();
-                w.path = navigation.route(w.position,goal,0);
-                if (!w.path.isEmpty()) w.target=goal;
-                else if (!w.position.equals(goal)) feedback="Ziel nicht erreichbar";
+                w.prepare(w.chart(),goal,0);
+                if (w.travelling()) w.target=goal;
+                else if (!w.position.equals(goal)) feedback=w.failure("Ziel nicht erreichbar");
             }
             case "flee" -> {
                 if (sealed() || !policy.protectedArea().test(w.position))
@@ -1039,8 +1411,10 @@ public final class Party {
             }
             default -> throw new IllegalArgumentException("Unbekannte Aktion.");
         }
-        w.notice=feedback;
-        w.reply=command.requestId();
+        if (feedback!=null) {
+            w.notice=feedback;
+            w.reply=command.requestId();
+        }
     }
 
     /**
@@ -1049,20 +1423,33 @@ public final class Party {
      * @param command original intention
      * @param expected private inventory revision
      * @param notice success text
-     * @return feedback without leaking private state
+     * @return feedback without leaking private state, null until asynchronous delivery
      */
     private String change(ItemStock next,UUID id,Command command,long expected,String notice) {
         try {
-            next=store.bind(next,command);
             Packing.verify(stock,next,id.toString(),store.limits(next,id.toString()));
             var order = new Order(id, command.requestId(), command.op(), command.item(), expected);
-            if (!store.transfer(next, order, clock.millis(), notice)) {
-                stock = store.load();
+            var actor=walkers.get(id);
+            var prior=actor.reply;
+            long now=clock.millis();
+            if (store.defer(next,order,now,notice,(receipt,reason)->{
+                if (walkers.get(id)!=actor) return;
+                if (receipt!=null) actor.delivered=receipt;
+                if (receipt!=null && command.op().equals("take"))
+                    walkers.values().forEach(w->w.eyes.forget(command.item()));
+                if (actor.reply.equals(prior)) {
+                    actor.reply=order.request();
+                    actor.notice=receipt==null?reason:receipt.message();
+                }
+            })) return null;
+            next=store.bind(next,command);
+            if (!store.transfer(next, order, now, notice)) {
+                publishStock(store.load());
                 var replay = store.prior(order);
                 return replay == null ? "Bereits verarbeitet" : replay.message();
             }
             if (command.op().equals("take")) walkers.values().forEach(w->w.eyes.forget(command.item()));
-            stock=next;
+            publishStock(next);
             return notice;
         } catch (IllegalArgumentException conflict) {
             return conflict.getMessage();
@@ -1083,11 +1470,19 @@ public final class Party {
             try {
                 long now=clock.millis();
                 if (!Custody.available(item,id.toString(),now)) w.notice="Geschützt oder abgelaufen";
-                else w.notice=change(stock.take(item,id.toString(),now),id,command,w.expected,"Aufgenommen");
+                else {
+                    var feedback=change(stock.take(item,id.toString(),now),id,command,w.expected,"Aufgenommen");
+                    if (feedback==null) {
+                        w.pickup=null;
+                        w.stop();
+                        return;
+                    }
+                    w.notice=feedback;
+                }
             } catch (IllegalArgumentException full) {
                 w.notice="Inventar voll";
             }
-        } else if (w.path.isEmpty()) w.notice="Ziel nicht erreichbar";
+        } else if (!w.travelling()) w.notice=w.failure("Ziel nicht erreichbar");
         else return;
         w.reply=command.requestId();
         w.stop();
@@ -1155,7 +1550,7 @@ public final class Party {
                         throw new IllegalArgumentException("Im Kampf gesperrt");
                     yield original.wear(item,false);
                 }
-                yield store.bind(Gear.equip(original,owner,List.of(new Gear.Selection(id,"")),limits,Map.of(),combat),
+                yield store.bind(walker.character.equip(original,item,limits,combat),
                         new Command("equip",order.request(),id,0,0));
             }
             case "move" -> Gear.move(original,owner,id,target.isEmpty()?null:target,limits);
@@ -1174,15 +1569,15 @@ public final class Party {
             default -> throw new IllegalArgumentException("Aktion unbekannt");
         };
         Packing.verify(original,next,owner,store.limits(next,owner));
-        if (store.transfer(next,order,clock.millis(),"Bestätigt")) stock=next;
-        else stock=store.load();
+        if (store.transfer(next,order,clock.millis(),"Bestätigt")) publishStock(next);
+        else publishStock(store.load());
         return "Bestätigt";
     }
 
     /** Refresh a possibly committed inventory before any retry. */
     public void reconcile() {
         reconcileRevival();
-        if (stock != null) stock = store.reconcile(stock);
+        if (stock != null) publishStock(store.reconcile(stock));
     }
 
     /** @param durable whether scheduled transfers may run */
@@ -1191,15 +1586,74 @@ public final class Party {
     /** @param durable whether storage is available
      * @param beforeMotion refresh permissions after expiring effects */
     public void tick(boolean durable,Runnable beforeMotion) {
+        tick(durable,beforeMotion,()->{},ignored->{});
+    }
+
+    /** Logical milliseconds per active step, independent of scheduler lag. */
+    public static final int STEP_MILLIS=1000/Body.HZ;
+
+    /** Fixed order of authoritative work in a local level. */
+    public enum TurnPhase {
+        /** Freeze accepted input. */
+        INPUT,
+        /** Resolve real and simulated time limits. */
+        DEADLINES,
+        /** Validate intentions and reserve resources. */
+        INTENTIONS,
+        /** Advance actors and update indexes. */
+        MOTION,
+        /** Resolve simultaneous actions. */
+        EFFECTS,
+        /** Settle local consequences. */
+        COMPLETION
+    }
+
+    /**
+     * Run one serial turn with the admission cutoff already established.
+     * @param durable storage is usable
+     * @param beforeMotion refresh follow permissions
+     * @param intentions accepted inputs for this step
+     * @param phase observer for intentions, motion and effect resolution
+     */
+    public void tick(boolean durable,Runnable beforeMotion,Runnable intentions,java.util.function.Consumer<TurnPhase> phase) {
+        tick(durable,false,beforeMotion,intentions,phase);
+    }
+
+    /**
+     * Run a turn with an explicit one-step budget for speculative terrain reads.
+     * @param durable storage is usable
+     * @param prepareAhead allow adjacent pages to be prepared when storage is usable
+     * @param beforeMotion refresh follow permissions
+     * @param intentions accepted inputs for this step
+     * @param phase observer for intentions, motion and effect resolution
+     */
+    public void tick(boolean durable,boolean prepareAhead,Runnable beforeMotion,Runnable intentions,
+                     java.util.function.Consumer<TurnPhase> phase) {
+        advance(1,durable,prepareAhead,beforeMotion,intentions,phase);
+    }
+
+    /** Test the same rules on a coarser clock. Only movement may take intermediate collision samples.
+     * @param quanta elapsed 50 ms units, one for live play
+     * @param durable storage available
+     * @param prepareAhead allow optional terrain preloading
+     * @param beforeMotion current NPC and group decisions
+     * @param intentions accepted input batch
+     * @param phase current stage
+     * @throws IllegalArgumentException outside the two measured intervals */
+    void advance(int quanta,boolean durable,boolean prepareAhead,Runnable beforeMotion,Runnable intentions,
+                 java.util.function.Consumer<TurnPhase> phase) {
+        if (quanta!=1 && quanta!=2) throw new IllegalArgumentException("Schrittdauer");
         reconcileRevival();
-        ticks++;
+        ticks+=quanta;
+        geometry.regions.advance(ticks);
+        for (var w:walkers.values()) geometry.regions.require(w.position);
+        if (!walkers.isEmpty()) for (var npc:alerted) geometry.regions.require(npc.position);
         recalls.expire(clock.millis());
         if (!respawns.isEmpty()) respawn();
         if (durable && stock!=null && !walkers.isEmpty()) refill();
         store.effects(clock.millis(),java.util.Collections.unmodifiableSet(walkers.keySet()));
         if (walkers.isEmpty()) return;
         walkers.values().forEach(w -> w.before=w.position);
-        if (patrol.alive() && !patrol.threat.busy()) patrol.step(ticks,walkers.values());
         for (var entry : walkers.entrySet()) {
             var w=entry.getValue();
             refreshLife(w);
@@ -1210,7 +1664,42 @@ public final class Party {
                 w.knowledge.observe(geometry,w.position,w.eyes.sight);
             }
         }
+        phase.accept(TurnPhase.INTENTIONS);
+        intentions.run();
         beforeMotion.run();
+        for (var npc:List.copyOf(alerted)) prepareResponse(npc);
+        phase.accept(TurnPhase.MOTION);
+        for (int part=0;part<quanta;part++) {
+            if (part>0) walkers.values().forEach(w->w.before=w.position);
+            motion(durable,prepareAhead);
+        }
+        phase.accept(TurnPhase.EFFECTS);
+        applyEffects(durable);
+    }
+
+    /** Advance swept bodies by at most 50 ms without a second input or effect decision.
+     * @param durable allow pickups
+     * @param prepareAhead permit speculative terrain reads */
+    private void motion(boolean durable,boolean prepareAhead) {
+        var activity=geometry.regions.activity(patrol.position);
+        if (patrol.alive() && !patrol.threat.busy()
+                && (activity==Regions.Activity.ACTIVE || activity==Regions.Activity.READY)) {
+            var previous=patrol.position;
+            patrol.step(ticks,walkers.values());
+            geometry.regions.relocate(previous,patrol.position,Perception.DRAGON);
+        }
+        moveWalkers(durable,durable && prepareAhead);
+        for (var w:walkers.values()) moveSpirit(w);
+        for (var npc:alerted) moveOpponent(npc);
+    }
+
+    /**
+     * Resolve movement and update spatial membership before checking attacks.
+     * @param durable permits pickup at the destination
+     * @param prepareAhead allow speculative reads after a successful move
+     */
+    private void moveWalkers(boolean durable,boolean prepareAhead) {
+        java.util.ArrayList<Walker> arrived=null;
         for (var entry : walkers.entrySet()) {
             var w=entry.getValue();
             if (!durable && w.pickup != null) {
@@ -1223,18 +1712,33 @@ public final class Party {
                 w.gestureUntil=0;
                 w.animate("idle",ticks,false);
             }
+            if (w.pending!=null) {
+                try (var reads=geometry.begin(w.motion)) {
+                    // Pin the immediate footprint across deferred loads. Only the
+                    // subsequent personal observation may authorise a new path.
+                    w.factor();
+                    w.navigation(List.of()).clearMove(w.position,w.pending);
+                    w.knowledge.observe(geometry,w.position,w.eyes.sight);
+                    reads.resume();
+                } catch (ChunkMap.Unavailable loading) { continue; }
+                w.pending=null;
+                w.prepare(w.chart(),w.target,w.pickup==null?w.followGap:Game.REACH);
+                if (w.path.isEmpty()) { w.blocked(); continue; }
+            }
             if (w.path.isEmpty()) continue;
             if (w.knowledge.outdated(geometry)) w.knowledge.observe(geometry,w.position,w.eyes.sight);
             if (w.checked!=w.path.getFirst() || w.planned!=w.knowledge.barriers()) {
-                var planner=w.plan();
-                if (!planner.canMove(w.position,w.path.getFirst()) && !w.replan(planner)) continue;
+                var planner=w.chart();
+                if (!planner.canMove(w.position,w.path.getFirst()) && (!w.replan(planner) || w.pending!=null)) continue;
                 w.checked=w.path.getFirst();
+                w.planned=w.knowledge.barriers();
+                w.knowledge.watch(w.position,w.checked,w.radius);
             }
-            Integer strength=store.stableStrength(stock,entry.getKey());
+            String owner=entry.getKey().toString();
+            var load=stock==null?Inventory.Loadout.EMPTY:stock.loadout(owner);
+            Integer strength=load.timed().isEmpty()?store.stableStrength(stock,entry.getKey()):null;
             if (strength==null || !strength.equals(w.strength) || w.weighed.get()!=stock) {
-                String owner=entry.getKey().toString();
-                if (w.weighed.get()!=stock) w.grams=Packing.grams(stock,owner);
-                w.burden=store.limits(stock,owner).load(w.grams);
+                w.burden=store.limits(stock,owner).load(load.grams());
                 w.strength=strength;
                 w.weighed=new java.lang.ref.WeakReference<>(stock);
             }
@@ -1251,36 +1755,58 @@ public final class Party {
             double speed=w.burden.speed(w.gait.equals("run"));
             int sprint=w.sprint?Math.min(250,w.book.available("Ausdauer")):0;
             double pace=w.training.warrior.charge!=null?12:speed*(1+sprint/500.0)*(w.training.warrior.guard?.5:w.training.rogue.sneaking?.7:1);
-            if (w.followGap>0) {
-                double remaining=Navigation.distance(w.position,w.target)-w.followGap;
-                if (remaining<=1e-8) { w.arrive(); continue; }
-                var surface=geometry.type(geometry.cell(w.position.x(),w.position.y()));
-                double factor=surface==null?1:surface.speed()/100.0;
-                if (factor>0) pace=Math.min(pace,remaining*Body.HZ/factor);
-            }
-            if (!w.advance(pace,obstacles(w))) {
-                // A failed step never authorises a search through hidden terrain.
-                w.knowledge.observe(geometry,w.position,w.eyes.sight);
-                if (w.position.equals(w.stalled)) w.blocked();
-                else {
-                    w.stalled=w.position;
-                    w.replan(w.plan());
+            boolean advanced,temporary;
+            try (var reads=geometry.begin(w.motion)) {
+                pace*=w.factor();
+                if (w.followGap>0) {
+                    double remaining=Navigation.distance(w.position,w.target)-w.followGap;
+                    if (remaining<=1e-8) { w.arrive(); continue; }
+                    pace=Math.min(pace,remaining*Body.HZ);
                 }
+                var blockers=obstacles(w);
+                advanced=w.travel(pace,blockers);
+                temporary=!advanced && !blockers.isEmpty() && w.navigation(List.of()).clearMove(w.position,w.endpoint(pace));
+            } catch (ChunkMap.Unavailable pending) {
+                // No placement or stamina change. Keep the order and retry the same segment.
+                continue;
             }
-            else if (durable && w.pickup!=null) collect(entry.getKey(),w);
-            else if (w.path.isEmpty()) w.arrive();
+            if (!advanced) {
+                w.impeded(temporary);
+                continue;
+            }
+            w.waited=w.retries=0;
             if (!w.position.equals(w.before)) {
                 if (sprint>0) {
-                    var terrain=geometry.type(geometry.cell(w.before.x(),w.before.y()));
-                    double step=pace*(terrain==null?1:terrain.speed()/100.0)/Body.HZ;
+                    double step=pace/Body.HZ;
                     int spent=(int)Math.round(sprint*Math.min(1,Navigation.distance(w.position,w.before)/step));
                     w.book.charge("Ausdauer",spent,clock.millis());
                     if (w.book.available("Ausdauer")==0) w.sprint=false;
                 }
-                members.put(entry.getKey(),w.position);
+                geometry.ahead(w.before,w.position,prepareAhead);
+                moved(entry.getKey(),w.before,w.position,false);
+                locate(entry.getKey(),w.position);
+                checkOffer(entry.getKey());
             }
+            if (w.checked==w.path.peekFirst()) w.knowledge.watch(w.position,w.checked,w.radius);
             if (ticks%2==0 || w.path.isEmpty()) w.knowledge.observe(geometry,w.position,w.eyes.sight);
+            if (w.path.isEmpty() && w.section==w.path && Navigation.distance(w.position,w.target)>w.followGap)
+                w.replan(w.chart());
+            if (durable && w.pickup!=null) {
+                if (arrived==null) arrived=new java.util.ArrayList<>();
+                arrived.add(w);
+            } else if (!w.travelling()) w.arrive();
         }
+        if (arrived!=null) {
+            arrived.sort(java.util.Comparator.comparingLong(w->w.rank));
+            for (var w:arrived) if (w.pickup!=null) collect(w.hero,w);
+        }
+    }
+
+    /**
+     * Resolve all effects at their proper instant before deciding death.
+     * @param durable permits changes with a persistent outcome
+     */
+    private void applyEffects(boolean durable) {
         walkers.forEach((id,w)->{
             if (!durable && w.actions.phase()==Actions.Phase.SWITCH) {
                 w.actions.cancel();
@@ -1298,7 +1824,7 @@ public final class Party {
                 if (summoned!=null) {
                     w.spirit=summoned;
                     residents.add(summoned);
-                    inhabitants.put(summoned,summoned.position);
+                    admit(summoned);
                 }
             }
         }
@@ -1368,16 +1894,28 @@ public final class Party {
             smith.animate("idle",ticks,false);
             smith.book.adjust("Leben",smith.book.maximum("Leben"),clock.millis());
             alerted.remove(smith);
+            called=false;
         }
         for (var credit:credits) if (credit.amount()>0 && !credit.kind().equals("damage"))
             credit.source().combat.assist(ticks,credit.target().combat);
         for (var w:walkers.values()) {
             w.combat.step(ticks);
             if (w.combat.session()==null && w.book.primary().equals("Energie")) w.book.adjust("Kombopunkte",-5000,clock.millis());
+            observe(w);
             status.accept(w.hero,w.combat.session());
         }
         patrol.combat.step(ticks);
-        if (smith!=null) smith.combat.step(ticks);
+        if (smith!=null) {
+            smith.combat.step(ticks);
+            for (var id:walkers.keySet()) checkOffer(id);
+        }
+    }
+
+    /** Revoke only the affected visitor's terms when a prior admission becomes stale.
+     * @param id current visitor */
+    private void checkOffer(UUID id) {
+        if (smith!=null && smith.character.offered(id)
+                && (!canSpeak(id) || retained(id) || smith.combat.session()!=null)) smith.character.withdraw(id);
     }
 
     /** @param guard observing NPC
@@ -1409,6 +1947,72 @@ public final class Party {
         return observer.vision.detail(geometry,observer.position,other.position,size,false);
     }
 
+    /** Collect active channel claims before arbitration.
+     * @return non-interruptible workshop channels reserved before this turn's proposals */
+    public Set<Events.Area> smithChannels() {
+        if (smith==null) return Set.of();
+        var result=java.util.EnumSet.noneOf(Events.Area.class);
+        if (smith.actions.busy()) result.add(Events.Area.COMBAT);
+        if (smith.spells.active()) result.add(Events.Area.CASTING);
+        if (!smith.path.isEmpty()) result.add(Events.Area.MOVEMENT);
+        return result;
+    }
+
+    /** Current phase belongs to the incarnation and changes only after successful equipping. */
+    private int smithPhase;
+    /** One audible alarm per encounter. */
+    private boolean called;
+
+    /**
+     * Revalidate a proposal in the owning simulation before publishing its consequences.
+     * @param actor intended incarnation
+     * @param command approved, typed action
+     * @return committed fact, or null for a stale or illegal proposal
+     */
+    public Events.Fact perform(UUID actor,Events.Action command) {
+        if (smith==null || !smith.character.accepts(new GameCharacter.CharacterId(actor))) return null;
+        if (command instanceof Events.Serve sale) {
+            var visitor=sale.visitor();
+            return canSpeak(visitor) && !retained(visitor) && smith.combat.session()==null
+                    && !smith.threat.busy()?new Events.Served(visitor):null;
+        }
+        if (!smith.threat.busy()) return null;
+        if (command instanceof Events.Help help) {
+            var owner=walkers.get(help.attacker());
+            if (called || owner==null) return null;
+            Body source=smith.threat.amount(owner)>0?owner:owner.spirit;
+            if (source==null || !source.alive() || smith.threat.amount(source)<=0) return null;
+            called=true;
+            return new Events.Heard(callGuards(smith,source));
+        }
+        if (command instanceof Events.Switch change && change.phase()==smithPhase+1 && change.phase()==1) {
+            for (var item:smith.character.inventory.loadout(smith.equipment()).carried())
+                if (item.typeId().equals(change.weapon()) && !item.equipped()) {
+                    try {
+                        int strength=equipSmith(item);
+                        smithPhase=change.phase();
+                        return new Events.Armed(strength);
+                    } catch (IllegalArgumentException refused) { return null; }
+                }
+        }
+        return null;
+    }
+
+    /**
+     * Deliver a single sound to the local spatial candidates. Perception is checked individually.
+     * @param npc resident under attack
+     * @param source verified assailant
+     * @return distinct neighbours reached
+     */
+    private int callGuards(Npc npc,Body source) {
+        var neighbours=new java.util.ArrayList<>(inhabitants.within(npc.position,24));
+        neighbours.add(patrol);
+        int heard=Threat.signal(npc,source,neighbours,(other,actor)->other!=smith && !(other instanceof Spells.Spirit)
+                && sees(other,actor),ticks,2);
+        for (var other:neighbours) if (other.threat.busy()) alerted.add(other);
+        return heard;
+    }
+
     /** @param credit confirmed support or damage */
     private void inform(Settlement.Credit credit) {
         Body source=credit.source(),target=credit.target();
@@ -1418,13 +2022,7 @@ public final class Party {
             threaten(npc,source,credit.type().equals("holy") && source.training.path.equals("Beschützer")
                     ?credit.amount()*5/4:credit.amount());
             alerted.add(npc);
-            if (first) {
-                var neighbours=new java.util.ArrayList<>(inhabitants.within(npc.position,24));
-                neighbours.add(patrol);
-                Threat.signal(npc,source,neighbours,(other,actor)->other!=smith && !(other instanceof Spells.Spirit)
-                        && sees(other,actor),ticks,2);
-                for (var other:neighbours) if (other.threat.busy()) alerted.add(other);
-            }
+            if (first && (npc!=smith || !store.scriptedSmith())) callGuards(npc,source);
         } else if (credit.kind().equals("damage") && target instanceof Walker w && source==patrol
                 && w.combat.defensive() && !w.actions.busy() && !w.spells.active() && w.alive()) {
             var actor=w.eyes.actor(geometry,w.position,patrol,Perception.DRAGON,ticks,Set.of());
@@ -1436,8 +2034,11 @@ public final class Party {
         }
     }
 
-    /** @param npc active combatant */
-    private void respond(Npc npc) {
+    /**
+     * Select a target or return path before movement.
+     * @param npc active combatant
+     */
+    private void prepareResponse(Npc npc) {
         npc.before=npc.position;
         if (!npc.alive() || !npc.threat.busy()) {
             // Living named opponents reset only after this step's outstanding hits settle.
@@ -1459,23 +2060,44 @@ public final class Party {
             return;
         } else {
             if (npc.training.has("Entwaffnen",ticks)) return;
-            var weapon=npc==patrol?new Actions.Weapon("bite",3,8,16,36,0):new Actions.Weapon("hand",1,8,16,30,0);
             if (!npc.actions.busy()) npc.actions.request(ticks,new Actions.Order(target,0,false));
-            var hit=npc.actions.step(ticks,weapon,o->sees(npc,o.body()),()->plan);
-            if (hit!=null) {
-                engage(npc,hit);
-                engage(hit,npc);
-                var result=defend(npc,hit);
-                health.hit(npc,hit,result,npc.drain);
-            }
         }
+    }
+
+    /**
+     * Advance previously prepared paths before adjudicating any attacks.
+     * @param npc alerted opponent
+     */
+    private void moveOpponent(Npc npc) {
+        if (!npc.alive() || !npc.threat.busy() || npc.training.has("Verwandlung",ticks)
+                || !npc.threat.returning && npc.training.has("Entwaffnen",ticks)) return;
         if (npc.training.has("Frostkreis",ticks)) return;
         if (!npc.path.isEmpty()) {
             var obstacles=new java.util.ArrayList<Body>();
             if (npc.blocksPlayers()) obstacles.addAll(walkers.values());
             npc.animate("run",ticks,false);
+            var previous=npc.position;
             if (!npc.advance(npc.training.has("Kniesehnenhieb",ticks)?1.5:npc.training.has("Fesseltritt",ticks)?1.8:npc.training.has("Eis",ticks)?1.95:npc.training.has("Frost",ticks)?2.25:3,obstacles)) npc.path.clear();
             if (npc!=patrol) inhabitants.put(npc,npc.position);
+            geometry.regions.relocate(previous,npc.position,npc==patrol?Perception.DRAGON:GUARD);
+            geometry.regions.require(npc.position);
+        }
+    }
+
+    /**
+     * Recheck target visibility and weapon reach after movement.
+     * @param npc alerted opponent
+     */
+    private void respond(Npc npc) {
+        if (!npc.alive() || !npc.threat.busy() || npc.threat.returning || !npc.actions.busy()
+                || npc.training.has("Verwandlung",ticks) || npc.training.has("Entwaffnen",ticks)) return;
+        var weapon=npc==patrol?new Actions.Weapon("bite",3,8,16,36,0):new Actions.Weapon("hand",1,8,16,30,0);
+        var hit=npc.actions.step(ticks,weapon,o->sees(npc,o.body()),()->npc.navigation(List.of()));
+        if (hit!=null) {
+            engage(npc,hit);
+            engage(hit,npc);
+            var result=defend(npc,hit);
+            health.hit(npc,hit,result,npc.drain);
         }
     }
 
@@ -1483,8 +2105,8 @@ public final class Party {
     private void removeSpirit(Walker owner) {
         if (owner.spirit==null) return;
         residents.remove(owner.spirit);
-        inhabitants.remove(owner.spirit);
-        walkers.values().forEach(w->w.eyes.forget(owner.spirit));
+        withdraw(owner.spirit);
+        forgetTarget(owner.spirit);
         patrol.threat.forget(owner.spirit);
         if (smith!=null) smith.threat.forget(owner.spirit);
         owner.training.mage.order="";
@@ -1504,8 +2126,8 @@ public final class Party {
      * @param slot equipped position
      * @return exact usable instance or null */
     private ItemInstance hand(Walker w,String slot) {
-        for (var item:stock.pieces().values()) if (item.equipped() && w.hero.toString().equals(item.owner())
-                && Gear.slots(item).contains(slot) && (item.craft()==null || item.craft().intact())) return item;
+        for (var item:w.character.inventory.loadout(stock).worn())
+            if (Gear.slots(item).contains(slot) && (item.craft()==null || item.craft().intact())) return item;
         return null;
     }
 
@@ -1517,10 +2139,10 @@ public final class Party {
     private boolean use(Walker w,UUID key,String material,ItemStock next) {
         var order=new Order(w.hero,"skill-"+key,"manage",material,-1);
         if (store.prior(order)!=null || !store.transfer(next,order,clock.millis(),"Verbraucht")) {
-            stock=store.load();
+            publishStock(store.load());
             return false;
         }
-        stock=next;
+        publishStock(next);
         return true;
     }
 
@@ -1567,8 +2189,9 @@ public final class Party {
                 if (dest.equals(w.position)) throw new IllegalArgumentException("Kein Platz");
                 pay.run();
                 w.stop();
+                moved(w.hero,w.position,dest,false);
                 w.position=w.before=dest;
-                members.put(w.hero,dest);
+                locate(w.hero,dest);
                 w.knowledge.observe(geometry,dest,w.eyes.sight);
             }
             case "Rauchbombe" -> { pay.run(); state.begin(name,ticks,60); }
@@ -1581,8 +2204,7 @@ public final class Party {
             case "Giftklinge" -> { pay.run(); state.begin(name,ticks,state.level>=50?240:160); }
             case "Giftauftrag" -> {
                 var blade=hand(w,"main");
-                var dose=stock.pieces().values().stream().filter(i->i.typeId().equals("poison")
-                        && w.hero.toString().equals(i.owner()) && !Custody.stored(i)).findFirst().orElseThrow(
+                var dose=w.character.inventory.loadout(stock).carried().stream().filter(i->i.typeId().equals("poison")).findFirst().orElseThrow(
                                 ()->new IllegalArgumentException("Giftdosis fehlt"));
                 if (blade==null || w.book.available("Energie")<10000) throw new IllegalArgumentException("Klinge oder Energie fehlt");
                 state.checkPayment(art,ticks,now);
@@ -1629,7 +2251,7 @@ public final class Party {
             return stack;
         }
         if (!r.reload || r.choice==null) return null;
-        return stock.pieces().values().stream().filter(i->i.typeId().equals("arrow") && w.hero.toString().equals(i.owner())
+        return w.character.inventory.loadout(stock).carried().stream().filter(i->i.typeId().equals("arrow")
                 && Gear.inside(i) && stock.pieces().get(i.place()).typeId().equals("quiver")
                 && i.lot().edition()==r.choice.edition() && i.lot().properties().equals(r.choice.properties()))
                 .min(java.util.Comparator.comparing(ItemInstance::id)).orElse(null);
@@ -1665,6 +2287,7 @@ public final class Party {
             return;
         }
         if (cast.release()>ticks) return;
+        if ((r.ammo!=null || coated(blade)) && !store.reserveCost()) return;
         r.art=null;
         w.heading=Math.toDegrees(Math.atan2(target.position.x()-w.position.x(),w.position.y()-target.position.y()));
         var victims=List.of(target);
@@ -1696,11 +2319,11 @@ public final class Party {
             released(w,victim);
             engage(w,victim);
             engage(victim,w);
-            long power=(rolls.nextInt(12,19)*10000L+state.stats.get(1)*5000L)*r.ratio(name,victim,ticks)/10000;
+            long power=(draw(w,victim,"power/"+name).nextInt(12,19)*10000L+state.stats.get(1)*5000L)*r.ratio(name,victim,ticks)/10000;
             if (name.equals("Blutung")) { wound(w,victim,"bleed",power/6,6,20); continue; }
             var part=new Damage.Part("slash",0,0,power,true,true,true);
             var attack=new Damage.Attack(List.of(part),0,false,500,15000,0,0,victim.behind(w));
-            var hit=Damage.resolve(attack,defence(victim),rolls,(k,v)->v);
+            var hit=Damage.resolve(attack,defence(victim),draw(w,victim,name),(k,v)->v);
             int points=switch (name) {
                 case "Hinterhalt" -> 2;
                 case "Riposte" -> state.level>=50?2:1;
@@ -1709,6 +2332,14 @@ public final class Party {
             };
             contact(w,victim,blade,hit,points);
         }
+    }
+
+    /** Detect a possible binding cost before attack release.
+     * @param blade currently wielded weapon or null
+     * @return true if a successful strike may need a coating charge */
+    private boolean coated(ItemInstance blade) {
+        return blade!=null && blade.craft()!=null && blade.craft().coating()!=null
+                && blade.craft().coating().until()>clock.millis();
     }
 
     /** @param w owner
@@ -1942,7 +2573,7 @@ public final class Party {
             engage(enemy,w);
             boolean bonus=!judge && p.marked==enemy && s.has("Urteilsmarke",ticks);
             var attack=p.strike(name,judge?"":weapon.typeId(),enemy.behind(w),bonus);
-            var hit=Damage.resolve(attack,defence(enemy),rolls,(kind,value)->Damage.scale(value,directFactor(w,!kind.equals("holy"))
+            var hit=Damage.resolve(attack,defence(enemy),draw(w,enemy,name),(kind,value)->Damage.scale(value,directFactor(w,!kind.equals("holy"))
                     +(kind.equals("holy") && s.path.equals("Richter")?1000:0)));
             if (hit.total()>0 && s.path.equals("Richter") && s.level>=15) {
                 if (judge) { p.marked=enemy; s.begin("Urteilsmarke",ticks,s.level>=50?200:120); }
@@ -2129,7 +2760,7 @@ public final class Party {
             case "Heilkreis" -> bless(w,null,30000L+2000L*wisdom,8);
             case "Gebet" -> w.book.adjust("Mana",w.book.maximum("Mana")/20,clock.millis());
             case "Schattenmal" -> bless(w,t,Damage.scale(50000L+1500L*(intellect+wisdom),shadow),4);
-            case "Lichtfunke" -> magicHit(w,(Npc)t,"holy",rolls.nextInt(12,19)*10000L+3000L*(intellect+wisdom),true);
+            case "Lichtfunke" -> magicHit(w,(Npc)t,"holy",draw(w,t,p.action).nextInt(12,19)*10000L+3000L*(intellect+wisdom),true);
             case "Stille" -> t.spells.interrupt("",ticks+40);
             case "Reinigung","Bann" -> cleanse.remove(t.hero,p.action.equals("Bann"),true);
             case "Rettungsgebet" -> { t.rescue=true; t.training.begin(p.action,ticks,120); }
@@ -2144,7 +2775,7 @@ public final class Party {
             case "Seelenband" -> {
                 var part=new Damage.Part("shadow",0,0,Damage.scale(90000L+2000L*(wisdom+intellect),shadow),false,false,false);
                 var attack=new Damage.Attack(List.of(part),0,false,0,10000,0,0,false);
-                var damage=Damage.resolve(attack,t.defence,rolls,(k,v)->v);
+                var damage=Damage.resolve(attack,t.defence,draw(w,t,p.action),(k,v)->v);
                 released(w,t);
                 engage(w,t);
                 engage(t,w);
@@ -2228,7 +2859,7 @@ public final class Party {
      * @param target independently checked target */
     private void impulse(Walker w,String name,Npc target) {
         var mage=w.training.mage;
-        var power=mage.power(name,rolls);
+        var power=mage.power(name,draw(w,target,name));
         if (name.equals("Eislanze") && (target.training.has("Frost",ticks) || target.training.has("Eis",ticks)))
             power=power*125/100;
         boolean frost=w.training.path.equals("Frostmagier");
@@ -2253,7 +2884,7 @@ public final class Party {
     private Damage.Hit magicHit(Body source,Npc recipient,String type,long power,boolean direct) {
         var part=new Damage.Part(type,0,0,power,false,false,direct);
         var attack=new Damage.Attack(List.of(part),0,false,500,15000,0,0,false);
-        var hit=Damage.resolve(attack,recipient.defence,rolls,(kind,value)->direct?Damage.scale(value,directFactor(source,false)):value);
+        var hit=Damage.resolve(attack,recipient.defence,draw(source,recipient,"magic/"+type),(kind,value)->direct?Damage.scale(value,directFactor(source,false)):value);
         released(source.responsible(),recipient);
         engage(source.responsible(),recipient);
         engage(recipient,source);
@@ -2278,12 +2909,13 @@ public final class Party {
             case "Zeitgewinn" -> { w.stop(); state.begin(name,ticks,60); }
             case "Blinzeln" -> {
                 w.stop();
+                moved(w.hero,w.position,mage.ground,true);
                 w.before=w.position=mage.ground;
-                members.put(w.hero,w.position);
+                locate(w.hero,w.position);
                 w.knowledge.observe(geometry,w.position,w.eyes.sight);
             }
             case "Barriere" -> protect(w,w,1,30+state.stats.get(3),160);
-            case "Flammenfeld" -> flames.add(new Flame(w,null,mage.ground,mage.power(name,rolls),ticks+20,6,mage.extra));
+            case "Flammenfeld" -> flames.add(new Flame(w,null,mage.ground,mage.power(name,draw(w,null,name)),ticks+20,6,mage.extra));
             case "Frostkreis" -> sweep(w,null,5,180,mage.extra,5).forEach(n->n.training.begin(name,ticks,60));
             case "Verwandlung" -> {
                 if (!target.defence.immune().contains("control")) {
@@ -2326,17 +2958,32 @@ public final class Party {
         };
     }
 
-    /** @param w controlling mage */
-    private void spirit(Walker w) {
+    /**
+     * Follow the owner and publish the new position before combat.
+     * @param w controlling mage
+     */
+    private void moveSpirit(Walker w) {
         var spirit=w.spirit;
         var mage=w.training.mage;
         if (spirit==null || mage.order.equals("Geist hält inne")) return;
+        if (w.spells.companion(ticks)!=spirit) return;
         if (Navigation.distance(spirit.position,w.position)>2) {
             spirit.path=spirit.navigation(obstacles(w)).route(spirit.position,w.position,1);
+            var previous=spirit.position;
             if (!spirit.path.isEmpty()) spirit.advance(5,obstacles(w));
+            geometry.regions.relocate(previous,spirit.position,GUARD);
             inhabitants.put(spirit,spirit.position);
         }
-        if (mage.next>ticks || mage.order.equals("Geist folgt")) return;
+    }
+
+    /**
+     * Resolve the companion attack against current positions.
+     * @param w controlling mage after the movement phase
+     */
+    private void spirit(Walker w) {
+        var spirit=w.spirit;
+        var mage=w.training.mage;
+        if (mage.next>ticks || mage.order.equals("Geist folgt") || mage.order.equals("Geist hält inne")) return;
         var target=mage.order.equals("Geist greift an")?w.resolve(mage.enemy):w.actions.target();
         if (target==null && mage.order.equals("Geist greift an")) {
             mage.enemy="";
@@ -2392,7 +3039,7 @@ public final class Party {
         for (var effect:released) {
             var part=new Damage.Part(effect.school(),0,0,effect.power(),false,false,true);
             var attack=new Damage.Attack(List.of(part),0,false,500,15000,0,0,false);
-            var result=Damage.resolve(attack,effect.recipient().defence,rolls,(kind,value)->value);
+            var result=Damage.resolve(attack,effect.recipient().defence,draw(caster,effect.recipient(),"spell/"+effect.school()),(kind,value)->value);
             released(caster,effect.recipient());
             engage(caster,effect.recipient());
             engage(effect.recipient(),caster);
@@ -2417,6 +3064,13 @@ public final class Party {
     }
 
     /**
+     * Access dirty pages without observing or reloading a cold page.
+     * @param id verified active character
+     * @return current private exploration
+     */
+    public Knowledge memory(UUID id) { return walkers.get(id).knowledge; }
+
+    /**
      * @param id verified active character
      * @return private exploration for checkpointing and presentation
      */
@@ -2425,6 +3079,30 @@ public final class Party {
         if (w.knowledge.outdated(geometry)) w.knowledge.observe(geometry,w.position,w.eyes.sight);
         return w.knowledge;
     }
+
+    /**
+     * Install an already validated and committed local landing, including after a lost reply.
+     * @param id target with the same controlling visit
+     * @param point authoritative destination
+     */
+    public void land(UUID id,Point point) {
+        var walker=walkers.get(id);
+        for (var observer:walkers.values())
+            if (observer==walker || observer.eyes.displayed(walker)) observer.discontinuity++;
+        walker.actions.move();
+        walker.stop();
+        moved(id,walker.position,point,true);
+        walker.before=walker.position=point;
+        checkOffer(id);
+        walker.notice="Versetzt";
+        locate(id,point);
+        walker.knowledge.arrive(geometry,point,walker.eyes.sight);
+    }
+
+    /** Detect teleports affecting already disclosed positions, including short jumps.
+     * @param id observer in this instance
+     * @return local display generation only */
+    public long discontinuity(UUID id) { return walkers.get(id).discontinuity; }
 
     /**
      * @param kind public tool category
@@ -2451,11 +3129,7 @@ public final class Party {
             if (walker==null || !walker.navigation(obstacles(walker)).canMove(point,point))
                 throw new IllegalArgumentException("Ungültiges Teleportziel.");
             persist.accept(new Intervention(action,key,walker.position,point,"","",null));
-            walker.stop();
-            walker.before=walker.position=point;
-            walker.knowledge.observe(geometry,point,walker.eyes.sight);
-            walker.notice="Versetzt";
-            members.put(id,point);
+            land(id,point);
             return key;
         }
         if (action.equals("relocate")) {
@@ -2463,6 +3137,7 @@ public final class Party {
                     || walkers.values().stream().anyMatch(w->Navigation.distance(w.position,point)<w.radius+patrol.radius))
                 throw new IllegalArgumentException("Ungültiger NPC-Standort.");
             persist.accept(new Intervention(action,key,patrol.position,point,"","",null));
+            geometry.regions.relocate(patrol.position,point,Perception.DRAGON);
             patrol.relocate(point,ticks);
             return key;
         }
@@ -2503,7 +3178,7 @@ public final class Party {
         String affected=action.equals("createItem")?created.id():key;
         persist.accept(new Intervention(action,affected,old==null?null:old.position(),created==null?null:created.position(),
                 old==null?"":old.typeId(),created==null?"":created.typeId(),next));
-        stock=next;
+        publishStock(next);
         for (var w:walkers.values()) {
             w.eyes.forget(affected);
             if (w.pickup!=null && affected.equals(w.pickup.item())) {
@@ -2611,61 +3286,184 @@ public final class Party {
      */
     public Frame view(UUID id) {
         reconcileRevival();
-        var self = walkers.get(id);
+        return project(id,null);
+    }
+
+    /** Reuse unchanged object permissions for a single verified visit.
+     * @param id verified viewer
+     * @param issued last accepted sender marker, null for a full evaluation
+     * @return the current authorised rows or an unchanged proof with fresh feedback */
+    public Updates.Observation observation(UUID id,Updates.Mark issued) {
+        return observation(id,issued,List.of());
+    }
+
+    /** Verify each source independently. Never propagate a borrowed observation through
+     * another group member or use their cursor to acknowledge our own messages.
+     * @param id verified viewer
+     * @param issued last published object identity, absent on a required rebuild
+     * @param donors newly authorised members of this instance
+     * @return permitted rows and an identity bound to this exact set of donors */
+    public Updates.Observation observation(UUID id,Updates.Mark issued,List<UUID> donors) {
+        reconcileRevival();
+        var self=walkers.get(id);
+        var audience=self.audience;
+        var grants=donors.isEmpty()?List.<Updates.Mark>of():donors.stream().map(this::source).toList();
+        if (grants.equals(self.donors) && audience.current(issued,geometry,self,self.eyes,ticks)) {
+            var feedback=new Frame(++self.viewNumber,List.of(),Map.of(),Map.of(),Set.of(),
+                    self.gait,self.notice,self.reply);
+            return new Updates.Observation(feedback,audience.advance(),true,false);
+        }
+        boolean expired=audience.expired(geometry.regions.changes,issued);
+        audience.clear();
+        var frame=combine(id,project(id,audience),donors);
+        self.donors=grants;
+        return new Updates.Observation(frame,audience.finish(geometry,self,self.eyes),false,expired);
+    }
+
+    /** Refresh a donor's own sightings only. The donor's active connection may be stalled.
+     * @param id currently authorised source
+     * @return unique identity of the checked local observation */
+    private Updates.Mark source(UUID id) {
+        var donor=walkers.get(id);
+        var proof=donor.sharing;
+        if (proof.current(proof.mark(),geometry,donor,donor.eyes,ticks)) return proof.mark();
+        proof.clear();
+        project(id,proof);
+        return proof.finish(geometry,donor,donor.eyes);
+    }
+
+    /** Stationary ground rows depend on their rays and loose pieces, never on a neighbour's gait.
+     * @param eye original observer position
+     * @param sight original eyesight
+     * @param serial last checked world change
+     * @param lines blocking geometry stamp
+     * @param aliases revision of visible ground identities
+     * @param ground released locations
+     * @param types permitted types
+     * @param loose actual identities retained only for the perception filter */
+    private record Floor(Point eye,Sight sight,long serial,long lines,long aliases,Map<String,Point> ground,
+                         Map<String,String> types,Set<String> loose) {}
+
+    /** Read indexed ground only when its proof is no longer sufficient.
+     * @param self authorised observer
+     * @param reuse allow a stationary observation
+     * @return current permitted loose pieces */
+    private Floor floor(Walker self,boolean reuse) {
+        var prior=self.floor;
+        var changes=geometry.regions.changes;
+        if (reuse && prior!=null && prior.sight==self.eyes.sight && prior.eye.equals(self.position)
+                && prior.lines>=0 && prior.lines==self.eyes.groundLines.stamp(geometry)
+                && prior.aliases==self.eyes.groundAliases()
+                && !changes.affects(prior.serial,self.position,self.eyes,true)) {
+            if (prior.serial==changes.serial()) return prior;
+            return self.floor=new Floor(prior.eye,prior.sight,changes.serial(),prior.lines,prior.aliases,
+                    prior.ground,prior.types,prior.loose);
+        }
         var ground=new LinkedHashMap<String,Point>();
         var types=new LinkedHashMap<String,String>();
-        var carried=new HashSet<String>();
-        var worn=new LinkedHashMap<UUID,Set<String>>();
-        var gear=new LinkedHashMap<String,String>();
+        self.eyes.begin(geometry,self.position,true);
         var local=itemsNear(self);
-        candidatesTested+=local.size();
+        candidatesTested+=local.size()+(beacon==null?0:1);
         var loose=new HashSet<String>();
-        for (var item : local) {
-            if (item.position()!=null) {
-                if (ground.size()<ItemStock.MAX_GROUND && self.eyes.ground(geometry,self.position,item,item.position(),ticks,ground,types))
-                    loose.add(item.id());
-            } else if (item.equipped() && Game.ITEM_TYPES.containsKey(item.typeId())) {
-                var owner=UUID.fromString(item.owner());
-                if (walkers.containsKey(owner)) {
-                    String key=owner.equals(id)?item.id():"worn-"+item.typeId();
-                    worn.computeIfAbsent(owner,ignored -> new HashSet<>()).add(key);
-                    gear.put(key,item.typeId());
-                }
-            } else if (id.toString().equals(item.owner()) && !Craft.inserted(item) && !Custody.stored(item)) {
-                carried.add(item.id());
-                types.put(item.id(),item.typeId());
-            }
+        for (var item:local) {
+            if (ground.size()>=ItemStock.MAX_GROUND) break;
+            if (self.eyes.ground(geometry,self.position,item,item.position(),ticks,ground,types)) loose.add(item.id());
         }
-        if (beacon!=null) {
-            self.eyes.ground(geometry,self.position,null,beacon,ticks,ground,types);
+        if (beacon!=null) self.eyes.ground(geometry,self.position,null,beacon,ticks,ground,types);
+        self.eyes.groundLines.finish();
+        var floor=new Floor(self.position,self.eyes.sight,changes.serial(),self.eyes.groundLines.stamp(geometry),
+                self.eyes.groundAliases(),
+                Map.copyOf(ground),Map.copyOf(types),Set.copyOf(loose));
+        if (reuse) self.floor=floor;
+        return floor;
+    }
+
+    /** Collect the complete authorised reference, optionally registering personal dependencies.
+     * @param id authorised visitor
+     * @param audience current dependency collector or null for an independent full search
+     * @return the permitted projection */
+    private Frame project(UUID id,Audience audience) {
+        var self=walkers.get(id);
+        self.eyes.begin(geometry,self.position,false);
+        var floor=floor(self,audience!=null);
+        var ground=floor.ground;
+        var types=new LinkedHashMap<>(floor.types);
+        var carried=new HashSet<String>();
+        var amounts=new LinkedHashMap<String,Integer>();
+        var personal=loadout(id).carried();
+        candidatesTested+=personal.size();
+        for (var item:personal) {
+            if (Craft.inserted(item)) continue;
+            if (!item.equipped()) carried.add(item.id());
+            types.put(item.id(),item.typeId());
+            if (item.lot()!=null) amounts.put(item.id(),item.units());
         }
         var actors=new java.util.ArrayList<org.jadv.protocol.Actor>();
-        double reach=Math.max(2.08,actorRange*self.eyes.sight.metres()/30);
-        var candidates=within(self.position,Math.nextUp(reach));
+        var candidates=signatures.candidates(self.position,self.eyes.sight);
+        if (!candidates.contains(id)) candidates.add(id);
         var nearby=new HashSet<Body>();
         var inhabitants=residentsNear(self);
-        candidatesTested+=candidates.size()+inhabitants.size()+1+(beacon==null?0:1);
+        candidatesTested+=candidates.size()+inhabitants.size()+1;
         for (var key:candidates) {
             var w=walkers.get(key);
             nearby.add(w);
-            var equipment=worn.getOrDefault(key,Set.of());
+            if (audience!=null) audience.watch(w,self,w.optics,self.eyes,ticks);
+            var equipment=new HashSet<String>();
+            var worn=loadout(key).worn();
+            if (w!=self) candidatesTested+=worn.size();
+            for (var item:worn) {
+                if (w==self) equipment.add(item.id());
+                else if (Game.ITEM_TYPES.containsKey(item.typeId())) equipment.add("worn-"+item.typeId());
+            }
             var actor=w==self?w.view(ticks,equipment):
                     self.eyes.actor(geometry,self.position,w,apparent(w,self.position),ticks,equipment);
             if (actor!=null) {
                 actors.add(actor);
-                for (String item:actor.equipped()) types.put(item,gear.get(item));
+                if (w!=self) for (String item:actor.equipped()) types.put(item,item.substring("worn-".length()));
             }
         }
         for (var npc:inhabitants) {
             nearby.add(npc);
-            var view=self.eyes.actor(geometry,self.position,npc,GUARD,ticks,Set.of());
-            if (view!=null) actors.add(view);
+            if (audience!=null) audience.watch(npc,self,GUARD,self.eyes,ticks);
+            var npcGear=npc.worn();
+            var view=self.eyes.actor(geometry,self.position,npc,GUARD,ticks,npcGear.keySet());
+            if (view!=null) {
+                actors.add(view);
+                for (String piece:view.equipped()) types.put(piece,npcGear.get(piece));
+            }
         }
-        self.eyes.retain(nearby,loose);
+        self.eyes.retain(nearby,floor.loose);
+        if (audience!=null) audience.watch(patrol,self,Perception.DRAGON,self.eyes,ticks);
         var dragon=self.eyes.actor(geometry,self.position,patrol,Perception.DRAGON,ticks,Set.of());
         if (dragon!=null) actors.add(dragon);
+        self.eyes.lines.finish();
         visible+=actors.size()+ground.size();
-        return new Frame(++self.viewNumber,actors,ground,types,carried,self.gait,self.notice,self.reply);
+        return new Frame(++self.viewNumber,actors,ground,types,carried,self.gait,self.notice,self.reply,amounts);
+    }
+
+    /** Merge freshly verified group observations by body, never by label or position.
+     * @param id recipient
+     * @param own current personal observations
+     * @param donors authorised observers in this instance
+     * @return augmented frame with display-only aliases */
+    public Frame borrow(UUID id,Frame own,List<UUID> donors) {
+        for (var donor:donors) view(donor);
+        return combine(id,own,donors);
+    }
+
+    /** Combine only observations rechecked by the caller in this writer turn.
+     * @param id approved recipient
+     * @param own own unaugmented observations
+     * @param donors verified sources in stable order
+     * @return display rows with no borrowed interaction rights */
+    private Frame combine(UUID id,Frame own,List<UUID> donors) {
+        var eyes=walkers.get(id).eyes;
+        var shared=new java.util.LinkedHashSet<Npc>();
+        for (var donor:donors) walkers.get(donor).eyes.share(shared);
+        var actors=eyes.combine(own.actors(),shared,ticks);
+        if (actors==own.actors()) return own;
+        return new Frame(own.revision(),actors,own.ground(),own.types(),own.inventory(),
+                own.gait(),own.notice(),own.replyId(),own.amounts());
     }
 
     /** @param id verified owner
@@ -2755,8 +3553,7 @@ public final class Party {
      * @param key authorised equipment type
      * @return usable equipped instance */
     private boolean wears(Body actor,String key) {
-        return stock!=null && stock.pieces().values().stream().anyMatch(p->p.equipped()
-                && actor.hero.toString().equals(p.owner()) && p.typeId().equals(key)
+        return stock!=null && stock.loadout(actor.hero.toString()).worn().stream().anyMatch(p->p.typeId().equals(key)
                 && (p.craft()==null || p.craft().intact()));
     }
 
@@ -2927,13 +3724,14 @@ public final class Party {
         if (charge) {
             if (Navigation.distance(w.position,target.position)<4 || target.altitude>w.height+weapon.reach())
                 throw new IllegalArgumentException("Kein Sturmweg");
-            var route=w.plan().route(w.position,target.position,w.radius+target.radius+weapon.reach());
-            if (route.isEmpty()) throw new IllegalArgumentException("Kein Weg");
+            var route=new RouteSearch(w.plan()).plan(w.position,target.position,w.radius+target.radius+weapon.reach());
+            if (route.outcome()!=RouteSearch.Outcome.GOAL || route.points().isEmpty())
+                throw new IllegalArgumentException("Kein Weg");
             pay.run();
             w.actions.cancel();
             w.stop();
             w.target=target.position;
-            w.path=route;
+            w.path=route.points();
             fighter.charge=target;
             fighter.arrival=ticks+40;
         } else pay.run();
@@ -3013,7 +3811,7 @@ public final class Party {
             var attack=Damage.melee(i==0?type:secondary.typeId(),strength,school.stats.get(1),target.behind(w));
             var hit=new Damage.Attack(attack.parts(),0,i==1,chance,15000,0,0,attack.rear());
             int scale=factor;
-            var result=Damage.resolve(hit,defence(target),rolls,(kind,value)->Damage.scale(value,scale));
+            var result=Damage.resolve(hit,defence(target),draw(w,target,name+"/"+i),(kind,value)->Damage.scale(value,scale));
             health.hit(w,target,result,w.drain);
             if (result.total()==0) continue;
             switch (name) {
@@ -3051,9 +3849,12 @@ public final class Party {
     private Damage.Hit defend(Npc npc,Body hit) {
         var training=hit.training;
         var fighter=training.warrior;
-        var attack=Damage.melee("",npc==patrol?40:10,10,hit.behind(npc));
+        int strength=npc==patrol?40:10;
+        if (!npc.equipment().pieces().isEmpty())
+            strength+=store.limits(npc.equipment(),npc.character.id.value().toString()).strength()-10;
+        var attack=npc.melee(strength,hit.behind(npc));
         var defence=defence(hit);
-        var result=Damage.resolve(attack,defence,rolls,(k,v)->Damage.scale(v,training.has("Zeitgewinn",ticks)?3000:fighter.incoming(ticks)));
+        var result=Damage.resolve(attack,defence,draw(npc,hit,"defend"),(k,v)->Damage.scale(v,training.has("Zeitgewinn",ticks)?3000:fighter.incoming(ticks)));
         if (result.reaction()==Damage.Reaction.PARRY && training.path.equals("Duellant"))
             training.begin("Parade",ticks,40);
         if (!training.job.equals("WARRIOR") && !training.job.equals("PALADIN")) return result;
@@ -3164,12 +3965,12 @@ public final class Party {
 
     /** Motion state that survives reconnect but never a logout. */
     private final class Walker extends Body {
+        /** Composed player identity and equipment controller. */
+        final GameCharacter character;
         /** Revision for the cached movement penalty. */
         private java.lang.ref.WeakReference<ItemStock> weighed=new java.lang.ref.WeakReference<>(null);
         /** Last base strength or null while equipment effects may expire. */
         private Integer strength;
-        /** Total weight for the stock revision. */
-        private long grams;
         /** Mobility for the current possessions. */
         private Packing.Load burden;
 
@@ -3177,8 +3978,27 @@ public final class Party {
         long viewNumber;
         /** Fixed terrain only. */
         final Knowledge knowledge;
+        /** Dependencies of this visitor's last object projection. */
+        final Audience audience=new Audience();
+        /** Non-transitive NPC observations, independent of the issuing cursor. */
+        final Audience sharing=new Audience();
+        /** Last permitted source identities in group order, never their inventory or paths. */
+        private List<Updates.Mark> donors=List.of();
+        /** Only approved loose items, independent of moving players. */
+        private Floor floor;
+
+        /** Discard private projection dependencies at departure or retirement. */
+        void release() {
+            audience.clear();
+            sharing.clear();
+            donors=List.of();
+            floor=null;
+            eyes.release();
+        }
         /** Private visibility history. */
         final Perception eyes;
+        /** Monotonic display discontinuity, distinct from command authority. */
+        long discontinuity;
         /** Unmodified observer strength. */
         final int baseVision;
         /** Strength of the current visibility cache. */
@@ -3191,10 +4011,24 @@ public final class Party {
         Point checked;
         /** Barrier generation at the last planning decision. */
         long planned;
-        /** Position at a failed authoritative step, to bound retries. */
-        Point stalled;
+        /** A near footprint still waiting for a personal observation, never a waypoint. */
+        Point pending;
+        /** Identity of the unfinished section. Combat may replace the queue. */
+        java.util.Deque<Point> section;
+        /** Active steps spent waiting for a body to clear. */
+        int waited;
+        /** Replanning attempts since the last movement. */
+        int retries;
+        /** Distinguish a work limit from a known obstruction. */
+        boolean exhausted;
         /** Claim waiting for arrival. */
         Command pickup;
+        /** Unchanged during the approach, including a retry of the same request. */
+        long rank;
+        /** After a detour, keep visible blockers in plans for a moving leader. */
+        Point avoiding;
+        /** A projection may refresh this order only until terminal cancellation. */
+        boolean tracking;
         /** Separation for a follow order, including replanning after discovery. */
         double followGap;
         /** Expected revision retained while approaching the target. */
@@ -3280,6 +4114,8 @@ public final class Party {
         void strike(UUID id) {
             var phase=actions.phase();
             var held=weapon();
+            if (phase==Actions.Phase.WINDUP && actions.remaining(ticks)==0 && training.job.equals("ROGUE")
+                    && (coated(hand(this,"main")) || coated(hand(this,"off"))) && !store.reserveCost()) return;
             var hit=actions.step(ticks,held,o->resolve(Long.toString(o.ref()))==o.body(),this::plan);
             if (actions.phase()==Actions.Phase.WINDUP && phase!=Actions.Phase.WINDUP) engage(this,actions.target());
             if (hit!=null) {
@@ -3289,7 +4125,7 @@ public final class Party {
                 var type=held.key().isEmpty()?"":stock.pieces().get(held.key()).typeId();
                 int strength=stock==null?10:store.limits(stock,id.toString()).strength();
                 var attack=Damage.melee(type,strength,training.stats.get(1),hit.behind(this));
-                var result=Damage.resolve(attack,defence(hit),rolls,(kind,value)->Damage.scale(
+                var result=Damage.resolve(attack,defence(hit),draw(this,hit,"attack"),(kind,value)->Damage.scale(
                         Damage.scale(value,training.warrior.offence(ticks,hit)),(training.has("Schlachtruf",ticks)?1000:0)+directFactor(this,true)));
                 if (result.total()>0) training.warrior.gain(held.interval()*250,ticks,false);
                 if (training.job.equals("ROGUE") && hit instanceof Npc npc) {
@@ -3299,7 +4135,7 @@ public final class Party {
                     if (other!=null && other!=main && other.typeId().equals("dagger") && ticks>=training.rogue.secondary) {
                         var side=Damage.melee("dagger",strength,training.stats.get(1),hit.behind(this));
                         var off=new Damage.Attack(side.parts(),0,true,500,15000,0,0,side.rear());
-                        contact(this,npc,other,Damage.resolve(off,defence(hit),rolls,(k,v)->v),0);
+                        contact(this,npc,other,Damage.resolve(off,defence(hit),draw(this,hit,"secondary"),(k,v)->v),0);
                         training.rogue.secondary=ticks+20;
                     }
                 } else health.hit(this,hit,result,drain);
@@ -3313,42 +4149,115 @@ public final class Party {
             }
         }
 
+        /** Base geometry reserved across retries of the current segment. */
+        final ChunkMap.Motion motion=new ChunkMap.Motion();
         /** Selected gait. */
         String gait="walk";
         /** Current personal feedback. */
         String notice="";
         /** Last processed intention. */
         String reply="";
+        /** Last settled direct transfer, including a delivery after an earlier negative receipt check. */
+        Receipt delivered;
         /** End of an attack or block. */
         long gestureUntil;
 
         /**
-         * @param name public character name
+         * Creates the private body and observation state for one stay.
+         * @param player verified character and name
          * @param position validated spawn
          * @param radius footprint in metres
          * @param race server attributes
          * @param memory personal exploration
          */
-        Walker(String name,Point position,double radius,Race race,Map<Integer,String> memory) {
-            super(Party.this.geometry,name,position,radius);
+        Walker(Hero player,Point position,double radius,Race race,Knowledge memory) {
+            super(Party.this.geometry,player.name(),position,radius);
+            hero=player.id();
+            character=GameCharacter.player(hero,this);
             height=race.heightCm()/100.0;
             baseVision=currentVision=race.vision();
             eyes=new Perception(currentVision);
-            knowledge=new Knowledge(memory);
-            knowledge.observe(geometry,position,eyes.sight);
+            knowledge=memory;
             visibility=race.visibility();
             optics=new Sight.Target(race.heightCm()*10,race.visibility());
         }
 
+        /** Create a terrain-only planner.
+         * @return personal terrain without a prediction about moving actors */
+        Navigation chart() {
+            return new Navigation(knowledge.routeMap(geometry),radius,List.of());
+        }
+
         /** @return a fresh planner using only this character's current knowledge */
         Navigation plan() {
-            planned=knowledge.barriers();
             var known=knowledge.routeMap(geometry);
             var bodies=patrol.alive() && patrol.blocksPlayers() && eyes.sight.detail(geometry,position,patrol.position,
                     Perception.DRAGON,false)!=Sight.Detail.HIDDEN
                     ?List.of(new org.jadv.protocol.Obstacle("npc",patrol.position.x(),patrol.position.y(),patrol.radius))
                     :List.<org.jadv.protocol.Obstacle>of();
             return new Navigation(known,radius,bodies);
+        }
+
+        /** Test for an outstanding travel order.
+         * @return whether the order has a section or awaits a local page */
+        boolean travelling() { return !path.isEmpty() || pending!=null; }
+
+        /** Store only a checked prefix, preserving the original click.
+         * @param planner current personal chart
+         * @param goal intent
+         * @param reach permitted separation */
+        void prepare(Navigation planner,Point goal,double reach) {
+            long start=System.nanoTime();
+            try {
+                var result=new RouteSearch(planner).plan(position,goal,reach);
+                path=result.points();
+                section=result.outcome()==RouteSearch.Outcome.SECTION?path:null;
+                exhausted=result.outcome()==RouteSearch.Outcome.BUDGET;
+                pending=null;
+                if (Party.this.geometry.deferred() && path.isEmpty() && result.outcome()!=RouteSearch.Outcome.GOAL) {
+                    var near=RouteSearch.ahead(position,goal);
+                    if (planner.frontier(position,near) && !planner.canMove(position,near)) pending=near;
+                }
+                nodes+=result.nodes();
+                probes+=result.probes();
+                if (exhausted) limits++;
+            } finally { Navigation.paths.record(System.nanoTime()-start); }
+        }
+
+        /** Report search limits without revealing hidden ground.
+         * @param blocked ordinary feedback
+         * @return neutral feedback when no conclusion was reached */
+        String failure(String blocked) {
+            return exhausted?"Suchgrenze erreicht":blocked;
+        }
+
+        /** Recheck a moving obstacle on every active tick. A failed detour
+         * may keep the original attempt alive for one more checked step.
+         * @param temporary the same move would be legal without the other body */
+        void impeded(boolean temporary) {
+            if (training.warrior.charge!=null || target==null) { blocked(); return; }
+            if (temporary && waited<5) {
+                waited++;
+                waits++;
+                animate("idle",ticks,false);
+                return;
+            }
+            if (retries>=2) { blocked(); return; }
+            retries++;
+            avoiding=null;
+            detours++;
+            knowledge.observe(geometry,position,eyes.sight);
+            var prior=path;
+            var unfinished=section;
+            prepare(plan(),target,pickup==null?followGap:Game.REACH);
+            checked=null;
+            if (!path.isEmpty()) {
+                if (tracking && temporary) avoiding=patrol.position;
+                return;
+            }
+            if (!temporary || retries>=2 || exhausted) { blocked(); return; }
+            path=prior;
+            section=unfinished;
         }
 
         /**
@@ -3361,28 +4270,38 @@ public final class Party {
                 blocked();
                 return false;
             }
-            path=planner.route(position,target,pickup==null?followGap:Game.REACH);
-            if (!path.isEmpty()) return true;
+            prepare(planner,target,pickup==null?followGap:Game.REACH);
+            if (travelling()) return true;
             blocked();
             return false;
         }
 
         /** Cancel an obstructed trip without describing hidden terrain. */
         void blocked() {
-            notice="Weg blockiert";
+            notice=failure("Weg blockiert");
             stop();
         }
 
+        /** Combat must also release any unfinished personal section or page retry. */
+        @Override void clearRoute() { stop(); }
+
         /** Cancels all pending movement. */
         void stop() {
+            tracking=false;
             training.warrior.charge=null;
             arrive();
         }
 
         /** Normal arrival keeps the strike for combat maintenance. */
         void arrive() {
+            motion.reset();
+            knowledge.watch(null,null,0);
             checked=null;
-            stalled=null;
+            waited=retries=0;
+            exhausted=false;
+            section=null;
+            avoiding=null;
+            pending=null;
             if (pickup!=null) reply=pickup.requestId();
             pickup=null;
             followGap=0;
@@ -3417,6 +4336,34 @@ public final class Party {
         return canSpeak(id) && living(id) && !retained(id) && near(walkers.get(id),smith,2);
     }
 
+    /**
+     * Identifies the current merchant independently of its public display name.
+     * @return the active incarnation or null if the level has no smith
+     */
+    public GameCharacter.CharacterId smithId() { return smith==null?null:smith.character.id; }
+
+    /**
+     * Rechecks both sides of a local market interaction.
+     * @param id verified visitor
+     * @return identity and revision to bind to the proposed price
+     * @throws IllegalArgumentException when either side cannot trade
+     */
+    public GameCharacter.Counter counter(UUID id) {
+        if (!canSpeak(id) || !living(id) || retained(id))
+            throw new IllegalArgumentException("Beim Dorfschmied außerhalb des Kampfes handeln");
+        return smith.character.counter(id);
+    }
+
+    /**
+     * Prevent a scheduled pickup from overlapping a new payment.
+     * @param id verified visitor
+     * @return true while walking to collect a piece or switching equipment
+     */
+    public boolean collecting(UUID id) {
+        var walker=walkers.get(id);
+        return walker.pickup!=null || walker.actions.busy();
+    }
+
     /** @param id verified owner starting a public interaction */
     public void reveal(UUID id) { walkers.get(id).training.rogue.reveal(); }
 
@@ -3424,8 +4371,22 @@ public final class Party {
      * @return whether the smith is visible and within unobstructed conversation range */
     public boolean canSpeak(UUID id) {
         var w=walkers.get(id);
-        return smith!=null && smith.alive() && w!=null && w.alive() && w.navigation(List.of()).reached(w.position,smith.position,3)
+        return smith!=null && smith.alive() && w!=null && w.alive() && w.navigation(List.of()).reached(w.position,smith.position,store.smithRange())
                 && w.eyes.identifies(geometry,w.position,smith,GUARD,ticks);
+    }
+
+    /** Publish an additional resident.
+     * @param npc resident entering this simulation */
+    private void admit(Npc npc) {
+        inhabitants.put(npc,npc.position);
+        geometry.regions.object(npc.position,GUARD);
+    }
+
+    /** Retire a resident.
+     * @param npc resident leaving this simulation */
+    private void withdraw(Npc npc) {
+        inhabitants.remove(npc);
+        geometry.regions.object(npc.position,GUARD);
     }
 
     /** Stationary nonblocking inhabitants. */
@@ -3433,11 +4394,15 @@ public final class Party {
     /** Cumulative candidate and disclosed object counts across personal views. */
     private long candidatesTested,visible;
 
+    /** Per-activation route work and temporary blocking, without positions. */
+    private long nodes,probes,waits,detours,limits;
+
     /** @return process and instance measurements without object identities */
     public String report() {
         return "Kandidaten "+candidatesTested+" Sichtbar "+visible+" Sichtlinien "+Sight.rays.sum()
                 +" NPC "+(1+residents.size())+" Stücke "+(stock==null?0:stock.pieces().size())+"\n"
-                +Navigation.paths.report("Wege");
+                +geometry.report()+"\n"+Navigation.paths.report("Wege")
+                +"Wegknoten "+nodes+" Prüfungen "+probes+" Warteschritte "+waits+" Umplanungen "+detours+" Suchgrenzen "+limits+"\n";
     }
 
     /**
@@ -3450,33 +4415,56 @@ public final class Party {
 
     /**
      * @param self current observer
-     * @return ground candidates and owned equipment
+     * @return ground candidates in the original stable order
      */
     private java.util.Collection<ItemInstance> itemsNear(Walker self) {
-        if (indexed!=stock) {
-            groundIndex=new SpatialIndex<>(Math.max(geometry.width(),geometry.height()));
-            held.clear();
-            for (var item:stock.pieces().values()) {
-                if (item.position()==null) held.add(item);
-                else groundIndex.put(item,item.position());
-            }
-            indexed=stock;
-        }
-        var result=groundIndex.within(self.position,self.eyes.itemRange());
+        var result=new java.util.ArrayList<ItemInstance>();
+        for (var key:groundIndex.within(self.position,self.eyes.itemRange())) result.add(stock.pieces().get(key));
         if (result.size()>ItemStock.MAX_GROUND) {
             result.sort(java.util.Comparator.comparingDouble((ItemInstance item)->
                     Navigation.distance(self.position,item.position())).thenComparing(ItemInstance::id));
         }
-        result.addAll(held);
         return result;
+    }
+
+    /** Look up this owner without traversing unrelated private inventories.
+     * @param id admitted player
+     * @return current confirmed personal load */
+    private Inventory.Loadout loadout(UUID id) {
+        return stock==null?Inventory.Loadout.EMPTY:stock.loadout(id.toString());
+    }
+
+    /** Publish membership changes together with their confirmed stock revision.
+     * @param confirmed reconciled or newly committed stock */
+    private void publishStock(ItemStock confirmed) {
+        if (confirmed==stock) return;
+        var indexed=stock;
+        stock=confirmed;
+        if (stock==null || indexed==null) for (var walker:walkers.values()) walker.audience.clear();
+        else walkers.forEach((id,walker)->{
+            var owner=id.toString();
+            if (!indexed.loadout(owner).carried().equals(stock.loadout(owner).carried()))
+                walker.audience.clear();
+            if (!indexed.loadout(owner).worn().equals(stock.loadout(owner).worn()))
+                geometry.regions.object(walker.position,walker.optics);
+        });
+        if (indexed!=null) for (var old:indexed.pieces().values()) {
+            if (old.position()==null) continue;
+            var next=stock==null?null:stock.pieces().get(old.id());
+            if (old.equals(next)) continue;
+            geometry.regions.object(old.position(),null);
+            if (next==null || next.position()==null) groundIndex.remove(old.id());
+        }
+        if (stock!=null) for (var item:stock.pieces().values()) {
+            if (item.position()!=null && (indexed==null || !item.equals(indexed.pieces().get(item.id())))) {
+                groundIndex.put(item.id(),item.position());
+                geometry.regions.object(item.position(),null);
+            }
+        }
     }
 
     /** Index of nonblocking residents. */
     private final SpatialIndex<Npc> inhabitants;
-    /** Snapshot identity invalidates both item collections on every mutation. */
-    private ItemStock indexed;
     /** Nearby loose equipment only. */
-    private SpatialIndex<ItemInstance> groundIndex;
-    /** Possible private inventory and public appearance references. */
-    private final List<ItemInstance> held=new java.util.ArrayList<>();
+    private final SpatialIndex<String> groundIndex;
 }

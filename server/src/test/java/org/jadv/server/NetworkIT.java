@@ -314,7 +314,7 @@ final class NetworkIT {
                     .redirectErrorStream(true).redirectOutput(log.toFile());
             if (level != null) builder.command().addAll(1,List.of("-Djadv.world=" + config, "-Djadv.level=" + level));
             else if (config != null) builder.command().add(1, "-Djadv.spawns=" + config);
-            builder.environment().keySet().removeIf(key -> key.startsWith("JADV_DB_"));
+            builder.environment().keySet().removeIf(key -> key.startsWith("JADV_"));
             process = builder.start();
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
             try {

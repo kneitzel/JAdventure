@@ -1,5 +1,7 @@
 package org.jadv.server;
 
+import de.jadventure.world.Craft;
+import de.jadventure.world.Gear;
 import de.jadventure.world.ItemInstance;
 import de.jadventure.world.ItemStock;
 import de.jadventure.world.Packing;
@@ -127,6 +129,88 @@ final class AttributesTest {
             items.put(sword,new ItemInstance(sword,"sword",null,null,owner,false));
             stats.replace("x",inventory(new ItemStock(Map.of(),items,Map.of()),owner,rules));
             assertEquals(integer(20),stats.get("x"));
+        }
+    }
+
+    /** Both carriers lose the shield contribution once and keep the ring after the weapon expires. */
+    @Test @Tag("JADV-134") void equipmentSources() {
+        for (String owner:List.of("hero","npc")) {
+            var pieces=new java.util.HashMap<String,ItemInstance>();
+            var shield=UUID.randomUUID().toString();
+            var great=UUID.randomUUID().toString();
+            var ring=UUID.randomUUID().toString();
+            var sword=UUID.randomUUID().toString();
+            var guard=new Craft.Binding(Craft.Trigger.NEVER,Craft.Target.CHARACTER,null);
+            var permanent=new Craft.State("Schild",Craft.Quality.UNCOMMON,1,3,0,0,-1,
+                    Craft.Clock.REAL,0,guard,null,Map.of());
+            var timed=new Craft.State("Klinge",Craft.Quality.UNCOMMON,1,7,0,0,-1,
+                    Craft.Clock.REAL,2000,guard,null,Map.of());
+            pieces.put(sword,new ItemInstance(sword,"sword",null,null,owner,true));
+            pieces.put(shield,new ItemInstance(shield,"shield",null,null,owner,true).crafted(permanent));
+            pieces.put(great,new ItemInstance(great,"greatsword",null,null,owner,false).crafted(timed));
+            pieces.put(ring,new ItemInstance(ring,"ring",null,null,owner,false));
+            var before=new ItemStock(Map.of(),pieces,Map.of());
+            var after=Gear.equip(before,owner,List.of(new Gear.Selection(great,"main")),Packing.DEFAULT,Map.of(),true);
+            assertEquals(Packing.grams(before,owner),Packing.grams(after,owner));
+            assertEquals(14,limits(before,owner,1999,0,0).strength());
+            assertEquals(18,limits(after,owner,1999,0,0).strength());
+            assertEquals(11,limits(after,owner,2000,0,0).strength());
+            var reloaded=new ItemStock(Map.of(),new java.util.HashMap<>(after.pieces()),Map.of());
+            assertEquals(limits(after,owner,2000,0,0),limits(reloaded,owner,2000,0,0));
+            assertEquals(11,limits(reloaded,owner,2001,0,0).strength());
+        }
+    }
+
+    /**
+     * Independently evaluate this fixture's plain rings, gear and enchantments from the entire ledger.
+     * @param stock current stock
+     * @param owner character
+     * @param utc wall time
+     * @param play active time
+     * @param instance level time
+     */
+    private static void compare(ItemStock stock,String owner,long utc,long play,long instance) {
+        int strength=10;
+        String ring=null;
+        for (var item:stock.pieces().values()) {
+            if (!owner.equals(item.owner()) || "bank".equals(item.place())) continue;
+            var state=item.craft();
+            if (!item.equipped() && state==null && item.typeId().equals("ring")
+                    && (ring==null || ring.compareTo(item.id())>0)) ring=item.id();
+            if (state==null || !item.equipped() || state.maximum()>0 && state.durability()==0) continue;
+            long time=switch (state.clock()) { case REAL -> utc; case PLAY -> play; case INSTANCE -> instance; };
+            if (state.deadline()>0 && time>=state.deadline()) continue;
+            strength+=state.innate();
+            for (var bonus:state.enhancements().values())
+                if (bonus.expires()==0 || utc<bonus.expires()) strength+=bonus.strength();
+        }
+        assertEquals(ring,stock.loadout(owner).plain().get("ring"));
+        assertEquals(strength+(ring==null?0:1),limits(stock,owner,utc,play,instance).strength());
+    }
+
+    /** Each clock can expire independently of wall-time upgrades and of the stock revision. */
+    @Test @Tag("JADV-143") void clocks() {
+        for (var clock:Craft.Clock.values()) {
+            var guard=new Craft.Binding(Craft.Trigger.NEVER,Craft.Target.CHARACTER,null);
+            var base=new Craft.State("Schild",Craft.Quality.UNCOMMON,1,3,10,10,-1,clock,100,guard,null,Map.of());
+            var bonus=new Craft.Enchantment("Kraft",1,5,50);
+            var timed=base.enchant(UUID.randomUUID(),bonus);
+            var lasting=new Craft.State("Klinge",Craft.Quality.UNCOMMON,1,4,0,0,-1,clock,0,guard,null,Map.of());
+            var items=new java.util.HashMap<String,ItemInstance>();
+            String sword=UUID.randomUUID().toString(),shield=UUID.randomUUID().toString();
+            items.put(sword,new ItemInstance(sword,"sword",null,null,"A",true).crafted(lasting));
+            for (String actor:List.of("A","B","A")) {
+                var id=UUID.randomUUID().toString();
+                items.put(id,new ItemInstance(id,"ring",null,null,actor,false));
+            }
+            for (var state:List.of(timed,timed.spend(10,0),lasting.enchant(UUID.randomUUID(),bonus))) {
+                items.put(shield,new ItemInstance(shield,"shield",null,null,"A",true).crafted(state));
+                var stock=new ItemStock(Map.of(),items,Map.of());
+                for (String actor:List.of("A","B","C"))
+                    for (int utc:List.of(49,50,99,100))
+                        for (int play:List.of(99,100))
+                            for (int instance:List.of(99,100)) compare(stock,actor,utc,play,instance);
+            }
         }
     }
 

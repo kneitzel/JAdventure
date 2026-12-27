@@ -25,6 +25,19 @@ final class LoadTasks implements AutoCloseable {
         });
     }
 
+    /** Collect the first failure immediately, even when an earlier task is still asleep.
+     * @param tasks concurrent operations with no result
+     * @throws Exception on a failed task or expiry of the group's deadline */
+    void run(java.util.List<Callable<Void>> tasks) throws Exception {
+        var completions=new ExecutorCompletionService<Void>(pool);
+        for (var task:tasks) completions.submit(task);
+        for (int i=0;i<tasks.size();i++) {
+            var next=completions.poll(Math.max(0,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);
+            if (next==null || System.nanoTime()-deadline>0) throw new TimeoutException("Load completion");
+            next.get();
+        }
+    }
+
     /** Wait for the other participants.
      * @param gate participant rendezvous
      * @throws InterruptedException on shutdown

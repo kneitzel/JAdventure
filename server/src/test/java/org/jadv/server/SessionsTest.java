@@ -46,6 +46,43 @@ final class SessionsTest {
         });
     }
 
+    /**
+     * Disconnect with a queued command, resume and verify suspension of active gameplay.
+     * @throws Exception on unbounded waiting or unexpected delivery
+     */
+    @Test @Tag("JADV-135") void suspension() throws Exception {
+        setup();
+        var now=new java.util.concurrent.atomic.AtomicLong();
+        var s=new Sessions(fixture,Clock.systemUTC(),fixture.possessions::receipt,now::get);
+        var old=s.login("player","user-test-password",false).token();
+        var hero=s.roster(old,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(old,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        s.start();
+        try (var tasks=new ProbeTasks()) {
+            var move=org.jadv.protocol.AccountPacket.command(1,"play","","","","")
+                    .withPlay(org.jadv.protocol.Play.request(new org.jadv.protocol.Command("move","old","",18.5,15),0));
+            var request=tasks.submit(()->assertThrows(IllegalStateException.class,
+                    ()->s.play(old,move,new org.jadv.protocol.Updates())));
+            var loop=s.worlds.area(hero.id()).loop();
+            long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+            while (!loop.report().contains("Eingang 1 ") && until-System.nanoTime()>0) Thread.sleep(1);
+            assertTrue(loop.report().contains("Eingang 1 "));
+            s.lost(old);
+            assertNotNull(tasks.read(request));
+            assertTrue(loop.report().contains("Eingang 0 "));
+            var token=s.resume(old).token();
+            now.set(10*LevelLoop.PERIOD);
+            s.pulse();
+            assertTrue(loop.paused());
+            assertThrows(IllegalStateException.class,()->s.play(token,move,new org.jadv.protocol.Updates()));
+            assertThrows(IllegalStateException.class,()->s.social(token,org.jadv.protocol.Wizard.data("action","follow")));
+            assertThrows(IllegalStateException.class,()->s.belongings(token,org.jadv.protocol.Wizard.data("action","cast")));
+            assertThrows(IllegalStateException.class,()->s.dialogue(token,org.jadv.protocol.Wizard.data("action","open")));
+            var poll=org.jadv.protocol.AccountPacket.command(1,"frame","","","","");
+            assertEquals("Simulation pausiert.",s.play(token,poll,new org.jadv.protocol.Updates()).frame().notice());
+        } finally { s.stop(); }
+    }
+
     /** Failed admission must leave legacy characters free to choose a different class. */
     @Test @Tag("JADV-103") void rejectedLegacyEntry() {
         var s=setup();
@@ -102,22 +139,51 @@ final class SessionsTest {
     }
 
     /** A travelling account cannot bypass the lock. A lost session retains its attempt. */
-    @Test @Tag("JADV-96") void boss() {
-        var s=setup();
-        var token=s.login("player","user-test-password",false).token();
-        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
-        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
-        var world=s.worlds.party(hero.id());
+    @Test @Tag("JADV-96") void boss() { encounter(false); }
+
+    /** The next authority check must stop a retained visitor even when a different node disabled it. */
+    @Test @Tag("JADV-155") void revokedInCombat() { encounter(true); }
+
+    /** Enter the boss fight before choosing an interruption.
+     * @param s live game
+     * @param id active visitor
+     * @return unfinished encounter */
+    static java.util.UUID seal(Sessions s,java.util.UUID id) {
+        var world=s.worlds.party(id);
         world.boss(true);
         world.intervene("relocate","dragon",new org.jadv.protocol.Point(21,15),"",change->{});
-        world.intervene("teleport",hero.id().toString(),new org.jadv.protocol.Point(19.5,15),"",change->{});
-        var target=world.view(hero.id()).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
-        world.command(hero.id(),new org.jadv.protocol.Command("once","start",Long.toString(target.reference()),0,0));
+        world.intervene("teleport",id.toString(),new org.jadv.protocol.Point(19.5,15),"",change->{});
+        var target=world.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        world.command(id,new org.jadv.protocol.Command("once","start",Long.toString(target.reference()),0,0));
         assertFalse(world.sealed());
         for (int i=0;i<8;i++) s.tick();
         var attempt=world.attempt();
         assertNotNull(attempt);
         assertTrue(world.sealed());
+        return attempt;
+    }
+
+    /** Test two different outcomes from the same sealed encounter.
+     * @param revoked revoke directly in the store instead of simulating a lost connection */
+    private void encounter(boolean revoked) {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",org.jadv.protocol.Roster.command("Karla","human",null).choose("paladin")).heroes().getFirst();
+        s.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()).choose("paladin"));
+        var world=s.worlds.party(hero.id());
+        var attempt=seal(s,hero.id());
+        if (revoked) {
+            var owner=s.current(token,false);
+            var stops=new AtomicInteger();
+            s.attach(token,()->{ stops.incrementAndGet(); s.worlds.stop(hero.id()); },()->fail("Encounter released"));
+            fixture.flags(owner.id(),false,false,false);
+            assertThrows(SecurityException.class,()->s.current(token,false));
+            assertEquals(1,stops.get());
+            assertFalse(s.groups.connected(hero.id()));
+            assertTrue(world.present(hero.id()));
+            assertEquals(attempt,world.attempt());
+            return;
+        }
         assertThrows(IllegalArgumentException.class,()->s.roster(token,"leave",org.jadv.protocol.Roster.EMPTY));
         var other=s.login("root","root-test-password",false).token();
         var guest=s.roster(other,"create",org.jadv.protocol.Roster.command("Miro","human",null).choose("paladin")).heroes().getFirst();
@@ -298,10 +364,14 @@ final class SessionsTest {
         SlowProbe.blocked(s,token,other);
         var invite=s.groups.propose(hero.id(),guest.id(),false);
         s.groups.decide(guest.id(),invite.id(),true);
+        var shared=s.permission(other);
+        assertEquals(2,shared.sources().size());
         var command=org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),"drachenwiese",hero.id());
         assertEquals(Frontier.ID,s.roster(token,"journey",command).level());
         s.tick();
         var read=org.jadv.protocol.Wizard.data("action","read");
+        assertEquals(1,s.permission(other).sources().size());
+        assertEquals(org.jadv.protocol.Wire.Loss.VIEW,shared.loss(s.permission(other)));
         var distant=org.jadv.protocol.Wizard.rows(s.social(other,read),"members").stream()
                 .filter(row->org.jadv.protocol.Wizard.text(row,"name").equals("Karla")).findFirst().orElseThrow();
         assertEquals("Grenzland",org.jadv.protocol.Wizard.text(distant,"area"));
@@ -312,6 +382,8 @@ final class SessionsTest {
             var messages=org.jadv.protocol.Wizard.rows(s.social(other,read),"messages");
             assertEquals(channel.equals("SAY")?0:1,messages.size());
         }
+        s.social(other,org.jadv.protocol.Wizard.data("action","leave"));
+        assertEquals(org.jadv.protocol.Wire.Loss.GROUP,shared.loss(s.permission(other)));
         s.worlds.lock("drachenwiese",true);
         assertThrows(IllegalArgumentException.class,()->s.roster(token,"journey",
                 org.jadv.protocol.Roster.command(java.util.UUID.randomUUID().toString(),Frontier.ID,hero.id())));
@@ -393,6 +465,57 @@ final class SessionsTest {
         time=60000;
         assertThrows(IllegalArgumentException.class, () -> s.roster(token,"delete",request));
         assertEquals(hero,s.roster(token,"roster",request).heroes().getFirst());
+    }
+
+    /**
+     * Deny a periodic save while the account table is readable. Quiesce immediately and retry through the queue.
+     * @throws Exception on missing failure, leaked access or unsuccessful recovery
+     */
+    @Test @Tag("JADV-136") void asynchronousOutage() throws Exception {
+        var sessions=setup();
+        db.retain();
+        var admin=sessions.login("root","root-test-password",true).token();
+        var token=sessions.login("player","user-test-password",false).token();
+        var hero=sessions.roster(token,"create",org.jadv.protocol.Roster.command("Liesa","human",null).choose("paladin")).heroes().getFirst();
+        sessions.roster(token,"enter",org.jadv.protocol.Roster.command("","",hero.id()));
+        sessions.housekeeping();
+        db.transaction(c->{
+            try (var sql=c.createStatement()) {
+                sql.execute("ALTER TABLE game_world.location ADD CONSTRAINT delayed_save CHECK (x<0)");
+            }
+            return null;
+        });
+        time=4000;
+        awaitPause(sessions,true);
+        time=4750;
+        assertTrue(sessions.report(admin).contains("Speicherrückstand ms 750 Pause true"));
+        assertThrows(IllegalStateException.class,()->sessions.login("player","user-test-password",false));
+        assertNull(fixture.positions.load(hero.id()));
+        db.transaction(c->{
+            try (var sql=c.createStatement()) { sql.execute("ALTER TABLE game_world.location DROP CONSTRAINT delayed_save"); }
+            return null;
+        });
+        time=5000;
+        awaitPause(sessions,false);
+        assertEquals(sessions.worlds.location(hero.id()),fixture.positions.load(hero.id()));
+        assertTrue(sessions.report(admin).contains("Speicherrückstand ms 0 Pause false"));
+        sessions.stop();
+    }
+
+    /**
+     * Drive the production coordinator against a fixed clock until a worker response arrives.
+     * @param sessions tested owner
+     * @param expected interruption state
+     * @throws InterruptedException on cancelled coordination
+     */
+    private static void awaitPause(Sessions sessions,boolean expected) throws InterruptedException {
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+        do {
+            sessions.housekeeping();
+            if (sessions.paused()==expected) return;
+            Thread.sleep(2);
+        } while (System.nanoTime()-end<0);
+        fail("Missing checkpoint status");
     }
 
     /** @throws Exception on unbounded delay, lost checkpoint or continued transfer during an outage */
@@ -741,7 +864,9 @@ final class SessionsTest {
                 LostReply.rejectRead(db,"SELECT id FROM game_world.hero WHERE id=? FOR UPDATE");
                 assertThrows(IllegalStateException.class,sessions.worlds::finish);
                 assertEquals(id,world.offence().actor());
-                world.delete(owner,id);
+                sessions.worlds.delete(owner,id);
+                assertTrue(fixture.possessions.load().pieces().values().stream()
+                        .noneMatch(item->id.toString().equals(item.owner())));
             } else {
                 sessions.worlds.finish();
                 assertNull(world.offence());

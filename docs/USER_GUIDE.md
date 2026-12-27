@@ -26,17 +26,31 @@ Open [Zu zweit.command](../Zu%20zweit.command). Robin wears green and Mira wears
 
 ## Move
 <!-- doc: id=travel.task kind=task audience=user -->
-<!-- relates: JADV-08 JADV-09 JADV-10 JADV-11 JADV-12 JADV-13 JADV-28 JADV-30 -->
+<!-- relates: JADV-08 JADV-09 JADV-10 JADV-11 JADV-12 JADV-13 JADV-28 JADV-30 JADV-147 JADV-148 JADV-149 JADV-150 JADV-152 -->
 
 Click open ground behind the rocks. Your actor finds a path to the marker. Click again to redirect. Water is impassable. “Ziel nicht erreichbar” means the destination is invalid. If the dragon or player blocks a narrow gap, wait for a detour or click somewhere else. Use the wheel or **− / +** to zoom out and locate distant items.
 
+**Watching from a fixed position.** You can stand still while a door opens or a character approaches. Shared observations disappear when permission ends. If your view refreshes during a pickup, check your inventory before trying again.
+
+**Walking and picking up items.** The marker shows your click immediately. Your character moves only as far as the server confirms. When figures share a name, use the number beside the name on the map or in **Umgebung**. Select again after losing sight. When someone picks up a sword it disappears from the ground for everyone. Only the owner sees it in the inventory. After reconnecting wait for the automatic receipt check. Check the current quantities in your inventory before trying again.
+
 **Free camera.** Zoom between 50 and 150 percent. Hold the right mouse button and drag the ground, or use the arrow keys to move three metres at a time. Hold Shift for 32 metres. **Frei** means the camera is detached. Press Home or **Zentrieren** to follow your character again. Looking around keeps the current destination. A left click on ground still orders travel.
+
+**Returning to explored ground.** Pan to inspect a distant area. Right-click the exploration map to return to your character. Both views change together. Grey ground shows your last observation. A missing area stays dark until your server supplies it again. Moving the camera reveals nothing new. After changing devices, sign in on the same server and choose your character. Your map returns when you revisit that instance.
+
+**On another device.** Pan to a familiar place and wait for the missing part of the map to load. A grey bridge may have changed since your last visit. Approach it to check. When shared sight ends, you see your own earlier observation again if you have one.
+
+**After a shared view ends.** A bridge can turn grey and look as it did on your own last visit. Walk towards it to see its current condition. After an interrupted pickup, check your inventory before acting again. The receipt confirms what happened at the time.
+
+**Looking around a corner.** A wall face can be visible while the floor behind it stays dark. Along a grid edge either side can block your view. A rock can protrude past its own field. Move sideways to check the approach. Shared views disappear when permission ends. Your own exploration remains.
 
 **Visibility.** Watch **Umgebung** while approaching. A **Gestalt** can turn into a human or dragon, then reveal a name. An item first appears as **Gegenstand**. Walk closer until you can select the piece. To see the shield in the meadow go around the rocks to 13 / 9.5. Both accounts can see it there. Only the winner of the pickup keeps it. In Grenzland a distant **Licht** marks the beacon. It cannot be picked up.
 
 **Exploration map.** In an account game select **Ansicht → Erkunderkarte**. The map opens on the left. Drag the tab to another edge or a separate window. The yellow dot marks your character. Your coordinates remain visible when your character is outside the camera view. The map follows the camera window. Right-click the map to return to your position. Bright cells are in view, grey cells show terrain as last observed and dark cells are unknown. A remembered bridge might be gone. Loose items and travellers leave no traces. Other characters on your account start with their own map.
 
-**Explore.** In an account game, click a dark cell of the exploration map or the game view. The ring marks your destination. Your character sets off using the terrain they know. A newly seen obstacle can change the route. If **Weg blockiert** appears, choose another destination. **Ziel nicht erreichbar** means that the planner could not find a route from the current information. Try a nearer waypoint.
+**Explore.** Click a dark spot in the game view or exploration map. The ring previews your destination. Your character follows personally known ground up to the exploration boundary, looks again and continues if possible. A borrowed view alone never extends this route. Change speed to keep the goal or click again to replace it.
+
+In an account game other players can pass through you. When a dragon lands in your way you can wait up to five active steps, normally a quarter of a second. If it stays, your character tries up to two detours without progress. **Weg blockiert** ends the trip. Choose another route. **Ziel nicht erreichbar** rejects the destination under your current knowledge. **Suchgrenze erreicht** means the search hit its work limit. Choose a nearer point and try again.
 
 **Grenzland.** From the village, the tavern is south of the road at 28 / 10. Follow the road east through the forest to the bridge at 64 / 15. Beyond the river the cave opens north of the road at 81 / 18. Continue east past the ruins until the grass turns red near the dragon. Check your current position under **Charakter**.
 
@@ -109,11 +123,22 @@ With a database server, open the printed Web address. Choose **Neues Konto erste
 
 ## Desktop account
 <!-- doc: id=login.task kind=task audience=user -->
-<!-- relates: JADV-37 JADV-38 JADV-40 JADV-42 JADV-46 JADV-47 JADV-48 JADV-49 JADV-50 JADV-51 JADV-52 JADV-53 JADV-54 JADV-55 JADV-56 JADV-57 JADV-58 JADV-68 JADV-69 JADV-76 JADV-77 JADV-78 JADV-79 JADV-80 JADV-81 JADV-82 JADV-83 JADV-85 JADV-86 JADV-87 JADV-88 JADV-89 JADV-90 JADV-91 JADV-94 JADV-95 JADV-96 JADV-97 JADV-98 JADV-99 JADV-102 JADV-103 JADV-104 JADV-105 JADV-106 JADV-107 JADV-108 JADV-111 JADV-112 JADV-113 JADV-115 JADV-119 JADV-123 JADV-124 JADV-125 JADV-126 JADV-127 JADV-128 JADV-129 -->
+<!-- relates: JADV-37 JADV-38 JADV-40 JADV-42 JADV-46 JADV-47 JADV-48 JADV-49 JADV-50 JADV-51 JADV-52 JADV-53 JADV-54 JADV-55 JADV-56 JADV-57 JADV-58 JADV-68 JADV-69 JADV-76 JADV-77 JADV-78 JADV-79 JADV-80 JADV-81 JADV-82 JADV-83 JADV-85 JADV-86 JADV-87 JADV-88 JADV-89 JADV-90 JADV-91 JADV-94 JADV-95 JADV-96 JADV-97 JADV-98 JADV-99 JADV-102 JADV-103 JADV-104 JADV-105 JADV-106 JADV-107 JADV-108 JADV-111 JADV-112 JADV-113 JADV-115 JADV-119 JADV-123 JADV-124 JADV-125 JADV-126 JADV-127 JADV-128 JADV-129 JADV-134 JADV-135 JADV-136 JADV-137 JADV-138 JADV-139 JADV-142 JADV-143 JADV-144 JADV-145 JADV-146 JADV-154 JADV-155 JADV-156 -->
 
 If loading fails, try entering again. Retry a waiting takeover before the original offer expires. The automatic reconnect window stays at 30 seconds. Movement stops on disconnect even during a pending revival.
 
 Start the application directly while the database server is running. Use `ws://127.0.0.1:8787` only for a server on this computer. For remote sign-in use the operator’s `wss://` address with a valid certificate. Enter a private login and password. **Neues Konto erstellen** registers the account if permitted. Enter the password again and select **Anmelden**. Replace temporary credentials under **Passwort ändern**. Use **Abmelden** to return. Open **Spielfiguren** to see your list. The meadow launchers still open local profiles.
+
+**Between fixed servers.** Sign in at your saved level. Sign out of the web panel first. Leave your group explicitly before changing servers. Finish purchases and combat, leave wizard mode and walk within two metres of 17.5 / 15. Choose **Reisen** and confirm one copper. Cancelling leaves you in place. The client closes the old view and opens a direct connection to the destination. Wait for the new view before issuing commands. Local travel remains free.
+
+**After a server outage.** Use the operator’s confirmed address for your saved level. A new login may be refused during recovery. If you have already paid for a journey, sign in again at an available entry and use the fresh destination pass. Do not book the same trip again. Check your character, bag and loot. Movement since the last checkpoint can be lost. An interrupted fight with no recorded victory grants no new reward.
+
+**Groups across zones.** Invite a player on another server using the full character name. Another acceptance may take the last seat. Refresh the group and check the current offer. Vitals from another zone may briefly disappear. They contain no position. Group chat and whispers are live only. If wizard access was revoked and granted again, open a fresh inspection.
+
+**Scheduled maintenance.** The notice gives the deadline in UTC. The game reminds you at five minutes and again in the last minute. Finish a reserved journey with the existing proof. If disconnected, resume before the deadline. Ask for a receipt check if payment is unclear. Avoid placing another order. The affected instance refuses new visits. An unfinished fight ends at the deadline. A reward requires a confirmed victory. After release sign in again and check your location and inventory.
+
+
+If disconnected, allow the client to reconnect. If necessary sign in again at the destination. A pending trip issues a new permit. Confirm takeover only for your own session. If the destination stays down, wait at least 60 seconds and try your original server. A safe return refunds the fare once. If blocked, contact the operator with the two levels and time. Never send a password or permit or book the trip again to recover it.
 
 For “Serveradresse prüfen”, check the scheme, host and optional port (1–65535). Leave off paths and credentials. For “Server nicht erreichbar”, check the service and certificate with the operator. For “Anmeldung fehlgeschlagen”, check the account and re-enter your password. A failed attempt does not replace your last working server.
 
@@ -160,6 +185,8 @@ Click the sword or its label. Your character walks within reach. If someone else
 
 Your account character has 40 main inventory places. Each material stack uses one place. Equipment also contributes to weight. At strength 10, movement slows above 30 kg, sprint stops above 37.5 kg and normal movement stops above 45 kg. A pickup that would exceed 45 kg fails. If the displaced pieces would exceed your inventory space, the equip action fails and your existing equipment stays unchanged.
 
+Each point of strength raises your normal load by 2 kg from a base of 10 kg. The sprint and movement limits rise with it to 125% and 150%. If a strength bonus expires, the new limits apply on your next step. Put heavy materials into storage to lighten your load. Items awaiting buyback weigh nothing until you reclaim them.
+
 **Personal tools.** Open **Ansicht → Besitz** in your account game. Filter by location or name and select list or grid. The colour and the written grade describe the base piece. Select a row with Enter or a click to inspect the details and compare worn equipment. Tab to a button and press Space. The top line shows used inventory places and grams carried. Wait for each pending change. If the queue is full, check the last receipt before submitting again. If cancelling a workshop preview fails, request a new preview.
 
 Mount a bag and open **Tasche 1** through **Tasche 4** individually. Drag an unworn piece between open tools or choose its destination button. **Inventar** takes it back out. If the inventory changes while dragging, check the destination and drag again. Set the quantity before splitting or merging. Use **Schutz ändern** to prevent accidental loss. **Weglegen** gives you 30 seconds of priority and expires after 15 minutes. **Zerstören** is permanent. Near the village smith, store or retrieve pieces. A full pack leaves the original placement unchanged.
@@ -168,7 +195,7 @@ Expand **Kraft** in **Charakterwerte** to see its sources. **Effekte** shows rel
 
 ### Group and travel
 
-**Meet the group.** Choose **Ansicht → Gruppe**. Enter the full character name or right-click an identified player and choose **Einladen**. Accept within 60 seconds. Select a member and choose **Folgen**. You stop following if you move your own character or lose access to the other member’s position. Choose a meaning and Shift-click the field for a 15-second pin. Use the numbered diamonds to mark the visible young dragon. A hidden target loses the symbol until you see that same enemy again. Only an explicit mapping effect makes shared terrain permanent. If the member list and follow status disappear after an error, wait for the next update before choosing a member again. Each connected seat shows life, mana where available, stamina, area, combat state and public effects. A positive balance below one appears as `<1`. The current position can still be hidden. A disconnected seat retains its identity but clears the live values.
+**Meet the group.** Choose **Ansicht → Gruppe**. Enter the full character name or right-click an identified player and choose **Einladen**. Accept within 60 seconds. Select a member and choose **Folgen**. You stop following if you move your own character or lose access to the other member’s position. A blocked route or an exhausted search also ends the order. Choose **Folgen** again when the way clears. Choose a meaning and Shift-click the field for a 15-second pin. Use the numbered diamonds to mark the visible young dragon. A hidden target loses the symbol until you see that same enemy again. Only an explicit mapping effect makes shared terrain permanent. If the member list and follow status disappear after an error, wait for the next update before choosing a member again. Each connected seat shows life, mana where available, stamina, area, combat state and public effects. A positive balance below one appears as `<1`. The current position can still be hidden. A disconnected seat retains its identity but clears the live values.
 
 **Chat.** Open **Ansicht → Chat** independently of **Gruppe**. Read the logging notice. Choose **Gruppe**, **Sagen** for nearby listeners who recognize you, or **Flüstern** with a full name. Press Enter to send. Your own whisper line does not confirm delivery. For **Ignorieren** and **Zulassen**, fill in the character name. System notices remain visible. Messages missed while offline cannot be retrieved. If the queue is full your text stays in the input field. Try sending again later.
 
@@ -214,9 +241,21 @@ If the reply is lost, check the receipt before starting more work. A confirmed c
 
 Withdraw an offer before splitting a stack. If the inventory changed during forging, prepare the unit again. The old reservation ends when the smith detects that change.
 
-On the account meadow approach **Dorfschmied · NPC** within three metres. Choose **Dorfschmied ansprechen**, or right-click the smith on the map and select **Sprechen**. With friendly protection enabled, double-click also works. Select **Vorstellen**. Wait for the greeting and **Besondere Waren**. This option explains the smith’s work. It does not buy anything. Use **Gespräch beenden** to close. Reopen the menu if an offer expires or a reply is lost. After a successful introduction the smith remembers this character.
+On the account meadow approach **Dorfschmied · NPC** within the configured range, normally three metres. An attack can make the smith call for help and switch to a two-handed weapon. Choose **Dorfschmied ansprechen**, or right-click the smith on the map and select **Sprechen**. With friendly protection enabled, double-click also works. Select **Vorstellen**. Wait for the greeting and **Besondere Waren**. This option explains the smith’s work. It does not buy anything. Use **Gespräch beenden** to close. Reopen the menu if an offer expires or a reply is lost. After a successful introduction the smith remembers this character.
 
 **Trading.** Stand near the village smith outside combat. Open Handel and load offers. Select each line, set Menge and choose Hinzufügen. Check Warenkorb prüfen for material costs and the final balance. Only Verbindlich buchen confirms the terms. If the offer changes, choose Warenkorb prüfen again, review the new terms and only then confirm. After a failed preview, load a fresh quote before confirming. If the outcome is unclear, choose **Buchung prüfen**. This only checks your receipt. Check the result and reload offers before starting another purchase.
+
+If you leave or the smith is attacked, request a fresh preview after combat. Check the receipt for a previous payment before starting a new purchase.
+
+When you see “Simulation pausiert.”, wait for the level to resume before acting again. After a journey, request the receipt again if you were still waiting for an inventory result.
+
+Wait for the server to resolve a pending purchase. Your money and inventory stay reserved. After automatic reconnection, use **Buchung prüfen** if the client still has the key. After a fresh login or client restart, check the inventory and balance at the counter. If the result is unclear, contact the operator before placing another order.
+
+Use client and server with protocol version 3 together. If the greeting fails, check both installations before entering your password. After entry you can stand still and watch others move. A gap can briefly hide the view while the server sends your current surroundings again. If a pickup was interrupted, let the client check the original receipt before acting again.
+
+Before a wizard teleport, refresh the list if the player left and returned. Use client and server from the same build.
+
+**Repeat a preview.** Each new preview replaces the previous one. If you see Geändert, read the quantities, materials and balance again before confirming. Another buyer can still take the last unit. If you see Buchung unklar, select **Buchung prüfen** first. After the result choose **Angebote laden und leeren** before selecting again. While Handelsbuchung ausstehend is shown, your last bag remains visible. If the contents change, the view may pause until settlement. Wait before opening inventory details.
 
 **Buyback.** Reload Handel at the same merchant with the selling character. Choose Rückkauf with quantity one for the full listed remainder. Check the UTC expiry and original payment. Units added to ordinary stock are unavailable for personal return.
 
@@ -227,6 +266,8 @@ Near the village smith open Werkstatt, take the basic course, read the manual an
 ### Manage game content
 
 In the wizard window open Spielinhalte. Enter a lowercase identifier, property, type and value. Press Eintrag prüfen und vormerken. To derive another NPC change its identifier, use the original as Grundtyp and choose INHERIT. Inspect the displayed origin and uses.
+
+**Configure the smith.** Choose NPC, identifier `werkstatt`, field `kraft`, INTEGER, SET, value 5 and Java-Verhalten `org.jadv.server.Smith@2`. For example, enter `range=4,grade=1`. Range is 1–10 metres, grade is 0–3 from neutral to friendly III. A stricter grade can exclude new visitors. Omitted values come from the closest compatible parent, then defaults 3 and 0. Check the named field on error. Publish the checked draft for new activations. Existing smiths keep their version. A bare Smith class refers to a version 1 template. Only a versioned choice on this NPC activates its overrides. Existing templates and items called `werkstatt` leave the built-in version 2 and its defaults unchanged.
 
 In Spielinhalte load Regeln und Abhängigkeiten. Edit the named fields and select Regelpaket prüfen. A message such as class.mage identifies the missing or incompatible weapon. Correct the field before proceeding.
 
@@ -242,7 +283,7 @@ When you sign in to the game a second time with the same account, choose **Abbre
 
 If two game windows sign in together, only one receives control directly. Check which window is active before accepting a takeover. Browser sessions can stay open. If a password changes while you sign in, retry with the current password. If the service is busy, wait a moment before retrying.
 
-**Delete a character.** Leave the world. Select the character, choose **Figur löschen …** and check the displayed name. **Abbrechen** keeps everything. **Endgültig löschen** permanently removes the character, position, inventory and equipment. Someone else can reuse the name. If the dialog expires after 60 seconds, cancel and select again. After connection loss, check the list before another attempt.
+**Delete a character.** Leave the world. Select the character, choose **Figur löschen …** and check the displayed name. **Abbrechen** keeps everything. An outstanding merchant delivery blocks deletion. Wait for the receipt to be resolved, then select and confirm again. **Endgültig löschen** permanently removes the character, position, inventory and equipment. Someone else can reuse the name. If the dialog expires after 60 seconds, cancel and select again. After connection loss, check the list before another attempt.
 
 ## Arrange tools
 <!-- doc: id=dock.task kind=task audience=user -->
@@ -258,9 +299,11 @@ Leaving the game normally saves the layout on this computer. Your next session r
 <!-- doc: id=wizard.task kind=task audience=user -->
 <!-- relates: JADV-59 JADV-60 JADV-61 JADV-62 JADV-63 JADV-64 -->
 
-Enter the world with a wizard account. Choose **Spiel → Magiermodus**. Your character stays in play. The separate map shows players in cyan, the dragon in red, vacant sites in grey and other markers in gold. Search **Übersicht** by name, category or ID. Select a row to read its key, position and remaining seconds. Choose **Zum Objekt** to centre on it. Click a field or enter X and Y and press **Springen**. Use **+** and **−** for detail. **Alles laden** transfers all regions with a running count. Your explorer map stays private and unchanged.
+Enter the world with a wizard account. Choose **Spiel → Magiermodus**. Your character stays in play. The separate map shows players in cyan, the dragon in red, vacant sites in grey and other markers in gold. Search **Übersicht** by name, category or ID. Select a row to read its key, position and remaining seconds. Choose **Zum Objekt** to centre on it. Click a field or enter X and Y and press **Springen**. Use **+** and **−** for detail. **Alles laden** transfers all regions with a running count. Your explorer map stays private and unchanged. After closing wizard mode, wait until the menu is available again. If the server refuses or fails to confirm closure, read the message and select **Magiermodus beenden** again before opening a new window or travelling.
 
 Select a player, NPC, ground piece or vacant site. Set the destination separately. Under **Eingriffe** choose the corresponding action. Select a type to create a piece or change a loose piece. Commands take effect immediately. Check the message below the map for confirmation or rejection. After an interrupted operation inspect the list before trying again. Close the window or select **Magiermodus beenden**. Access loss closes the window as well. Only its layout is retained.
+
+**Map edges.** In the wizard window check the width and height before painting. Both count from zero up to the last field. On a 65 × 33 map the last valid coordinate is 64 / 32. The rest of that technical page cannot be edited or explored. Choose the running instance for a local change. A new template affects later runs. Crossing a page boundary does not change your visit. Your map remembers the ground you actually saw.
 
 **Editing a live world.** Open **Ansicht → Welteditor** in wizard mode. Check the target and uses. In Grenzland the bridge part uses local columns 0–3 and rows 0–2 at both crossings. **Karte** overlays individual fields. **Level für neue Instanzen** changes the future definition. Only **Laufende Instanz** changes current play. A restart continues this instance.
 

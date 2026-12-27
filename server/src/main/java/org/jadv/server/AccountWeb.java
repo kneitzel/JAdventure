@@ -36,6 +36,8 @@ final class AccountWeb implements AutoCloseable {
     private final HttpServer server;
     /** Escaped HTML template. */
     private final Template page;
+    /** Detached operational overview and two-stage confirmation. */
+    private final Template operations;
     /** Static stylesheet. */
     private final String css;
     /** Request handlers block on JDBC. */
@@ -49,6 +51,13 @@ final class AccountWeb implements AutoCloseable {
         this(sessions,settings,()->{});
     }
 
+    /** Apply process-wide limits before either JDK HTTP server initializes. */
+    static void boundListeners() {
+        System.getProperties().putIfAbsent("sun.net.httpserver.maxReqTime","10");
+        System.getProperties().putIfAbsent("sun.net.httpserver.maxRspTime","10");
+        System.getProperties().putIfAbsent("jdk.httpserver.maxConnections","64");
+    }
+
     /** Shutdown hook supplied by the owning runtime. */
     private final Runnable stop;
 
@@ -59,14 +68,13 @@ final class AccountWeb implements AutoCloseable {
      */
     AccountWeb(Sessions sessions, Map<String,String> settings,Runnable stop) {
         // The pinned Temurin 25 listener converts seconds to milliseconds at startup.
-        System.getProperties().putIfAbsent("sun.net.httpserver.maxReqTime","10");
-        System.getProperties().putIfAbsent("sun.net.httpserver.maxRspTime","10");
-        System.getProperties().putIfAbsent("jdk.httpserver.maxConnections","64");
+        boundListeners();
         this.stop=stop;
         this.sessions = sessions;
         try {
             var engine = Engine.builder().addDefaults().addResultMapper(new HtmlEscaper(List.of("text/html"))).build();
             page = engine.parse(resource("account.html"), Variant.forContentType("text/html"));
+            operations=engine.parse(resource("operations.html"),Variant.forContentType("text/html"));
             css = resource("style.css");
             var address = new InetSocketAddress(settings.getOrDefault("JADV_WEB_HOST","127.0.0.1"),
                     Integer.parseInt(settings.getOrDefault("JADV_WEB_PORT","8788")));
@@ -197,7 +205,8 @@ final class AccountWeb implements AutoCloseable {
             case "/admin/reset" -> { return sessions.reset(token,UUID.fromString(id)); }
             case "/admin/registration" -> sessions.registrations(token,"true".equals(form.get("enabled")));
             case "/admin/flags" -> sessions.flags(token,UUID.fromString(id),form.containsKey("active"),
-                    form.containsKey("admin"),form.containsKey("wizard"));
+                    form.containsKey("admin"),form.containsKey("wizard"),
+                    form.containsKey("authority")?Long.valueOf(form.get("authority")):null);
             case "/admin/end" -> sessions.end(token,UUID.fromString(id));
             default -> throw new SecurityException("Zugriff verweigert.");
         }
@@ -216,7 +225,7 @@ final class AccountWeb implements AutoCloseable {
                 .filter(u -> u.login().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))
                 .map(u -> Map.<String,Object>of("id",u.id(), "name",u.login(), "operator",u.admin(),
                         "heroes",characters.getOrDefault(u.id(),List.of()),
-                        "active",u.active(), "wizard",u.wizard(), "sessions",active.stream()
+                        "active",u.active(), "wizard",u.wizard(),"authority",u.authority(), "sessions",active.stream()
                         .filter(v -> v.user().equals(u.id()))
                         .map(v -> Map.of("id",v.id(), "channel",v.web() ? "Browser" :
                                 v.paused() ? "Spiel · Verbindung unterbrochen" : "Spiel")).toList()))
@@ -285,6 +294,10 @@ final class AccountWeb implements AutoCloseable {
                 String login = form.getOrDefault("login","");
                 String password = form.getOrDefault("password","");
                 if (panel) {
+                    if ("/admin/operations".equals(path)) {
+                        overview(exchange,token,csrf,form);
+                        return;
+                    }
                     if ("/admin/stop".equals(path)) {
                         sessions.drain(token,"stop".equals(form.get("confirm")));
                         try {
@@ -347,6 +360,9 @@ final class AccountWeb implements AutoCloseable {
                     exchange.sendResponseHeaders(303,-1);
                     return;
                 }
+            } else if ("/admin/operations".equals(path) && "GET".equals(exchange.getRequestMethod())) {
+                overview(exchange,token,csrf,Map.of());
+                return;
             } else if ("/admin".equals(path) && "GET".equals(exchange.getRequestMethod())) {
                 String raw = exchange.getRequestURI().getRawQuery();
                 if (raw != null && raw.startsWith("q=")) query = URLDecoder.decode(raw.substring(2),UTF_8);
@@ -379,6 +395,29 @@ final class AccountWeb implements AutoCloseable {
                 .data("users",panel && operator ? users(token,query) : List.of())
                 .data("signup",signup).data("registration",sessions.registrations())
                 .data("change",user!=null && user.change()).render());
+    }
+
+    /** Serve an escaped overview or explicitly requested plain-text download.
+     * @param exchange account listener
+     * @param token web credential
+     * @param csrf session form token
+     * @param form validated POST fields or empty on initial access
+     * @throws IOException on disconnection
+     * @throws SecurityException on revoked or missing authority
+     * @throws IllegalArgumentException on a stale basis or invalid operation
+     * @throws IllegalStateException if the store cannot confirm the transaction */
+    private void overview(HttpExchange exchange,String token,String csrf,Map<String,String> form) throws IOException {
+        var user=sessions.user(token,true);
+        if (!user.admin()) throw new SecurityException("Administrator erforderlich.");
+        var response=new Dashboard(sessions.operations).request(user,form);
+        if (response.get("file") instanceof String file) {
+            exchange.getResponseHeaders().set("Content-Disposition","attachment; filename=diagnose.txt");
+            send(exchange,200,"text/plain",file);
+        } else {
+            var view=operations.data("csrf",csrf);
+            response.forEach(view::data);
+            send(exchange,200,"text/html",view.render());
+        }
     }
 
     /**

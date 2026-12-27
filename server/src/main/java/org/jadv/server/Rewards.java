@@ -22,6 +22,18 @@ import static org.jadv.protocol.Wizard.*;
 
 /** One atomic decision per victory. No equipped or usable piece exists before collection. */
 final class Rewards {
+    /** Server-side starting value. Published victories are always read back from their receipt. */
+    private static final long SEED=new java.util.Random().nextLong();
+
+    /** Derive the same outcome stream regardless of the database worker that wins the race.
+     * @param seed server or test input
+     * @param attempt server-assigned encounter
+     * @return local stream for the ordered victory transaction */
+    static RandomGenerator draws(long seed,UUID attempt) {
+        long first=new java.util.SplittableRandom(seed+attempt.getMostSignificantBits()).nextLong();
+        return new java.util.SplittableRandom(first+attempt.getLeastSignificantBits());
+    }
+
     /** Real-time collection window. */
     static final long WEEK=604800000L;
     /** Original result and mutable delivery status are deliberately separate. */
@@ -244,7 +256,7 @@ final class Rewards {
      * @param boss encounter release
      * @return idempotent receipt */
     Booking book(Participation.Victory victory,long now,Loot.Table boss) {
-        try { return db.transaction(c->book(c,victory,101,now,java.util.concurrent.ThreadLocalRandom.current(),boss)); }
+        try { return db.transaction(c->book(c,victory,101,now,draws(SEED,victory.attempt()),boss)); }
         catch (SQLException failure) { throw new IllegalStateException("Sieg ausstehend",failure); }
     }
 

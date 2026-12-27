@@ -139,6 +139,30 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 127. [P127 Controlled shutdown and recovery](#p127-controlled-shutdown-and-recovery)
 128. [P128 Role playing load tests](#p128-role-playing-load-tests)
 129. [P129 Complete local rehearsal](#p129-complete-local-rehearsal)
+130. [P130 Instance lifecycle](#p130-instance-lifecycle)
+131. [P131 Independent turns](#p131-independent-turns)
+132. [P132 Payments and checkpoints](#p132-payments-and-checkpoints)
+133. [P133 Automatic game updates](#p133-automatic-game-updates)
+134. [P134 Fixed zones](#p134-fixed-zones)
+135. [P135 Paid crossing](#p135-paid-crossing)
+136. [P136 Instance stores](#p136-instance-stores)
+137. [P137 Durable orders](#p137-durable-orders)
+138. [P138 Repeat a purchase](#p138-repeat-a-purchase)
+139. [P139 Check a loadout](#p139-check-a-loadout)
+140. [P140 Exercise the village smith](#p140-exercise-the-village-smith)
+141. [P141 Check a rectangular level](#p141-check-a-rectangular-level)
+142. [P142 Compare visibility](#p142-compare-visibility)
+143. [P143 Pan locally](#p143-pan-locally)
+144. [P144 Compare terrain](#p144-compare-terrain)
+145. [P145 Follow objects](#p145-follow-objects)
+146. [P146 Check stationary observers](#p146-check-stationary-observers)
+147. [P147 Verify encoding](#p147-verify-encoding)
+148. [P148 Check walking routes](#p148-check-walking-routes)
+149. [P149 Compare local scheduling](#p149-compare-local-scheduling)
+150. [P150 Compare two personal views](#p150-compare-two-personal-views)
+151. [P151 Test allocation and recovery](#p151-test-allocation-and-recovery)
+152. [P152 Check operational changes](#p152-check-operational-changes)
+153. [P153 Maintenance and restore](#p153-maintenance-and-restore)
 
 ### P1 Connection
 
@@ -222,7 +246,9 @@ scripts/check-editor
 
 ### P12 Database
 
-JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect seven DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account. Check the two columns sent and id in that order after restarting at schema 36. Reject URL overrides of credentials and connectTimeout. Check that the empty-cluster test also detects a PostgreSQL large object.
+JADV-38, JADV-41, A-104. After packaging run `scripts/check-database --service` with PostgreSQL 17 tools on PATH. Require success on H2 and PostgreSQL. Inspect ServerSettingsTest and the command probe. Expect 12 from the environment, no creation by inspection, identical H2 bytes after readiness, one terminal password across competing PostgreSQL processes, refusal of missing roles and no silent migration, listener or password on a failed service start. P13 covers the mandatory change. Cluster admission is outside this check.
+
+JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect seven DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account. Check the two columns sent and id in that order after restarting at schema 41. Reject URL overrides of credentials and connectTimeout. Check that the empty-cluster test also detects a PostgreSQL large object.
 
 ### P13 Accounts
 
@@ -416,7 +442,7 @@ JADV-65. Check socket, player, step and byte totals. Reject a wizard without adm
 
 ### P59 Combined load
 
-JADV-65 and A-36. Run the load driver with the same database setting throughout. First run `./mvnw -pl world -am test` and check PatrolTest.groundFrame for 128 nearer pieces out of 129 across two pages. Then run the driver with 10, 50 and 100 participants. Compare open connections and active players, two wizards, 1000 NPCs and 10000 pieces on Grenzland. Verify one owner, one resume and denied escalation. Report processing costs, timing gaps, queries, traffic, memory and rendering separately. Compare against exhaustive search.
+JADV-65 and A-36. Run the load driver with the same database setting throughout. First run `./mvnw -pl world -am test` and check PatrolTest.groundFrame for 128 nearer pieces out of 129 across two pages. Then run the driver with 10, 50 and 100 participants. Compare open connections and active players, two wizards, 1000 NPCs and 10000 pieces in the shared ledger. Each absent paladin owns eight pieces. Expect 9280, 9600 and 10000 local pieces on Grenzland respectively. Verify one owner, one resume and denied escalation. Report processing costs, timing gaps, queries, traffic, memory and rendering separately. Compare against exhaustive search.
 
 ### P60 Recovery
 
@@ -572,7 +598,7 @@ JADV-101, A-71. Run LootTest, CraftTest and GearTest. Verify 1040 gold marks for
 
 ### P98 Victory and collection
 
-JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
+JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. If a contributor falls in the packaged group test, retain the claims, accept the return to the level start and check weakness before collecting. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
 
 ### P99 Choosing a class
 
@@ -696,15 +722,191 @@ Check both cells (300,15) and (400,15) independently. Expect both unknown after 
 
 ### P128 Role playing load tests
 
-JADV-132, A-102. Measure 10, 50 and 100 participants. Compare with 19 steps per second, step p95/p99 of 50/100 ms, reply p95/p99 of 150/500 ms, database p95/p99 of 100/500 ms, 128 KiB/s per player, 85 percent heap and 60 FPS. Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. simulatedWinners counts only the simulated devices competing for the sword. Guest0 is the visible desktop participant. Reject a task completed after the common deadline even when its result is ready at collection.
+With `--exercise` require Guest6 and Guest7 to appear disconnected to their partner without either coordinate during each interruption. Confirm both coordinates and the receipts again after return. Read the transitions under `partyVisibility`. For each overload wave compare the four refusal times, `capacity` on the entry path, queue peaks and progress before and after the wave. Require `wave` to show a confirmed move sent after the last refusal. Check fresh admission only at the end. Use `--allocations` to test separate allocation attribution as described in the development guide.
 
-Run LoadCheckTest.coverage and stalled. Expect REDUCED with any missing or late slot and observe interruption after the worker starts. SessionsTest.fragments accepts 262144 bytes across fragments and aborts on byte 262145.
+Run the default comparison twice per database. Add `--combat` for the additional melee test. For 30 seconds and five minutes run all four profiles in the operations guide once aligned and once with `--stagger`. Report the full schedule for each layout. Quiet connections require recorded visibility checks. For `move` also compare `visibleInputs`. After five seconds of warm-up test one hour on each standalone store and one hour across services. Assess eight hours separately on the most demanding tested layout. Guest8 travels every 60 seconds. Guest5 reconnects every 300 seconds. Each half hour expect one more purchase and two matching receipts on reconnect. During overload reject all four extra entry attempts. Exclude duplicate ownership after recovery.
+
+Read `duration` per level for all completions including count over 50 ms and maximum. Each `pulse` includes heap and cumulative JVM allocations in bytes and pending work. The `gc` summary covers the entire JVM lifetime. Read `window` for samples without focus, minimized, hidden or under 60 FPS. A showing window can be obscured. At high data rates compare the payload breakdown under `view` per connection. At 85 percent heap repeat the load and check growth following GC pauses. Never extrapolate interrupted runs.
+
+Run LoadCheckTest.reasons and pollResult. Expect five skipped slots for a 250 ms pause and no success for an error packet carrying a frame. Follow the [operator controls](OPERATIONS.md#reference-game-and-checks). Compare the same player count and duration. Check a view row for every guest including Guest0, a new full frame on Guest5 and `avoided = reference - candidates`. Each simulated device must report matching planned totals, two latency distributions and no unexpected errors.
+
+**Server acceptance under JADV-65 and JADV-132, A-102.** Evaluate 10 and 50 players separately on one server for each database. Compare both against every timing limit in JADV-132. Report action latency from schedule and dispatch for each driver, sample count and missed slots. Keep local observations separate. A 100-player stress run supplies diagnostic timings only. At all three tiers fail on unexpected disconnects, unbounded backlog, missing recovery, permission leaks or lost or duplicated confirmed actions. Exclude planned disconnects and explicit capacity refusals from unexpected failures. Investigate the traffic and heap thresholds at every tier. Keep cluster results separate.
+
+**Client acceptance under JADV-51.** Before the separate run specify the client hardware, operating system, JavaFX version, resolution, refresh rate, scene and duration. Keep the game window focused, visible and unobstructed. Record mean, minimum, maximum and intervals below 60 FPS. Compare with the 60 FPS target. If focus or visibility is lost, mark the foreground result inconclusive. An animation callback count alone cannot establish how many frames reached the monitor. Frame rates collected alongside server load are diagnostic only.
+
+Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. simulatedWinners counts only the simulated devices competing for the sword. Guest0 is the visible desktop participant. Reject a task completed after the common deadline even when its result is ready at collection.
+
+Run LoadCheckTest.coverage, reduced and stalled. LoadCheckTest.visibleClock checks that 200 ms of extra work at each of 300 readings do not accumulate across the window. Expect REDUCED with any missing or late slot and observe interruption after the worker starts. SessionsTest.fragments accepts 262144 bytes across fragments and aborts on byte 262145.
 
 ### P129 Complete local rehearsal
 
 JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database. A terminal failure alone permits cleanup. A nested failure with a live child must preserve the directory. Interrupt the first child and check the next one is stopped. In the packaged login error check, confirm that a departed recipient clears and an unconfirmed journal no longer offers the previous actions. Check for zero Lombok archives in the app and server. Run `scripts/check-layout` and `python3 -B scripts/test-isolation.py`. Check four bounded launches, terminal cleanup on launch failure and profile preservation on an unconfirmed exit.
 
 Run `python3 -B scripts/check-accounts.py` separately with `--classes`, `--frontier --wizard --studio`, `--exchange` and `--sessions`. Repeat the two-client choice with `scripts/check-database --exchange`. Verify the two private branches, the shared forge objective, denied editor access after revocation and individual rewards after combat. Run `scripts/check-play` once without a level override and once each with `JADV_TEST_LEVEL=gesperrt` and `JADV_TEST_LEVEL=frei`. Check P105 and P125 through P128 for balance, the rest of the story, operations, recovery and load. Record which steps ran in the desktop app and which used controlled events.
+
+### P130 Instance lifecycle
+
+JADV-134, JADV-87, A-57, A-105. From the project root run `./mvnw clean verify`. Repeat `scripts/check-database --roleplay InstanceDirectoryTest,CharacterTest,SessionsTest` and `scripts/check-database --economy CatalogTest` on disposable local databases. Inspect simultaneous admission, rejected initialization, held retirement, a new stay and the 59999 to 60000 ms transition. JourneyProbe must return to zero activations, inventories and pending deliveries on twelve cycles. Compare heap samples at 4, 8 and 12 under similar load. These are allocation observations, not a retained-heap measurement. For A-106 compare KnowledgeTest and JourneyProbe. After eviction read the exact same cells and preserve pending changes. Require zero timers, subscriptions and pages at rest. In AttributesTest expect strength 14, 18 and 11 before switching, after switching and at expiration. During a teleport interrupt a cold page read. The new location must already be indexed exactly once before the retry. On repeated failure the storage exception must remain the direct cause so the session can suspend writes. With storage available, teleport across the bridge and back in one tick. EditorTest must still remember the observed crossing after restart.
+
+Check the weapon change, refused save and respawn in CharacterTest and WarriorTest. An old reference must fail. Confirm that a paid order survives a stale offer and that buyback restores the original edition after restart. Check the local save under P7. This covers one process.
+
+### P131 Independent turns
+
+JADV-135, A-107. Run `scripts/check-database --roleplay LevelLoopTest,ServerSettingsTest,SessionsTest,GameEventsTest,LoadViewsTest` on disposable profiles. Hold the visitor’s receipt read while another character in the same level and a third on the other level each move and advance. After travelling away and back reject the old response, then compare the item, key, revision and ownership to the original receipt. Disconnect while movement is queued, then resume. Check rejection of movement, following, casting and dialogue during suspension. Verify a deferred turn, a frame under persistent lag and cancellation with a simulated two-connection budget. With the controlled clock check four overdue steps, ten overdue steps, repeated wakes, a full mailbox, input on both sides of the cutoff and a retired activation. Check two independent workers and cancellation with four held reads. Compare per-level spacing and processing separately from frame wait. Repeat P128 with the same offered traffic. LoadViewsTest.duration must retain a 52 ms lifetime maximum and a 1 ms maximum in the last 15 seconds after 6001 samples. Require n waits, n builds and n−1 intervals per guest with n frames. Reject incomplete and inconsistent totals with `python3 -B scripts/test-isolation.py`. In SimulationProbe advance the controlled grid by 50 ms only after each move or crossing is queued. Retain the real timeouts and measure real scheduling separately with P128.
+
+### P132 Payments and checkpoints
+
+JADV-136, A-108. Run `scripts/check-database --economy EconomyTest,WriteQueueTest,KnowledgeTest,SessionsTest` on disposable profiles. Force a failed receipt insert, a lost commit response and a failed lookup. Check the buyer after logout, shutdown and restart. Reject a changed payload. Hold one buyer while a peer moves. Check a full queue including pending delivery. Occupy both connections and check progress, timeout and fresh capture after release. At one cutoff offer a crossing, teleport and move. Repeat with an invalid crossing. Reject an obsolete teleport selection after return and verify a lost audit reply. For a minute of simulated movement, compare fifteen checkpoints with actual storage. Deliver older saves after a teleport, departure and return. Check changed and newly discovered pages. Keep accounts readable during a failed checkpoint. Verify login refusal and automatic recovery. Repeat P128 and inspect write timings.
+
+### P133 Automatic game updates
+
+JADV-137, A-109. Run WireTest, PeerTest, MotionTest and DatabaseIT with both stores. Reject unsupported greetings and partial, oversized or out-of-order data. Omit a base. Fill four credits, stall a region and revoke inspection before the next block. Require a filtered baseline. Repeat during a large personal view with a rebuild before finish. Confirm the new base and check the next change. Keep control available at the first rejection and complete a stop between three competing transfers. With three regions and a group reply in progress, rebuild the view without starting a fifth transfer. Keep the whisper and remove stale positions. StreamProbe overlaps three commands on one socket. Leave a group with one pending whisper and keep the editor active. Leave a second player idle and check a pickup without a poll or disclosure of private inventory. Drop the reply and recover exactly one item by receipt after resume. Repeat P128 with and without `--pull` in separate runs. Add `--delay` and inspect queue sizes, bytes and display age.
+
+### P134 Fixed zones
+
+JADV-138, A-110. Run `scripts/check-database --zones`. Start two zones and compete for one of them. Reject a late report, roll back a write that outlives its grant and keep the term lock through the transaction. Retry a reservation directly and over HTTPS. Reject the wrong certificate, changed payload, version and term. Observe the registry outage and recovery, then stop both simulations on booking loss.
+
+### P135 Paid crossing
+
+JADV-139, A-111. Run `scripts/check-database --zones`. Follow one item and five copper through a round trip. Reject a wrong price, stale permit, wrong journey and wrong process. Disconnect before booking, in transit and after activation. Restart the destination. Expect three copper after two journeys. Expire the next permit, reissue and stop the target. Check one refund after 60 seconds. Block the source and verify the open count. Race a safe return with target activation and accept exactly one result. Check a locked target and a missing public socket while internal reservations still work. No debit or loss of control is allowed. Check a stale move and checkpoint and a private map cell on the round trip. Run `scripts/check-database --economy`. In EconomyTest hold a purchase at commit and try to depart. Wait for its receipt before retrying.
+
+Run `scripts/check-database --economy` on H2 and PostgreSQL. Disconnect the buyer during receipt recovery. Wait a simulated minute before settlement. Require the original stay to persist. After settlement release the inventory, wait 59,999 ms, then one more millisecond. Require a new activation on re-entry and reject the previous stay. Hold a second buyer at commit while the first is waiting for receipt recovery. Revoke execution and require shutdown to wait for the remaining write. Neither a retry nor publication to the old owner is permitted.
+
+Run both `scripts/check-database --zones` and `scripts/check-database --targets`. Start with 55 copper and an extra unbound sword. While buying ore for 30 copper, hold the commit, deny travel, log out and stop. Require the stop to wait. Pay 20 for a potion during the next stop and lose the database acknowledgement. Require a failed stop, no early restart and both receipts with five copper left after expiry. Drop the sword on the frontier. Restart the frontier, resend the original request and compare the receipt, position, previous owner and both deadlines. The returning traveller cannot see that sword in the meadow. Stop both processes during the return trip. Require a single pending passage, no controller and three copper left. Repeat the final placement check after the competing settlement. Retrieve each receipt twice through the new connection. Check the starting kit and exact lot IDs, quantities and owner for both purchases after entry and travel.
+
+### P136 Instance stores
+
+JADV-140, A-112. From the project root run `scripts/check-database --targets` with PostgreSQL tools on PATH. Use only its fresh cluster. Verify two database names and two restricted roles. Require both own logins and reject both cross logins. Check instance, level and fallback selection, stable identity after changing defaults, concurrent opening, budget refusal, no retargeting and delayed pool closure. Read two meadow instances and the frontier through one process. Check three independent step reports in one JVM and four in two JVMs. Only public instances accept players. Compete for the last sword across both JVMs. Require one debit, one owner matching the confirmed buyer and an identical receipt after replay. Stop db2 with the public reply held back. The subsequent departure must fail with no new journey or debit. Verify an intervening ownership term, a future writer revision and an unresolved crossing all prevent a move. Compare edition, count, checksum, wallets, item locations and journey receipts before and after the reverse copy.
+
+Repeat P135 with the frontier on db2. Reject a normal user, a running deployment, a stale revision and a damaged copy. During maintenance no node may start. Check the original after cancellation and the new counter after the reverse copy. Disable db2 only. Require a live meadow view, successful meadow restart and failed frontier restart. Count one active authority per instance at most. Keep `scripts/check-database --zones` for the separate registry failure. P62 covers ordinary H2 and PostgreSQL. All databases in this test share one machine.
+
+### P137 Durable orders
+
+JADV-141, A-113. Run `scripts/check-database --economy` then `scripts/check-database --targets` with PostgreSQL tools on PATH. Use only a disposable cluster. In EconomyTest check the same split sale on both stores. Of four arrows sold, two replenish stock and only two remain in the private lot. Drop the receiver reply. Repeat the command, change its body and inspect the oldest disputed order. Require one credit, one refill, blocked new offers during the dispute and an empty queue after restoring the original evidence in the fixture.
+
+Keep reserved ore out of a sword purchase. Exhaust a local offer and unload the activation before re-entry. Require fresh local supply. Block deletion with a pending order, then allow it after settlement. Deliver the same command after deletion and check that stock stays unchanged.
+
+On PostgreSQL stop a child immediately before and after each commit. Inspect the personal receipt, credit, owner, pending order and blocked capacity from a different process. Advance the clock ten minutes. The unpaid unit must stay unavailable. Recover the paid orders and verify one sword per payment. Repeat the race for the last sword across both zones in P136.
+
+### P138 Repeat a purchase
+
+JADV-142, A-114. Run P137 and inspect MarketProbe.views on both profiles. After loading once, preview twice across a change to someone else’s stock. Expect one owner read and one hit. Refuse the first key. Pay once and replay the second. Expect the same receipt and no further full read. Move a shield to the buyer and change its name independently. Require new proposals both times. Lose the commit reply. After restarting check revision two, 960 copper and identical IDs.
+
+In PersistenceProbe hold the read of stock_version after a lost reply. Another player must still move. In StockProbe require JA005 for duplicate equipment slots and reject a name override on a stack. Keep history at 39 and test missing stock_version and a marker above the global version. Require failure of startup and readiness. Restore schema 38 with two temporary drops and migrate again. Remove one and keep the other level’s object unchanged. After a failed readback compare the last bag and revision with the pending frame. Reject a detailed inventory read. Prefer pause and outage notices. Withhold the frame when another refresh changes the bag. After a negative receipt include any concurrent stock change.
+
+On macOS build the application and run `python3 -B scripts/check-accounts.py --market` and `scripts/check-database --market`. Let the two new accounts buy ore and race for the sword. Ignore the responses. Reconnect and verify one sword, one remaining ore and balances of 970 and 1970 copper. Buy, sell and redeem the potion. Check the original ID and 950 copper.
+
+### P139 Check a loadout
+
+JADV-143, A-115. Run PackingTest.personal and AttributesTest.clocks. Compare each proposal with a full scan, including the 188 g stack inside the pack. In CharacterTest.merchant switch from sword and shield to the two-handed weapon, then submit the stale proposal. Expect 8,020 g and three ordinary places. Run PerceptionTest.strengthChange and OwnerCostTest.expired. Lower base strength or reach 100 ms of play. The next step must stop without a stock change. In EquipmentProbe.deadline advance UTC from 99 to 100 ms while processing the inputs. Start with 49 kg, pick up a second sword and require movement at 50.5 kg in the first step and a stop in the second. Re-enter immediately and check the instance clock already reads 100 ms. The local NPC shield’s bonus must end at 100 ms of simulated time.
+
+Run OwnerCostTest.moving. For 100 walkers with eight pieces each and 9,200 ground pieces expect 4,520 g and strength 11 each. Count 100 limit evaluations on step one, none on steps two through five and 100 after the ground replacement. Follow the counting procedure in Development. Run the role-playing and economy tests on both stores. Compare after deposit, reload, purchase, failed crossing, departure and return. Check the absent owner has no carried pieces in the old level.
+
+### P140 Exercise the village smith
+
+JADV-144, A-116. Run BehaviorTest and GameEventsTest. Compare versions 1 and 2, wrong keys and lost visits. Match the decisions after serial and parallel preparation. In split expect 127 and 126 terminal events plus two alarms and one transfer. Reject level 17 and alarm 4,097. In stuck let the child process ignore interruption and require another activation to answer.
+
+Run RolePlayTest on both disposable stores. In SmithProbe compare two menus, confirm one order, hold another and attack. Expect one receipt and one help call. The original sword and shield remain until the next intention phase. In TriggersTest refuse a change with two slots and retry phase one. Verify the narrow wire and the guard across the chunk boundary. Recheck EffectsTest.fivePulses, SettlementTest.reactions, P137 for crash recovery and P139 for carried bonuses.
+
+### P141 Check a rectangular level
+
+JADV-145, A-117. Run `./mvnw -pl server -am -Dtest=PatchTest,ChunkMapTest,RegionsTest,SpatialIndexTest,KnowledgeTest,FrontierTest -Dsurefire.failIfNoSpecifiedTests=false test`. Expect one valid cell at 64 / 32 on the last page of the 65 × 33 layout. A delayed page blocks the crossing. The glass mask marks movement and projectile barriers while admitting sight. Check both directions at trigger boundaries and resume a sprint after eviction without charging for the pause. Check the hidden dragon at 75 m and the light at 150 m. Compare the three bucket sizes with identical seeds. Expect no duplicate hits, no private holdings on the ground and no remaining observer links after departure. Repeat P36 and P38 on the packaged client.
+
+### P142 Compare visibility
+
+JADV-146, A-118. Run `./mvnw -pl server -am -Dtest=VisibilityTest,SightTest,KnowledgeTest,RegionsTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Compare the indexed observations with single rays at seed 168. Check both sides of grid edges, corner neighbours, zero range and the last valid field. A rock at 32.5 / 5.5 with a radius of 0.5 m leaves the near face visible from the west. At 0.75 m it covers the approach. A hidden or remembered field between two visible symbols cannot prove a clear line. Repeat after restoring a door, losing a group grant and changing levels. Compare windows and saved pages. On an open 64 × 64 map expect zero precise terrain rays. Record setup time, observation time, memory and precise rays on open and dense maps, including strength 1000 on a large open level.
+
+For the optional paired measurement run `./mvnw -pl world -am -Dtest=VisibilityProbe -DargLine=-Xmx512m -Dsurefire.failIfNoSpecifiedTests=false test`. Read the P142 rows after warm-up round −1. Each pair alternates area proofs and the precise reference at identical positions. Compare initial observation and median and 95th percentile movement observations in nanoseconds. Allocation counts bytes on this thread during the observations, or −1 if unavailable. The open and dense maps have 128 × 128 cells and 100 steps. The 640 × 640 open level uses strength 1000 and three steps. Require identical visible sets and saved pages. Dense terrain may save no rays.
+
+To revert the default, replace `this(original,true)` with `this(original,false)` in `Editions(Terrain original)`. Rebuild both world and server. Repeat both commands. The comparison and measurement explicitly exercise the optimized mode even after the change. For the default mode expect identical observations with individual rays on open terrain.
+
+### P143 Pan locally
+
+JADV-147, A-119. Run `./mvnw -pl server,client -am -Dtest=PersonalMapTest,UpdatesTest,WireTest,KnowledgeTest,TacticsTest,RecoveryTest -Dsurefire.failIfNoSpecifiedTests=false test`. Shift the origin while moving one cell. The old edge must turn grey without a hide message. Correct one covered cell without opening its neighbour. Remove a group grant while stationary. Check the original private value and the 64-page bound. After packaging run `scripts/check-map`. The test JVM sums object sizes once per identity, including shared constants reachable from the local map. It omits static fields, textures and UI objects. Compare the before and after columns within one JVM. Repeat 100 visits with 16 disjoint remembered windows per visit. Measure the reachable map before and after clear. Expect no resident pages after each clear.
+
+After packaging run P38 and `python3 -B scripts/check-accounts.py --frontier --wizard` with isolated profiles. Compare the projected camera window and exploration map pixels in the same JavaFX event. Expect a dark far corner, the grey cave on return and no retained terrain after leaving. Repeat with a fresh profile and withdraw wizard access. Check corrections and strength with synthetic personal inputs separately from the mixed network windows.
+
+### P144 Compare terrain
+
+JADV-148, A-120. Run `./mvnw -pl server,client -am -Dtest=TerrainDeltaTest,UpdatesTest,WireTest,KnowledgeTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Move the eye from 63.5 to 64.5 at y 31.5 with strength 10. Expect seven new values and no hidden-edge list. Compare encoded terrain with the full reference. Close one bridge out of sight and change a visible one. Verify the old grey value, targeted corrections, withdrawal without movement, a missing packet and an empty replacement. Reject version 2, repeated fields and oversized masks. Check the narrowest 32,768 m rectangle and a personal change between polls. Run `scripts/check-database --zones` for the offline upgrade and rejection of an active or inconsistent deployment. Switch between two disjoint regions. Replace a bridge while it is hidden. Expect zero data until a personal observation, then a targeted update or invalidation. After 257 replacements without delivery expect a filtered baseline.
+
+After packaging repeat P38 and P53. Use `python3 -B scripts/check-accounts.py --frontier --wizard` to verify zero cell values on a pan into the unexplored corner and back. After login on another connection, compare the entry parameters and remembered cave. Check denial after leaving the instance.
+
+### P145 Follow objects
+
+JADV-149, A-121. Run `./mvnw -pl server,client -am -Dtest=UpdatesTest,WireTest,PerceptionTest,MotionTest,TargetsTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. In movement check the two guards at ticks 1, 4 and 6. Only the tick advances at 4. The turn and the correction at 6 must both replace the same guard. Check a new appearance after departure and a fresh selection after detail loss. Compare the two changed rows in pieces to 120 original rows.
+
+In fire verify that the gesture reaches 0.6 seconds without another actor row. Check the original JSON example, 128 drops plus one light and 256 owned pieces including equipment. Use AccountCheck.namesakes on a new account for distinct list entries, dialogue, group addressing and the non-interactive replacement.
+
+Run P33 and P34 and both database profiles in P12. Race two characters for one sword. Inspect the winner’s receipt after losing the response. Confirm the same historical result after equipping. Only the owner sees the piece ID once it leaves the ground. In pickupAndSplit expect the receipt to retain 20 units after a split into 13 and 7. Verify that a stale reply cannot restore the offer.
+
+### P146 Check stationary observers
+
+JADV-150, A-122. Run `./mvnw -pl server,client -am -Dtest=ProjectionTest,UpdatesTest,WireTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Compare the two simulations in ProjectionTest.crowd and door. Verify each permitted figure, piece and field. In endpoints check a rejected edit before a successful move. In overrun keep one observer current while the second misses 4,097 locations. Only the second needs a new baseline.
+
+Check UpdatesTest.proof and reordered, WireTest.ledger and TacticsTest.permissions for suppression, motion, credit and group withdrawal. After packaging run `scripts/check-map stream` and compare the last column over 100 visits. Repeat P129 with the same clock, duration, number of accounts and database layout. Count reuses alongside searches. Investigate any missing request independently.
+
+### P147 Verify encoding
+
+JADV-151, A-123. From the project root run `./mvnw -pl server -am -Dtest=EncodingTest,AccountPacketTest,WireTest,PeerTest -Dsurefire.failIfNoSpecifiedTests=false test`. Require all four previous byte sequences, exact reconstruction, 32 independent outputs and rejection of malformed and oversized inputs. Check the maximum 4,096 actors and 512 pieces separately. Run DatabaseIT.protocol on the packaged server with `scripts/check-database`. Check the sequence of the last map replacement. Require a positive value during the visit and zero after takeover, close and logout. With the packaged client run `python3 -B scripts/check-accounts.py` and repeat with `--frontier` for pickup, restart and re-entry. Run the ten-player comparison from P128 with `python3 -B scripts/check-accounts.py --rpg-load --smoke --seconds 30`.
+
+Run `scripts/check-encoding` and `scripts/check-map transfer`. Compare identical payload lengths and successful counts on the same machine. Require lower allocation per view for actors, pieces and terrain before adopting a replacement. Review collector pauses, time and rate separately. The transfer test must release every reservation and retain equal receiver state after cancellation and delivery across 100 cycles. This measures buffers, not a whole process.
+
+### P148 Check walking routes
+
+JADV-09, 49, 54, 57, 58, 60, 85, 152 and A-124. From the project root run `./mvnw -pl server -am -Dtest=RouteTest,ExplorationTest,RegionsTest,TravelTest,PatrolTest,NavigationTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Compare the first section for both crossings. A shared bridge must disappear without extending personal knowledge. Check the small and large opening, temporary hold, free passage on release, failed detours, player overlap, teleport, changed radius, budget and invalid target separately.
+
+Move the leader behind the dragon. After two failed detours, twelve further projections and ticks must not restart the search. Check the detour on open ground and switch a deferred walk to an attack, then cancel the attack.
+
+After packaging run `scripts/check-routes`. Require safe segments, the local detour around the lake and no arrival across the wall. Repeat P44. The ring must disclose only the selected destination. A nearer click replaces the interrupted order.
+
+### P149 Compare local scheduling
+
+JADV-51, 65, 67, 72, 132, 135, 136, 145, 152, 153 and A-125. From the project root run `./mvnw -pl server -am -Dtest=TurnBudgetTest,RogueTest,LevelLoopTest,PreparationTest,DrawsTest,LootTest,CadenceTest,PulseTest,ConflictTest,SessionsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Repeat P131 and P132. Require command progress through a held reply, two grades of throttling and recovery, rejection of the old door state and identical decisions after reversed completion. Verify that even the separate 100 ms experiment denies crossing bodies and cancels a spell when its target leaves. Hold 20 consecutive bookings. Expect a protected interval and no duplicate ammunition or poison cost. In the burst check release the first view once the worker queues for the writer lock. Require the step after two views and all 21 distinct results.
+
+Run `scripts/check-database --zones` to test entry into a locked cluster level. Both the full stock read count and the cached private revision must remain unchanged.
+
+Repeat the economy and roleplay checks with `scripts/check-database --economy` and `scripts/check-database --roleplay`. Check the 12 pickup races, twelve PulseTrial rows and movement across x=32. While the pickup commit waits, another visitor on each level must receive the matching movement acknowledgement and actually move. After a lost reply check both the original receipt and the independent equipment change.
+
+After the full package checks run `scripts/check-preparation 2` and `scripts/check-database --turns`. Expect 216 measurement rows for preparation, 60 TurnTrial rows and no mismatch, with 12 personal replies per participant and replay. The full database suite also checks the movement boundary and prints IOTrial for the packaged handshake. Measure again with simultaneous and staggered clients as described in development. Compare actual work and each participant before interpreting time differences. These experiments do not establish multiplayer capacity.
+
+### P150 Compare two personal views
+
+JADV-51, 57, 59, 85, 87, 137, 147–151 and A-119 to A-123. For the controlled comparisons in steps 2 and 3 run `./mvnw -pl world -am -Dtest=ReleaseTest,UpdatesTest,WireTest -Dsurefire.failIfNoSpecifiedTests=false test`. For the account checks use P46 and P48 and run `scripts/check-database` for both storage profiles. DatabaseIT.textures checks the old resource request before the new window. StreamProbe checks receipt recovery on the packaged server.
+
+1. Use two disposable profiles and separate inventory windows. Observe the same sword. Let one player take and equip it. Only that player may see the receipt and the private piece identifier after pickup. The other player can see the weapon when close enough.
+2. Run ReleaseTest.bridges. Change both bridges. Each observer sees one change. Grant sight without cartography. Withdraw it without moving. Check that the first player sees the previous grey bridge again until approaching it.
+3. Run ReleaseTest.missingPickup and UpdatesTest.visits. Discard a pickup reply, recover it, cross a page boundary and pan away. Reject a receipt for a different request and a replacement with an older revision. Check that two empty test destinations inherit no personal data. On the packaged server travel with the recovered sword. The transfer baseline must clear. The first filtered view still includes the sword. Deliver the old reply again and require an unchanged destination view.
+4. Revoke wizard access in the running session. Check that the inspector closes and a normal camera cannot fetch the same hidden resources. On any unexpected disclosure stop delivery and reconnect with matching builds and a new filtered baseline.
+
+### P151 Test allocation and recovery
+
+JADV-154, JADV-138 to 140, A-110 and A-126. Work from the project root on POSIX with the project JDK and PostgreSQL tools from P12. Use only the temporary test credentials.
+
+1. Run `./mvnw -pl server -am -Dtest=VitalSignsTest,OffersTest,PlacementTest -Dsurefire.failIfNoSpecifiedTests=false test`. The local probe responds during a blocked turn. The other activation progresses. Distinguish an idle turn, pending work and a stale observation. A large backlog outweighs a lower player count.
+2. Run `scripts/check-database --zones` and `scripts/check-database --targets` separately. Reject a stale write. Distinguish a registry outage from loss of the booking store. Check the independent instance after moving data and losing db2 alone.
+3. Run `scripts/check-database --takeover`. Expect one public start per route and one automatic resident slot per host. A late start fails. After a crash during revival find one paid purchase, one confirmed victory and its claims. No reward comes from the interrupted booking.
+4. In the same run expect no replacement after 16 seconds of process suspension or one-sided connection loss. Reject the old term at both stores after replacement. Finish the paid journey with a fresh destination pass. On another interruption between stores observe the booking term ahead of the content term. Only after both new confirmations can the new owner respond. Compare the reported last renewal, duration, pending journeys, backlog and lost observed movement with the last safe position. All databases share one host. This test makes no claim of automatic database failover.
+
+5. In the same takeover test interrupt db2 and then db1. Check the target at `Stopped`, the higher ownership term at `Recovered` and the time to the actual game response at `Restored`. The player remains at the crossing for both storage probes. The paid trip must neither charge twice nor stay open. Require `Fenced` evidence of two refused writes and two refused renewals per old term.
+
+### P152 Check operational changes
+
+JADV-155, JADV-39, JADV-65, JADV-74, JADV-84 through 86 and A-127. Use disposable data.
+
+1. Run `./mvnw -pl server -am -Dtest=OperationsTest,AccountWebTest,BehaviorTest,TurnBudgetTest,SessionsTest,GroupsTest -Dsurefire.failIfNoSpecifiedTests=false test`. After 181 samples retain 180. Acknowledgement does not clear a warning. Stop at five minutes or 10000 decisions. Check the alarm, payment and parent reference.
+2. Run `scripts/check-database --operations` with PostgreSQL. Send two invitations from A. Only the first acceptance gets the last seat. On B receive the message and public vitals without coordinates. Revoke and restore wizard permission from A. The old inspection stays closed.
+3. In the same run submit two changes against the same edition. Only one wins. Wait for both acknowledgements. Pause and resume the instance on B, recheck outstanding work and repeat confirmation. Expect a single effect. Finish the capture explicitly and refuse download without a reason. Confirm the former settings as a new edition. Discard the first confirmation response for the receipt check. The replay must leave the revision unchanged. Verify admission closes and reopens when a write fails and storage recovers.
+4. Run `scripts/check-database --targets` and check both additional instances without public admission. Check group admission before travel and stale invitations after departure. When db2 fails look for STORAGE, db2 and CONTENT together in the local log.
+5. Run `scripts/check-database` to check repeated migration in DatabaseIT on H2 and PostgreSQL. Existing settings and group state must keep their revisions.
+
+### P153 Maintenance and restore
+
+JADV-156, JADV-43, JADV-65–66, JADV-72, JADV-130–132, JADV-138–141, JADV-154–155 and A-128. Work from the project root using test data.
+
+1. `./mvnw -pl server -am -Dtest=MaintenanceTest,OperationsTest,LevelLoopTest -Dsurefire.failIfNoSpecifiedTests=false test` checks deadlines, combat, reconnection, stop retries and return during a tick pause (`terminalPause`). Expect FEHLGESCHLAGEN after the injected failure and GESICHERT after correction. A lost purchase reply reduces 5000 to exactly 4970.
+2. With PostgreSQL 17 on PATH run `scripts/check-database --archive`. Check completion and UTC times for FILE, SERVICE, RESIDENT, SHARED and SPLIT. In RESIDENT three running activations on two databases must share a boot ID. Require a fresh shared ID after release. In SERVICE terminate the lock connection during a blocked startup check and require startup to fail. Terminate it again during service and reject access through the old pool after a fresh start. A resident may retire on its own. During host maintenance the other zone stays available. After a common stop an older db2, missing application, wrong checksum, changed mapping and wrong approval ID block their respective steps.
+3. In SHARED fill both slots at the origin after a paid departure and pause the origin. Age the pending passage by 60 seconds in the test. Expect exactly one refund and five coins again at shutdown. In SPLIT change receipt time and travel destination separately before backup and require rejection. In the same run exclude admission before approval and reuse of the old travel proof. After release expect two loot claims, three buyback entries, one victory and one paid purchase. In SHARED and SPLIT four coins remain after one journey. The test excludes actual external settlement. Record that operational review separately. Check P151 with current data independently.
 
 ## Contributor check for automated review
 

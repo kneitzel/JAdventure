@@ -8,29 +8,49 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 
 | Englisch · Deutsch | Bedeutung in diesem Spiel |
 | --- | --- |
+| Operating mode · Betriebsart | DEMO verwendet einen lokalen Spielstand. STANDALONE übernimmt alle Kontorollen. CLUSTER weist Rollen ausdrücklich zu. Eine reine Konfigurationsprüfung erlaubt noch keine Aufnahme. |
+| Writer term · Besitznummer | Steigende Nummer je dauerhafter Instanz. Ein neuer Prozess mit neuer Aktivierung erhält eine höhere Nummer. Die Datenbank prüft alle drei vor jedem Commit. |
+| Pending passage · Offene Reise | Bezahlte Abreise ohne aktive Steuerung. Ein Beleg bleibt bis zur bestätigten Ankunft oder sicheren Rückkehr mit Erstattung offen. |
 | Database profile · Datenbankprofil | Speicherauswahl des Servers, getrennt vom Spielprofil. Die Schemahistorie verzeichnet die angewendeten Strukturversionen. |
 | Account · Konto | Privater Login und stabile ID. Admin und Magier sind unabhängige Rechte. |
 | Wizard · Magier | Eigenes Spielrecht für vollständige Einsicht und direkte Eingriffe im aktuellen Level während des Spiels. Es verleiht keine Verwaltungsrechte. |
 | Draft · Entwurf | Private Vorschau in den Koordinaten eines Bauteils, einer Karte, eines künftigen Levels oder einer laufenden Instanz. Die Basisversion bleibt bis zum Übernehmen oder Verwerfen fest. |
 | Terrain version · Geländeversion | Unveränderliche Eigenschaften eines Geländetyps. Das Bemalen bindet ein Feld an genau diese Version. |
+| Observation window · Beobachtungsfenster | Begrenzter Bereich für den Vergleich der aktuellen Beobachtungen einer Figur mit der vorherigen Freigabe in Weltkoordinaten. |
+| Observation key · Beobachtungskennung | Kennung einer ununterbrochenen Erscheinung während eines Besuchs. Mehrere Figuren dürfen denselben Namen tragen. Eine geteilte Erscheinung hat eine Anzeigekennung ohne Auswahlrecht. |
+| Observation dependency · Sichtabhängigkeit | Ort, Sichtlinie, Erscheinung oder Freigabe, deren Änderung sich auf einen Beobachter auswirken kann. Die Prüfung allein erteilt kein Zugriffsrecht. |
+| Encoded length · Kodierte Länge | Anzahl der Byte in den gewählten Protobuf-Feldern einschließlich eingebetteter Längen. Bei Text zählen die UTF-8-Byte. Die Ausgabe gehört der Nachricht bis zur Übernahme durch den jeweiligen Empfänger oder bis zum Verwerfen. |
+| Exploration boundary · Erkundungsrand | Letzter Punkt eines Abschnitts, bis zu dem die ganze Körperfläche auf persönlich bekanntem Boden weiterkommt. Neue Beobachtungen können die Fortsetzung verlängern oder verändern. |
+| Load grade · Laststufe | Spielraum für unkritische Arbeit je Aktivierung. Ein langsamer Empfänger verbraucht sein eigenes Ausgabekontingent. Ein verspäteter Vorschlag kann keinen Schritt bestimmen. |
+| Inventory claim · Inventarreservierung | Bindung einer Figur und eines Stücks an einen angenommenen Transfer bis zum sicheren Ausgang der ursprünglichen Buchung. |
+| Viewport · Kameraausschnitt | Für die Anzeige angeforderter Ausschnitt. Eine Verschiebung deckt keine unbekannten Felder auf. |
+| Private recall · Persönliche Nachladung | Gesonderte Anfrage nach den zuletzt beobachteten festen Werten, die auf dem Gerät fehlen. Geliehene Sicht allein erzeugt keine Erinnerung. |
 | Account world · Kontowelt | Gemeinsame Spielinstanz nach Anmeldung und Figurenwahl. Die Datenbank speichert den Fortschritt der Figuren getrennt von den lokalen Testprofilen. |
 | Part · Bauteil | Wiederverwendbares Rechteck mit Bodenfeldern, festen Hindernissen und optionalen lokalen Fundstücken. Jede Verwendung auf der Karte erzeugt eigene Fundstellen. |
-| Chunk · Chunk | Technischer Abschnitt mit 32 × 32 Quadratmeterfeldern. Ein Bauteil kann mehrere Abschnitte überqueren. |
+| Chunk · Chunk | Technischer Abschnitt mit bis zu 32 × 32 Quadratmeterfeldern. Randseiten enden an der Levelgrenze. Ein Bauteil kann mehrere Abschnitte überqueren. |
 | Anchor · Kartenpunkt | Benannte Weltkoordinate. Mehrere Leveleinträge können sie verwenden. Wird eine Marke im Editor versetzt, bleiben andere Verweise an Ort und Stelle. |
 | Map · Karte | Zusammengesetztes Gelände mit benannten Punkten für Levelautoren. |
 | Level · Level | Karte mit Startpunkten, Fundstellen und festen Objekten. Sichtbarkeit und Blockade sind unabhängig. |
 | Zone · Zone | Simulation einer aktiven Instanz auf dem Server. |
-| Instance · Instanz | Ein Durchlauf eines Levels mit dauerhafter UUID, Positionen, Exemplaren und Terminen. |
+| Instance · Instanz | Ein Durchlauf eines Levels mit eigener UUID, Positionen, Exemplaren und Terminen. |
+| Activation · Aktivierung | Ein Ladevorgang eines Durchlaufs mit Instanz-ID und Generation. Ein neuer gewöhnlicher Durchlauf der Kontowelt erhält eine neue ID. |
+| Stay · Aufenthalt | Ein Besuch einer zugelassenen Figur. Auch die sofortige Rückkehr in dieselbe Aktivierung beginnt einen neuen Besuch. |
+| Simulation step · Simulationsschritt | Ein Fortschritt um 50 ms auf dem eigenen Taktraster der Aktivierung. |
+| Input cutoff · Eingabegrenze | Der Zeitpunkt, an dem der Schreiber die Eingaben eines Schritts festlegt. Spätere Absichten warten mindestens bis zum nächsten Schritt. |
+| Paused activation · Pausierte Aktivierung | Ein Level, das bei zu großem Rückstand keine neuen Aktionen annimmt. Abbruch und Beobachtung bleiben möglich. |
+| Placement · Platzierung | Eine Regel für das Erscheinen eines NPCs. Sie bleibt beim Austausch erhalten. Jedes Exemplar hat eine eigene Identität. |
 | Profile · Profil | Dauerhafter lokaler Name, Robin oder Mira. Es gibt keine Passwort- oder Kontoprüfung. |
 | Session · Sitzung | Eine Verbindung eines lokalen Profils oder eine angemeldete Kontobindung. Eine unterbrochene Spielsitzung eines Kontos lässt sich innerhalb von 30 Sekunden wieder aufnehmen. |
-| Checkpoint · Sicherungspunkt | Der Server speichert Positionen und geänderte Erkundungsseiten alle zehn Sekunden sowie beim Austritt oder kontrollierten Stopp gemeinsam. Nach einem Fehler bleibt die periodische Sicherung fällig. Eine Datensicherung ist eine gesonderte Kopie der gesamten Datenbank. |
+| Checkpoint · Sicherungspunkt | Aufnahme eines Aufenthalts. Nur unveränderte Seiten quittieren. Im Normalbetrieb alle vier Sekunden erfassen. Für Ressourcen gelten fünf Sekunden, für Ort und Erkundung zehn. Beim Austritt und kontrollierten Stopp erneut sichern. Eine Datensicherung ist eine gesonderte Kopie der gesamten Datenbank. |
+| View sequence · Ansichtsfolge | Nummer einer gesendeten persönlichen Ansicht innerhalb eines Aufenthalts. Bestätigung bedeutet lückenlose Übernahme bis zu dieser Ansicht. |
+| Permission generation · Freigabegeneration | Ein Entzug macht bisherige Ansichten und unvollständige Übertragungen ungültig. Eine neue Freigabe erfordert einen neuen Stand. |
 | Connection pool · Verbindungspool | Der Server hält wiederverwendbare JDBC-Verbindungen vor. Eine Transaktion belegt einen Platz exklusiv. Die H2-Verbindung zum Offenhalten der Datei zählt gesondert. |
 | Actor · Figur | Sichtbarer Mensch oder Drache. Der Server bestimmt Position, Blickrichtung und Aktion. Das lokale Modell stellt sie dar. |
 | Perception · Wahrnehmung | Was eine Figur jetzt erkennen kann. Eine Silhouette zeigt einen anonymen Umriss. Die Erscheinung ergänzt Rasse oder Gegenstandsart. Identität erlaubt den öffentlichen Namen und die Ausrüstung oder die Kennung zum Aufnehmen eines Bodenstücks. |
 | Tick · Simulationsschritt | Ein Simulationsintervall von 50 ms bei belegter Zone. Die Bildausgabe ist davon unabhängig. |
 | Revision · Revision | Ordnungszahl für Weltänderungen. Sie steigt auch durch Befehle und Sitzungswechsel. |
-| Frame · Zustandsbild | Vollständige Ansicht für einen Empfänger und eine Revision. Der Kontoclient setzt sie auch aus Änderungen zusammen. |
-| Sequence · Folge | Verbindungsbezogene Nummer der letzten Ansicht. Eine Änderung nennt als Basis die vorher bestätigte Nummer. |
+| Frame · Zustandsbild | Vollständige Ansicht für einen Empfänger und eine Revision. Der Kontoclient setzt sie auch aus Änderungen zusammen. Der Vergleich schließt aktuelle Freigaben und eigenes Inventar ein. Belege beschreiben frühere Buchungen getrennt. |
+| Sequence · Folge | Nummer je Aufenthalt. Eine Änderung im Sendebetrieb nennt als Basis die zuletzt ausgegebene Nummer. Im Abrufvergleich gilt die bestätigte Nummer. |
 | NPC · Nichtspielerfigur | Servergesteuerte Figur mit getrennten Sperren für näher kommende Spieler und NPCs. |
 | Footprint · Grundfläche | Kollisionskreis um die Mitte einer Figur. Der fliegende Drache der Kontowelt schaltet beide Sperren aus. |
 
@@ -44,6 +64,7 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Respawn · Nachschub | Neues Exemplar am frei gewordenen Ort nach Ablauf der Frist. Das erste bleibt bei seinem Besitzer. |
 | Item · Gegenstand | Ein bestimmtes Exemplar an genau einem Ort. Ein Fundstück am Boden steht beiden Spielern offen. |
 | Inventory · Inventar | Mitgeführte, gerade nicht angelegte Gegenstände. Nur der Eigentümer sieht sie. |
+| Loadout · Mitgeführter Bestand | Inventar und Ausrüstung einschließlich Tascheninhalt und eingesetzter Stücke. Lager und Rückkaufansprüche bleiben getrennt. |
 | Equipment · Ausrüstung | Für andere sichtbare angelegte oder gehaltene Gegenstände. Ein Ausrüstungsplatz ist eine Belegungsstelle. Ein Zweihänder belegt zwei Plätze. |
 | Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Boden → Inventar → Ausrüstung → Inventar. Auf der lokalen Wiese fehlen Fallenlassen und Handel. In Kontowelten sind Ablage und Handel eigene Aktionen. |
 | Rig / socket · Skelett / Ansatzpunkt | Gelenkstruktur und benannte lokale Position, an der Geometrie oder Griff sitzt. Kleidungsbereiche sind von Waffenplätzen unabhängig. |
@@ -53,6 +74,8 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Reference path · Referenzweg | Geordnete Szenarien in Kontoclient, Webverwaltung, Inhaltseditor und ursprünglicher lokaler Demo. |
 | Load series · Lastreihe | Folge wiederholbarer Spielerzahlen in unabhängigen Kopien einer künstlichen Grenzlanddatenbank. |
 | Recovery set · Wiederherstellungssatz | Datenbanksicherung, zugehörige freigegebene Ressourcen, Software und genehmigte Implementierungsversionen für eine getrennte Wiederherstellung. |
+| Load window · Lastfenster | Messzeit zwischen Start nach dem Aufwärmen und der Schlussprobe. Der Treiber behält das volle Soll. Ein Gast kann dieselbe aktuelle Ansicht mehrfach prüfen, ohne dass der Server erneut Daten sendet. Nach Fehlern nur mit einem frischen Testbestand wiederholen. |
+| Action latency · Antwortzeit einer Aktion | Zeit bis zur Spielantwort beim Treiber. Ab Solltermin zählt auch die Verzögerung vor dem Aufruf. Ab Versand beginnt die Messung direkt vor dem Aufruf. Beide Messungen sind von der Darstellung in JavaFX unabhängig. |
 | Counterentry · Gegenbuchung | Neue Belastung mit Bezug zur bestätigten Kupfergutschrift und ihrer Begründung. |
 | Dragon watch · Drachenwache | Persönlicher Auftrag nach der Bauerngeschichte zur Herstellung eines Kurzschwerts und Mithilfe beim Drachensieg. |
 | Release history · Versionsverlauf | Unveränderliche Fassungen geprüfter Szenariodaten mit Autor, Zeitpunkt und zugehöriger Auftragsversion. |
@@ -73,6 +96,8 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Trade approval · Tauschzustimmung | Zustimmung einer Figur zur genau angezeigten Revision eines beidseitigen Angebots. |
 | Buyback · Rückkauf | Ein reserviertes Original ausschließlich für die verkaufende Figur bei einer dauerhaften Händlerzuordnung. |
 | Cart · Warenkorb | Vorgeschlagener Austausch konkreter Exemplare, Mengen, Materialien und Beträge für einen Besucher am gewählten Schalter. |
+| Allocation · Zuteilung | Gemeinsame Ware und Auffüllplätze für genau eine Figur und einen bestimmten Warenkorb. Der Beleg weist die Buchung nach. |
+| Follow-up · Folgeauftrag | Dauerhafter Auftrag aus der Zahlungsbuchung. Der Händler sichert Wirkung und Erledigung gemeinsam. |
 | Unit price · Einzelpreis | Bestätigter Kupferbetrag je Einheit einschließlich Zustand und zulässiger Faktoren. |
 | Matched trial · Paarvergleich | Wiederholbarer Gruppenlauf mit identischem Zeitplan und geänderter Spezialisierung genau eines Mitglieds. |
 | Bond · Schutzbund | Zeitlich begrenzte Übernahme eines Schadensanteils eines anderen Mitglieds vor den Schilden beider Empfänger. |
@@ -111,13 +136,22 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Directed relationship · Gerichtete Beziehung | Einstellung einer Figur zu einer bestimmten anderen Figur. Die Gegenrichtung ist unabhängig. |
 | Behavior assignment · Verhaltenszuordnung | Ein Figurenexemplar, eine Zuordnungskennung und ein eigener Implementierungszustand. |
 | Inventory revision · Inventarrevision | Zähler gebuchter Besitzaktionen einer Figur. Die separate Verbindungssequenz kennzeichnet eine Ansicht. |
+| Stock version · Bestandsversion | Die globale Version ordnet Stückänderungen. Eine Bestandsmarke nennt die letzte globale Version für einen Eigentümer, den dauerhaften Boden oder die Ablagen eines Levels. Die Inventarrevision zählt separat die Belege der Figur. |
 | Receipt · Beleg | Ursprüngliches gebuchtes Ergebnis einer Figur und Auftragskennung. Der Besitz kann inzwischen anders aussehen. |
 | Item location · Gegenstandsort | Pro lebender UUID genau eine Bodenposition oder ein Eigentümer mit Ausrüstungskennzeichen. |
 | Binding · Versionsbindung | Ein Exemplar behält seine Vorlage und Version samt geerbten Werten. Ohne Überschreibung gilt wieder die Vorgabe. |
+| Instance store · Instanzspeicher | Benannte PostgreSQL-Datenbank für Fassung und Ladezähler eines Durchlaufs. Die Registry hält Datenbankkennung und Zuordnungsrevision fest. Der Speicher bleibt bei einem Serverwechsel gleich. |
+| Offline move · Offline-Umzug | Bei gestoppten Spielprozessen wechselt ein Administrator den Speicher einer bestehenden Instanz. Die dauerhafte Startsperre bleibt bis zum geprüften Wechsel oder Abbruch bestehen. |
+| Placement offer · Platzierungsangebot | Ein Prozess meldet für eine freigegebene Route seine aktuelle Reserve. Erst die bestätigte Startreservierung belegt den Platz. Eine Eintrittsreservierung betrifft dagegen eine Figur. |
+| Fence marker · Übernahmestand | Letzte im Register bestätigte Besitznummer je Schreibziel. Erst wenn beide Ziele dieselbe neue Nummer bestätigen und das Gebiet geladen ist, kann der neue Besitzer starten. |
+| Control revision · Steuerungsrevision | Änderungsstand einer laufenden Aktivierung für bestätigte Eingriffe und automatische Quarantänen. Die Sollfassung für den ganzen Verbund hat einen eigenen Zähler. |
+| Diagnostic recording · Diagnoseaufzeichnung | Befristete Auswahl von Entscheidungen und Ursachen für eine Instanz. Ein Export enthält weder Nutzdaten noch Anmeldeinformationen. |
+| Maintenance plan · Wartungsplan | Vom Administrator bestätigter Bereich und Termin. Der Plan bleibt bis zur gesonderten Freigabe wirksam. Jede betroffene Aktivierung bestätigt die Sicherung einzeln. |
+| Recovery set · Sicherungssatz | Gemeinsame Offline-Kopie der Speicher und des Serverpakets samt Manifest und Abschlussmarke. Jede Generation hat eine eigene UUID. |
 
 ## Begriffe für den Ausbau
 
-Ein **Transfer** wechselt die Instanz einer Figur. Ein **Dungeon** kann private Instanzen pro Person oder Gruppe haben. Ein **Reset** beendet einen Durchlauf, Entladen soll ihn erhalten. Diese drei Vorgänge sind für später vorgesehen. Siehe [Ausbau](docs/ARCHITECTURE_de.md#ausbau).
+Ein **Transfer** wechselt die Instanz einer Figur. Ein **Dungeon** kann private Instanzen pro Person oder Gruppe haben. Ein **Reset** beendet einen Durchlauf, Entladen soll ihn erhalten. JADV-139 unterstützt Transfers zwischen festen Zonen. Private Instanzen und das Zurücksetzen von Durchläufen folgen später. Siehe [Ausbau](docs/ARCHITECTURE_de.md#ausbau).
 
 ---
 

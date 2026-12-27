@@ -1,13 +1,10 @@
 package org.jadv.protocol;
 
 import com.google.protobuf.CodedInputStream;
-import com.google.protobuf.CodedOutputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 
 /**
- * Small bounded codec for account.proto. One packet occupies exactly one WebSocket message.
+ * Small bounded codec for account.proto. Transport splits large replies before sending.
  * @param request strictly increasing request number, echoed by the server
  * @param version negotiated protocol version
  * @param operation command or reply
@@ -26,8 +23,8 @@ import java.io.UncheckedIOException;
 public record AccountPacket(long request, int version, String operation, String login, String password,
                             String replacement, String token, String message, boolean change, boolean wizard,
                             boolean registration, Roster roster, Play play, com.google.protobuf.Struct special) {
-    /** First binary protocol, independent of the legacy JSON version. */
-    public static final int VERSION = 1;
+    /** Account payload for the negotiated transport, independent of the meadow. */
+    public static final int VERSION = 3;
 
     /**
      * @param id request number
@@ -75,11 +72,24 @@ public record AccountPacket(long request, int version, String operation, String 
         return new AccountPacket(request,version,operation,"","","","","",false,false,false,Roster.EMPTY,null,body);
     }
 
-    /** @return Protobuf encoding without a separate length prefix */
+    /** Revoke positions, targeting, offers and membership without replaying a chat request.
+     * The next ordinary group read will supply a fresh roster.
+     * @param departed true if the previous group no longer grants access
+     * @return the permitted chat portion with empty presentation fields */
+    public AccountPacket messagesOnly(boolean departed) {
+        var messages=Wizard.rows(special,"messages").stream()
+                .filter(row->!departed || !"GROUP".equals(Wizard.text(row,"channel"))).toList();
+        return special(Wizard.data("messages",messages,"logging",Wizard.text(special,"logging"),
+                "members",java.util.List.of(),"offers",java.util.List.of(),"pins",java.util.List.of(),
+                "following","","symbol",""));
+    }
+
+    /** Encode a bounded account message without a separate length prefix.
+     * @return exact payload for this recipient
+     * @throws IllegalArgumentException on excessive size
+     * @throws java.io.UncheckedIOException on encoder failure */
     public byte[] encode() {
-        var buffer = new ByteArrayOutputStream();
-        var out = CodedOutputStream.newInstance(buffer);
-        try {
+        return Protobuf.encode(out->{
             out.writeUInt64(1,request);
             out.writeUInt32(2,version);
             String[] fields = {operation,login,password,replacement,token,message};
@@ -87,14 +97,10 @@ public record AccountPacket(long request, int version, String operation, String 
             if (change) out.writeBool(9,true);
             if (wizard) out.writeBool(10,true);
             if (registration) out.writeBool(11,true);
-            if (!Roster.EMPTY.equals(roster)) out.writeByteArray(16,roster.encode());
-            if (play!=null) out.writeByteArray(17,play.encode());
-            if (special!=null) out.writeByteArray(18,special.toByteArray());
-            out.flush();
-            return buffer.toByteArray();
-        } catch (IOException impossible) {
-            throw new UncheckedIOException(impossible);
-        }
+            if (!Roster.EMPTY.equals(roster)) out.nested(16,roster::write);
+            if (play!=null) out.nested(17,play::write);
+            if (special!=null) out.writeMessage(18,special);
+        });
     }
 
     /**
@@ -123,7 +129,7 @@ public record AccountPacket(long request, int version, String operation, String 
         Play play = null;
         com.google.protobuf.Struct special=null;
         int seen = 0;
-        for (int tag; (tag=in.readTag())!=0;) {
+        for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
             if (field <= 11 || field==16 || field==17 || field==18) {
                 int bit = 1 << field;
@@ -137,7 +143,7 @@ public record AccountPacket(long request, int version, String operation, String 
                 case 72 -> change = in.readBool();
                 case 80 -> wizard = in.readBool();
                 case 88 -> registration = in.readBool();
-                case 146 -> special=com.google.protobuf.Struct.parseFrom(in.readByteArray());
+                case 146 -> special=Lengths.structure(in.readByteArray());
                 case 138 -> play = Play.decode(in.readByteArray(),response);
                 case 130 -> roster = Roster.decode(in.readByteArray());
                 default -> {
@@ -145,6 +151,8 @@ public record AccountPacket(long request, int version, String operation, String 
                 }
             }
         }
+        if (play!=null && play.recall()!=null && !"frame".equals(fields[0]))
+            throw new IOException("Unexpected memory request");
         return new AccountPacket(id,version,fields[0],fields[1],fields[2],fields[3],fields[4],fields[5],
                 change,wizard,registration,roster,play,special);
     }

@@ -38,8 +38,6 @@ final class Chat {
     private final Map<UUID,ArrayDeque<Line>> pending=new HashMap<>();
     /** Sliding windows for senders. */
     private final Map<UUID,ArrayDeque<Long>> windows=new HashMap<>();
-    /** Ignored names by character for this server process. */
-    private final Map<UUID,Set<String>> ignored=new HashMap<>();
     /** Presence and membership. */
     private final Groups groups;
     /** Shared simulation. */
@@ -72,7 +70,7 @@ final class Chat {
      * @param name sender display name
      * @return whether the receiver muted this name */
     boolean muted(UUID id,String name) {
-        return ignored.getOrDefault(id,Set.of()).contains(Heroes.nameKey(name));
+        return groups.muted(id,name);
     }
 
     /** Drop expired queues and rate windows even without another delivery. */
@@ -89,7 +87,7 @@ final class Chat {
      * @param id deleted character */
     void forget(UUID id) {
         disconnect(id);
-        ignored.remove(id);
+        groups.forget(id);
         windows.remove(id);
     }
 
@@ -103,13 +101,7 @@ final class Chat {
             if (!Set.of("ignore","unignore").contains(text(request,"action")))
                 throw new IllegalArgumentException("Unbekannte Chataktion");
             if (target.isBlank()) throw new IllegalArgumentException("Name fehlt.");
-            var list=ignored.get(id);
-            String key=Heroes.nameKey(target);
-            if (text(request,"action").equals("ignore")) {
-                if (list==null) list=ignored.computeIfAbsent(id,k->new HashSet<>());
-                if (list.size()>=100 && !list.contains(key)) throw new IllegalArgumentException("Ignorierliste voll.");
-                list.add(key);
-            } else if (list!=null && list.remove(key) && list.isEmpty()) ignored.remove(id);
+            groups.ignore(id,Heroes.nameKey(target),text(request,"action").equals("ignore"));
             return;
         }
         var channel=Channel.valueOf(text(request,"channel"));
@@ -175,10 +167,21 @@ final class Chat {
     private void dispatch(Line line,Set<UUID> recipients) {
         audit.record(line,recipients.size());
         for (var recipient:recipients) {
-            var queue=pending.computeIfAbsent(recipient,k->new ArrayDeque<>());
-            if (queue.size()>=32) queue.removeFirst();
-            queue.addLast(line);
+            if (groups.remote(recipient)) {
+                if (line.channel==Channel.GROUP || line.channel==Channel.WHISPER)
+                    groups.forward(line.sender,recipient,line.channel.name(),line.body,List.of());
+            } else enqueue(recipient,line);
         }
+    }
+
+    /** Consume live traffic only after local permission and mute checks.
+     * @param recipient current local visit
+     * @param line validated message */
+    void enqueue(UUID recipient,Line line) {
+        if (line.channel!=Channel.SYSTEM && !recipient.equals(line.sender) && muted(recipient,line.name)) return;
+        var queue=pending.computeIfAbsent(recipient,k->new ArrayDeque<>());
+        if (queue.size()>=32) queue.removeFirst();
+        queue.addLast(line);
     }
 
     /** @param id authenticated recipient

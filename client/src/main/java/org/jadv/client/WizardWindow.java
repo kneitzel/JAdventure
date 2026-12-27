@@ -125,6 +125,7 @@ final class WizardWindow implements AutoCloseable {
             width=index(reply,"width");
             height=index(reply,"height");
             stage.setTitle("JAdventure · Magier · "+text(reply,"level")+" · "+width+" × "+height);
+            studio.send(data("action","studio","mode","read"));
             edits.reload();
             inspect();
             timer.play();
@@ -216,7 +217,8 @@ final class WizardWindow implements AutoCloseable {
         var control=button(caption,action,()->{
             var row=list.getSelectionModel().getSelectedItem();
             String key=kind.isEmpty()?"":text(row,"key");
-            send(data("action",action,"key",key,"type",type.getValue(),"x",coordinate(x),"y",coordinate(y)),reply->{
+            String arrival=action.equals("teleport")?text(row,"arrival"):"";
+            send(data("action",action,"key",key,"arrival",arrival,"type",type.getValue(),"x",coordinate(x),"y",coordinate(y)),reply->{
                 status.setText("Gespeichert · "+text(reply,"key"));
                 inspect();
             });
@@ -408,12 +410,14 @@ final class WizardWindow implements AutoCloseable {
      */
     void send(Struct request,Consumer<Struct> accept) {
         int expected=epoch;
+        var losses=connection.editorLosses();
         queue.execute(()->{
             if (closed) return;
             try {
                 var response=connection.wizard(request);
                 Platform.runLater(()->{
                     if (closed) return;
+                    if (losses!=connection.editorLosses()) { close(); return; }
                     if (expected!=epoch && text(request,"action").equals("region")) return;
                     if (response.special()!=null) accept.accept(response.special());
                     else {
@@ -460,9 +464,5 @@ final class WizardWindow implements AutoCloseable {
         workspace.close();
         stage.hide();
         finished.run();
-        queue.execute(()->{
-            try { connection.wizard(data("action","disable")); }
-            catch (IOException | RuntimeException ignored) { /* Disconnect also revokes access. */ }
-        });
     }
 }

@@ -120,11 +120,16 @@ final class GroupTools {
     /** @return whether accepted actions are still awaiting dispatch */
     boolean queued() { return !queue.isEmpty(); }
 
+    /** Revision of the displayed group controls, absent with a standalone server. */
+    private String revision="";
+
     /** Submit a group action and report local acceptance.
      * @param request one discrete action
      * @return whether the request entered the local queue */
     private boolean send(Struct request) {
         if (channel==null || queue.size()>=8) { toast.accept("Gruppe beschäftigt."); return false; }
+        if (!revision.isEmpty() && changesGroup(text(request,"action")))
+            request=request.toBuilder().putAllFields(data("groupRevision",revision).getFieldsMap()).build();
         queue.add(request);
         poll();
         return true;
@@ -156,26 +161,33 @@ final class GroupTools {
         return line.toString();
     }
 
+    /** Revoke group positions and pending invitations without changing the chat log. */
+    void conceal() {
+        revision="";
+        offers.getChildren().clear();
+        invitations.clear();
+        seats.getChildren().clear();
+        seatButtons.clear();
+        if (fromSeat) name.clear();
+        tracking.setText("");
+        field.signal(null,"","");
+    }
+
     /** @param result response for the still-active login */
     void answer(AccountPacket result) {
         waiting=false;
         if (result==null || result.special()==null) {
             status.setText(result==null?"Verbindung prüfen.":result.message());
-            offers.getChildren().clear();
-            invitations.clear();
-            seats.getChildren().clear();
-            seatButtons.clear();
-            if (fromSeat) name.clear();
-            tracking.setText("");
+            conceal();
             if (!background) {
                 toast.accept(status.getText());
                 chat.append(status.getText());
             }
-            field.signal(null,"","");
             return;
         }
         status.setText("");
         var body=result.special();
+        revision=body.containsFields("groupRevision")?text(body,"groupRevision"):"";
         chat.receive(body);
         tracking.setText(text(body,"following"));
         var pins=rows(body,"pins");

@@ -126,6 +126,15 @@ final class Spells {
     void cancel() {
         if (ownsReservation()) owner.book.cancel();
         spell=null;
+        target=null;
+    }
+
+    /**
+     * Drops references to a departed target before another incarnation can arrive.
+     * @param retired actor removed from this simulation
+     */
+    void forget(Body retired) {
+        if (target==retired) cancel();
     }
 
     /** @return whether the pending debit still belongs to this spell */
@@ -216,7 +225,7 @@ final class Spells {
         }
         ready=tick+20;
         due=tick+spell.interval;
-        if (--remaining==0) spell=null;
+        if (--remaining==0) { spell=null; target=null; }
         return List.copyOf(result);
     }
 }

@@ -147,7 +147,7 @@ final class Controls {
      */
     static Set<String> models(Frame frame, Actor actor) {
         return actor.equipped().stream().map(frame.types()::get).map(Game.ITEM_TYPES::get)
-                .map(ItemType::modelId).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .filter(Objects::nonNull).map(ItemType::modelId).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     /** The inventory and occupied slots are replaced together on every ownership change. */
@@ -162,6 +162,10 @@ final class Controls {
         Race race;
         /** Last inventory view. */
         private Set<String> carried;
+        /** Private counts, independent of historical receipts. */
+        private Map<String,Integer> amounts=Map.of();
+        /** Latest types used to render the private list and equipment slots. */
+        private Map<String,String> types=Map.of();
         /** Number of connected players. */
         private final Label online=text("","online");
         /** Contents survive closing and reopening a tab. */
@@ -177,7 +181,22 @@ final class Controls {
         /** Current local position. */
         private final Label position = text("","muted");
         /** Last projected list, to avoid layout churn on each movement. */
-        private List<String> nearby = List.of();
+        private List<Nearby> nearby = List.of();
+
+        /** A row keeps the exact observation even when labels coincide.
+         * @param label visible text
+         * @param key observation key, empty for an item */
+        private record Nearby(String label,String key) {}
+
+        /** Resolve the selected row again against personal observations.
+         * @param field current play surface
+         * @param talk request a conversation with a selected smith */
+        void choose(Field field,boolean talk) {
+            int index=surroundings.getSelectionModel().getSelectedIndex();
+            if (index<0 || index>=nearby.size()) return;
+            field.selectMember(nearby.get(index).key());
+            if (talk && Game.SMITH.equals(field.targets.selected())) field.speak.run();
+        }
 
         /**
          * @param welcome received profile
@@ -220,19 +239,29 @@ final class Controls {
          */
         private void observe(Frame frame,Actor self) {
             position.setText(String.format(Locale.ROOT,"Position  %.1f / %.1f",self.x(),self.y()).replace('.',','));
-            var visible = new ArrayList<String>();
-            frame.actors().stream().filter(actor -> !actor.name().equals(self.name()))
-                    .map(Actor::name).sorted().forEach(visible::add);
+            var visible = new ArrayList<Nearby>();
+            var repeated=Targets.duplicates(frame.actors());
+            frame.actors().stream().filter(actor -> !actor.key().equals(self.key()))
+                    .sorted(Comparator.comparing(Actor::name))
+                    .map(actor->new Nearby(Targets.label(actor,repeated),actor.key())).forEach(visible::add);
             frame.ground().keySet().stream().map(frame.types()::get)
                     .map(type -> switch (type) {
                         case "outline" -> "Gegenstand";
                         case "light" -> "Licht";
                         default -> welcome.itemTypes().get(type).name();
-                    }).sorted().forEach(visible::add);
+                    }).sorted().map(label->new Nearby(label,"")).forEach(visible::add);
             if (!visible.equals(nearby)) {
                 nearby = visible;
-                surroundings.getItems().setAll(visible);
+                surroundings.getSelectionModel().clearSelection();
+                surroundings.getItems().setAll(visible.stream().map(Nearby::label).toList());
             }
+        }
+
+        /** Discard data and selection before another scope can take effect. */
+        void conceal() {
+            nearby=List.of();
+            surroundings.getItems().clear();
+            position.setText("");
         }
 
         /** Refreshes the slots without exposing other players' inventories.
@@ -243,12 +272,19 @@ final class Controls {
             observe(frame,self);
             long n=frame.actors().stream().filter(a->!a.name().equals(self.name())).count();
         online.setText(race==null ? "●  "+(frame.actors().size()-1)+" von 2 online" : "●  "+n+" weitere Figuren sichtbar");
-        if (self.equipped().equals(worn) && frame.inventory().equals(carried)) return;
+            if (self.equipped().equals(worn) && frame.inventory().equals(carried)
+                    && amounts.equals(frame.amounts()) && types.entrySet().stream()
+                    .allMatch(entry->entry.getValue().equals(frame.types().get(entry.getKey())))) return;
+            amounts=frame.amounts();
+            types=new HashMap<>();
             worn=self.equipped();
             carried=frame.inventory();
             var copies = new HashMap<String,List<String>>();
             java.util.stream.Stream.concat(carried.stream(),worn.stream()).sorted()
-                    .forEach(id -> copies.computeIfAbsent(frame.types().get(id), k -> new ArrayList<>()).add(id));
+                    .forEach(id -> {
+                        types.put(id,frame.types().get(id));
+                        copies.computeIfAbsent(frame.types().get(id), k -> new ArrayList<>()).add(id);
+                    });
             var badge=new StackPane(portrait(self.name(),models(frame,self),92));
             badge.getStyleClass().add("medallion");
             var row=new HBox(12,badge,new VBox(4,text(self.name(),"name"),online));
@@ -260,14 +296,25 @@ final class Controls {
             attributes.setWrapText(true);
             character.getChildren().setAll(row,position,attributes);
             equipment.getChildren().clear();
+            var extra=new TreeSet<>(worn);
+            // A dagger can occupy either hand. Do not invent a side from its catalog default.
+            boolean flexible=worn.stream().anyMatch(id->"dagger".equals(types.get(id)));
             String[] keys={"chest","legs","main","off"};
             String[] labels={"Brust","Beine","Haupthand","Nebenhand"};
             for (int i=0;i<keys.length;i++) {
                 String key=keys[i];
-                String id=worn.stream().filter(piece -> welcome.itemTypes().get(frame.types().get(piece))
+                String id=worn.stream().filter(piece->!"dagger".equals(types.get(piece)))
+                        .filter(piece -> welcome.itemTypes().get(frame.types().get(piece))
                         .slots().contains(key)).findFirst().orElse(null);
+                if (id==null && flexible && (key.equals("main") || key.equals("off"))) continue;
+                if (id!=null) extra.remove(id);
                 ItemType item=id==null ? null : welcome.itemTypes().get(frame.types().get(id));
                 equipment.getChildren().add(line("slot-"+key,id,item,item==null ? List.of() : copies.get(item.id()),labels[i],key.equals("main")?"sword":key.equals("off")?"shield":key));
+            }
+            for (var id:extra) {
+                var item=welcome.itemTypes().get(types.get(id));
+                String slot="dagger".equals(item.id())?"Hand":"Angelegt";
+                equipment.getChildren().add(line("worn-"+id,id,item,copies.get(item.id()),slot,item.modelId()));
             }
             inventory.getChildren().setAll(title("Gegenstände",Integer.toString(carried.size())));
             if (carried.isEmpty()) {
@@ -328,6 +375,7 @@ final class Controls {
                 control.setVisible(Game.ITEM_TYPES.containsKey(item.id()));
                 control.setManaged(control.isVisible());
                 String suffix = copies.size()>1 ? " · "+(copies.indexOf(id)+1) : "";
+                if (amounts.containsKey(id)) suffix+=" × "+amounts.get(id);
                 var label=text(item.name()+suffix,"item");
                 label.setTooltip(new Tooltip(item.name()+" · "+id));
                 Node description=slot==null?label:new VBox(text(slot,"slot"),label);

@@ -1,6 +1,8 @@
 package org.jadv.server;
 
 import com.google.protobuf.Struct;
+import de.jadventure.world.ItemInstance;
+import de.jadventure.world.ItemStock;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
@@ -66,7 +68,29 @@ final class MarketProbe {
             assertEquals(paid,m.respond(id,"smith",check,350));
             assertThrows(IllegalArgumentException.class,()->m.respond(id,"other",check,350));
         }
+        var destination=new InstanceDirectory.Destination(new InstanceDirectory.LevelId("drachenwiese",1),"public");
+        var address=new InstanceDirectory(60).acquire(destination,ignored->{});
+        var visitor=new de.jadventure.world.GameCharacter.CharacterId(a);
+        var seller=new de.jadventure.world.GameCharacter.CharacterId(UUID.randomUUID());
+        var stay=new InstanceDirectory.Stay(address,visitor,UUID.randomUUID());
+        var first=new Market.Contact(stay,new de.jadventure.world.GameCharacter.Counter(seller,0));
+        var pending=pay(m.respond(a,"smith",preview(line("ore",1)),400,first));
+        var interrupted=new Market.Contact(stay,new de.jadventure.world.GameCharacter.Counter(seller,1));
+        var returned=new Market.Contact(new InstanceDirectory.Stay(address,visitor,UUID.randomUUID()),first.counter());
+        var replacement=new Market.Contact(stay,new de.jadventure.world.GameCharacter.Counter(
+                new de.jadventure.world.GameCharacter.CharacterId(UUID.randomUUID()),0));
+        for (var stale:List.of(interrupted,returned,replacement))
+            assertThrows(IllegalArgumentException.class,()->m.respond(a,"smith",pending,401,stale));
         var buy=preview(line("sword",1));
+        var ore=new Possessions(db).load().pieces().values().stream()
+                .filter(p->a.toString().equals(p.owner()) && p.typeId().equals("ore")).findFirst().orElseThrow().id();
+        var reserved=pay(m.respond(a,"smith",buy,999));
+        m.repo.events.reserved.add(ore);
+        try {
+            var blocked=assertThrows(IllegalArgumentException.class,()->m.respond(a,"smith",reserved,1000));
+            assertEquals("Stück nicht verfügbar",blocked.getMessage());
+            assertEquals(1,db.transaction(c->Market.supply(c,Market.shared("sword"),b,1000)).units());
+        } finally { m.repo.events.reserved.remove(ore); }
         var one=pay(m.respond(a,"smith",buy,1000));
         accounts.dialogue.attitude(a,Conditions.Grade.FRIENDLY_III);
         var refresh=m.respond(a,"smith",one,1100);
@@ -96,6 +120,137 @@ final class MarketProbe {
         var before=db.transaction(c->Rewards.money(c,b,0));
         assertThrows(IllegalArgumentException.class,()->m.respond(b,"smith",preview(line("potion",1)),3000));
         assertEquals(before,(Long)db.transaction(c->Rewards.money(c,b,0)));
+    }
+
+    /** Recheck a lost acknowledgement without a live quote or revision cache.
+     * @param hero verified buyer
+     * @param request original confirmation
+     * @param receipt committed response
+     * @param stock confirmed inventory including unrelated holders */
+    record Recovery(UUID hero,Struct request,Struct receipt,ItemStock stock) {
+        /** Verify the actual identities, balance and receipt after a restart.
+         * @param db reopened account store
+         * @throws SQLException on read failure */
+        void verify(Database db) throws SQLException {
+            var market=new Accounts(db).market;
+            var repo=market.repo;
+            assertEquals(2,repo.revision(hero));
+            assertEquals(receipt,market.respond(hero,"smith",request,600));
+            assertEquals(0,repo.reads.complete.sum());
+            assertEquals(0,repo.reads.personal.sum());
+            assertEquals(stock,repo.load());
+            assertEquals(960L,(long)db.transaction(c->Rewards.money(c,hero,0)));
+        }
+    }
+
+    /** Exercise private reads with both unrelated and local concurrent changes.
+     * @param db disposable account store
+     * @return exact evidence for the restart
+     * @throws Exception on storage failure or inability to inject a lost reply */
+    static Recovery views(Database db) throws Exception {
+        var accounts=new Accounts(db);
+        var owner=accounts.create("Sichttest","counter-test-secret",false,false,false).id();
+        var hero=accounts.heroes.create(owner,"Hanna","human").id();
+        var other=accounts.heroes.create(owner,"Ole","human").id();
+        var market=accounts.market;
+        var repo=market.repo;
+        var reads=repo.reads;
+        db.transaction(c->Rewards.money(c,hero,1000));
+        long full=reads.complete.sum();
+        long hits=reads.hits.sum();
+        long personal=reads.personal.sum();
+        long catchups=reads.reconciled.sum();
+        var stock=repo.load();
+        assertEquals(++full,reads.complete.sum());
+        assertEquals(0,repo.revision(hero));
+        var cart=preview(line("potion",1));
+        var first=pay(market.respond(hero,"smith",cart,100));
+        var shield=UUID.randomUUID();
+        move(db,shield,other);
+        assertEquals(++full,reads.complete.sum());
+        var second=pay(market.respond(hero,"smith",cart,101));
+        assertNotEquals(first,second);
+        assertEquals(personal+1,reads.personal.sum());
+        assertEquals(hits+1,reads.hits.sum());
+        assertFalse(repo.pending());
+        var refreshed=repo.reconcile(stock);
+        assertEquals(other.toString(),refreshed.pieces().get(shield.toString()).owner());
+        assertThrows(IllegalArgumentException.class,()->market.respond(hero,"smith",first,102));
+        var paid=market.respond(hero,"smith",second,103);
+        assertEquals("paid",text(paid,"state"));
+        assertFalse(repo.pending());
+        var committed=repo.reconcile(refreshed);
+        for (var actor:java.util.List.of(hero,other)) {
+            EquipmentProbe.compare(refreshed,actor.toString());
+            EquipmentProbe.compare(committed,actor.toString());
+        }
+        assertEquals(1,repo.revision(hero));
+        assertEquals(paid,market.respond(hero,"smith",second,104));
+        assertSame(committed,repo.reconcile(committed));
+        assertEquals(personal+1,reads.personal.sum());
+        assertEquals(hits+2,reads.hits.sum());
+        assertEquals(full,reads.complete.sum());
+        assertEquals(catchups+1,reads.reconciled.sum());
+        assertTrue(reads.report().contains("Handelsdauer "));
+        var quote=pay(market.respond(hero,"smith",cart,200));
+        move(db,shield,hero);
+        assertEquals(++full,reads.complete.sum());
+        var updated=market.respond(hero,"smith",quote,201);
+        assertEquals("preview",text(updated,"state"));
+        assertEquals(personal+3,reads.personal.sum());
+        var moved=repo.reconcile(committed);
+        assertEquals(hero.toString(),moved.pieces().get(shield.toString()).owner());
+        db.transaction(c->{
+            CatalogStore.change(c,shield,1,Catalog.Writer.WIZARD,"core.item.name",
+                    new Catalog.Value(Catalog.Type.STRING,"Nord"),false);
+            return null;
+        });
+        var changed=market.respond(hero,"smith",pay(updated),300);
+        assertEquals("preview",text(changed,"state"));
+        assertEquals(personal+4,reads.personal.sum());
+        assertEquals(1,repo.revision(hero));
+        assertEquals(moved,repo.reconcile(moved));
+        var approval=pay(changed);
+        new LostReply(db,"item_receipt",0);
+        var result=market.respond(hero,"smith",approval,400);
+        assertEquals("paid",text(result,"state"));
+        assertFalse(repo.pending());
+        assertEquals(2,repo.revision(hero));
+        var recovered=repo.reconcile(moved);
+        assertEquals(new Possessions(db).load(),recovered);
+        assertEquals(++full,reads.complete.sum());
+        assertEquals(result,market.respond(hero,"smith",approval,500));
+        assertSame(recovered,repo.reconcile(recovered));
+        assertEquals(full,reads.complete.sum());
+        assertEquals(catchups+4,reads.reconciled.sum());
+        var failed=pay(market.respond(hero,"smith",cart,510));
+        var unrelated=UUID.randomUUID();
+        move(db,unrelated,other);
+        LostReply.rejectRead(db,"SELECT first_contact FROM game_world.smith_contact");
+        assertThrows(IllegalStateException.class,()->market.respond(hero,"smith",failed,520));
+        assertFalse(repo.pending());
+        var latest=repo.reconcile(recovered);
+        assertEquals(other.toString(),latest.pieces().get(unrelated.toString()).owner());
+        assertEquals(2,repo.revision(hero));
+        assertEquals("absent",text(market.respond(hero,"smith",
+                data("mode","receipt","key",text(failed,"key")),530),"state"));
+        assertSame(latest,repo.reconcile(latest));
+        return new Recovery(hero,approval,result,latest);
+    }
+
+    /** Write through an independent ledger, including a change of ownership.
+     * @param db disposable store
+     * @param piece unique shield
+     * @param owner new holder
+     * @throws SQLException on write failure */
+    private static void move(Database db,UUID piece,UUID owner) throws SQLException {
+        db.transaction(c->{
+            var old=ItemLedger.load(c);
+            var pieces=new java.util.HashMap<>(old.stock().pieces());
+            pieces.put(piece.toString(),new ItemInstance(piece.toString(),"shield",null,null,owner.toString(),false));
+            ItemLedger.update(c,old,new ItemStock(old.stock().spawns(),pieces,old.stock().vacant()));
+            return null;
+        });
     }
 
     /** @param db reopened database

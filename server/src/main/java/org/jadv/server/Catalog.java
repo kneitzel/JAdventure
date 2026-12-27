@@ -10,15 +10,21 @@ import org.jadv.protocol.Game;
 /** Validated, immutable server definitions. All references are local to one edition. */
 final class Catalog {
     /** Storage types. */
+    @lombok.RequiredArgsConstructor
     enum Type {
         /** Text. */
-        STRING,
+        STRING(String.class,text->text),
         /** Whole number. */
-        INTEGER,
+        INTEGER(Long.class,Long::valueOf),
         /** Floating point number. */
-        FLOAT,
+        FLOAT(Double.class,Double::valueOf),
         /** Truth value. */
-        BOOLEAN
+        BOOLEAN(Boolean.class,Boolean::valueOf);
+
+        /** Exact scalar type used by game logic. */
+        final Class<?> scalar;
+        /** Parses a validated canonical literal. */
+        final java.util.function.Function<String,Object> decode;
     }
     /** Allowed destinations of properties. */
     enum Kind {
@@ -203,6 +209,57 @@ final class Catalog {
             if (!java.util.Collections.disjoint(values.keySet(), disabled))
                 throw new IllegalArgumentException("Doppelter Zustand");
         }
+    }
+
+    /**
+     * Stable property reference for internal game logic, checked against each bound edition.
+     * @param <T> exact Java scalar
+     * @param name registered name including namespace and group
+     * @param scalar required Java representation
+     */
+    record PropertyKey<T>(String name,Class<T> scalar) {
+        /**
+         * Matches a bound domain type without numeric coercion.
+         * @param type bound storage discriminator
+         * @throws IllegalArgumentException on a type mismatch
+         */
+        private void check(Type type) {
+            if (scalar!=type.scalar) throw new IllegalArgumentException("Falscher Eigenschaftstyp");
+        }
+    }
+
+    /**
+     * Reads through the same trusted server path as a name-based condition.
+     * @param <T> exact Java scalar
+     * @param id template
+     * @param patch verified instance state
+     * @param key registered property and expected type
+     * @return effective value or null if suppressed
+     * @throws IllegalArgumentException on unknown, inapplicable or mismatched properties
+     */
+    <T> T read(String id,Patch patch,PropertyKey<T> key) {
+        key.check(contract(id,key.name).fallback.type);
+        var value=read(id,patch,key.name);
+        if (value==null) return null;
+        return key.scalar.cast(value.type.decode.apply(value.text));
+    }
+
+    /**
+     * Validates even a reset or suppression against the bound property before delegating authorization.
+     * @param <T> exact Java scalar
+     * @param id template
+     * @param current previous state
+     * @param actor trusted caller
+     * @param key registered property
+     * @param value requested value or null for reset or suppression
+     * @param disable suppress inheritance
+     * @return validated independent state
+     * @throws IllegalArgumentException on unknown property, wrong type, denied write or invalid value
+     */
+    <T> Patch change(String id,Patch current,Writer actor,PropertyKey<T> key,T value,boolean disable) {
+        var type=contract(id,key.name).fallback.type;
+        key.check(type);
+        return change(id,current,actor,key.name,value==null?null:new Value(type,key.scalar.cast(value).toString()),disable);
     }
 
     /** Bound definition graph. */

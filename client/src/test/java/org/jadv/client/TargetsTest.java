@@ -75,4 +75,30 @@ final class TargetsTest {
         assertEquals("receipt",org.jadv.protocol.Wizard.text(checks.job,"mode"));
         assertNull(new BookingChecks().job);
     }
+
+    /** Two namesakes remain individually selectable. Neither a replacement nor
+     * a borrowed appearance inherits the previous selection or focus. */
+    @Test @Tag("JADV-149") void namesakes() {
+        var targets=new Targets("Ana");
+        var a=actor(1,"Wache",-1);
+        var b=actor(2,"Wache",-1);
+        targets.update(List.of(a,b));
+        targets.select("Wache");
+        assertEquals(0,targets.attack());
+        targets.select(b.key());
+        targets.pin();
+        assertEquals(2,targets.attack());
+        targets.cycle(false);
+        assertEquals(1,targets.attack());
+        targets.recall();
+        assertEquals(2,targets.attack());
+        targets.update(List.of(a,actor(3,"Wache",-1)));
+        assertEquals(0,targets.attack());
+        targets.recall();
+        assertEquals("",targets.key());
+        var shared=new Actor("Wache",2,2,0,"idle",0,Set.of(),null,0,0,4);
+        targets.update(List.of(shared));
+        assertNull(targets.actor(shared.key()));
+        assertNull(targets.actor("Wache"));
+    }
 }

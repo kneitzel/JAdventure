@@ -12,6 +12,22 @@ import subprocess
 _uncertain = ContextVar('unconfirmed_child_exit', default=False)
 
 
+def seed_store(temp, settings, secret, *, counters=False, roleplay=False):
+    """Populate only LoadSeed's freshly verified disposable store."""
+    cp = os.pathsep.join(['server/target/test-classes','server/target/quarkus-app/app/*',
+                         'server/target/quarkus-app/lib/main/*','server/target/quarkus-app/lib/boot/*'])
+    env = dict(settings,JADV_TEST_SECRET=secret,JADV_TEST_SYNC=str(temp),
+               JADV_ACCOUNT_LEVEL='drachenwiese' if counters else 'grenzland')
+    if settings['JADV_DB_PROFILE'] == 'postgresql':
+        for key in ('JADV_TEST_PG_PORT','JADV_TEST_PG_CLUSTER'):
+            env[key] = os.environ[key]
+    if counters:
+        env['JADV_TEST_COUNTERS'] = 'yes'
+    if roleplay:
+        env['JADV_TEST_RPG'] = 'yes'
+    subprocess.run(['java','-cp',cp,'org.jadv.server.LoadSeed'],env=env,check=True,timeout=60 if counters else 180)
+
+
 def stop_all(*children, terminal=None, grace=10, forced=5):
     """Stop each child even if a sibling cannot be reaped. Always release the terminal."""
     # An outer finally may close the terminal after a separate child cleanup failed.
@@ -109,14 +125,14 @@ def require_fresh_cluster(port, marker, password):
         raise ValueError('Expected empty temporary cluster')
 
 
-def terminal_process(command, settings):
+def terminal_process(command, settings, *, cwd=None):
     """Give the caller a child and master only after successful creation."""
     import pty
     master, slave = pty.openpty()
     child = None
     try:
         try:
-            child = subprocess.Popen(command, env=settings, stdin=slave, stdout=slave, stderr=slave)
+            child = subprocess.Popen(command, env=settings, cwd=cwd, stdin=slave, stdout=slave, stderr=slave)
         finally:
             os.close(slave)
     except BaseException:

@@ -1,8 +1,6 @@
 package org.jadv.protocol;
 
 import com.google.protobuf.CodedInputStream;
-import com.google.protobuf.CodedOutputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,11 +47,17 @@ public record InventoryResult(String request, String action, String item, long r
             if (!UUID.fromString(id).toString().equals(id)) throw new IllegalArgumentException("Ungültige UUID.");
     }
 
-    /** @return protobuf result without account or character identifier
-     * @throws IOException on encoder failure */
-    byte[] encode() throws IOException {
-        var bytes = new ByteArrayOutputStream();
-        var out = CodedOutputStream.newInstance(bytes);
+    /** Encode the standalone message with its negotiated size bound.
+     * @return exact payload
+     * @throws IllegalArgumentException on excessive size
+     * @throws java.io.UncheckedIOException on encoder failure */
+    byte[] encode() { return Protobuf.encode(this::write); }
+
+    /** Traverse this message in protocol order for both passes.
+     * @param out local counter or destination
+     * @throws IOException on encoder failure
+     * @throws IllegalArgumentException on excessive size */
+    void write(Protobuf out) throws IOException {
         out.writeString(1, request);
         out.writeString(2, action);
         out.writeString(3, item);
@@ -62,15 +66,11 @@ public record InventoryResult(String request, String action, String item, long r
         out.writeString(6, message);
         for (var entry : owned.entrySet()) out.writeString(entry.getValue() ? 8 : 7, entry.getKey());
         for (var entry:amounts.entrySet()) {
-            var bytesOfEntry=new ByteArrayOutputStream();
-            var value=CodedOutputStream.newInstance(bytesOfEntry);
-            value.writeString(1,entry.getKey());
-            value.writeUInt32(2,entry.getValue());
-            value.flush();
-            out.writeByteArray(9,bytesOfEntry.toByteArray());
+            out.nested(9,value->{
+                value.writeString(1,entry.getKey());
+                value.writeUInt32(2,entry.getValue());
+            });
         }
-        out.flush();
-        return bytes.toByteArray();
     }
 
     /** @param bytes bounded result
@@ -83,7 +83,7 @@ public record InventoryResult(String request, String action, String item, long r
         long revision = 0, at = 0;
         var owned = new HashMap<String,Boolean>();
         var amounts=new HashMap<String,Integer>();
-        for (int tag; (tag = in.readTag()) != 0;) {
+        for (int tag; (tag = Lengths.tag(in,bytes)) != 0;) {
             int field = tag >>> 3;
             if (field <= 6) {
                 if ((seen & 1 << field) != 0) throw new IOException("Duplicate receipt field");
@@ -101,10 +101,11 @@ public record InventoryResult(String request, String action, String item, long r
                         throw new IOException("Invalid inventory result");
                 }
                 case 74 -> {
-                    var pair=CodedInputStream.newInstance(in.readByteArray());
+                    var row=in.readByteArray();
+                    var pair=CodedInputStream.newInstance(row);
                     String id=null;
                     Integer units=null;
-                    for (int part;(part=pair.readTag())!=0;) {
+                    for (int part;(part=Lengths.tag(pair,row))!=0;) {
                         if (part==10 && id==null) id=pair.readStringRequireUtf8();
                         else if (part==16 && units==null) units=pair.readUInt32();
                         else throw new IOException("Invalid material entry");

@@ -1,12 +1,37 @@
 package org.jadv.server;
 
+import de.jadventure.world.Events;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 
 import static org.jadv.server.Conditions.*;
 
 /** Conditional actions shared by the smith's menu and the final eligibility check. */
-final class Smith {
+final class Smith implements Events.Behavior,Events.Condition,Events.Encounter {
+    @Override public Events.Result evaluate(Events.ConditionContext context) {
+        return context.grade()>=context.threshold()?Events.Result.PASSED:Events.Result.FAILED;
+    }
+
+    @Override public Events.Switch onEncounter(Events.EncounterContext context,Events.Event event) {
+        return new Events.Switch("greatsword",context.phase()+1);
+    }
+
+    @Override public List<Events.Reaction> onEvent(Events.NpcContext context,Events.Event event) {
+        if (event.signal() instanceof Events.Requested request)
+            return List.of(new Events.Reaction(0,new Events.Proposal(Set.of(Events.Area.INTERACTION),
+                    new Events.Serve(request.visitor()))));
+        if (event.signal() instanceof Events.Attacked hit) {
+            var help=new Events.Reaction(0,new Events.Proposal(Set.of(Events.Area.SPEECH),new Events.Help(hit.attacker())));
+            if (!hit.encounter().alive() || hit.encounter().phase()>0) return List.of(help);
+            var weapon=onEncounter(hit.encounter(),event);
+            return List.of(new Events.Reaction(0,new Events.Proposal(Set.of(Events.Area.COMBAT,Events.Area.INTERACTION),weapon)),help);
+        }
+        if (event.signal() instanceof Events.Armed)
+            return List.of(new Events.Reaction(20,new Events.Proposal(Set.of(),new Events.Alarm("watch",true))));
+        return List.of();
+    }
+
     /** Immutable reference rules. */
     private final Conditions rules;
     /** Actions in display order. */

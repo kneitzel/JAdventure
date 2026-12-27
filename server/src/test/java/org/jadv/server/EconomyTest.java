@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Domain regression on a fresh H2 file and optionally the dedicated disposable PostgreSQL cluster. */
-@Tag("JADV-117") @Tag("JADV-116") @Tag("JADV-115") @Tag("JADV-114") @Tag("JADV-113") @Tag("JADV-112") @Tag("JADV-111") @Tag("JADV-110")
+@Tag("JADV-142") @Tag("JADV-141") @Tag("JADV-117") @Tag("JADV-116") @Tag("JADV-115") @Tag("JADV-114") @Tag("JADV-113") @Tag("JADV-112") @Tag("JADV-111") @Tag("JADV-110")
 final class EconomyTest {
     /** Created by JUnit. */
     EconomyTest() {}
@@ -77,6 +77,24 @@ final class EconomyTest {
             var state=db.transaction(c->Factions.read(c,circuit.maker()));
             org.junit.jupiter.api.Assertions.assertEquals(610,state.get("dorf").points());
             org.junit.jupiter.api.Assertions.assertNull(state.get("dorf").rank());
+            db.release();
+            var bounded=new java.util.HashMap<>(settings);
+            bounded.put("JADV_DB_POOL_SIZE","2");
+            db=new Database(bounded);
+            db.initialize();
+            var payment=PersistenceProbe.run(db);
+            db.release();
+            db=new Database(settings);
+            db.initialize();
+            payment.verify(db);
+            var check=MarketProbe.views(db);
+            db.release();
+            db=new Database(settings);
+            db.initialize();
+            check.verify(db);
+            StockProbe.exercise(db,check.hero());
+            FollowupProbe.run(db);
+            if ("postgresql".equals(settings.get("JADV_DB_PROFILE"))) CounterCrash.run(settings,db);
             System.out.println("EconomyTest passed on "+settings.get("JADV_DB_PROFILE"));
         } finally {
             db.release();

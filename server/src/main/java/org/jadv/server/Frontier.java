@@ -46,22 +46,17 @@ final class Frontier {
      * @return current or remembered data for the viewport
      */
     static Patch window(de.jadventure.world.Knowledge knowledge,Point centre) {
-        return knowledge.window(origin(centre.x()),origin(centre.y()));
+        return knowledge.window(Patch.origin(centre.x(),knowledge.width()),Patch.origin(centre.y(),knowledge.height()));
     }
 
-    /**
-     * @param coordinate finite camera coordinate
-     * @return clamped origin
-     */
-    private static int origin(double coordinate) {
-        return Math.clamp((int)Math.clamp(coordinate,0,SIZE)/16*16-40,0,SIZE-Patch.SIDE);
-    }
+    /** The immutable reference layout is shared, with a separate working set per activation. */
+    private static final ChunkMap.Atlas BASE=new ChunkMap.Atlas(SIZE,SIZE,512,Frontier::terrain,null);
 
-    /** No state shared across simulations. */
+    /** No mutable simulation state. */
     private Frontier() {}
 
     /** @return an initially empty cache backed by the reference landscape */
-    static ChunkMap create() { return new ChunkMap(SIZE,128,Frontier::terrain); }
+    static ChunkMap create() { return new ChunkMap(BASE,128); }
 
     /**
      * @param x column

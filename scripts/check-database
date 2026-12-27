@@ -9,6 +9,10 @@ cleanup() {
     if [[ -f "$dir/data/postmaster.pid" ]]; then
         pg_ctl -D "$dir/data" -m fast -w stop || return 1
     fi
+    if [[ -f "$dir/zone-children" ]]; then
+        echo "Unconfirmed zone shutdown. Preserved $dir" >&2
+        return 1
+    fi
     rm -rf "$dir"
 }
 trap cleanup EXIT
@@ -25,6 +29,59 @@ pg_ctl -D "$dir/data" -l "$dir/log" -o "-h 127.0.0.1 -k $dir -p $JADV_TEST_PG_PO
 env -i PATH="$PATH" createdb -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv jadv_test
 JADV_TEST_PG_CLUSTER=$(env -i PATH="$PATH" psql -XAt -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv -d jadv_test -c 'SELECT system_identifier FROM pg_control_system()')
 export JADV_TEST_PG_CLUSTER
+if [[ "${1:-}" = --turns ]]; then
+    export JADV_TEST_TURNS=yes
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest=TurnTrial -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --zones || "${1:-}" = --targets || "${1:-}" = --archive || "${1:-}" = --operations || "${1:-}" = --takeover ]]; then
+    suite=ZoneIT
+    if [[ "$1" = --archive ]]; then
+        for tool in pg_dump pg_restore; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
+        suite=RecoveryIT
+    fi
+    if [[ "$1" = --operations ]]; then suite=OperationsIT; fi
+    if [[ "$1" = --takeover ]]; then suite=TakeoverIT; fi
+    if [[ "$1" = --targets ]]; then suite=TargetsIT; fi
+    export JADV_TEST_ZONE_PORT="$JADV_TEST_PG_PORT" JADV_TEST_ZONE_DIR="$dir/zones"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest=PlacementTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test="$suite" verify
+    exit 0
+fi
+if [[ "${1:-}" = --service ]]; then
+    . .mvn/temurin.sh
+    python3 -B scripts/check-service.py
+    exit 0
+fi
+if [[ "${1:-}" = --roles ]]; then
+    # JADV-133. Provision only on the private socket of the freshly created cluster.
+    bounded=(python3 -c 'import subprocess, sys
+sys.exit(subprocess.run(sys.argv[1:], timeout=15).returncode)')
+    admin=(env -i PATH="$PATH" "${bounded[@]}" psql -X -v ON_ERROR_STOP=1 -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv)
+    for n in 1 2; do
+        python3 -c 'import secrets; print(secrets.token_hex(24))' > "$dir/key$n"
+        "${admin[@]}" -d jadv_test <<SQL
+CREATE ROLE player$n LOGIN NOINHERIT PASSWORD '$(cat "$dir/key$n")';
+CREATE DATABASE db$n;
+REVOKE CONNECT ON DATABASE db$n FROM PUBLIC;
+GRANT CONNECT ON DATABASE db$n TO player$n;
+SQL
+    done
+    for n in 1 2; do
+        login=(env -i PATH="$PATH" PGPASSWORD="$(cat "$dir/key$n")" PGCONNECT_TIMEOUT=5
+               "${bounded[@]}" psql -XAt -h 127.0.0.1 -p "$JADV_TEST_PG_PORT" -U "player$n")
+        [[ "$("${login[@]}" -d "db$n" -c 'SELECT current_user,current_database()')" = "player$n|db$n" ]]
+        other=$((3-n))
+        if "${login[@]}" -d "db$other" -c 'SELECT 1' 2>"$dir/denied"; then
+            echo "Unexpected cross-database access" >&2
+            exit 1
+        fi
+        grep -q 'permission denied for database' "$dir/denied" || { cat "$dir/denied" >&2; exit 1; }
+        echo "player$n db$n allowed, db$other denied"
+    done
+    exit 0
+fi
 if [[ "${1:-}" = --stories ]]; then
     export JADV_TEST_STORY_PORT="$JADV_TEST_PG_PORT"
     ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
@@ -43,9 +100,9 @@ if [[ "${1:-}" = --roleplay ]]; then
         -Dtest="RolePlayTest,${2:-GearTest,PackingTest}" -Dsurefire.failIfNoSpecifiedTests=false test
     exit 0
 fi
-if [[ "${1:-}" = --load || "${1:-}" = --rpg-load || "${1:-}" = --exchange || "${1:-}" = --recovery || "${1:-}" = --logins ]]; then
+if [[ "${1:-}" = --load || "${1:-}" = --rpg-load || "${1:-}" = --market || "${1:-}" = --exchange || "${1:-}" = --recovery || "${1:-}" = --logins ]]; then
     . .mvn/temurin.sh
-    python3 -B scripts/check-accounts.py --postgres "$1"
+    python3 -B scripts/check-accounts.py --postgres "$@"
     exit 0
 fi
 if [[ "${1:-}" = --frontier ]]; then

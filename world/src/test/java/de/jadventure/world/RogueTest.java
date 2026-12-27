@@ -27,6 +27,8 @@ final class RogueTest {
     private int writes;
     /** Simulate refused storage. */
     private boolean reject;
+    /** An unconfirmed pickup holds the stock row. */
+    private Runnable pending;
     /** Human starting profile. */
     private final List<Integer> stats=List.of(10,16,10,10,7,7);
     /** Test map with an identified standing target. */
@@ -36,6 +38,18 @@ final class RogueTest {
             if (reject) throw new IllegalStateException("write");
             stock=value;
             writes++;
+            return true;
+        }
+        @Override public boolean reserveCost() { return pending==null; }
+        @Override public ItemStock reconcile(ItemStock previous) { return stock; }
+        @Override public boolean defer(ItemStock next,Party.Order order,long now,String message,
+                                       java.util.function.BiConsumer<Party.Receipt,String> complete) {
+            if (!order.action().equals("take")) return false;
+            pending=()->{
+                stock=next;
+                pending=null;
+                complete.accept(new Party.Receipt(order,1,now,message,Map.of(order.item(),false),Map.of()),"");
+            };
             return true;
         }
         @Override public boolean smith() { return true; }
@@ -140,6 +154,47 @@ final class RogueTest {
         a.heading=0;
         b.position=new Point(1,2);
         assertTrue(Rogue.rear(a,b));
+    }
+
+    /** A projectile keeps its reservation throughout a blocked release. */
+    @Test @Tag("JADV-153") void delayedArrow() {
+        var ammo=item("arrow",2,null);
+        var ref=enter("Waldläufer",item("bow",0,null),ammo);
+        party.technique(id,UUID.randomUUID(),"Gezielter Schuss",ref,"",false);
+        run(19);
+        pending=()->pending=null;
+        run(21);
+        assertEquals(0,writes);
+        assertEquals(2,stock.pieces().get(ammo.id()).units());
+        pending.run();
+        run(1);
+        assertEquals(1,writes);
+        assertEquals(1,stock.pieces().get(ammo.id()).units());
+    }
+
+    /** A concurrent pickup delays both the strike and payment, without losing the poison charge. */
+    @Test @Tag("JADV-153") void delayedPoison() {
+        var craft=new Craft.State("Messer",Craft.Quality.POOR,1,0,100,100,-1,Craft.Clock.REAL,0,
+                new Craft.Binding(Craft.Trigger.ACQUIRE,Craft.Target.CHARACTER,id),Craft.Extraction.SMITH,Map.of());
+        var blade=item("dagger",0,"main").crafted(craft.coat(new Craft.Coating(20,Long.MAX_VALUE)));
+        var sword=new ItemInstance(UUID.randomUUID().toString(),"sword",new Point(16.2,15),null,null,false);
+        String ref=enter("Assassine",blade,sword);
+        var other=new Hero(UUID.randomUUID(),"Ida","human");
+        party.enter(other,new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        party.command(other.id(),new Command("take","pickup",sword.id(),0,0));
+        assertNotNull(pending);
+        party.technique(id,UUID.randomUUID(),"Schneller Schnitt",ref,"",false);
+        run(1);
+        assertEquals(0,writes);
+        assertTrue(party.credits.isEmpty());
+        assertEquals(20,stock.pieces().get(blade.id()).craft().coating().charges());
+        pending.run();
+        run(1);
+        assertEquals(1,writes);
+        assertEquals(other.id().toString(),stock.pieces().get(sword.id()).owner());
+        assertEquals(19,stock.pieces().get(blade.id()).craft().coating().charges());
+        run(40);
+        assertTrue(party.credits.stream().anyMatch(c->c.type().equals("poison") && c.amount()>0));
     }
 
     /** A periodic wound never spends a second coating charge. */

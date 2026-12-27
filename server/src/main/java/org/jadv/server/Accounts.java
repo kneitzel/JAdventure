@@ -15,8 +15,10 @@ import java.util.function.Consumer;
 @Singleton
 final class Accounts {
     /** Store shared by bootstrap, web and game. */
-    private final Database database;
+    final Database database;
 
+    /** Shared receipts for paid inter-server travel. */
+    final Passages passages;
     /** Local portal receipts and fares. */
     final Journeys journeys;
     /** Personal ability state. */
@@ -58,6 +60,9 @@ final class Accounts {
     /** Validated content store. */
     final Textures textures;
 
+    /** Typed settings accessible to gameplay components. */
+    final ServerSettings.Gameplay gameplay;
+
     /** @return level selected at startup */
     String level() { return database.level; }
 
@@ -75,13 +80,16 @@ final class Accounts {
         this.beforeVerification=beforeVerification;
         this.database = database;
         journeys=new Journeys(database);
+        passages=new Passages(database);
         skills=new Skills(database);
         classes=new Classes(database);
-        audit=new ChatAudit(database,System.getenv());
-        evidence=new Evidence(database,System.getenv());
-        heroes = new Heroes(database);
+        gameplay=database.settings.gameplay;
+        audit=new ChatAudit(database,database.settings.audit);
+        evidence=new Evidence(database,database.settings.values);
         positions = new Positions(database);
         possessions = new Possessions(database);
+        Village.install(possessions.events);
+        heroes = new Heroes(database,possessions::invalidate);
         rewards=new Rewards(database,possessions);
         dialogue = new Dialogue(database);
         market=new Market(database,possessions,dialogue);
@@ -101,8 +109,10 @@ final class Accounts {
      * @param active login allowed
      * @param admin web administration
      * @param wizard game editing
+     * @param authority monotone role revision
+     * @param invalidated last revision that revoked all sessions
      */
-    record User(UUID id, String login, boolean change, boolean active, boolean admin, boolean wizard) {}
+    record User(UUID id,String login,boolean change,boolean active,boolean admin,boolean wizard,long authority,long invalidated) {}
 
     /** Creates the initial credential only when a real terminal is available. */
     void start() {
@@ -114,12 +124,16 @@ final class Accounts {
     /**
      * Serialises first startup with account writes. Print only after commit.
      * @param terminal trusted terminal sink, null for unattended restarts
+     * @throws IllegalStateException for missing bootstrap terminal, unavailable store or absent administrator
      */
     void bootstrap(Consumer<String> terminal) {
         String password = write(connection -> {
             try (var query = connection.createStatement();
-                 var rows = query.executeQuery("SELECT 1 FROM accounts.account FETCH FIRST ROW ONLY")) {
-                if (rows.next()) return null;
+                 var rows = query.executeQuery("SELECT active,admin FROM accounts.account ORDER BY admin DESC, active DESC FETCH FIRST ROW ONLY")) {
+                if (rows.next()) {
+                    if (rows.getBoolean(1) && rows.getBoolean(2)) return null;
+                    throw new IllegalStateException("Datenbankstart fehlgeschlagen · Aktiver Administrator fehlt.");
+                }
             }
             if (terminal == null) throw new IllegalStateException("Erststart benötigt ein interaktives Terminal.");
             String secret = Passwords.token();
@@ -170,7 +184,7 @@ final class Accounts {
             sql.setBoolean(6,wizard);
             sql.executeUpdate();
         }
-        return new User(id, login, change, true, admin, wizard);
+        return new User(id,login,change,true,admin,wizard,0,0);
     }
 
     /**
@@ -223,13 +237,28 @@ final class Accounts {
      * @param proof previously checked password snapshot
      * @return current roles and restrictions only if the credential is still valid
      */
-    User confirm(Proof proof) {
+    User confirm(Proof proof) { return admission(proof,id->true).user(); }
+
+    /** Confirmed identity, with travel replacing normal login when the account is in transit.
+     * @param user current account projection
+     * @param pending open journey or null */
+    record Admission(User user,Passages.Pending pending) {}
+
+    /** Check credentials and travel together under the same account lock.
+     * @param proof credential snapshot
+     * @param existing whether the credential is for administration or a local reconnect
+     * @return current identity and any pending transfer
+     * @throws IllegalArgumentException when the account or credential is no longer valid
+     * @throws IllegalStateException when another server controls the account or admission is closed */
+    Admission admission(Proof proof,java.util.function.Predicate<UUID> existing) {
         return read(connection -> {
+            var trip=database.fence==null?null:database.fence.account(connection,proof.id,true);
             try (var sql=connection.prepareStatement("SELECT * FROM accounts.account WHERE id=? AND active")) {
                 sql.setObject(1,proof.id);
                 try (var rows=sql.executeQuery()) {
                     if (!rows.next() || !proof.verifier.equals(rows.getString("password_hash"))) throw rejected();
-                    return user(rows);
+                    if (trip==null && !existing.test(proof.id)) Maintenance.requireEntry(database,connection);
+                    return new Admission(user(rows),trip);
                 }
             }
         });
@@ -256,6 +285,29 @@ final class Accounts {
         });
     }
 
+    /** Single database observation before releasing private output.
+     * @param user current rights
+     * @param revision authoritative group revision */
+    record Grant(User user,long revision) {}
+
+    /** Read both permissions in a single statement.
+     * @param id authenticated account
+     * @return account and social grants
+     * @throws SecurityException on an incomplete observation
+     * @throws IllegalStateException when the store cannot confirm the rights */
+    Grant grant(UUID id) {
+        return read(connection->{
+            try (var sql=connection.prepareStatement(
+                    "SELECT a.*, f.revision FROM accounts.account a CROSS JOIN accounts.fellowship f WHERE a.id=? AND f.id=1")) {
+                sql.setObject(1,id);
+                try (var rows=sql.executeQuery()) {
+                    if (!rows.next()) throw new SecurityException("Berechtigung fehlt.");
+                    return new Grant(user(rows),rows.getLong("revision"));
+                }
+            }
+        });
+    }
+
     /** @return all accounts for the administrative list */
     List<User> list() {
         return read(connection -> {
@@ -276,7 +328,7 @@ final class Accounts {
     private static User user(ResultSet rows) throws SQLException {
         return new User(rows.getObject("id", UUID.class), rows.getString("login"),
                 rows.getBoolean("must_change_password"), rows.getBoolean("active"),
-                rows.getBoolean("admin"), rows.getBoolean("wizard"));
+                rows.getBoolean("admin"),rows.getBoolean("wizard"),rows.getLong("authority"),rows.getLong("invalidated"));
     }
 
     /**
@@ -286,14 +338,97 @@ final class Accounts {
      * @param wizard grant editing
      */
     void flags(UUID id, boolean active, boolean admin, boolean wizard) {
+        flags(null,id,get(id).authority(),active,admin,wizard);
+    }
+
+    /** Require the same authorised actor inside the transaction that changes the controlled resource.
+     * @param c current booking transaction
+     * @param actor operator identity
+     * @param revision approved role revision
+     * @throws SQLException on storage failure
+     * @throws SecurityException on missing, expired or changed authority */
+    static void operator(java.sql.Connection c,UUID actor,long revision) throws SQLException {
+        requireRole(c,actor,revision,false);
+    }
+
+    /** Lock the exact edition and distinguish two independent permissions.
+     * @param c current booking transaction
+     * @param actor operator identity
+     * @param revision approved role revision
+     * @param wizard require the in-game role instead of administration
+     * @throws SQLException on storage failure
+     * @throws SecurityException on missing, expired or changed authority */
+    private static void requireRole(Connection c,UUID actor,long revision,boolean wizard) throws SQLException {
+        try (var q=c.prepareStatement("""
+                SELECT admin,wizard FROM accounts.account WHERE id=? AND active AND NOT must_change_password
+                  AND authority=? FOR UPDATE
+                """)) {
+            q.setObject(1,actor);
+            q.setLong(2,revision);
+            try (var row=q.executeQuery()) {
+                if (!row.next() || !row.getBoolean(wizard?"wizard":"admin"))
+                    throw new SecurityException(wizard?"Magierrecht geändert.":"Adminrecht geändert.");
+            }
+        }
+    }
+
+    /** Privileged operation scoped to the current synchronous business request.
+     * @param user observed account and rights revision
+     * @param wizard require the independent game permission instead of administration */
+    private record Authority(User user,boolean wizard) {}
+
+    /** Propagate the original grant through nested game and account repositories only on this thread. */
+    private static final ScopedValue<Authority> AUTHORITY=ScopedValue.newInstance();
+
+    /** Tie password hashing, preparation and each resulting transaction to the same operator.
+     * @param user authenticated user
+     * @param wizard require wizard permission
+     * @param action synchronous operation
+     * @param <T> return type
+     * @param <E> checked failure type
+     * @return committed result
+     * @throws E on failure of the action */
+    static <T,E extends Exception> T authorized(User user,boolean wizard,ScopedValue.CallableOp<T,E> action) throws E {
+        return ScopedValue.where(AUTHORITY,new Authority(user,wizard)).call(action);
+    }
+
+    /** Compare the original grant before commit, after potentially lengthy preparation.
+     * @param c booking transaction
+     * @throws SQLException on failed verification
+     * @throws SecurityException after revocation or a role change */
+    static void validate(Connection c) throws SQLException {
+        if (!AUTHORITY.isBound()) return;
+        var grant=AUTHORITY.get();
+        var user=grant.user;
+        requireRole(c,user.id,user.authority,grant.wizard);
+    }
+
+    /** Change a local or remote account using the version displayed to the operator.
+     * @param actor signed-in administrator or null for a direct store operation
+     * @param id affected account
+     * @param revision revision at display
+     * @param active allow access
+     * @param admin grant administration
+     * @param wizard grant editing
+     * @throws IllegalArgumentException on a missing or stale revision or removal of the final administrator
+     * @throws SecurityException on revoked or missing authority
+     * @throws IllegalStateException if the store cannot confirm the transaction */
+    void flags(User actor,UUID id,long revision,boolean active,boolean admin,boolean wizard) {
         write(connection -> {
-            try (var sql = connection.prepareStatement("UPDATE accounts.account SET active=?, admin=?, wizard=? WHERE id=?")) {
+            if (actor!=null) operator(connection,actor.id,actor.authority);
+            try (var sql = connection.prepareStatement("""
+                    UPDATE accounts.account SET active=?, admin=?, wizard=?, authority=authority+1,
+                      invalidated=CASE WHEN ? THEN invalidated ELSE authority+1 END WHERE id=? AND authority=?
+                    """)) {
                 sql.setBoolean(1,active);
                 sql.setBoolean(2,admin);
                 sql.setBoolean(3,wizard);
-                sql.setObject(4,id);
-                if (sql.executeUpdate()!=1) throw new IllegalArgumentException("Unbekanntes Konto.");
+                sql.setBoolean(4,active);
+                sql.setObject(5,id);
+                sql.setLong(6,revision);
+                if (sql.executeUpdate()!=1) throw new IllegalArgumentException("Kontorechte geändert. Neu laden.");
             }
+            if (database.fence!=null) Passages.invalidate(connection,id);
             try (var sql = connection.createStatement();
                  var rows = sql.executeQuery("SELECT 1 FROM accounts.account WHERE active AND admin")) {
                 if (!rows.next()) throw new IllegalArgumentException("Ein aktiver Administrator muss verbleiben.");
@@ -311,6 +446,7 @@ final class Accounts {
         if (replacement.equals(previous)) throw new IllegalArgumentException("Ein neues Passwort wählen.");
         String hash = Passwords.hash(replacement);
         write(connection -> {
+            if (database.fence!=null) database.fence.account(connection,id,false);
             if (previous != null) {
                 try (var query = connection.prepareStatement("SELECT password_hash FROM accounts.account WHERE id=? AND active")) {
                     query.setObject(1,id);
@@ -385,5 +521,5 @@ final class Accounts {
     }
 
     /** @return aggregate store health */
-    String report() { return database.report(); }
+    String report() { return database.report()+possessions.reads.report()+" · "+market.deliveries.report; }
 }

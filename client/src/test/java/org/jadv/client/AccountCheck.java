@@ -5,6 +5,10 @@
 // JADV-37 JADV-38 JADV-39 JADV-40 JADV-42 JADV-46 JADV-47 JADV-48 JADV-50 JADV-51 JADV-52 JADV-53 JADV-54 · P39 P38 P34 P35 P18–P20 P27 P28 P29 P30
 package org.jadv.client;
 
+import org.jadv.protocol.Actor;
+import org.jadv.protocol.Frame;
+import org.jadv.protocol.Game;
+import org.jadv.protocol.Welcome;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -50,7 +54,7 @@ public final class AccountCheck {
                 outcome.stop(failure);
             }
         });
-        Application.launch(Login.class);
+        Application.launch(Login.class,"yes".equals(System.getenv("JADV_TEST_PULL"))?new String[]{"--pull"}:new String[0]);
         outcome.finish();
     }
 
@@ -187,7 +191,10 @@ public final class AccountCheck {
     /** @return original ground piece
      * @throws Exception on missing pickup */
     private static String pickSword() throws Exception {
-        visible(".loot-sword");
+        // An unmanaged label enters the scene before the first projected position is available.
+        until(()->Window.getWindows().getFirst().getScene().lookup(".loot-sword") instanceof Label label
+                && label.isVisible() && label.getWidth()>1 && label.getHeight()>1
+                && label.getLayoutX()>0 && label.getLayoutY()>0,"projected sword");
         String id=fx(() -> {
             var scene=Window.getWindows().getFirst().getScene();
             var field=(Field)scene.lookup("#field");
@@ -225,7 +232,7 @@ public final class AccountCheck {
     private static void travel(String level) throws Exception {
         var before=fx(()->{
             var scene=Window.getWindows().getFirst().getScene();
-            var old=scene.lookup("#field");
+            var old=(Field)scene.lookup("#field");
             ((Button)scene.lookup("#journey")).fire();
             return old;
         });
@@ -233,6 +240,7 @@ public final class AccountCheck {
                 && stage.getTitle().contains(level) && stage.getScene().lookup("#field") instanceof Field field
                 && field!=before && field.lookup(".hero")!=null,"arrival "+level);
         waitFor("Position","17,5 / 15,0");
+        if (fx(()->before.window()!=null || before.textured()!=0)) throw new AssertionError("prior instance retained");
         System.out.println("OK: portal "+level);
     }
 
@@ -351,6 +359,8 @@ public final class AccountCheck {
                 return null;
             });
             until(()->!field.getScene().lookup("#marketPay").isDisabled(),"proposal");
+            fx(()->{ ((Button)field.getScene().lookup("#marketCheck")).fire(); return null; });
+            until(()->!field.getScene().lookup("#marketPay").isDisabled(),"second proposal");
             fx(()->{ ((Button)field.getScene().lookup("#marketPay")).fire(); return null; });
             until(()->((Label)field.getScene().lookup("#marketState")).getText().contains("Gebucht"),"market receipt");
             fx(()->{ ((Button)field.getScene().lookup("#marketOpen")).fire(); return null; });
@@ -558,8 +568,19 @@ public final class AccountCheck {
      * @throws Exception on timeout or assertion failure
      */
     private static void until(Callable<Boolean> ready,String state) throws Exception {
+        awaitValue(()->ready.call()?Boolean.TRUE:null,state);
+    }
+
+    /** Read a value in the same FX task that confirms its availability.
+     * @param <T> result type
+     * @param read observation on the FX thread, null while waiting
+     * @param state expected result
+     * @return the first available value
+     * @throws Exception on timeout or failed observation */
+    private static <T> T awaitValue(Callable<T> read,String state) throws Exception {
         for (int i=0;i<240;i++) {
-            if (fx(ready)) return;
+            var value=fx(read);
+            if (value!=null) return value;
             Thread.sleep(60);
         }
         throw new AssertionError(state);
@@ -658,6 +679,21 @@ public final class AccountCheck {
         System.out.println("OK: village follow-up "+login);
     }
 
+    /** Synchronise two test processes inside their FX tasks.
+     * @param sync test directory
+     * @param login current player
+     * @param peer other player
+     * @param step unique point in this pickup race
+     * @throws Exception on file or thread failure */
+    private static void barrier(java.nio.file.Path sync,String login,String peer,String step) throws Exception {
+        Files.createFile(sync.resolve(login+"."+step));
+        long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        while (!Files.exists(sync.resolve(peer+"."+step))) {
+            if (System.nanoTime()-limit>=0) throw new AssertionError("missing peer "+step);
+            Thread.sleep(10);
+        }
+    }
+
     /**
      * @param login one of the two test users
      * @throws Exception when a button or confirmed motion is missing
@@ -737,34 +773,29 @@ public final class AccountCheck {
             return null;
         });
         waitFor("Position",first?"13,0 / 9,5":"14,0 / 9,5");
-        until(() -> field.lookup(".loot-shield") instanceof Label tag && tag.getLayoutX()>0,"shield on screen");
-        /** @param id captured shield key
-         * @param point matching position before either player acts */
-        record Click(String id,javafx.geometry.Point2D point) {}
-        var click=fx(()->{
-            var node=field.lookup(".loot-shield");
-            var bounds=node.getBoundsInParent();
-            return new Click(node.getId().substring(5),new javafx.geometry.Point2D(bounds.getCenterX(),bounds.getCenterY()));
-        });
-        String shield=click.id();
+        String shield=awaitValue(()->field.lookup(".loot-shield") instanceof Label tag && tag.isVisible()
+                && tag.getLayoutX()>0?tag.getId().substring(5):null,"shield on screen");
         Files.writeString(sync.resolve(login+".race"),shield);
         String peer=first?"Mira":"Robin";
         until(() -> Files.exists(sync.resolve(peer+".race")) && Files.readString(sync.resolve(peer+".race")).equals(shield),
                 "same shield on both screens");
         fx(() -> {
-            point(field,click.point());
-            // Keep both FX queues at the click until the peer has clicked its captured projection.
-            // No subsequent FX poll can dispatch the first take before this barrier opens.
-            Files.createFile(sync.resolve(login+".clicked"));
-            long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
-            while (!Files.exists(sync.resolve(peer+".clicked"))) {
-                if (System.nanoTime()-limit>=0) throw new AssertionError("missing peer click");
-                Thread.sleep(10);
-            }
+            // The camera can move between observing the key and entering this FX task.
+            // Hold both FX queues so neither can apply removal before the other click.
+            barrier(sync,login,peer,"aim");
+            var tag=field.lookup(".loot-shield");
+            if (tag==null || !tag.isVisible() || !tag.getId().substring(5).equals(shield))
+                throw new AssertionError("different pickup target");
+            var bounds=tag.getBoundsInParent();
+            point(field,new javafx.geometry.Point2D(bounds.getCenterX(),bounds.getCenterY()));
+            if (field.lookup("#targetChoices")!=null) throw new AssertionError("ambiguous pickup");
+            barrier(sync,login,peer,"clicked");
             return null;
         });
-        until(() -> field.submittedPickup!=null && shield.equals(field.submittedPickup.item()),"pickup submitted");
-        var request=fx(()->field.submittedPickup.requestId());
+        String request=awaitValue(()->{
+            var pickup=field.submittedPickup;
+            return pickup!=null && shield.equals(pickup.item())?pickup.requestId():null;
+        },"pickup submitted");
         Files.writeString(sync.resolve(login+".take"),request);
         until(() -> {
             var path=sync.resolve(peer+".take");
@@ -773,9 +804,17 @@ public final class AccountCheck {
             return !otherRequest.isBlank() && !request.isBlank() && !otherRequest.equals(request);
         },"two distinct pickup requests");
         until(() -> field.lookup(".loot-shield")==null,"shield claimed");
-        if (fx(() -> field.getScene().lookup("#equip-"+shield)!=null)) {
-            Files.createFile(sync.resolve(login+".winner"));
-        }
+        // A new inventory ScrollPane attaches its controls during CSS and layout.
+        // Removal of the ground label alone does not confirm that the new skin exists.
+        var claimed=fx(field::rendered);
+        until(()->field.rendered()>=claimed+2,"inventory layout after pickup");
+        boolean winner=fx(()->{
+            var scene=field.getScene();
+            if (field.lookup(".loot-shield")!=null) throw new AssertionError("shield returned");
+            return scene.lookup("#equip-"+shield)!=null;
+        });
+        if (winner) Files.createFile(sync.resolve(login+".winner"));
+        System.out.println("Shield in personal inventory after layout: "+winner);
         tactics(field,first,other,sync);
         // Only the meadow hosts the smith. Both maps still exercise group tactics and the shield race.
         if (!crowd && System.getenv("JADV_TEST_FRONTIER")==null) {
@@ -802,6 +841,8 @@ public final class AccountCheck {
             bar.getMenus().get(1).getItems().stream().filter(i->"view-studio".equals(i.getId())).findFirst().orElseThrow().fire();
             return null;
         });
+        until(()->((ComboBox<?>)tools.lookup("#studioLogic")).getItems().size()==3
+                && ((javafx.scene.control.Label)tools.lookup("#studioContracts")).getText().contains("grade=0"),"contracts");
         int count=0;
         for (String id:java.util.List.of("stahl","schmied","lehrling")) {
             fx(()->{
@@ -921,6 +962,46 @@ public final class AccountCheck {
         System.out.println("OK: combat poses, landing and personal filter "+first);
     }
 
+    /** Observe two successful replies. The first could still answer an earlier poll.
+     * @param field client showing the private reward window
+     * @throws Exception if a fresh confirmed history does not arrive */
+    private static void refreshClaims(Field field) throws Exception {
+        var updates=new java.util.concurrent.atomic.AtomicInteger();
+        javafx.beans.InvalidationListener count=ignored->updates.incrementAndGet();
+        var history=fx(()->((javafx.scene.control.ListView<?>)field.getScene().lookup("#rewardHistory")).getItems());
+        fx(()->{ history.addListener(count); return null; });
+        try { until(()->updates.get()>=2 && !history.isEmpty(),"fresh reward history after return"); }
+        finally { fx(()->{ history.removeListener(count); return null; }); }
+    }
+
+    /** Return a fallen contributor to play before attempting a personal collection.
+     * @param field active client with an earned claim
+     * @return whether the character used the level start
+     * @throws Exception on missing recovery, an ambiguous offer or lost claims */
+    private static boolean recoverContributor(Field field) throws Exception {
+        openTool(field,"battle");
+        Callable<String> state=()->((Label)field.getScene().lookup("#battleStatus")).getText();
+        until(()->state.call().startsWith("Gefallen") || state.call().startsWith("Friedlich"),"combat settled");
+        if (fx(state).startsWith("Friedlich")) return false;
+        until(()->{
+            var offers=(javafx.scene.layout.VBox)field.getScene().lookup("#battleOffers");
+            if (offers.isDisabled() || offers.getChildren().isEmpty()) return false;
+            var rows=offers.getChildren();
+            if (rows.size()!=2 || !(rows.getFirst() instanceof Label label)
+                    || !label.getText().startsWith("Rückkehr zum Levelstart"))
+                throw new AssertionError("unexpected recovery offer");
+            var buttons=(javafx.scene.layout.HBox)rows.getLast();
+            var accept=(Button)buttons.getChildren().getFirst();
+            if (!accept.getText().equals("Annehmen")) throw new AssertionError("recovery choice");
+            accept.fire();
+            return true;
+        },"return offer after death");
+        until(()->state.call().startsWith("Schwäche"),"return accepted");
+        waitFor("Position","17,5 / 15,0");
+        System.out.println("OK: contributor returned after death");
+        return true;
+    }
+
     /** @param field controlling map
      * @param first profile declining equipment
      * @param sync test rendezvous
@@ -940,31 +1021,52 @@ public final class AccountCheck {
             var protect=(javafx.scene.control.CheckBox)field.getScene().lookup("#targetGuard");
             var repeat=(javafx.scene.control.CheckBox)field.getScene().lookup("#repeatAttack");
             if (protect.isSelected()) protect.fire();
-            if (!repeat.isSelected()) repeat.fire();
+            if (first && !repeat.isSelected()) repeat.fire();
             field.move(new org.jadv.protocol.Point(16.2,15));
             return null;
         });
         waitFor("Position","16,2 / 15,0");
+        if (!first) {
+            openTool(field,"skills");
+            visible("#skill-1");
+        }
         Files.createFile(sync.resolve(first?"fight.a":"fight.b"));
         for (int i=0;i<320 && !Files.exists(sync.resolve(first?"fight.b":"fight.a"));i++) Thread.sleep(100);
         if (!Files.exists(sync.resolve(first?"fight.b":"fight.a"))) throw new AssertionError("partner");
         fx(()->{
             field.selectMember(org.jadv.protocol.Game.SMITH);
             if (field.targets.attack()==0) throw new AssertionError("smith");
-            ((Button)field.getScene().lookup("#attack")).fire();
+            if (first) ((Button)field.getScene().lookup("#attack")).fire();
             return null;
         });
-        for (int i=0;i<480;i++) {
-            if (fx(()->!((javafx.scene.control.ListView<?>)field.getScene().lookup("#rewardHistory")).getItems().isEmpty())) break;
-            Thread.sleep(100);
+        // The mage's wand is not a melee weapon. Use the learned rank while the warrior attacks.
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(48);
+        while (!fx(()->{
+            var scene=field.getScene();
+            if (!((javafx.scene.control.ListView<?>)scene.lookup("#rewardHistory")).getItems().isEmpty()) return true;
+            if (!first && field.targets.attack()!=0) {
+                var spell=(Button)scene.lookup("#skill-1");
+                if (!spell.getText().contains("Feuerball 1")) throw new AssertionError("mage rank");
+                if (!spell.isDisabled()) spell.fire();
+            }
+            return false;
+        })) {
+            if (System.nanoTime()>=deadline) throw new AssertionError("missing shared victory");
+            Thread.sleep(200);
         }
+        var claims=fx(()->java.util.List.copyOf(
+                ((javafx.scene.control.ListView<?>)field.getScene().lookup("#rewardItems")).getItems()));
+        boolean returned=recoverContributor(field);
+        openTool(field,"loot");
+        if (returned) refreshClaims(field);
         fx(()->{
             var wallet=((Label)field.getScene().lookup("#rewardStatus")).getText();
             if (!(wallet.startsWith("50 Kupfer") || wallet.startsWith("51 Kupfer"))) throw new AssertionError(wallet);
             var filter=(ComboBox<?>)field.getScene().lookup("#rewardFilter");
             if (filter.getSelectionModel().getSelectedIndex()!=(first?6:0)) throw new AssertionError("preference");
             var pending=((javafx.scene.control.ListView<?>)field.getScene().lookup("#rewardItems")).getItems();
-            if (pending.isEmpty() || first && pending.size()!=1) throw new AssertionError("guarantee");
+            if (pending.isEmpty() || first && pending.size()!=1 || !claims.equals(pending))
+                throw new AssertionError("personal claims lost or changed");
             ((Button)field.getScene().lookup("#collectAll")).fire();
             return null;
         });
@@ -973,7 +1075,8 @@ public final class AccountCheck {
         until(()->field.getScene().lookup("#chatLines") instanceof javafx.scene.control.ListView<?> log
                 && log.getItems().stream().filter(line->line.toString().contains("Belohnung")).count()==2,"group rewards");
         openTool(field,"battle");
-        until(()->field.getScene().lookup("#battleStatus") instanceof Label l && l.getText().contains("Friedlich"),"peace");
+        until(()->field.getScene().lookup("#battleStatus") instanceof Label l
+                && l.getText().startsWith(returned?"Schwäche":"Friedlich"),"post-combat state");
         System.out.println("OK: shared victory, personal filter and collection "+first);
     }
 
@@ -1051,12 +1154,15 @@ public final class AccountCheck {
             }
             field.zoom(Math.log(1/field.magnification()));
             field.pan(large?4096:5,large?4096:2);
+            if (large && (field.window().left()!=4000 || !field.window().cells().equals("?".repeat(9216))))
+                throw new AssertionError("waiting for remote reply or disclosed unvisited cells");
             return null;
         });
         until(() -> field.camera()!=null && (!large || field.window().left()==4000 && field.drawn()>0),"free pan");
         int remote=fx(field::drawn);
         fx(() -> {
             ((Button)field.getScene().lookup("#follow")).fire();
+            if (large && field.window().left()!=0) throw new AssertionError("delayed follow");
             return null;
         });
         until(() -> field.camera()==null && (!large || field.window().left()==0 && field.drawn()>0),"return");
@@ -1157,6 +1263,18 @@ public final class AccountCheck {
             int expected=org.jadv.client.terrain.Landscape.grey(org.jadv.client.terrain.Landscape.colour('c'));
             if ((snapshot.getPixelReader().getArgb(x,y)&0xffffff)!=expected)
                 throw new AssertionError("incorrect memory shade");
+            field.pan(4096,4096);
+            if (field.window().left()!=4000 || !field.window().cells().equals("?".repeat(9216)))
+                throw new AssertionError("stale window");
+            int dark=org.jadv.client.terrain.Landscape.colour('?');
+            if ((canvas.snapshot(null,null).getPixelReader().getArgb(x,y)&0xffffff)!=dark)
+                throw new AssertionError("stale exploration pixels");
+            field.follow();
+            var home=field.window();
+            int cave=(19-home.top())*96+81-home.left();
+            if (!home.remembered(cave) || home.cells().charAt(cave)!='c'
+                    || (canvas.snapshot(null,null).getPixelReader().getArgb(x,y)&0xffffff)!=expected)
+                throw new AssertionError("local follow lost memory");
             return null;
         });
         System.out.println("OK: remembered cave in "+(fresh?"fresh":restarted?"restored":"new")+" layout");
@@ -1166,6 +1284,7 @@ public final class AccountCheck {
             return null;
         });
         until(()->find("Back")!=null && !find("Back").isDisabled(),"Roster");
+        if (fx(()->field.window()!=null || field.textured()!=0)) throw new AssertionError("visit retained");
         click("Back");
         waitFor("State","Angemeldet");
         submit("Logout",null,null);
@@ -1311,6 +1430,10 @@ public final class AccountCheck {
      * @throws Exception on access, layout, isolation or transport failures
      */
     private static void wizard() throws Exception {
+        var denied=new org.jadv.protocol.AccountPacket(1,org.jadv.protocol.AccountPacket.VERSION,"error",
+                "","","","","Eingang ausgelastet.",false,false,false,org.jadv.protocol.Roster.EMPTY,null,null);
+        if (!"Eingang ausgelastet.".equals(Login.disableFailure(denied)))
+            throw new AssertionError("editor refusal hidden");
         click("Figures");
         submit("Select",null,null);
         waitFor("Attributes","Sehstärke 100");
@@ -1369,8 +1492,15 @@ public final class AccountCheck {
         editor(tools,status);
         surfaces(tools,status,field);
         }
-        fx(()->{ menu.fire(); return null; });
-        until(()->Window.getWindows().size()==1 && status.getText().isEmpty(),"mode off");
+        fx(()->{
+            menu.fire();
+            if (!menu.isDisable()) throw new AssertionError("disable still in flight");
+            menu.fire();
+            if (Window.getWindows().size()!=1) throw new AssertionError("premature wizard reopening");
+            return null;
+        });
+        until(()->Window.getWindows().size()==1 && status.getText().isEmpty()
+                && menu.isVisible() && !menu.isDisable() && menu.getText().equals("Magiermodus"),"mode off and new grant available");
         if (!Files.isRegularFile(ToolLayout.WIZARD.file())) throw new AssertionError("wizard layout");
         fx(()->{ menu.fire(); return null; });
         until(()->Window.getWindows().size()==2,"wizard reopened");
@@ -1430,6 +1560,7 @@ public final class AccountCheck {
             return null;
         });
         if (scenario.equals("new")) {
+            fx(()->{ namesakes(); return null; });
             submit("Login",password,null);
             waitFor("Status","Serveradresse prüfen");
             fx(() -> { ((ComboBox<?>)find("Server")).getEditor().setText(address); return null; });
@@ -1487,11 +1618,58 @@ public final class AccountCheck {
             waitFor("Status","Passwort geändert");
         }
         if (!login.equals("admin")) figures(login,scenario.equals("new"));
+        if (login.equals("Mira") && System.getenv("JADV_TEST_COUNTER_SECRET")!=null)
+            CounterCheck.run(address);
         submit("Logout",null,null);
         waitFor("Status","Abgemeldet");
     }
 
-    /** @throws Exception when a load window never opens or loses its player */
+    /** Exercise the real JavaFX list and double-click actions with two personal
+     * namesakes, a borrowed replacement, the smith and equipped ammunition. */
+    private static void namesakes() {
+        var hello=new Welcome(Game.VERSION,Game.CONTENT,"Ada","meadow","drachenwiese","Probe",
+                java.util.UUID.randomUUID(),null,Game.ACCOUNT_TYPES);
+        var field=new Field(hello,command->{ throw new AssertionError(command); },false);
+        try {
+            var sheet=new Controls.Sheet(hello,command->{ throw new AssertionError(command); });
+            var empty=java.util.Set.<String>of();
+            var me=new Actor("Ada",1,1,0,"idle",0,java.util.Set.of("stock","weapon"),null);
+            var one=new Actor("Wache",3,1,0,"idle",0,empty,null,7,0);
+            var two=new Actor("Wache",3,1,0,"idle",0,empty,null,8,0);
+            var donor=new Actor("Wache",3,1,0,"idle",0,empty,null,0,0,9);
+            var smith=new Actor(Game.SMITH,4,1,0,"idle",0,empty,null,10,1);
+            var actions=new java.util.ArrayList<String>();
+            field.address=actions::add;
+            field.speak=()->actions.add("talk");
+            for (var peer:java.util.List.of(two,donor)) {
+                var frame=new Frame(1,java.util.List.of(me,one,peer,smith),java.util.Map.of(),
+                        java.util.Map.of("stock","arrow","weapon","staff"),empty,"walk","","",java.util.Map.of("stock",39));
+                field.targets.update(frame.actors());
+                sheet.show(frame,me);
+                var pieces=sheet.equipment.lookupAll(".item").stream().map(Label.class::cast).map(Label::getText).toList();
+                if (java.util.Collections.frequency(pieces,"Stab")!=2 || !pieces.contains("Pfeil × 39"))
+                    throw new AssertionError("equipment "+pieces);
+                var rows=sheet.surroundings;
+                if (rows.getSelectionModel().getSelectedIndex()!=-1 || rows.getItems().size()!=3
+                        || rows.getItems().get(1).equals(rows.getItems().get(2))) throw new AssertionError(rows.getItems());
+                rows.getSelectionModel().select(0);
+                sheet.choose(field,false);
+                field.activate();
+                rows.getSelectionModel().select(1);
+                sheet.choose(field,false);
+                if (!field.targets.key().equals(one.key())) throw new AssertionError("first row");
+                field.activate();
+                rows.getSelectionModel().select(2);
+                sheet.choose(field,false);
+                if (!field.targets.key().equals(peer==donor?"":two.key())) throw new AssertionError("second row");
+            }
+            if (!actions.equals(java.util.List.of("talk","Wache","talk","Wache"))) throw new AssertionError(actions);
+            System.out.println("OK: namesakes, borrowed replacement, smith, address and ammunition");
+        } finally { field.stop(); }
+    }
+
+    /** Sample visible rendering for the same duration as the simulated connections.
+     * @throws Exception when a load window never opens or loses its player */
     private static void measure() throws Exception {
         click("Figures");
         submit("Select",null,null);
@@ -1499,26 +1677,58 @@ public final class AccountCheck {
         var field=fx(() -> (Field)Window.getWindows().getFirst().getScene().lookup("#field"));
         until(() -> field.window()!=null && field.rendered()>1,"active game view");
         Path sync=Path.of(System.getenv("JADV_TEST_SYNC"));
+        // Measure the first visible pulse after a matched command before starting the load window.
+        for (double x:new double[]{16.5,17.5}) {
+            fx(()->{ field.move(new org.jadv.protocol.Point(x,15)); return null; });
+            until(()->field.renderedMove()>0,"confirmed movement on screen");
+            System.out.println("visibleMoveNs="+fx(field::renderedMove));
+        }
         Files.createFile(sync.resolve("visible"));
-        long deadline=System.nanoTime()+90_000_000_000L;
+        long deadline=System.nanoTime()+240_000_000_000L;
         while (!Files.exists(sync.resolve("begin"))) {
-            if (System.nanoTime()>deadline) throw new AssertionError("no measurements");
+            if (System.nanoTime()-deadline>=0) throw new AssertionError("no measurements");
             Thread.sleep(25);
         }
+        int seconds=PollWindow.duration();
+        deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds+60L);
         var rates=new java.util.ArrayList<Double>();
-        long count=fx(field::rendered), previous=System.nanoTime();
-        for (int i=0;i<15;i++) {
-            Thread.sleep(1000);
+        var ages=new java.util.ArrayList<Long>();
+        long initial=fx(field::rendered), start=System.nanoTime();
+        long count=initial, previous=start;
+        long duration=TimeUnit.SECONDS.toNanos(seconds);
+        boolean moving="move".equals(System.getenv("JADV_TEST_WORKLOAD"));
+        int submitted=0,confirmed=0,hidden=0,unfocused=0,minimized=0;
+        var stage=fx(()->(javafx.stage.Stage)field.getScene().getWindow());
+        while (previous-start<duration) {
+            if (moving && previous-start>=TimeUnit.SECONDS.toNanos(3L*submitted)) {
+                if (submitted>0 && fx(field::renderedMove)>0) confirmed++;
+                double x=(submitted++%2==0?16.5:18.5);
+                fx(()->{ field.move(new org.jadv.protocol.Point(x,15)); return null; });
+            }
+            long until=PollWindow.nextReading(previous-start,duration);
+            TimeUnit.NANOSECONDS.sleep(until-(System.nanoTime()-start));
             long next=fx(field::rendered), now=System.nanoTime();
             rates.add(1e9*(next-count)/(now-previous));
+            ages.add(fx(field::age));
+            if (!fx(stage::isShowing)) hidden++;
+            if (!fx(stage::isFocused)) unfocused++;
+            if (fx(stage::isIconified)) minimized++;
             previous=now;
             count=next;
         }
-        System.out.printf(java.util.Locale.ROOT,"FPS mean=%.2f min=%.2f max=%.2f%n",
-                rates.stream().mapToDouble(Double::doubleValue).average().orElseThrow(),
-                java.util.Collections.min(rates),java.util.Collections.max(rates));
+        if (moving) {
+            if (fx(field::renderedMove)>0) confirmed++;
+            System.out.println("visibleInputs planned="+(seconds/3)+" sent="+submitted+" rendered="+confirmed);
+        }
+        System.out.println("window hidden="+hidden+" unfocused="+unfocused+" minimized="+minimized
+                +" under60="+rates.stream().filter(value->value<60).count());
+        System.out.printf(java.util.Locale.ROOT,"FPS mean=%.2f min=%.2f max=%.2f samples=%d seconds=%.3f%n",
+                1e9*(count-initial)/(previous-start),
+                java.util.Collections.min(rates),java.util.Collections.max(rates),rates.size(),(previous-start)/1e9);
+        System.out.println("display unavailable="+ages.stream().filter(value->value<0).count()
+                +" age=["+PollWindow.distribution(ages.stream().filter(value->value>=0).toList())+"]");
         while (!Files.exists(sync.resolve("done"))) {
-            if (System.nanoTime()>deadline) throw new AssertionError("test timed out");
+            if (System.nanoTime()-deadline>=0) throw new AssertionError("test timed out");
             Thread.sleep(25);
         }
     }

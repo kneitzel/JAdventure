@@ -15,7 +15,9 @@ final class StudioTools extends ScrollPane {
     /** Explicit inheritance operation. */
     private final ComboBox<String> op=options("SET","INHERIT","DISABLE");
     /** Deployed behaviour contracts. */
-    private final ComboBox<String> behavior=options("","org.jadv.server.Smith");
+    private final ComboBox<String> behavior=options("");
+    /** Parameter defaults and permissions supplied by the deployed server. */
+    private final Label contracts=new Label();
     /** Editable identifiers and values. */
     private final List<String> fields=List.of("id","base","field","value","parameter","reference");
     /** Visible controls for the selected entry. */
@@ -52,6 +54,8 @@ final class StudioTools extends ScrollPane {
         kind.setId("studioKind");
         op.setId("studioMode");
         behavior.setId("studioLogic");
+        contracts.setId("studioContracts");
+        contracts.setWrapText(true);
         list.getSelectionModel().selectedIndexProperty().addListener((o,old,i)->{
             if (i.intValue()<0 || i.intValue()>=entries.size()) return;
             var e=entries.get(i.intValue());
@@ -62,12 +66,12 @@ final class StudioTools extends ScrollPane {
             for (int j=0;j<fields.size();j++) controls.get(j).setText(text(e,fields.get(j)));
         });
         form.getChildren().addAll(status,list,new Label("Art, Werttyp und Übernahme"),kind,type,op);
-        var labels=List.of("Kennung","Grundtyp","Eigenschaft","Wert","Reichweite (Vorgabe 3)","Verweis");
+        var labels=List.of("Kennung","Grundtyp","Eigenschaft","Wert","Parameter für das Verhalten","Verweis");
         for (int i=0;i<fields.size();i++) {
             controls.get(i).setId("studio-"+fields.get(i));
             form.getChildren().addAll(new Label(labels.get(i)),controls.get(i));
         }
-        form.getChildren().addAll(new Label("Java-Verhalten"),behavior);
+        form.getChildren().addAll(new Label("Java-Verhalten"),behavior,contracts);
         var save=new Button("Eintrag prüfen und vormerken");
         save.setId("studioPut");
         save.setOnAction(e->send(data("action","studio","mode","put","kind",kind.getValue(),"type",type.getValue(),
@@ -190,6 +194,15 @@ final class StudioTools extends ScrollPane {
                     rules.put(key,input);
                     fieldsBox.getChildren().addAll(new Label(key),input);
                 }
+            }
+            if (body.containsFields("contracts")) {
+                var selected=behavior.getValue();
+                var definitions=rows(body,"contracts");
+                behavior.getItems().setAll("");
+                behavior.getItems().addAll(definitions.stream().map(v->text(v,"key")).toList());
+                behavior.setValue(selected==null?"":selected);
+                contracts.setText(String.join("\n",definitions.stream()
+                        .map(v->text(v,"key")+" · "+text(v,"description")).toList()));
             }
             entries=rows(body,"entries");
             list.getItems().setAll(entries.stream().map(e->text(e,"label")).toList());

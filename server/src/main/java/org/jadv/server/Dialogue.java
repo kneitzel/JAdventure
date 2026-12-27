@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 
 import static org.jadv.protocol.Wizard.*;
 import static org.jadv.server.Conditions.*;
@@ -24,8 +25,23 @@ final class Dialogue {
     private final Smith smith = new Smith(Map.of());
     /** Current placement incarnation. */
     private UUID npc = UUID.randomUUID();
+    /** Closed condition result for this life, copied into each worker request. */
+    private Set<Grade> eligible=Set.of(Grade.values());
     /** Temporary relationship overrides for the live instance. */
     private final Map<UUID,Grade> relations = new java.util.HashMap<>();
+
+    /**
+     * Binds temporary dialogue state to the actual body before generating or accepting offers.
+     * @param current incarnation installed by the simulation
+     * @param grades effective relationship policy
+     */
+    void bind(de.jadventure.world.GameCharacter.CharacterId current,Set<Grade> grades) {
+        eligible=Set.copyOf(grades);
+        if (!npc.equals(current.value())) {
+            relations.clear();
+            npc=current.value();
+        }
+    }
 
     /** Discard transient attitudes when replacing this level's smith. */
     void respawn() {
@@ -66,7 +82,8 @@ final class Dialogue {
                 var context = context(c,hero,known,now);
                 String message = known ? "Willkommen zurück!" : "Wir kennen uns noch nicht.";
                 if (!action.equals("menu")) {
-                    if (prior==null || !prior.hero.equals(hero) || !prior.instance.equals(npc)
+                    if (!eligible.contains(context.relationship(Role.SELF,Role.ACTOR))
+                            || prior==null || !prior.hero.equals(hero) || !prior.instance.equals(npc)
                             || now>=prior.expires || !prior.key.toString().equals(text(request,"ticket"))
                             || prior.known!=known || prior.grade!=context.relationship(Role.SELF,Role.ACTOR)
                             || !prior.actions.contains(action) || !smith.permits(action,context)) {
@@ -87,7 +104,8 @@ final class Dialogue {
                         default -> "An der Mühle treffen sich die Reisenden.";
                     };
                 }
-                var offers=smith.menu(context).stream().filter(Offer::enabled).toList();
+                var offers=eligible.contains(context.relationship(Role.SELF,Role.ACTOR))
+                        ?smith.menu(context).stream().filter(Offer::enabled).toList():List.<Offer>of();
                 var menu=new Menu(UUID.randomUUID(),hero,npc,now+30_000,known,
                         context.relationship(Role.SELF,Role.ACTOR),offers.stream().map(Offer::code).toList());
                 String talk=known ? "Nach der Mühle fragen" : "Vorstellen";
@@ -101,17 +119,12 @@ final class Dialogue {
         }
     }
 
-    /** @param c current transaction
-     * @param hero visitor
-     * @param now real time
-     * @return current merchant state
-     * @throws SQLException on read failure */
-    Context visitor(java.sql.Connection c,UUID hero,long now) throws SQLException {
-        try (var read=c.prepareStatement("SELECT first_contact FROM game_world.smith_contact WHERE hero_id=?")) {
-            read.setObject(1,hero);
-            try (var row=read.executeQuery()) { return context(c,hero,row.next(),now); }
-        }
-    }
+    /**
+     * Capture private temporary relationship overrides before worker admission.
+     * @param hero identified visitor
+     * @return the seller and override for this visit
+     */
+    Speaker speaker(UUID hero) { return new Speaker(npc,relations.get(hero),eligible); }
 
     /** @param c current transaction
      * @param hero visitor
@@ -120,11 +133,45 @@ final class Dialogue {
      * @return fresh directed relationship
      * @throws SQLException on read failure */
     private Context context(java.sql.Connection c,UUID hero, boolean known, long now) throws SQLException {
-        var state=Factions.read(c,hero);
-        Grade grade=relations.getOrDefault(hero,state.entries().isEmpty() && known
-                ?Grade.FRIENDLY_II:state.resolve("dorf",0));
-        if (!Justice.active(c,hero,now).isEmpty()) grade=Grade.HOSTILE_III;
-        return new Context(Map.of(Role.SELF,npc,Role.ACTOR,hero),Map.of(),Map.of(),
-                List.of(new Attitude(new Direction(npc,hero),grade,1,Long.MAX_VALUE)),now);
+        return speaker(hero).context(c,hero,known,now);
+    }
+
+    /**
+     * Immutable local inputs to an independent merchant decision.
+     * @param npc incarnation
+     * @param override temporary attitude if present
+     * @param eligible frozen deployment rules
+     */
+    record Speaker(UUID npc,Grade override,Set<Grade> eligible) {
+        /**
+         * Resolve durable first contact.
+         * @param c current transaction
+         * @param hero visitor
+         * @param now real time
+         * @return current merchant state
+         * @throws SQLException on read failure
+         */
+        Context visitor(java.sql.Connection c,UUID hero,long now) throws SQLException {
+            try (var read=c.prepareStatement("SELECT first_contact FROM game_world.smith_contact WHERE hero_id=?")) {
+                read.setObject(1,hero);
+                try (var row=read.executeQuery()) { return context(c,hero,row.next(),now); }
+            }
+        }
+
+        /** Resolve the effective relationship.
+         * @param c current transaction
+         * @param hero visitor
+         * @param known whether introduced
+         * @param now evaluation instant
+         * @return fresh directed relationship
+         * @throws SQLException on read failure */
+        private Context context(java.sql.Connection c,UUID hero, boolean known, long now) throws SQLException {
+            var state=Factions.read(c,hero);
+            Grade grade=override!=null?override:(state.entries().isEmpty() && known
+                    ?Grade.FRIENDLY_II:state.resolve("dorf",0));
+            if (!Justice.active(c,hero,now).isEmpty()) grade=Grade.HOSTILE_III;
+            return new Context(Map.of(Role.SELF,npc,Role.ACTOR,hero),Map.of(),Map.of(),
+                    List.of(new Attitude(new Direction(npc,hero),grade,1,Long.MAX_VALUE)),now);
+        }
     }
 }

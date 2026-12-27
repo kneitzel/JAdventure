@@ -295,7 +295,7 @@ final class Attributes {
                 throw new IllegalArgumentException("Unvereinbare Gruppenregeln");
         }
         var groups=new java.util.TreeMap<String,Map<List<String>,Candidate>>();
-        for (var item:stock.pieces().values()) if (owner.equals(item.owner())) {
+        for (var item:stock.loadout(owner).carried()) {
             for (var rule:rules) if (item.typeId().equals(rule.type) && applies(item,rule.scope)
                     && !(item.craft()!=null && rule.group.equals("luck"))) {
                 var key=item.lot()==null ? List.of(item.id()) :
@@ -338,13 +338,14 @@ final class Attributes {
      * @return limits including only active variants */
     static Packing.Limits limits(ItemStock stock,String owner,long now,long play,long instance) {
         var stats=new Attributes(Map.of("strength",new Definition(integer(10),0,0L,null,Set.of(),null)));
-        var changes=new ArrayList<>(inventory(stock,owner,List.of(
-                new Passive("ring",Scope.IN_INVENTORY,"luck",Mode.UNIQUE,1,1,false))));
-        for (var item:stock.pieces().values()) if (owner.equals(item.owner()) && item.craft()!=null) {
-            if (item.equipped()) {
-                int points=item.craft().strength(now,play,instance);
-                changes.add(new Change("gear/"+item.id(),Op.ADD,integer(points),0,0,false));
-            }
+        var load=stock.loadout(owner);
+        var changes=new ArrayList<Change>();
+        String ring=load.plain().get("ring");
+        if (ring!=null) changes.add(new Change("luck/"+ring,Op.ADD,integer(1),0,0,false));
+        load.permanent().forEach((id,points)->changes.add(new Change("gear/"+id,Op.ADD,integer(points),0,0,false)));
+        for (var item:load.timed()) {
+            int points=item.craft().strength(now,play,instance);
+            changes.add(new Change("gear/"+item.id(),Op.ADD,integer(points),0,0,false));
         }
         stats.replace("strength",changes);
         return new Packing.Limits(40,Integer.parseInt(stats.get("strength").text()));

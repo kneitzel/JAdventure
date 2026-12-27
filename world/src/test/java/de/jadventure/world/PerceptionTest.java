@@ -52,6 +52,24 @@ final class PerceptionTest {
         /** Receiving side. */
         final Updates rx=new Updates();
 
+        /** Request and join the next view from this observer’s base.
+         * @param world current authority
+         * @param hero observer
+         * @return reconstructed state
+         * @throws IOException on invalid exchange */
+        Frame exchange(Party world,UUID hero) throws IOException {
+            return apply(tx.send(world.view(hero),world.step(),rx.sequence()));
+        }
+
+        /** Pass a candidate through the account codec before applying it.
+         * @param play one projection
+         * @return complete release or null after a gap
+         * @throws IOException on invalid exchange */
+        Frame apply(Play play) throws IOException {
+            var bytes=AccountPacket.command(1,"frame","","","","").withPlay(play).encode();
+            return rx.apply(AccountPacket.decode(bytes,true).play());
+        }
+
         /** Start without a baseline. */
         Stream() {}
 
@@ -63,8 +81,7 @@ final class PerceptionTest {
          */
         Frame read(Hero hero,boolean full) throws IOException {
             var play=tx.send(party.view(hero.id()),party.step(),full?0:rx.sequence());
-            var raw=AccountPacket.command(1,"frame","","","","").withPlay(play).encode();
-            return rx.apply(AccountPacket.decode(raw,true).play());
+            return apply(play);
         }
     }
 
@@ -366,6 +383,7 @@ final class PerceptionTest {
         var strength=new java.util.concurrent.atomic.AtomicInteger(10);
         var world=new Party(Clock.systemUTC(),new Party.Store() {
             @Override public ItemStock load() { return pieces; }
+            @Override public Integer stableStrength(ItemStock current,UUID owner) { return strength.get(); }
             @Override public Packing.Limits limits(ItemStock current,String owner) { return new Packing.Limits(40,strength.get()); }
             @Override public boolean commit(ItemStock value,UUID actor,String request) { fail(); return false; }
             @Override public void delete(UUID owner,UUID key,ItemStock value) { fail(); }
@@ -379,5 +397,150 @@ final class PerceptionTest {
         world.tick();
         assertEquals(before,world.point(id));
         assertEquals("Zu schwer",world.view(id).notice());
+    }
+
+    /** Current test stock with explicit transaction control. */
+    @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
+    private static class StockStore implements Party.Store {
+        /** Most recent committed inventory. */
+        ItemStock items;
+        @Override public ItemStock load() { return items; }
+        @Override public ItemStock reconcile(ItemStock stock) { return items; }
+        @Override public boolean commit(ItemStock value,UUID actor,String request) { return fail(); }
+        @Override public void delete(UUID actor,UUID key,ItemStock value) { fail(); }
+    }
+
+    /** Observe one shared world from two independent characters.
+     * @param store authoritative test inventory
+     * @param owner controlling character
+     * @param witness second observer
+     * @return the active world */
+    private Party pair(Party.Store store,UUID owner,UUID witness) {
+        var world=new Party(Clock.systemUTC(),store,"grenzland",map,start,new Point(85.5,15.5));
+        var race=new Race("human","Mensch","",180,43,100,100,"human",true);
+        world.enter(new Hero(owner,"Asta","human"),race,null);
+        world.enter(new Hero(witness,"Bert","human"),race,null);
+        return world;
+    }
+
+    /** Use two simultaneous observers and two pieces that merge into a single stack.
+     * Discard the owner's reply before a split and retry the original intent.
+     * @throws IOException on invalid wire data */
+    @Test @Tag("JADV-149") void pickupAndSplit() throws IOException {
+        var owner=UUID.randomUUID();
+        var witness=UUID.randomUUID();
+        String id=UUID.randomUUID().toString(),offer=UUID.randomUUID().toString();
+        var kept=new ItemInstance(id,"potion",null,null,owner.toString(),false,new Packing.Lot(1,17,""));
+        var loose=new ItemInstance(offer,"potion",start,null,null,false,new Packing.Lot(1,3,""));
+        var store=new StockStore() {
+            /** Immutable result of the winning command. */
+            Party.Receipt receipt;
+            @Override public Party.Receipt prior(Party.Order order) {
+                return owner.equals(order.hero())?receipt:null;
+            }
+            @Override public boolean transfer(ItemStock value,Party.Order order,long now,String message) {
+                assertNull(receipt);
+                assertEquals(owner,order.hero());
+                items=value;
+                receipt=new Party.Receipt(order,1,now,message,Map.of(id,false),Map.of(id,value.pieces().get(id).units()));
+                return true;
+            }
+        };
+        store.items=new ItemStock(Map.of(),Map.of(id,kept,offer,loose),Map.of());
+        var world=pair(store,owner,witness);
+        var a=new Stream();
+        var b=new Stream();
+        var first=a.exchange(world,owner);
+        assertEquals(Map.of(id,17),first.amounts());
+        assertTrue(first.ground().containsKey(offer));
+        assertTrue(b.exchange(world,witness).ground().containsKey(offer));
+        var take=new Command("take","contest",offer,0,0);
+        world.command(owner,take);
+        world.command(witness,take);
+        var lost=a.tx.send(world.view(owner),world.step(),a.rx.sequence());
+        assertEquals(java.util.List.of(offer),lost.retired());
+        assertEquals(Map.of(id,20),lost.frame().amounts());
+        var other=b.tx.send(world.view(witness),world.step(),b.rx.sequence());
+        assertEquals(java.util.List.of(offer),other.retired());
+        assertFalse(other.bag());
+        assertTrue(other.frame().types().isEmpty());
+        assertTrue(other.frame().amounts().isEmpty());
+        assertFalse(b.apply(other).types().containsKey(offer));
+        store.items=Packing.transfer(store.items,id,owner.toString(),owner.toString(),7,Packing.DEFAULT);
+        world.reconcile();
+        world.command(owner,take);
+        var repaired=a.tx.send(world.view(owner),world.step(),a.rx.sequence());
+        assertEquals(0,repaired.base());
+        assertEquals(Map.of(id,20),store.receipt.amounts());
+        var current=a.apply(repaired);
+        assertEquals(13,current.amounts().get(id));
+        assertTrue(current.amounts().containsValue(7));
+        assertFalse(current.types().containsKey(offer));
+        assertNull(a.apply(lost));
+        assertTrue(b.exchange(world,witness).amounts().isEmpty());
+    }
+
+    /** Grant namesakes at the same point independently. Losing the donor or the body
+     * invalidates the borrowed alias even if the spelling and coordinates survive. */
+    @Test @Tag("JADV-149") void twins() {
+        var personal=new Perception(100);
+        var donor=new Perception(100);
+        var first=new Npc(map,Game.FARMER,start,.3);
+        var second=new Npc(map,Game.FARMER,start,.3);
+        var size=new Sight.Target(1800,100);
+        var empty=java.util.Set.<String>of();
+        var one=personal.actor(map,start,first,size,0,empty);
+        var two=personal.actor(map,start,second,size,0,empty);
+        assertEquals(one.name(),two.name());
+        assertNotEquals(one.key(),two.key());
+        personal.forget(first);
+        var shared=new java.util.LinkedHashSet<Npc>();
+        donor.actor(map,start,first,size,0,empty);
+        donor.actor(map,start,second,size,0,empty);
+        donor.share(shared);
+        var combined=personal.combine(java.util.List.of(two),shared,0);
+        assertEquals(2,combined.size());
+        var remote=combined.getLast();
+        assertNotEquals(one.key(),remote.key());
+        assertEquals(0,remote.reference());
+        assertNull(remote.target());
+        assertTrue(personal.combine(java.util.List.of(),java.util.Set.of(),1).isEmpty());
+        var again=personal.combine(java.util.List.of(two),shared,2);
+        assertNotEquals(remote.key(),again.getLast().key());
+    }
+
+    /** Activating ammunition, spending one arrow and returning the stack change only its owner.
+     * @throws IOException on invalid account data */
+    @Test @Tag("JADV-149") void ammunition() throws IOException {
+        var archer=UUID.randomUUID();
+        var witness=UUID.randomUUID();
+        var id=UUID.randomUUID().toString();
+        var store=new StockStore() {
+
+            /** Install an authoritative change before refreshing the simulation.
+             * @param worn active ammunition slot
+             * @param count remaining units */
+            void arrows(boolean worn,int count) {
+                var item=new ItemInstance(id,"arrow",null,null,archer.toString(),worn,new Packing.Lot(1,count,""));
+                items=new ItemStock(Map.of(),Map.of(id,item),Map.of());
+            }
+        };
+        store.arrows(false,40);
+        var world=pair(store,archer,witness);
+        var a=new Stream();
+        var b=new Stream();
+        for (int step=0;step<4;step++) {
+            boolean worn=step==1 || step==2;
+            int units=step<2?40:39;
+            store.arrows(worn,units);
+            world.reconcile();
+            var own=a.exchange(world,archer);
+            assertEquals(Map.of(id,units),own.amounts());
+            assertEquals(!worn,own.inventory().contains(id));
+            assertEquals(worn,own.actors().stream().anyMatch(actor->actor.equipped().contains(id)));
+            var other=b.exchange(world,witness);
+            assertFalse(other.types().containsKey(id));
+            assertTrue(other.amounts().isEmpty());
+        }
     }
 }

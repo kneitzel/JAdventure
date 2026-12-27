@@ -75,7 +75,7 @@ final class StudioTest {
             assertTrue(text(result,"message").contains("geprüft"));
         }
         var child=studio.entries.get("child");
-        assertTrue(child.behavior().contains("Vorgabe"));
+        assertTrue(Village.describe(child,studio.entries).contains("Vorgabe"));
         assertTrue(Studio.resolve(child,studio.entries).contains("smith"));
         assertThrows(IllegalArgumentException.class,()->new Studio.Entry("x","NPC","","name","SET","INTEGER","x","","",""));
         assertThrows(IllegalArgumentException.class,()->new Studio.Entry("x","NPC","","name","SET","INTEGER","5","Unknown","",""));
