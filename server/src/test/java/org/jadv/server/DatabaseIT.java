@@ -163,7 +163,11 @@ final class DatabaseIT {
         String url=pg.get("JADV_DB_URL")+"?sslmode=verify-full";
         pg.put("JADV_DB_URL",url);
         assertDoesNotThrow(()->new Database(pg));
-        for (String name:java.util.List.of("user","password","connectTimeout","%75ser")) {
+        for (String invalid:new String[]{":99999/db",":invalid/db",":0/db","/db?sslpassword=private","/db?readOnlyMode=ignore"}) {
+            pg.put("JADV_DB_URL","jdbc:postgresql://127.0.0.1"+invalid);
+            assertThrows(IllegalArgumentException.class,()->new Database(pg));
+        }
+        for (String name:java.util.List.of("user","password","connectTimeout","%75ser","sslpassword","service")) {
             pg.put("JADV_DB_URL",url+"&"+name+"=other");
             assertThrows(IllegalArgumentException.class,()->new Database(pg));
         }
@@ -192,6 +196,7 @@ final class DatabaseIT {
             var hero=accounts.heroes.create(owner.id(),name+"Hero","human");
             accounts.positions.save(Map.of(hero.id(),new Location("drachenwiese",new Point(14.5,15))));
         }
+        StreamProbe.prepare(accounts);
         var repo = accounts.possessions;
         var original=repo.load();
         var missing=java.util.UUID.randomUUID();
@@ -236,78 +241,10 @@ final class DatabaseIT {
         database.transaction(connection -> {
             try (var sql = connection.createStatement()) {
                 try (var rows = sql.executeQuery("SELECT version FROM accounts.schema_history ORDER BY version")) {
-                    assertTrue(rows.next());
-                    assertEquals(1, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(2, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(3, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(4, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(5, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(6, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(7, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(8, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(9, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(10, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(11, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(12, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(13, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(14, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(15, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(16, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(17, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(18, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(19, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(20, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(21, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(22, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(23, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(24, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(25, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(26, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(27, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(28, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(29, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(30, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(31, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(32, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(33, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(34, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(35, rows.getInt(1));
-                    assertTrue(rows.next());
-                    assertEquals(36, rows.getInt(1));
+                    for (int version=1;version<=41;version++) {
+                        assertTrue(rows.next());
+                        assertEquals(version,rows.getInt(1));
+                    }
                     assertFalse(rows.next());
                 }
                 var columns=new java.util.TreeMap<Integer,String>();
@@ -464,11 +401,18 @@ final class DatabaseIT {
                 sql.execute("DROP TABLE game_world.item_place");
                 sql.execute("DROP TABLE game_world.item_lot");
                 sql.execute("DROP TABLE game_world.item_location");
+                sql.execute("DROP TABLE game_world.stock_version");
                 sql.execute("DROP TABLE game_world.item_state");
                 sql.execute("DELETE FROM game_world.binding");
                 sql.execute("DROP TABLE game_world.stock");
                 sql.execute("DROP TABLE game_world.location");
                 sql.execute("DROP TABLE game_world.smith_contact");
+                sql.execute("DROP TABLE game_world.checkpoint_head");
+                sql.execute("DROP TABLE game_world.cart_received");
+                sql.execute("DROP TABLE game_world.cart_delivery");
+                sql.execute("DROP TABLE game_world.cart_terms");
+                sql.execute("DROP TABLE game_world.cart_allocation");
+                sql.execute("DROP TABLE accounts.silence");
                 sql.execute("DROP TABLE game_world.hero");
                 sql.execute("DROP TABLE game_world.race");
                 sql.execute("DELETE FROM accounts.schema_history WHERE version>=3");
@@ -685,7 +629,8 @@ final class DatabaseIT {
         java.util.UUID visitor;
         String token;
         java.util.UUID selected;
-        try (var first = new AccountConnection(address); var second = new AccountConnection(address)) {
+        var second=new AccountConnection(address);
+        try (second; var first = new AccountConnection(address)) {
             assertEquals("error",first.send("state").operation());
             assertEquals("ready",first.send("hello").operation());
             assertEquals("ready",second.send("hello").operation());
@@ -782,11 +727,14 @@ final class DatabaseIT {
                 stranger.send("logout");
                 var left=first.send("frame").play();
                 assertEquals(4,left.frame().actors().size());
-                assertEquals(java.util.List.of(other.heroes().getFirst().name()),left.removed());
+                var guest=joined.frame().actors().stream().filter(a->a.name().equals("Anni")).findFirst().orElseThrow();
+                assertEquals(java.util.List.of(guest.key()),left.removed());
+                assertNotEquals("Anni",guest.key());
             }
             assertEquals("offer",second.send("login","admin","changed-admin-test","","").operation());
             assertEquals("account",first.send("state").operation());
             first.play(new Command("move","ongoing","",20,15));
+            assertTrue(first.mapReset()>0);
             var transfer = second.send("take");
             token = transfer.token();
             assertEquals(selected,transfer.roster().selected());
@@ -795,6 +743,7 @@ final class DatabaseIT {
             var stopped=takeover.frame().actors().getFirst();
             assertNull(stopped.target());
             assertEquals("expired",first.play(new Command("move","late","",15,15)).operation());
+            assertEquals(0,first.mapReset());
             second.play(new Command("move","back","",18,15));
             for (int i=0;i<60 && second.send("frame").play().frame().actors().getFirst().target()!=null;i++) Thread.sleep(50);
             assertFalse(token.isBlank());
@@ -802,7 +751,9 @@ final class DatabaseIT {
             assertEquals("expired",first.receipt("contest").operation());
             assertEquals("expired",first.send("create",Roster.command("Veraltet","human",null).choose("paladin")).operation());
             assertEquals("expired",first.send("state").operation());
+            assertTrue(second.mapReset()>0);
         }
+        assertEquals(0,second.mapReset());
         try (var next = new AccountConnection(address)) {
             assertEquals("ready",next.send("hello").operation());
             AccountPacket resumed = null;
@@ -822,7 +773,9 @@ final class DatabaseIT {
                 assertEquals("ready",replay.send("hello").operation());
                 assertEquals("expired",replay.send("resume","","","",token).operation());
             }
+            assertTrue(next.mapReset()>0);
             assertEquals("signedOut",next.send("logout").operation());
+            assertEquals(0,next.mapReset());
             try (var replay=new AccountConnection(address)) {
                 assertEquals("ready",replay.send("hello").operation());
                 assertEquals("expired",replay.send("resume","","","",resumed.token()).operation());
@@ -842,18 +795,20 @@ final class DatabaseIT {
     private Characters runServer(Map<String,String> settings,String diagnostic,Characters saved) throws Exception {
         boolean success=diagnostic==null;
         Characters verified=null;
-        Path save = directory.resolve("drachenwiese.json");
+        Path saves=directory.resolve("saves");
+        Path save = saves.resolve("drachenwiese.json");
         if (Files.notExists(save)) {
-            try (var meadow = new Zone(directory, 1937)) {
+            try (var meadow = new Zone(saves, 1937)) {
                 meadow.join("Robin");
             }
         }
         byte[] before = Files.readAllBytes(save);
         Path log = directory.resolve("server.log");
         var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
-                "-Djadv.save=" + directory, "-Dquarkus.http.port=0", "-jar", "target/quarkus-app/quarkus-run.jar")
+                "-Dquarkus.http.port=0", "-jar", Path.of("target/quarkus-app/quarkus-run.jar").toAbsolutePath().toString())
+                .directory(directory.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
-        builder.environment().keySet().removeIf(key -> key.equals("JADV_ACCOUNT_LEVEL") || key.startsWith("JADV_DB_"));
+        builder.environment().keySet().removeIf(key -> key.startsWith("JADV_"));
         builder.environment().putAll(settings);
         builder.environment().put("JADV_WEB_PORT","0");
         builder.environment().put("JADV_WEB_HOST","127.0.0.1");
@@ -866,16 +821,18 @@ final class DatabaseIT {
             String output = Files.readString(log);
             assertFalse(output.contains(settings.getOrDefault("JADV_DB_PASSWORD", "unused-secret")));
             assertEquals(success, output.contains("Listening on:"));
-            assertFalse(output.contains("Spielstand " + directory));
+            assertFalse(output.contains("Spielstand "));
             assertEquals(success, process.isAlive());
             if (success) {
-                assertTrue(output.contains("JAdventure DB · Schema 36"));
+                assertTrue(output.contains("JAdventure DB · Schema 41"));
                 var endpoint = java.util.regex.Pattern.compile("Listening on: http://127[.]0[.]0[.]1:([0-9]+)").matcher(output);
                 assertTrue(endpoint.find());
                 var address=java.net.URI.create("ws://127.0.0.1:"+endpoint.group(1));
                 verified=protocol(address,saved);
                 SlowProbe.exercise(address);
+                if (saved==null) ParallelProbe.connections(address,settings.get("JADV_DB_PROFILE"));
                 inventory(address,saved!=null);
+                if (saved==null) StreamProbe.run(address);
             } else {
                 assertNotEquals(0, process.exitValue());
                 assertTrue(output.contains("Datenbankstart fehlgeschlagen"));
@@ -1004,7 +961,7 @@ final class DatabaseIT {
         var sessions=new Sessions(accounts);
         var token=sessions.login("Guide","guide-secret-test",false).token();
         sessions.roster(token,"enter",Roster.command("","",hero.id()).choose("paladin"));
-        sessions.wizard(token,data("action","enable"));
+        var visit=text(sessions.wizard(token,data("action","enable")),"arrival");
         var held=before.pieces().values().stream().filter(piece->piece.owner()!=null).findFirst().orElseThrow();
         for (String action:java.util.List.of("changeItem","moveItem","removeItem")) {
             assertThrows(IllegalArgumentException.class,()->sessions.wizard(token,
@@ -1014,9 +971,9 @@ final class DatabaseIT {
         var walk=AccountPacket.command(1,"play","","","","").withPlay(org.jadv.protocol.Play.request(
                 new Command("move","moving","",20,15),0));
         assertNotNull(sessions.play(token,walk,generation).frame().actors().getFirst().target());
-        var teleport=data("action","teleport","key",hero.id().toString(),"x",19,"y",15);
+        var teleport=data("action","teleport","key",hero.id().toString(),"arrival",visit,"x",19,"y",15);
         assertThrows(IllegalArgumentException.class,()->sessions.wizard(token,
-                data("action","teleport","key",hero.id().toString(),"x",22.7,"y",10.3)));
+                data("action","teleport","key",hero.id().toString(),"arrival",visit,"x",22.7,"y",10.3)));
         sessions.wizard(token,teleport);
         assertEquals(new Point(19,15),accounts.positions.load(hero.id()).point());
         var frame=sessions.play(token,AccountPacket.command(2,"frame","","","",""),generation).frame();
@@ -1078,16 +1035,23 @@ final class DatabaseIT {
         assertTrue(overview.stream().anyMatch(r->text(r,"key").equals(hero.id().toString()) && number(r,"x")==19));
         restarted.logout(next);
         textures(db,"Guide",hero.id());
+        var creator=StreamProbe.creator(accounts);
         db.transaction(connection->{
             try (var sql=connection.createStatement(); var log=sql.executeQuery(
                     "SELECT account_id,at_ms,operation FROM game_world.intervention")) {
-                int count=0;
+                int count=0,created=0;
                 while (log.next()) {
-                    assertEquals(user.id(),log.getObject(1));
                     assertTrue(log.getLong(2)>0);
                     assertFalse(log.getString(3).isBlank());
-                    count++;
+                    if (creator.equals(log.getObject(1))) {
+                        assertEquals("createItem",log.getString(3));
+                        created++;
+                    } else {
+                        assertEquals(user.id(),log.getObject(1));
+                        count++;
+                    }
                 }
+                assertEquals(1,created);
                 assertEquals(7,count);
             }
             return null;

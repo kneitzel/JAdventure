@@ -130,8 +130,7 @@ final class Actions {
     /** Stop only a route owned by the attack. */
     private void stopApproach() {
         if (pursuing) {
-            owner.path.clear();
-            owner.target=null;
+            owner.clearRoute();
             pursuing=false;
         }
     }
@@ -214,10 +213,11 @@ final class Actions {
         if (phase==Phase.APPROACH) {
             if (!reaches(target,held)) {
                 if (route==null || tick>=limit) cancel();
-                else if (owner.path.isEmpty() || tick%5==0) {
+                else if (!pursuing || owner.path.isEmpty() || tick%5==0) {
                     var path=route.get().route(owner.position,target.position,owner.radius+target.radius+held.reach);
                     if (path.isEmpty()) cancel();
                     else {
+                        owner.clearRoute();
                         pursuing=true;
                         owner.path=path;
                         owner.target=target.position;

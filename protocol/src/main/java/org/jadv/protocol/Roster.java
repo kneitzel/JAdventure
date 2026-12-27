@@ -1,8 +1,6 @@
 package org.jadv.protocol;
 
 import com.google.protobuf.CodedInputStream;
-import com.google.protobuf.CodedOutputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,13 +51,17 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
         return new Roster(name,race,id,List.of(),List.of(),"");
     }
 
-    /**
-     * @return bounded nested message
-     * @throws IOException on an encoding failure
-     */
-    byte[] encode() throws IOException {
-        var buffer = new ByteArrayOutputStream();
-        var out = CodedOutputStream.newInstance(buffer);
+    /** Encode the standalone message with its negotiated size bound.
+     * @return exact payload
+     * @throws IllegalArgumentException on excessive size
+     * @throws java.io.UncheckedIOException on encoder failure */
+    byte[] encode() { return Protobuf.encode(this::write); }
+
+    /** Traverse this message in protocol order for both passes.
+     * @param out local counter or destination
+     * @throws IOException on encoder failure
+     * @throws IllegalArgumentException on excessive size */
+    void write(Protobuf out) throws IOException {
         if (!vocation.isEmpty()) out.writeString(7,vocation);
         if (limit!=5 || !races.isEmpty() || !heroes.isEmpty()) out.writeUInt32(8,limit);
         if (!name.isEmpty()) out.writeString(1,name);
@@ -67,32 +69,26 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
         if (!race.isEmpty()) out.writeString(2,race);
         if (selected!=null) out.writeString(3,selected.toString());
         for (var hero : heroes) {
-            var bytes = new ByteArrayOutputStream();
-            var item = CodedOutputStream.newInstance(bytes);
-            item.writeString(1,hero.id().toString());
-            item.writeString(2,hero.name());
-            item.writeString(3,hero.race());
-            if (!hero.vocation().isEmpty()) item.writeString(4,hero.vocation());
-            item.flush();
-            out.writeByteArray(4,bytes.toByteArray());
+            out.nested(4,item->{
+                item.writeString(1,hero.id().toString());
+                item.writeString(2,hero.name());
+                item.writeString(3,hero.race());
+                if (!hero.vocation().isEmpty()) item.writeString(4,hero.vocation());
+            });
         }
         for (var type : races) {
-            var bytes = new ByteArrayOutputStream();
-            var item = CodedOutputStream.newInstance(bytes);
-            item.writeString(1,type.id());
-            item.writeString(2,type.label());
-            item.writeString(3,type.description());
-            item.writeUInt32(4,type.heightCm());
-            item.writeUInt32(5,type.radiusCm());
-            item.writeUInt32(6,type.vision());
-            item.writeUInt32(7,type.visibility());
-            item.writeString(8,type.model());
-            item.writeBool(9,type.playable());
-            item.flush();
-            out.writeByteArray(5,bytes.toByteArray());
+            out.nested(5,item->{
+                item.writeString(1,type.id());
+                item.writeString(2,type.label());
+                item.writeString(3,type.description());
+                item.writeUInt32(4,type.heightCm());
+                item.writeUInt32(5,type.radiusCm());
+                item.writeUInt32(6,type.vision());
+                item.writeUInt32(7,type.visibility());
+                item.writeString(8,type.model());
+                item.writeBool(9,type.playable());
+            });
         }
-        out.flush();
-        return buffer.toByteArray();
     }
 
     /**
@@ -108,7 +104,7 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
         int limit=5;
         UUID selected = null;
         int seen=0;
-        for (int tag; (tag=in.readTag())!=0;) {
+        for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
             if ((field<=3 || field>=6 && field<=8) && (seen & (1<<field))!=0) throw new IOException("Duplicate roster field");
             if (field<=3 || field>=6 && field<=8) seen |= 1<<field;
@@ -146,7 +142,7 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
         var in = CodedInputStream.newInstance(bytes);
         String[] result = {null,"","","",race?"0":"","0","0","0","","0"};
         int seen=0;
-        for (int tag; (tag=in.readTag())!=0;) {
+        for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
             if (field>(race?9:4)) {
                 if ((tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid catalogue field");

@@ -45,25 +45,76 @@ final class ChatAudit {
     /** Metadata and access lifetime. */
     private final long metadata;
 
-    /** @param db server database
-     * @param env operator configuration */
+    /**
+     * Preflight policy measured in milliseconds.
+     * @param modes per-channel opt-in
+     * @param metadata lifetime of message metadata
+     * @param content lifetime of message bodies
+     */
+    record Policy(Map<Chat.Channel,Mode> modes,long metadata,long content) {}
+
+    /**
+     * Applies the same policy for isolated tests and service startup.
+     * @param db server database
+     * @param env operator configuration
+     * @throws IllegalArgumentException on invalid policy
+     */
     ChatAudit(Database db,Map<String,String> env) {
-        this.db=db;
-        for (var channel:Chat.Channel.values())
-            modes.put(channel,Mode.valueOf(env.getOrDefault("JADV_CHAT_"+channel,"OFF")));
-        metadata=period(env,"META",14);
-        content=period(env,"CONTENT",7);
-        if (modes.containsValue(Mode.CONTENT) && content>metadata) throw new IllegalArgumentException("Textfrist überschreitet Metadatenfrist");
+        this(db,policy(env));
     }
 
-    /** @param env startup options
+    /**
+     * Uses the prevalidated policy without accessing deployment credentials.
+     * @param db shared store
+     * @param policy channel modes and retention
+     */
+    ChatAudit(Database db,Policy policy) {
+        this.db=db;
+        modes.putAll(policy.modes());
+        metadata=policy.metadata();
+        content=policy.content();
+    }
+
+    /**
+     * Checks all channels without opening storage or disclosing values.
+     * @param env operator configuration
+     * @return immutable policy
+     * @throws IllegalArgumentException on an invalid channel mode or period
+     */
+    static Policy policy(Map<String,String> env) {
+        var modes=new EnumMap<Chat.Channel,Mode>(Chat.Channel.class);
+        for (var channel:Chat.Channel.values()) {
+            String key="JADV_CHAT_"+channel;
+            try {
+                modes.put(channel,Mode.valueOf(env.getOrDefault(key,"OFF")));
+            } catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException("Konfiguration prüfen · "+key);
+            }
+        }
+        long metadata=period(env,"META",14);
+        long content=period(env,"CONTENT",7);
+        if (modes.containsValue(Mode.CONTENT) && content>metadata)
+            throw new IllegalArgumentException("JADV_CHAT_CONTENT_DAYS überschreitet JADV_CHAT_META_DAYS");
+        return new Policy(Map.copyOf(modes),metadata,content);
+    }
+
+    /**
+     * Reads a retention period in whole days.
+     * @param env startup options
      * @param key retention category
      * @param days default
-     * @return bounded duration in milliseconds */
+     * @return bounded duration in milliseconds
+     * @throws IllegalArgumentException outside the supported range
+     */
     private static long period(Map<String,String> env,String key,int days) {
-        int value=Integer.parseInt(env.getOrDefault("JADV_CHAT_"+key+"_DAYS",""+days));
-        if (value<1 || value>365) throw new IllegalArgumentException("Ungültige Chatfrist");
-        return value*86_400_000L;
+        String name="JADV_CHAT_"+key+"_DAYS";
+        try {
+            int value=Integer.parseInt(env.getOrDefault(name,""+days));
+            if (value>=1 && value<=365) return value*86_400_000L;
+        } catch (NumberFormatException failure) {
+            throw new IllegalArgumentException(name);
+        }
+        throw new IllegalArgumentException(name);
     }
 
     /** @return disclosure for the client before first submission */

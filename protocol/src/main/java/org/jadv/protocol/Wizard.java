@@ -7,6 +7,17 @@ import java.util.List;
 
 /** Typed access to the privileged protobuf extension. Reject missing or mistyped arguments. */
 public final class Wizard {
+    /** Select commands based on a previously displayed group revision.
+     * @param action social verb
+     * @return whether the client should echo its membership revision */
+    public static boolean changesGroup(String action) {
+        return switch (action) {
+            case "invite","request","accept","decline","leave","suppress","allow","restrict","open",
+                    "dissolve","delegate","remove","ignore","unignore" -> true;
+            default -> false;
+        };
+    }
+
     /** Protocol helpers only. */
     private Wizard() {}
 

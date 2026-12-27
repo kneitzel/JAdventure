@@ -16,16 +16,18 @@ final class Inspector {
 
     /**
      * @param party authoritative live instance
+     * @param worlds current arrival owner
      * @param action inspection operation
      * @param body request attributes
      * @return bounded slice, independent of all personal windows
      */
-    static Struct read(Party party,String action,Struct body) {
+    static Struct read(Party party,Worlds worlds,String action,Struct body) {
         if (action.equals("inspect")) {
             int offset=index(body,"offset");
             var list=party.inspect();
             if (offset>list.size()) throw new IllegalArgumentException("Ungültige Seite");
             var rows=list.stream().skip(offset).limit(PAGE).map(e->data("kind",e.kind(),"key",e.key(),
+                    "arrival",e.kind().equals("player")?worlds.arrival(java.util.UUID.fromString(e.key())):"",
                     "label",e.label(),"x",e.position().x(),"y",e.position().y(),"seconds",e.seconds())).toList();
             return data("action",action,"offset",offset,"total",list.size(),"rows",rows,"types",party.terrain().palette().size(),"version",party.terrain().version());
         }

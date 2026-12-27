@@ -76,6 +76,10 @@ final class Sandbox {
         var rng=new java.util.Random(seed);
         var config=draft.scenario.values();
         var table=Scenarios.table(config);
+        var catalogue=new GameEvents();
+        Village.install(catalogue);
+        var workshop=Village.prepare(catalogue,draft);
+        workshop.bind(new UUID(0,0));
         var result=new ArrayList<String>();
         for (int i=0;i<3;i++) {
             var id=new UUID(0,i+1);
@@ -83,7 +87,8 @@ final class Sandbox {
             int grade=List.of(-1,2,3).get(i);
             var drop=table.roll(id,job,Map.of(id,0),rng);
             int price=Integer.parseInt(config.get("trade.price"));
-            String offer=grade<0?"Kein Gespräch":grade<Integer.parseInt(config.get("faction.dorf"))?"Gespräch":
+            var relationship=Conditions.Grade.values()[grade+Conditions.Grade.NEUTRAL.ordinal()];
+            String offer=!workshop.eligible().contains(relationship)?"Kein Gespräch":grade<Integer.parseInt(config.get("faction.dorf"))?"Gespräch":
                     config.get("trade.special")+" · "+(grade==3?Math.ceilDiv(price*95,100):price)+" Kupfer";
             result.add(job+" · "+offer+" · "+(drop==null?"keine Beute":drop.craft().name()));
         }

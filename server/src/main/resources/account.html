@@ -15,6 +15,7 @@
 <a href="/">Mein Konto</a>
 <h1>Benutzerverwaltung</h1>
 <h2>Serverbetrieb</h2>
+<a href="/admin/operations">Verbund, Warnungen und Eingriffe</a>
 <pre id="metrics">{metrics}</pre>
 <p>Summen seit dem Start. Zeiten für die letzten 6000 Messungen in Millisekunden.</p>
 <details><summary>Belege und Korrekturen</summary>
@@ -53,6 +54,7 @@
 <article>
 <h2>{account.name}</h2>
 <form action="/admin/flags" method="post" class="row">
+<input type="hidden" name="authority" value="{account.authority}">
 <input type="hidden" name="csrf" value="{csrf}">
 <input type="hidden" name="id" value="{account.id}">
 <label><input name="active" type="checkbox" {#if account.active}checked{/if}> Aktiv</label>

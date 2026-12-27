@@ -218,13 +218,23 @@ final class CatalogStore {
      * @param key property
      * @param value new value or null for reset
      * @param disable explicitly suppress
-     * @throws SQLException on concurrent change */
+     * @throws IllegalArgumentException on a forbidden override, including an individualised lot
+     * @throws SQLException on concurrent change or a failed read */
     static void change(Connection connection, UUID id, long revision, Catalog.Writer writer, String key,
                        Catalog.Value value, boolean disable) throws SQLException {
+        long version=ItemActions.lockLedger(connection);
         var old = binding(connection, id);
         var catalog = load(connection, old.edition);
         var patch = catalog.change(old.template, old.patch, writer, key, value, disable);
         catalog.verify(old.template, patch);
+        if (!patch.equals(Catalog.Patch.EMPTY)) {
+            try (var lot=connection.prepareStatement("SELECT id FROM game_world.item_lot WHERE id=?")) {
+                lot.setObject(1,id);
+                try (var rows=lot.executeQuery()) {
+                    if (rows.next()) throw new IllegalArgumentException("Individualisierter Stapel");
+                }
+            }
+        }
         try (var sql = connection.prepareStatement(
                 "UPDATE game_world.binding SET patch=?,revision=revision+1 WHERE id=? AND revision=?")) {
             sql.setString(1, encode(patch));
@@ -232,5 +242,6 @@ final class CatalogStore {
             sql.setLong(3, revision);
             if (revision != old.revision || sql.executeUpdate() != 1) throw new SQLException("Veraltet", "JA004");
         }
+        StockVersions.binding(connection,id,version);
     }
 }

@@ -11,7 +11,7 @@ import subprocess
 import time
 import sys
 import threading
-from test_processes import stop_all, disposable_profile, require_fresh_cluster, terminal_process, drain_terminal
+from test_processes import seed_store, stop_all, disposable_profile, require_fresh_cluster, terminal_process, drain_terminal
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -24,7 +24,7 @@ def free_port():
 
 
 def start(settings, jar='server/target/quarkus-app/quarkus-run.jar', *, bootstrap=False):
-    command = ['java', '-Dquarkus.console.color=false', '-Dquarkus.http.port=' + port, '-jar', jar]
+    command = ['java', '-Dquarkus.console.color=false', '-Dquarkus.http.port=' + settings.get('JADV_PORT',port), '-jar', jar]
     process, master = terminal_process(command, settings)
     try:
         output = b''
@@ -214,7 +214,7 @@ def session_checks():
 
 
 with disposable_profile() as temp:
-    base = {k:v for k,v in os.environ.items() if not k.startswith(('JADV_DB_', 'JADV_WEB_', 'JADV_TEST_', 'JADV_ACCOUNT_LEVEL'))}
+    base = {k:v for k,v in os.environ.items() if not k.startswith('JADV_')}
     app = temp / 'JAdventure.app'
     shutil.copytree('client/target/app/JAdventure.app', app, symlinks=True)
     conf = app / 'Contents/app/JAdventure.cfg'
@@ -252,13 +252,22 @@ with disposable_profile() as temp:
         check(temp,settings,start,url,web,logins='--logins' in sys.argv)
         sys.exit(0)
     if '--rpg-load' in sys.argv:
-        from load_series import series
-        counts = (10,) if '--smoke' in sys.argv else (10, 50, 100)
-        series(temp, app, base, settings, start, url, web, counts, ('indexed',), True)
+        from load_series import load_options, series
+        options = load_options(sys.argv[1:])
+        series(temp, app, base, settings, start, url, web, options)
         sys.exit(0)
     if '--frontier' in sys.argv:
         settings['JADV_ACCOUNT_LEVEL'] = 'grenzland'
         base['JADV_TEST_FRONTIER'] = 'yes'
+    counters = '--market' in sys.argv
+    if counters:
+        if '--frontier' in sys.argv:
+            raise SystemExit('Market requires the meadow')
+        secret = secrets.token_urlsafe(24)
+        if settings['JADV_DB_PROFILE'] == 'h2':
+            settings['JADV_DB_PATH'] = str(temp / 'seed')
+        seed_store(temp,settings,secret,counters=True)
+        base['JADV_TEST_COUNTER_SECRET'] = secret
     users = {name: secrets.token_urlsafe(24) for name in ('admin','Robin','Mira')}
     if '--studio' in sys.argv:
         if '--frontier' not in sys.argv:
@@ -269,9 +278,10 @@ with disposable_profile() as temp:
         users={'admin':users['admin']}
     camera_password = secrets.token_urlsafe(24)
     for first in (True, False):
-        server, terminal, shown = start(settings, bootstrap=first)
+        bootstrap = first and not counters
+        server, terminal, shown = start(settings, bootstrap=bootstrap)
         try:
-            if len(shown) != int(first):
+            if len(shown) != int(bootstrap):
                 raise AssertionError('Incorrect bootstrap count')
             if '--market' in sys.argv or '--exchange' in sys.argv:
                 base['JADV_TEST_MARKET']='yes'

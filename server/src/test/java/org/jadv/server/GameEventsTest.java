@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static de.jadventure.world.Events.*;
 import static org.jadv.server.GameEvents.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -76,6 +77,29 @@ final class GameEventsTest {
             assertEquals(Set.of(Area.MOVEMENT, Area.FACING), occupied);
             stopped++;
         }
+    }
+
+    /** Reusing an actor identity elsewhere cannot deliver local alarms or events across levels. */
+    @Test @Tag("JADV-135") void activations() {
+        var first=new GameEvents(()->0L);
+        var second=first.activation();
+        var actor=UUID.randomUUID();
+        var instances=new ArrayList<Farmer>();
+        for (var level:List.of(first,second)) {
+            var type=level.approve(Farmer.class,1,()->{
+                var farmer=new Farmer();
+                instances.add(farmer);
+                return farmer;
+            },Map.of("crop",new Parameter(String.class,"Korn",0,0)),Set.of(Named.class,Alarm.class));
+            level.attach(actor,new Assignment("field",type,40,Map.of()));
+        }
+        first.emit(new Named("farm:start"),Set.of(actor));
+        second.advance(2);
+        assertTrue(instances.getLast().seen.isEmpty());
+        assertEquals(List.of("Korn:0"),instances.getFirst().seen);
+        first.advance(2);
+        assertEquals(List.of("Korn:0","Korn:1"),instances.getFirst().seen);
+        assertTrue(instances.getLast().seen.isEmpty());
     }
 
     /** Dispatch a private timer and independently handle a second farmer. */

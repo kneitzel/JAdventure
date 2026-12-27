@@ -65,6 +65,31 @@ final class Training {
     /** @param owner controlling actor */
     Training(Body owner) { this.owner=owner; warrior=new Warrior(this); }
 
+    /**
+     * Ends skills tied to an actor before removing that incarnation.
+     * @param retired departed player or replaced NPC
+     */
+    void forget(Body retired) {
+        if (warrior.weak==retired) {
+            warrior.weak=null;
+            active.remove("Schwachstelle erkennen");
+        }
+        if (rogue.marked==retired) {
+            rogue.marked=null;
+            active.remove("Waldläufermarke");
+        }
+        if (paladin.marked==retired) {
+            paladin.marked=null;
+            active.remove("Urteilsmarke");
+        }
+        if (warrior.charge==retired) warrior.charge=null;
+        if (warrior.watched==retired) warrior.watched=null;
+        if (warrior.intercept==retired) warrior.intercept=null;
+        warrior.recipients.remove(retired);
+        if (paladin.bridge==retired) paladin.bridge=null;
+        if (paladin.bond==retired) paladin.bond=null;
+    }
+
     /** @param name ability
      * @param tick current step
      * @return active before the exclusive end */

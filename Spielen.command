@@ -2,6 +2,10 @@
 # Open one local world and stop it after the last game window closes.
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ -n "${!JADV_DB_@}" || -n "${JADV_CONFIG+x}" || "${JADV_MODE-DEMO}" != DEMO ]]; then
+    echo "Lokale Demo ohne JADV_DB_* und JADV_CONFIG starten. Betriebsart DEMO wählen." >&2
+    exit 2
+fi
 . .mvn/temurin.sh
 app=client/target/app/JAdventure.app/Contents/MacOS/JAdventure
 jar=server/target/quarkus-app/quarkus-run.jar

@@ -23,7 +23,7 @@ final class Studio {
      * @param type declared scalar
      * @param value lexical value
      * @param implementation server-approved behaviour
-     * @param parameter optional range
+     * @param parameter legacy range or checked scalar overrides
      * @param reference optional version-local dependency */
     record Entry(String id,String kind,String base,String field,String operation,String type,String value,
                  String implementation,String parameter,String reference) {
@@ -32,18 +32,15 @@ final class Studio {
             if (!id.matches("[a-z][a-z0-9_]{0,47}") || !KINDS.contains(kind)) throw new IllegalArgumentException("Kennung oder Art");
             if (!field.matches("[a-z][a-z0-9_.]{0,63}") || value.length()>256
                     || !List.of("SET","INHERIT","DISABLE").contains(operation)) throw new IllegalArgumentException(id+".field");
-            if (!implementation.isEmpty() && (!SMITH.equals(implementation) || !List.of("NPC","BEHAVIOUR").contains(kind)))
-                throw new IllegalArgumentException(id+".implementation");
-            if (!parameter.isEmpty() && (implementation.isEmpty() || !parameter.matches("[1-9]|10")))
-                throw new IllegalArgumentException(id+".range");
+            if (!implementation.isEmpty()) {
+                if (!List.of("NPC","BEHAVIOUR").contains(kind)) throw new IllegalArgumentException(id+".implementation");
+                Village.assignment(id,implementation,parameter);
+            } else if (!parameter.isEmpty()) throw new IllegalArgumentException(id+".parameter");
             try {
                 var declared=Catalog.Type.valueOf(type);
                 if (operation.equals("SET")) new Catalog.Value(declared,value);
             } catch (IllegalArgumentException ex) { throw new IllegalArgumentException(id+".value"); }
         }
-
-        /** @return public contract information for the authorized editor */
-        String behavior() { return implementation.isEmpty()?"":implementation+" · Reichweite "+(parameter.isEmpty()?"3 (Vorgabe)":parameter); }
     }
 
     /** Connected scenario retained across successful edits. */
@@ -86,6 +83,7 @@ final class Studio {
             if (!entry.reference.isEmpty() && !candidate.containsKey(entry.reference))
                 throw new IllegalArgumentException(entry.id+".reference");
         }
+        Village.workshop(candidate);
     }
 
     /** @param request authorized operation
@@ -119,11 +117,11 @@ final class Studio {
         for (var e:entries.values()) {
             var uses=entries.values().stream().filter(other->other.base.equals(e.id)||other.reference.equals(e.id))
                     .map(Entry::id).sorted().toList();
-            rows.add(data("id",e.id,"label",e.kind+" · "+e.id+" · "+resolve(e,entries)+" · "+e.behavior()+" · Verwendungen "+uses,
+            rows.add(data("id",e.id,"label",e.kind+" · "+e.id+" · "+resolve(e,entries)+" · "+Village.describe(e,entries)+" · Verwendungen "+uses,
                     "kind",e.kind,"base",e.base,"field",e.field,"operation",e.operation,"type",e.type,"value",e.value,
                     "implementation",e.implementation,"parameter",e.parameter,"reference",e.reference));
         }
-        return data("message",message+" · Basis "+version+" · Autor "+owner,"entries",rows,
+        return data("message",message+" · Basis "+version+" · Autor "+owner,"entries",rows,"contracts",Village.descriptions(),
                 "rules",new TreeMap<>(rules.values()).entrySet().stream().map(e->data("id",e.getKey(),"value",e.getValue())).toList());
     }
 }

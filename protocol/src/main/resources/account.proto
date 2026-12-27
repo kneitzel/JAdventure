@@ -77,15 +77,18 @@ message Play {
   uint64 sequence = 13;
   uint64 base = 14;
   repeated string removed = 15;
-  bool replace_items = 16;
-  bool replace_inventory = 17;
+  bool items_changed = 16; // true on full base or any piece change
+  bool inventory_changed = 17; // true on full base or changed private contents
   uint64 tick = 18;
   optional double camera_x = 19;
   optional double camera_y = 20;
-  TerrainWindow terrain = 21;
+  reserved 21; // retired full window
   optional uint64 inventory_revision = 22; // expected on input, current on output
   optional string receipt_query = 23; // frame request only
   InventoryResult receipt = 24; // response only
+  TerrainDelta terrain = 25; // response only
+  repeated string retired = 27; // remove piece from every location, other entries replace one ID
+  optional bytes recall = 26; // frame request only, uint16 LE left and top then 1..1152 mask bytes
 }
 message InventoryResult {
   string request = 1;
@@ -98,11 +101,24 @@ message InventoryResult {
   repeated string equipped = 8;
   map<string,uint32> amounts = 9; // UUIDs from carried or equipped, including equipped ammunition
 }
-message TerrainWindow {
-  uint32 left = 1;
-  uint32 top = 2;
-  string cells = 3; // ? carries no terrain information
-  bytes memory = 4; // little-endian bit per remembered cell
+// Pairs are x | y << 15. Positions and masks are row-major in a 96 by 96 window.
+// Symbol streams hold <=9216 sorted fixed32 entries (index | symbol << 16).
+message TerrainDelta {
+  optional uint32 origin = 1; // required, observation
+  optional uint32 viewport = 2; // required, camera
+  optional uint32 extent = 3; // width and height minus one, baseline only
+  optional double eye_x = 4;
+  optional double eye_y = 5;
+  optional uint32 strength = 6; // 0..1000, eye and strength required on entry
+  bytes own = 7;
+  bytes shared = 8;
+  bytes mapped = 9;
+  optional bytes recalled = 10; // viewport-relative, empty is an answer
+  bytes show = 11; // little-endian bit masks, at most 1152 bytes each
+  bytes hide = 12;
+  bytes departed = 13;
+  bytes discovered = 15; // viewport-relative new memories outside the observation
+  bytes expired = 14; // <=256 sorted fixed32 absolute positions, discard obsolete personal memory
 }
 // Accounts receive only their own target. An anonymous appearance replaces
 // the previous actor key on detail loss. Equipment keys of others are visual only.
@@ -118,12 +134,52 @@ message VisibleActor {
   repeated string equipment = 9;
   uint64 reference = 10;
   sint32 attitude = 11;
+  uint64 observation = 12; // display only when different from reference, zero defaults to reference
 }
 
 // view- handles are non-interactive. light and outline are display types.
 message VisibleItem {
   string id = 1;
   string type = 2;
+  optional uint32 units = 5; // owner's lot only
   optional double x = 3;
   optional double y = 4;
+}
+
+// Version 3. Required features 1, 2, 4, 16 (sparse terrain) and 32 (object changes), optional 8 (push). One Transport per binary WebSocket message. An Account is a payload only.
+// Visit and release are local to this connection. The account request is independent.
+message Transport {
+  reserved 1 to 18;
+  uint64 visit = 19;
+  uint64 release = 20;
+  oneof content {
+    Greeting hello = 21;
+    Greeting ready = 22;
+    Account request = 23;
+    Account response = 24;
+    Account update = 25; // request zero, private projection
+    uint64 applied = 26;
+    uint64 rebuild = 27;
+    uint64 withdraw = 28; // 0 visit, 1 view, 2 session, 3 editor, 4 group, 5 editor and group
+    uint64 ping = 29;
+    uint64 pong = 30;
+    Start start = 31;
+    Block block = 32;
+    uint64 finish = 33;
+  }
+}
+message Greeting {
+  uint32 major = 1;
+  uint32 required_features = 2;
+  uint32 supported_features = 3;
+  bool registrations = 4;
+}
+message Start {
+  uint64 transfer = 1; // positive request or zero for the single update stream
+  uint32 bytes = 2;
+}
+message Block {
+  uint64 transfer = 1;
+  uint32 number = 2;
+  bytes data = 3;
 }

@@ -6,83 +6,118 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.jadv.protocol.Point;
 
-import static org.jadv.protocol.Terrain.EDGE;
-
 /**
- * Sparse buckets containing each entity exactly once, including at a shared position.
- * @param <T> stable identity independent of display name and location
+ * One sparse population per plane. A footprint belongs to its centre bucket only.
+ * The largest current footprint expands the broad search before exact intersection.
+ * @param <T> stable identity independent of location
  */
 public final class SpatialIndex<T> {
-    /** Side of the square map. */
-    private final int size;
+    /** Horizontal extent. */
+    private final int width;
+    /** Vertical extent. */
+    private final int height;
+    /** Independent index resolution. */
+    private final int side;
+    /** Row stride in buckets, including partial edges. */
+    private final int columns;
     /** Reverse lookup for movement and removal. */
-    private final Map<T,Integer> membership=new HashMap<>();
-    /** Occupied chunks indexed in row-major order. */
-    private final Map<Integer,Map<T,Point>> cells=new HashMap<>();
+    private final Map<T,Entry> membership=new HashMap<>();
+    /** Occupied cells only. */
+    private final Map<Integer,Map<T,Entry>> cells=new HashMap<>();
+    /** Number of extended objects at each radius. */
+    private final TreeMap<Double,Integer> radii=new TreeMap<>();
+    /** Stable insertion sequence across relocations. */
+    private long sequence;
+    /** Exact footprint and original order.
+     * @param point centre
+     * @param radius metres
+     * @param key bucket number
+     * @param order first admission */
+    private record Entry(Point point,double radius,int key,long order) {}
 
     /** @param size side in metres */
-    public SpatialIndex(int size) {
-        if (size<1 || size>32768) throw new IllegalArgumentException("Invalid extent");
-        this.size=size;
+    public SpatialIndex(int size) { this(size,size,32); }
+
+    /** Create a sparse rectangular index.
+     * @param width columns in metres
+     * @param height rows in metres
+     * @param side cell edge in metres
+     * @throws IllegalArgumentException on unsupported size or resolution */
+    public SpatialIndex(int width,int height,int side) {
+        if (width<1 || height<1 || width>32768 || height>32768 || side!=8 && side!=16 && side!=32)
+            throw new IllegalArgumentException("Invalid extent");
+        this.width=width;
+        this.height=height;
+        this.side=side;
+        columns=Math.ceilDiv(width,side);
     }
 
-    /**
-     * @param x bucket column
-     * @param y bucket row
-     * @return linear key including partial edge buckets
-     */
-    private int key(int x,int y) { return y*((size+EDGE-1)/EDGE)+x; }
+    /** Index a point.
+     * @param id stable key
+     * @param point new centre */
+    public void put(T id,Point point) { put(id,point,0); }
 
-    /**
+    /** Replace the location and extent of one member.
      * @param id stable key
      * @param point new centre
-     */
-    public void put(T id,Point point) {
+     * @param radius inclusive footprint in metres
+     * @throws IllegalArgumentException outside this map or with an invalid radius */
+    public void put(T id,Point point,double radius) {
         Objects.requireNonNull(id);
-        if (!(point.x()>=0 && point.x()<size && point.y()>=0 && point.y()<size)) {
-            throw new IllegalArgumentException("Outside map");
-        }
-        int cell=key((int)point.x()/EDGE,(int)point.y()/EDGE);
-        if (!Integer.valueOf(cell).equals(membership.get(id))) {
-            remove(id);
-            membership.put(id,cell);
-        }
-        cells.computeIfAbsent(cell,k -> new LinkedHashMap<>()).put(id,point);
+        if (!(point.x()>=0 && point.x()<width && point.y()>=0 && point.y()<height &&
+                radius>=0 && Double.isFinite(radius))) throw new IllegalArgumentException("Outside map");
+        int cell=(int)point.y()/side*columns+(int)point.x()/side;
+        var old=membership.get(id);
+        if (old!=null && old.point.equals(point) && old.radius==radius) return;
+        if (old!=null && (old.key!=cell || old.radius!=radius)) remove(id);
+        var entry=new Entry(point,radius,cell,old==null?++sequence:old.order);
+        if (membership.put(id,entry)==null && radius>0) radii.merge(radius,1,Integer::sum);
+        cells.computeIfAbsent(cell,k->new LinkedHashMap<>()).put(id,entry);
     }
 
     /** @param id entity leaving the map */
     public void remove(T id) {
-        Integer cell=membership.remove(id);
-        if (cell==null) return;
-        var bucket=cells.get(cell);
+        var old=membership.remove(id);
+        if (old==null) return;
+        var bucket=cells.get(old.key);
         bucket.remove(id);
-        if (bucket.isEmpty()) cells.remove(cell);
+        if (bucket.isEmpty()) cells.remove(old.key);
+        if (old.radius>0) radii.compute(old.radius,(r,count)->count==1?null:count-1);
     }
+
+    /** Count populated cells.
+     * @return occupied cell count */
+    int occupied() { return cells.size(); }
 
     /**
      * @param centre query origin
      * @param range inclusive range in metres
-     * @return independent list of exact matches
+     * @return independent list of exact matches, ordered by initial admission
+     * @throws IllegalArgumentException on invalid centre or range
      */
     public List<T> within(Point centre,double range) {
-        if (!Double.isFinite(range) || range<0 || !Double.isFinite(centre.x()) || !Double.isFinite(centre.y())) {
+        if (!Double.isFinite(range) || range<0 || !Double.isFinite(centre.x()) || !Double.isFinite(centre.y()))
             throw new IllegalArgumentException("Invalid range");
-        }
-        int left=(int)Math.max(0,centre.x()-range)/EDGE, right=(int)Math.min(size-1,centre.x()+range)/EDGE;
-        int top=(int)Math.max(0,centre.y()-range)/EDGE, bottom=(int)Math.min(size-1,centre.y()+range)/EDGE;
         var result=new ArrayList<T>();
-        for (int y=top;y<=bottom;y++) {
-            for (int x=left;x<=right;x++) {
-                var bucket=cells.get(key(x,y));
-                if (bucket==null) continue;
-                bucket.forEach((id,p) -> {
-                    double dx=p.x()-centre.x(),dy=p.y()-centre.y();
-                    if (Math.hypot(dx,dy)<=range) result.add(id);
-                });
-            }
+        if (cells.isEmpty()) return result;
+        double radius=Math.nextUp(range+(radii.isEmpty()?0:radii.lastKey()));
+        int left=(int)Math.max(0,Math.nextDown(centre.x()-radius))/side;
+        int right=(int)Math.min(width-1,Math.nextUp(centre.x()+radius))/side;
+        int top=(int)Math.max(0,Math.nextDown(centre.y()-radius))/side;
+        int bottom=(int)Math.min(height-1,Math.nextUp(centre.y()+radius))/side;
+        java.util.function.BiConsumer<T,Entry> test=(id,e)->{
+            if (Math.hypot(e.point.x()-centre.x(),e.point.y()-centre.y())<=range+e.radius) result.add(id);
+        };
+        if (left>right || top>bottom) return result;
+        if ((long)(right-left+1)*(bottom-top+1)>cells.size()*4L) membership.forEach(test);
+        else for (int y=top;y<=bottom;y++) for (int x=left;x<=right;x++) {
+            var bucket=cells.get(y*columns+x);
+            if (bucket!=null) bucket.forEach(test);
         }
+        if (result.size()>1) result.sort(java.util.Comparator.comparingLong(id->membership.get(id).order));
         return result;
     }
 }

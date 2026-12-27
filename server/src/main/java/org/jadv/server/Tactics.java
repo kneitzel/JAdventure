@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.jadv.protocol.Actor;
 import org.jadv.protocol.Frame;
 import org.jadv.protocol.Game;
 import org.jadv.protocol.Patch;
@@ -30,7 +29,7 @@ final class Tactics {
     /** @param instance unique lifetime of this hostile actor
      * @param label controlled priority
      * @param end exclusive deadline */
-    private record Symbol(UUID instance,String label,long end) {}
+    private record Symbol(de.jadventure.world.GameCharacter.CharacterId instance,String label,long end) {}
     /** Membership authority. */
     private final Groups groups;
     /** Time source. */
@@ -47,8 +46,6 @@ final class Tactics {
     private final Map<UUID,Pin> pins=new HashMap<>();
     /** The meadow currently has one hostile. */
     private final Map<UUID,Symbol> symbols=new HashMap<>();
-    /** Fresh life, never sent to a client. */
-    private UUID dragon=UUID.randomUUID();
     /** Desired spacing. */
     private final double gap;
 
@@ -70,22 +67,30 @@ final class Tactics {
     }
 
     /** Invalidate the hostile's individual identity at death or world replacement. */
-    void replaceDragon() { dragon=UUID.randomUUID(); symbols.clear(); }
+    void replaceDragon() { symbols.clear(); }
 
     /** @param viewer recipient
      * @param candidate possible subject
-     * @param frame personal observations only
      * @return permitted current position or null */
-    private Point position(UUID viewer,Groups.Member candidate,Frame frame) {
-        if (!candidate.connected() || !world.present(candidate.actor().id())) return null;
-        if (grants.grant(viewer,"group.position")) return world.point(candidate.actor().id());
-        return frame.actors().stream().filter(a->a.name().equals(candidate.actor().name()))
-                .map(a->new Point(a.x(),a.y())).findFirst().orElse(null);
+    private Point position(UUID viewer,Groups.Member candidate) {
+        var target=candidate.actor().id();
+        if (!candidate.connected() || !world.present(target)) return null;
+        return grants.grant(viewer,"group.position")?world.point(target):world.identified(viewer,target);
     }
 
     /** @param id departing, interrupted or manually moving character */
     void cancel(UUID id) {
         if (following.remove(id)!=null) world.stop(id);
+    }
+
+    /**
+     * Ends both sides of any route tied to the old stay, even on an immediate return.
+     * @param id departing character
+     */
+    void depart(UUID id) {
+        cancel(id);
+        for (var follower:List.copyOf(following.keySet()))
+            if (following.get(follower).target.equals(id)) cancel(follower);
     }
 
     /** Expire markers even while the world is idle. */
@@ -101,35 +106,73 @@ final class Tactics {
         for (var id:List.copyOf(following.keySet())) refresh(id);
     }
 
-    /** @param id current follower
-     * @return whether the original grant still holds */
-    private boolean refresh(UUID id) {
-        if (follow(id,following.get(id))) return true;
-        cancel(id);
-        return false;
+    /** Revoke a lost grant and retire a terminal route before the next projection.
+     * @param id current follower */
+    private void refresh(UUID id) {
+        var point=destination(id,following.get(id));
+        if (point==null) cancel(id);
+        else if (!world.track(id,point,gap)) following.remove(id);
     }
 
-    /** @param id following actor
+    /** Resolve permission before replacing another active order.
+     * @param id following actor
      * @param order proposed route
-     * @return true after dispatching a permitted follow operation */
-    private boolean follow(UUID id,Follow order) {
+     * @return permitted point or null */
+    private Point destination(UUID id,Follow order) {
         var team=groups.view(id);
         if (team!=null && team.id().equals(order.team)) for (var member:team.members()) {
-            if (!member.actor().id().equals(order.target)) continue;
-            Point point=position(id,member,world.view(id));
-            if (point!=null) {
-                world.follow(id,point,gap);
-                return true;
-            }
+            if (member.actor().id().equals(order.target)) return position(id,member);
         }
-        return false;
+        return null;
     }
 
-    /** @param id viewer
-     * @return permitted view after cancelling any route to an unavailable position */
-    Frame view(UUID id) {
-        if (following.containsKey(id)) refresh(id);
-        return observation(id,world.view(id));
+    /** Recheck time-limited group grants on every projection. An active overlay
+     * has independent donors and must never establish a private reuse proof.
+     * @param id verified recipient
+     * @param prior permission identity from the issuing connection
+     * @param running allow the follow controller to adjust the private route
+     * @return authorised rows or a stationary observation */
+    org.jadv.protocol.Updates.Observation project(UUID id,org.jadv.protocol.Updates.Mark prior,boolean running) {
+        if (running && following.containsKey(id)) refresh(id);
+        return world.observation(id,prior,donors(id));
+    }
+
+    /** Resolve membership and grant expiry on every request.
+     * @param id verified receiver
+     * @return permitted local sources, excluding the receiver */
+    private List<UUID> donors(UUID id) {
+        var team=grants.grant(id,"group.sight")?groups.view(id):null;
+        return team==null?List.of():team.members().stream().filter(member->donor(id,member))
+                .map(member->member.actor().id()).toList();
+    }
+
+    /** Check whether a group member can supply observations in this instance.
+     * @param id recipient
+     * @param member potential donor
+     * @return true for another connected member present here */
+    private boolean donor(UUID id,Groups.Member member) {
+        var other=member.actor().id();
+        return member.connected() && !id.equals(other) && world.present(other);
+    }
+
+    /** Check whether a material remains available without importing any observation.
+     * @param id recipient
+     * @param x absolute column
+     * @param y absolute row
+     * @param symbol version previously included in the projection
+     * @return true for private knowledge or an active shared observation */
+    boolean permitted(UUID id,int x,int y,char symbol) {
+        var own=world.knowledge(id);
+        if (own.known(x,y)==symbol) return true;
+        if (own.current(x,y) || !grants.grant(id,"group.sight")) return false;
+        var team=groups.view(id);
+        if (team==null) return false;
+        for (var member:team.members()) {
+            if (!donor(id,member)) continue;
+            var other=world.knowledge(member.actor().id());
+            if (other.current(x,y) && other.known(x,y)==symbol) return true;
+        }
+        return false;
     }
 
     /** @param id recipient
@@ -139,38 +182,47 @@ final class Tactics {
         if (!grants.grant(id,"group.sight")) return patch;
         var team=groups.view(id);
         if (team==null) return patch;
-        for (var member:team.members()) if (member.connected() && world.present(member.actor().id()) && !member.actor().id().equals(id))
+        for (var member:team.members()) if (donor(id,member))
             patch=world.knowledge(id).share(world.knowledge(member.actor().id()),patch,grants.grant(id,"group.map"));
         return patch;
+    }
+
+    /** Refresh each layer from current authority even when the camera leaves the observer behind.
+     * @param id recipient
+     * @param display current authorised viewport
+     * @param updates last issued observation
+     * @return current observation and display in their own coordinate systems */
+    org.jadv.protocol.TerrainSurvey survey(UUID id,Patch display,org.jadv.protocol.Updates updates) {
+        var knowledge=world.knowledge(id);
+        var eye=knowledge.eye();
+        var bounds=updates.anchor(eye,display);
+        if (bounds==null) {
+            // A 39.9 metre radius fits even at either end of the camera alignment interval.
+            bounds=knowledge.strength()<=133 && !grants.grant(id,"group.sight")
+                    ?Frontier.window(knowledge,eye):display;
+        }
+        var mixed=bounds.left()==display.left() && bounds.top()==display.top()
+                ?display:terrain(id,knowledge.window(bounds.left(),bounds.top()));
+        // A mapping grant may have changed the underlying memory during projection.
+        var personal=knowledge.window(bounds.left(),bounds.top());
+        return new org.jadv.protocol.TerrainSurvey(eye,knowledge.strength(),personal,mixed,display);
     }
 
     /** @param id recipient
      * @param own original observations
      * @return released NPCs and public equipment only, never targets or paths */
     Frame observation(UUID id,Frame own) {
-        if (!grants.grant(id,"group.sight")) return own;
-        var team=groups.view(id);
-        if (team==null) return own;
-        var actors=new ArrayList<>(own.actors());
-        for (var member:team.members()) if (member.connected() && world.present(member.actor().id()) && !member.actor().id().equals(id)) {
-            for (var npc:world.view(member.actor().id()).actors()) {
-                if (!npc.name().equals(Game.ACCOUNT_DRAGON) && !npc.name().startsWith("Wache · ")
-                        && !npc.name().equals(Game.SMITH) && !npc.name().equals(Game.FARMER)) continue;
-                if (actors.stream().noneMatch(a->a.name().equals(npc.name()) || a.x()==npc.x() && a.y()==npc.y()))
-                    actors.add(new Actor(npc.name(),npc.x(),npc.y(),npc.heading(),npc.action(),npc.elapsed(),Set.of(),null));
-            }
-        }
-        return new Frame(own.revision(),actors,own.ground(),own.types(),own.inventory(),own.gait(),own.notice(),own.replyId());
+        return world.borrow(id,own,donors(id));
     }
 
     /** Project only the public vital signs and approved effect descriptions.
      * @param member confirmed seat
      * @return public resources in thousandths, independent of terrain and position permission */
-    private Struct status(Groups.Member member) {
+    Struct status(Groups.Member member) {
         if (!member.connected() || member.reserved()) return Struct.getDefaultInstance();
         var id=member.actor().id();
         var party=instance.apply(id);
-        if (party==null || !party.present(id)) return Struct.getDefaultInstance();
+        if (party==null || !party.present(id)) return groups.status(id);
         var book=party.abilities(id);
         var vitals=new ArrayList<Struct>();
         for (String key:List.of("Leben","Mana","Ausdauer")) {
@@ -209,8 +261,10 @@ final class Tactics {
                         var target=groups.named(text(input,"name"));
                         if (target.id().equals(id)) throw new IllegalArgumentException("Andere Figur wählen.");
                         var proposed=new Follow(team.id(),target.id());
-                        if (!follow(id,proposed)) throw new IllegalArgumentException("Position nicht freigegeben.");
-                        following.put(id,proposed);
+                        var point=destination(id,proposed);
+                        if (point==null) throw new IllegalArgumentException("Position nicht freigegeben.");
+                        if (world.follow(id,point,gap)) following.put(id,proposed);
+                        else following.remove(id);
                     }
                     case "pin" -> {
                         String meaning=text(input,"label");
@@ -224,7 +278,7 @@ final class Tactics {
                         String label=text(input,"label");
                         if (!Set.of("1","2","3").contains(label) || !seesDragon(id))
                             throw new IllegalArgumentException("Kein sichtbarer Gegner.");
-                        symbols.put(team.id(),new Symbol(dragon,label,clock.millis()+60_000));
+                        symbols.put(team.id(),new Symbol(world.dragonId(),label,clock.millis()+60_000));
                     }
                     default -> throw new IllegalArgumentException("Unbekannte Aktion.");
                 }
@@ -244,9 +298,8 @@ final class Tactics {
         var pinsHere=new ArrayList<Struct>();
         String symbol="";
         if (team!=null) {
-            var frame=world.view(id);
             for (var m:team.members()) {
-                Point p=position(id,m,frame);
+                Point p=position(id,m);
                 var role=m.actor().id().equals(team.leader())?"Leitung":"Mitglied";
                 var row=data("seat",m.seat(),"name",m.actor().name(),"race",m.actor().race(),"role",role,
                         "state",m.reserved()?"Reserviert":m.connected()?"Online":"Getrennt");
@@ -257,7 +310,7 @@ final class Tactics {
             if (pin!=null && world.present(pin.sender)) for (var member:team.members()) if (member.actor().id().equals(pin.sender))
                 pinsHere.add(data("name",member.actor().name(),"label",pin.label,"x",pin.point.x(),"y",pin.point.y()));
             var mark=symbols.get(team.id());
-            if (mark!=null && dragon.equals(mark.instance) && seesDragon(id)) symbol=mark.label;
+            if (mark!=null && world.dragonId().equals(mark.instance) && seesDragon(id)) symbol=mark.label;
         }
         return data("members",members,"offers",offers,"pins",pinsHere,"symbol",symbol,"self",actor.name(),
                 "following",following.containsKey(id)?"Folgen aktiv":"");

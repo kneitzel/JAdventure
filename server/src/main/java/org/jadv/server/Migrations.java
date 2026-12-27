@@ -111,7 +111,17 @@ final class Migrations {
             Justice.SCHEMA,
             Releases.SCHEMA,
             Evidence.SCHEMA,
-            List.of("CREATE INDEX IF NOT EXISTS chat_record_sent_id ON accounts.chat_record(sent,id)"));
+            List.of("CREATE INDEX IF NOT EXISTS chat_record_sent_id ON accounts.chat_record(sent,id)"),
+            List.of("""
+                    CREATE TABLE IF NOT EXISTS game_world.checkpoint_head (
+                        hero_id UUID PRIMARY KEY REFERENCES game_world.hero(id) ON DELETE CASCADE,
+                        visit UUID NOT NULL, revision BIGINT NOT NULL, motion BIGINT NOT NULL, effects TEXT)
+                    ""","""
+                    CREATE TABLE IF NOT EXISTS game_world.cart_allocation (
+                        hero_id UUID REFERENCES game_world.hero(id) ON DELETE CASCADE,
+                        request_id UUID NOT NULL, shop VARCHAR(120) NOT NULL,
+                        PRIMARY KEY(hero_id,request_id))
+                    """),Followups.SCHEMA,StockVersions.SCHEMA,OperatingSchema.SCHEMA,Maintenance.SCHEMA);
 
     /** No state outside the database. */
     private Migrations() {}
@@ -129,6 +139,9 @@ final class Migrations {
         try (var sql=connection.createStatement()) {
             CatalogStore.initialize(connection);
             ItemLedger.initialize(connection, false);
+            StockVersions.verify(connection);
+            OperatingSchema.verify(connection);
+            Maintenance.verify(connection);
             sql.executeQuery("SELECT id, login, password_hash, must_change_password, active, admin, wizard "
                     + "FROM accounts.account WHERE 1=0").close();
             bind(sql,level);
@@ -149,14 +162,8 @@ final class Migrations {
             }
             sql.execute("CREATE SCHEMA IF NOT EXISTS accounts");
             sql.execute("CREATE TABLE IF NOT EXISTS accounts.schema_history (version INTEGER PRIMARY KEY)");
-            int installed = 0;
-            try (var rows = sql.executeQuery("SELECT version FROM accounts.schema_history ORDER BY version")) {
-                while (rows.next()) {
-                    if (rows.getInt(1) != ++installed || installed > target) {
-                        throw new SQLException("Incompatible schema history", "JA001");
-                    }
-                }
-            }
+            int installed=history(sql,target);
+            if (installed>=41) Maintenance.original(connection);
             if (installed==0 && "H2".equals(connection.getMetaData().getDatabaseProductName())) {
                 try (var present=sql.executeQuery("""
                         SELECT 1 FROM information_schema.tables
@@ -169,12 +176,61 @@ final class Migrations {
                 for (String statement : VERSIONS.get(installed)) sql.execute(statement);
                 // Complete data migration before recording its version. The next H2 DDL can commit that row.
                 if (installed == 11) CatalogStore.initialize(connection);
+                if (installed == 38) StockVersions.initialize(connection);
                 if (installed == 12) ItemLedger.initialize(connection, true);
                 if (installed == 15 || installed == 16 || installed == 25 || installed == 27 || installed == 31) ItemLedger.materials(connection);
                 sql.executeUpdate("INSERT INTO accounts.schema_history (version) VALUES (" + ++installed + ")");
             }
             return installed;
         }
+    }
+
+    /**
+     * Reads the exact contiguous schema prefix, rejecting gaps and newer stores.
+     * @param sql current transaction
+     * @param target highest supported version
+     * @return installed version
+     * @throws SQLException on invalid history or read failure
+     */
+    private static int history(java.sql.Statement sql,int target) throws SQLException {
+        int installed = 0;
+        try (var rows = sql.executeQuery("SELECT version FROM accounts.schema_history ORDER BY version")) {
+            while (rows.next()) {
+                if (rows.getInt(1) != ++installed || installed > target) {
+                    throw new SQLException("Incompatible schema history", "JA001");
+                }
+            }
+        }
+        return installed;
+    }
+
+    /**
+     * Checks mandatory data without entering any migration or repair path.
+     * @param connection read-only connection
+     * @param level configured deployment
+     * @param requireAdmin whether admission requires a usable administrator
+     * @throws SQLException on missing or incompatible data
+     */
+    static void verify(Connection connection,String level,boolean requireAdmin) throws SQLException {
+        try (var sql=connection.createStatement()) {
+            if (history(sql,VERSIONS.size())!=VERSIONS.size()) throw new SQLException("Schema","JA001");
+            try (var rows=sql.executeQuery("SELECT level_id FROM game_world.realm WHERE id=1")) {
+                if (!rows.next() || !level.equals(rows.getString(1))) throw new SQLException("Level","JA002");
+            }
+            try (var rows=sql.executeQuery("SELECT registrations FROM accounts.policy WHERE id=1")) {
+                if (!rows.next()) throw new SQLException("Policy","JA001");
+            }
+            try (var rows=sql.executeQuery("SELECT id,login,password_hash,must_change_password,wizard FROM accounts.account "
+                    +"WHERE active AND admin FETCH FIRST ROW ONLY")) {
+                if (!rows.next() && requireAdmin) throw new SQLException("Admin","JA016");
+            }
+        }
+        ItemLedger.initialize(connection,false);
+        StockVersions.verify(connection);
+        OperatingSchema.verify(connection);
+        Maintenance.verify(connection);
+        CatalogStore.load(connection,CatalogStore.current(connection));
+        Releases.verify(connection);
     }
 
     /** @param sql migration statement

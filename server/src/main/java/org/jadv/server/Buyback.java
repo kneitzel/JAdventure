@@ -54,12 +54,14 @@ final class Buyback {
         this.hero=hero;
         this.shop=shop;
         this.now=now;
-        try (var expire=c.prepareStatement("DELETE FROM game_world.buyback WHERE until_ms<=?");
+        try (var expire=c.prepareStatement("DELETE FROM game_world.buyback WHERE until_ms<=? AND hero_id=? AND shop=?");
              var read=c.prepareStatement("""
                      SELECT piece,content,until_ms FROM game_world.buyback WHERE hero_id=? AND shop=?
                      ORDER BY until_ms,piece
                      """)) {
             expire.setLong(1,now);
+            expire.setObject(2,hero);
+            expire.setString(3,shop);
             expire.executeUpdate();
             read.setObject(1,hero);
             read.setString(2,shop);
@@ -74,13 +76,26 @@ final class Buyback {
         }
     }
 
+    /**
+     * Resolves escrow separately from the detached item's former carrying slot.
+     * @param entry personal, unexpired claim
+     * @return exclusive buyback location
+     * @throws IllegalArgumentException for an unavailable claim
+     */
+    de.jadventure.world.Inventory.ItemLocation.Buyback location(Entry entry) {
+        if (!active.contains(entry) || back.contains(entry) || entry.until<=now)
+            throw new IllegalArgumentException("Rückkauf nicht verfügbar");
+        return new de.jadventure.world.Inventory.ItemLocation.Buyback(
+                new de.jadventure.world.GameCharacter.CharacterId(hero),shop,entry.until);
+    }
+
     /** @param goods proposed possessions
      * @param id original UUID
      * @param count complete position count */
     void returnTo(Merchandise goods,String id,int count) {
         var entry=active.stream().filter(e->e.piece.id().equals(id)).findFirst()
                 .orElseThrow(()->new IllegalArgumentException("Rückkauf nicht verfügbar"));
-        if (count!=1 || !hero.equals(goods.owner) || back.contains(entry))
+        if (count!=1 || !location(entry).seller().value().equals(goods.owner))
             throw new IllegalArgumentException("Rückkauf nur vollständig");
         for (var material:entry.materials) goods.consume(material.typeId(),material.units(),material.lot().edition());
         back.add(entry);
@@ -90,24 +105,22 @@ final class Buyback {
      * @param binding original immutable assignment
      * @param price amount per unit
      * @param supplies before purchase
-     * @param changes pending counters
+     * @param incoming reserved capacity by offer
      * @param material additional consideration
      * @param edition current released version
      * @return explicit split notice */
     String allocate(ItemInstance piece,CatalogStore.Binding binding,long price,Map<String,Market.Supply> supplies,
-                    Map<String,Market.Supply> changes,List<ItemInstance> material,long edition) {
-        var offer=Market.OFFERS.stream().filter(o->o.type().equals(piece.typeId()) && o.maximum()>0 && !o.personal())
-                .findFirst().orElse(null);
+                    Map<String,Integer> incoming,List<ItemInstance> material,long edition) {
+        var offer=Market.shared(piece.typeId());
         int shared=0;
         if (offer!=null && piece.craft()==null && piece.guard()==null && binding.edition()==edition
                 && binding.patch().equals(Catalog.Patch.EMPTY)
                 && (piece.lot()==null || piece.lot().properties().equals("standard"))) {
             var supply=supplies.get(piece.typeId());
-            shared=Math.min(piece.units(),offer.maximum()-supply.units());
+            shared=Math.min(piece.units(),supply.space(offer)-incoming.getOrDefault(piece.typeId(),0));
             if (shared>0) {
                 if (!material.isEmpty() && shared<piece.units()) throw new IllegalArgumentException("Getrennte Angebote nötig");
-                supplies.put(piece.typeId(),new Market.Supply(supply.units()+shared,supply.time()));
-                changes.put(Market.pool(offer,hero),supplies.get(piece.typeId()));
+                incoming.merge(piece.typeId(),shared,Math::addExact);
             }
         }
         int personal=piece.units()-shared;
@@ -116,6 +129,38 @@ final class Buyback {
         return " · Bestand "+shared+" für "+Math.multiplyExact(price,shared)
                 +" · Rückkauf "+personal+" für "+Math.multiplyExact(price,personal)+" (60 min)";
     }
+
+    /** Immutable changes to private claims.
+     * @param active expected private positions
+     * @param sold new private remainder
+     * @param back redemptions */
+    record Plan(List<Entry> active,List<Entry> sold,List<Entry> back) {
+        /** Freeze all three lists. */
+        Plan {
+            active=List.copyOf(active);
+            sold=List.copyOf(sold);
+            back=List.copyOf(back);
+        }
+
+        /** Check private claims again and settle the original pieces.
+         * @param c settlement transaction
+         * @param order buyer and counter
+         * @param now acceptance instant
+         * @throws SQLException on storage failure
+         * @throws IllegalArgumentException on conflicting claims */
+        void apply(Connection c,de.jadventure.world.Party.Order order,long now) throws SQLException {
+            if (sold.isEmpty() && back.isEmpty()) return;
+            var current=new Buyback(c,order.hero(),order.item(),now);
+            if (!current.active.equals(active)) throw new IllegalArgumentException("Rückkauf veraltet.");
+            current.sold.addAll(sold);
+            current.back.addAll(back);
+            current.commit(c);
+        }
+    }
+
+    /** Freeze pending changes for the personal commit.
+     * @return immutable personal settlement plan */
+    Plan plan() { return new Plan(active,sold,back); }
 
     /** @return how many old claims are displaced */
     int overflow() { return Math.max(0,active.size()-back.size()+sold.size()-50); }

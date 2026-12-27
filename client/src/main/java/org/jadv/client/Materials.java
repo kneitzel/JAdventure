@@ -12,8 +12,14 @@ import static org.jadv.protocol.Wizard.*;
 
 /** One ordinary login's public material set. Never shared with the wizard session. */
 final class Materials {
-    /** Public versions already resolved on this connection. */
-    private final Map<Character,Surface> known=new HashMap<>();
+    /** Public versions actually installed on this connection. */
+    private final java.util.Set<Character> known=new java.util.HashSet<>();
+
+    /** Commit only after the FX thread accepted this entire batch in the current generation.
+     * @param surfaces approved versions installed before the next fetch */
+    void applied(java.util.Set<Surface> surfaces) {
+        surfaces.forEach(surface->known.add(surface.symbol()));
+    }
 
     /** Empty per-login catalogue. */
     Materials() {}
@@ -50,14 +56,14 @@ final class Materials {
     Map<Surface,byte[]> fetch(AccountConnection connection,Patch patch) throws IOException {
         var result=new HashMap<Surface,byte[]>();
         if (patch==null) return result;
+        var seen=new java.util.HashSet<>(known);
         for (int i=0;i<patch.cells().length();i++) {
             char c=patch.cells().charAt(i);
-            if (!Surface.dynamic(c) || known.containsKey(c)) continue;
+            if (!Surface.dynamic(c) || !seen.add(c)) continue;
             var reply=connection.resource(c,false);
             if (index(reply,"symbol")!=c) throw new IOException("Unpassende Version.");
             var surface=Surface.read(reply,c,index(reply,"version"));
             result.put(surface,optionalImage(()->image(connection,surface)));
-            known.put(c,surface);
         }
         return result;
     }

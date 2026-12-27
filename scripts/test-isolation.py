@@ -107,7 +107,7 @@ class Isolation(unittest.TestCase):
 
 
     def test_demo_refuses_account_settings(self):
-        for key in ('JADV_DB_PATH', 'JADV_DB_PROFILE', 'JADV_ACCOUNT_LEVEL', 'JADV_DB_OTHER'):
+        for key in ('JADV_DB_PATH', 'JADV_DB_PROFILE', 'JADV_ACCOUNT_LEVEL', 'JADV_DB_OTHER', 'JADV_MODE', 'JADV_CONFIG'):
             result = subprocess.run(['/bin/bash', Path(__file__).with_name('check-play')],
                                     env={'PATH': '/usr/bin:/bin', key: ''}, timeout=5, capture_output=True)
             self.assertEqual(2, result.returncode)
@@ -188,6 +188,90 @@ class Isolation(unittest.TestCase):
                 os.fstat(write)
         finally:
             os.close(read)
+
+
+class LoadEvidence(unittest.TestCase):
+    """JADV-132. Reject incomplete or contradictory load reports."""
+
+    def test_views(self):
+        import contextlib
+        import io
+        import tempfile
+        from load_series import Scenario, verify_views
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            target = Path(folder)
+            report = target/'views'
+            valid = ''.join(f'Guest{i} events=20 full={int(i==5)} builds=20 reused=0 floors=12 expired=0 endpoints=55 poses=10 bytes=99 '
+                            'waitCount=20 waitNs=24 waitMaxNs=5 buildCount=20 buildNs=28 buildMaxNs=6 '
+                            'intervalCount=19 intervalNs=41 intervalMaxNs=12 '
+                            'candidates=12 rays=1 reference=50 avoided=38\n' for i in range(6))
+            report.write_text(valid)
+            verify_views(target, Scenario(6, streaming=False))
+            stationary = valid.replace('builds=20 reused=0 floors=12', 'builds=0 reused=20 floors=0', 1)
+            report.write_text(stationary.replace('candidates=12 rays=1 reference=50 avoided=38',
+                                                 'candidates=0 rays=0 reference=0 avoided=0', 1))
+            verify_views(target, Scenario(6, streaming=False))
+            quiet = (stationary.splitlines()[0].replace('events=20','events=0 credits=0 unacknowledged=0')
+                     .replace('bytes=99','bytes=0').replace('candidates=12 rays=1 reference=50 avoided=38',
+                                                           'candidates=0 rays=0 reference=0 avoided=0'))
+            report.write_text(quiet+'\nGuest100 events=0 bytes=0\n')
+            verify_views(target, Scenario(1, pressure=True, workload='idle'))
+            with self.assertRaises(AssertionError):
+                verify_views(target, Scenario(1, pressure=True, workload='move'))
+            report.write_text(quiet+'\nGuest100 events=1 bytes=7\n')
+            with self.assertRaises(AssertionError):
+                verify_views(target, Scenario(1, pressure=True, workload='idle'))
+            for fault in (valid.replace('poses=10', 'poses=-1'), valid.split('Guest5')[0], valid.replace('full=1', 'full=0'),
+                          valid.replace('waitCount=20 ', ''), valid.replace('waitCount=20', 'waitCount=19'),
+                          valid.replace('buildCount=20', 'buildCount=21'), valid.replace('intervalCount=19', 'intervalCount=20'),
+                          valid.replace('buildMaxNs=6', 'buildMaxNs=29'), valid.replace('waitMaxNs=5', 'waitMaxNs=-1'),
+                          valid.replace('avoided=38', 'avoided=50'), valid.replace('builds=20', 'builds=0'),
+                          valid.replace('floors=12','floors=21'), valid.replace('expired=0','expired=-1'),
+                          valid.replace('builds=20','builds=19')):
+                report.write_text(fault)
+                with self.assertRaises(AssertionError):
+                    verify_views(target, Scenario(6, streaming=False))
+
+    def test_rates(self):
+        import contextlib
+        import io
+        from load_series import counters, rates
+        start = ('Kandidaten 4 Sichtbar 4 Sichtlinien 40\nKandidaten 10 Sichtbar 3 Sichtlinien 40\n'
+                 'Anfragen 40 Eingangsbytes 50 Ausgangsbytes 80')
+        self.assertEqual(14, counters(start)['Kandidaten'])
+        self.assertEqual(40, counters(start)['Sichtlinien'])
+        end = start.replace('Ausgangsbytes 80','Ausgangsbytes 100')
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rates({'main': (4, start), 'west': (5, start)}, {'main': (6, end), 'west': (9, end)}, 10)
+            self.assertIn('Ausgangsbytes 40 per player/s 1.5', out.getvalue())
+            with self.assertRaises(AssertionError):
+                rates({'main': (4, end)}, {'main': (6, start)}, 10)
+
+    def test_population(self):
+        from load_series import Scenario, check_population
+        main = ('Verbindungen 50 Spieler 50 Pausiert 0 Magier 2\nEffekte 50 Gruppenposition 50\n'
+                'Gesamtbestand 10000\nNPC 1000 Stücke 9600\n')
+        west = 'Verbindungen 50 Spieler 50 Pausiert 0 Magier 0\nEffekte 50 Gruppenposition 50\nNPC 1 Stücke 400\n'
+        check_population(main, west, Scenario(100, 50, remote=True))
+        for missing in ('', west.replace('Spieler 50','Spieler 49'), west.replace('400','399'),
+                        west.replace('Gruppenposition 50','Gruppenposition 500')):
+            with self.assertRaises(AssertionError):
+                check_population(main, missing, Scenario(100, 50, remote=True))
+
+    def test_options(self):
+        import contextlib
+        import io
+        from load_series import load_options
+        self.assertEqual(15, load_options(['--rpg-load']).seconds)
+        self.assertTrue(load_options(['--rpg-load','--overview']).overview)
+        self.assertFalse(load_options(['--rpg-load']).overview)
+        self.assertTrue(load_options(['--rpg-load','--players','100','--layout','local','--seconds','28800']).exercise)
+        with contextlib.redirect_stderr(io.StringIO()):
+            for option in (['--seconds', '16'], ['--stag'], ['--layout', 'shared'],
+                           ['--allocations','--seconds','300'], ['--pressure'], ['--combat','--workload','idle'], ['--players', '100', '--smoke'], ['--seconds', '28800'],
+                           ['--workload','idle','--exercise'], ['--players','100','--seconds','3600']):
+                with self.assertRaises(SystemExit):
+                    load_options(['--rpg-load', *option])
 
 
 if __name__ == '__main__':

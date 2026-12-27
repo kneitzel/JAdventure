@@ -35,10 +35,10 @@ final class AccountPacketTest {
     @Test
     void contract() throws IOException {
         var hello = AccountPacket.command(1,"hello","","","","");
-        byte[] fixture = HexFormat.of().parseHex("080110011a0568656c6c6f");
+        byte[] fixture = HexFormat.of().parseHex("080110031a0568656c6c6f");
         assertArrayEquals(fixture,hello.encode());
         assertEquals(hello,AccountPacket.decode(fixture));
-        assertEquals(hello,AccountPacket.decode(HexFormat.of().parseHex("080110011a0568656c6c6f6001")));
+        assertEquals(hello,AccountPacket.decode(HexFormat.of().parseHex("080110031a0568656c6c6f6001")));
         assertThrows(IOException.class, () -> AccountPacket.decode(new byte[]{8,1,8,2}));
         assertThrows(IOException.class, () -> AccountPacket.decode(new byte[]{26,1,-1}));
         assertThrows(IOException.class, () -> AccountPacket.decode(new byte[4097]));
@@ -54,7 +54,7 @@ final class AccountPacketTest {
     void creation() throws IOException {
         var request = AccountPacket.command(2,"create","","","","").withRoster(Roster.command("Luna","human",null));
         var hex = HexFormat.of();
-        String fixture = "080210011a0663726561746582010d0a044c756e61120568756d616e";
+        String fixture = "080210031a0663726561746582010d0a044c756e61120568756d616e";
         assertEquals(fixture,hex.formatHex(request.encode()));
         assertEquals(request,AccountPacket.decode(hex.parseHex(fixture)));
         assertEquals(5,Roster.decode(new byte[0]).limit());

@@ -57,6 +57,41 @@ final class CatalogTest {
                     () -> catalog.change("sword", zero, Writer.GAME, DAMAGE, bad, false));
     }
 
+    /** All four scalar types share authorization, inheritance and exact override semantics. */
+    @Test @Tag("JADV-134") void typedProperties() {
+        var base=swords("Schaden",12);
+        var properties=new HashMap<>(base.properties);
+        var enabled=new PropertyKey<>("core.item.enabled",Boolean.class);
+        var weight=new PropertyKey<>("core.item.weight",Double.class);
+        var label=new PropertyKey<>("core.item.name",String.class);
+        var damage=new PropertyKey<>(DAMAGE,Long.class);
+        properties.put(enabled.name(),new Property(new Label("Aktiv","",3),"",new Value(Type.BOOLEAN,"true"),
+                null,null,Set.of(Kind.ITEM),Set.of(Writer.GAME),null,null));
+        properties.put(weight.name(),new Property(new Label("Gewicht","",4),"",new Value(Type.FLOAT,"1.25"),
+                null,null,Set.of(Kind.ITEM),Set.of(Writer.GAME),null,null));
+        var catalog=new Catalog(base.content,properties);
+        var state=catalog.change("sword",Patch.EMPTY,Writer.GAME,damage,0L,false);
+        state=catalog.change("sword",state,Writer.GAME,enabled,false,false);
+        state=catalog.change("sword",state,Writer.GAME,weight,3.125,false);
+        state=catalog.change("sword",state,Writer.WIZARD,label,"01",false);
+        for (var key:java.util.List.of(damage,enabled,weight,label))
+            assertEquals(catalog.read("sword",state,key.name()).text(),catalog.read("sword",state,key).toString());
+        assertEquals(0L,catalog.read("sword",state,damage));
+        assertFalse(catalog.read("sword",state,enabled));
+        assertEquals(3.125,catalog.read("sword",state,weight));
+        assertEquals("01",catalog.read("sword",state,label));
+        var off=catalog.change("sword",state,Writer.GAME,enabled,null,true);
+        assertNull(catalog.read("sword",off,enabled));
+        assertTrue(catalog.read("sword",catalog.change("sword",off,Writer.GAME,enabled,null,false),enabled));
+        assertEquals("Schreibschutz",assertThrows(IllegalArgumentException.class,()->
+                catalog.change("sword",off,Writer.GAME,label,"x",false)).getMessage());
+        assertEquals("Falscher Eigenschaftstyp",assertThrows(IllegalArgumentException.class,()->
+                catalog.read("sword",off,new PropertyKey<>(enabled.name(),Long.class))).getMessage());
+        assertTrue(assertThrows(IllegalArgumentException.class,()->catalog.read("sword",off,
+                new PropertyKey<>("core.item.unknown",Double.class))).getMessage().startsWith("Unbekannte Referenz"));
+        assertThrows(IllegalArgumentException.class,()->catalog.change("sword",off,Writer.GAME,damage,101L,false));
+    }
+
     /** Reject invalid graphs even when the broken template has no instances. */
     @Test void invalidGraph() {
         var catalog = swords("Schaden", 7);

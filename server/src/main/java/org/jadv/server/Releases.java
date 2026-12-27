@@ -98,12 +98,11 @@ final class Releases {
     }
 
     /** @param db server
-     * @return loot pinned for this level lifetime */
-    static Loot.Table boss(Database db) {
-        try {
-            var active=db.transaction(c->get(c,-1));
-            return active.revision()==0?Loot.BOSS:Scenarios.table(active.scenario().values());
-        } catch (SQLException failure) { throw new IllegalStateException("Beuteversion fehlt",failure); }
+     * @return single release for loot and workshop bindings
+     * @throws IllegalStateException when the active release cannot be loaded */
+    static Sandbox.Bundle active(Database db) {
+        try { return db.transaction(c->get(c,-1)); }
+        catch (SQLException failure) { throw new IllegalStateException("Paketversion fehlt",failure); }
     }
 
     /** @param <T> one atomic element

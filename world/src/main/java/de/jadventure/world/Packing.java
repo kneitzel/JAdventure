@@ -104,28 +104,31 @@ public final class Packing {
      * @param owner checked character
      * @return total grams */
     public static long grams(ItemStock stock, String owner) {
-        if (stock==null) return 0;
-        long sum=0;
-        for (var item:stock.pieces().values()) if (owner.equals(item.owner()) && !Custody.stored(item)) {
-            sum=Math.addExact(sum,mass(stock,item));
-        }
-        return sum;
+        return stock==null?0:stock.loadout(owner).grams();
     }
 
     /** @param stock container state
      * @param item inspected piece
      * @return effective grams of this stack */
     public static long mass(ItemStock stock,ItemInstance item) {
+        return effectiveMass(stock.pieces(),item);
+    }
+
+    /** Apply the container discount to the stack as a whole.
+     * @param pieces validated container state
+     * @param item inspected piece
+     * @return effective grams of this stack */
+    static long effectiveMass(Map<String,ItemInstance> pieces,ItemInstance item) {
         long weight=Gear.bag(item.typeId()) ? 500 : item.typeId().equals("ring") ? 20 : rule(item.typeId()).grams;
         long total=Math.multiplyExact(weight,item.units());
-        return Gear.inside(item) && stock.pieces().get(item.place()).typeId().equals("pack") ? (total+3)/4 : total;
+        return Gear.inside(item) && pieces.get(item.place()).typeId().equals("pack") ? (total+3)/4 : total;
     }
 
     /** @param stock current stock
      * @param owner visitor
      * @return occupied backpack slots */
     public static long occupied(ItemStock stock, String owner) {
-        return stock.pieces().values().stream().filter(i -> owner.equals(i.owner()) && !i.equipped() && !Custody.stored(i) && !Gear.inside(i) && !Craft.inserted(i)).count();
+        return stock.loadout(owner).slots();
     }
 
     /** @param before prior snapshot

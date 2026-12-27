@@ -141,7 +141,7 @@ public record ItemInstance(String id, String typeId, Point position, String spaw
      * @return new piece
      */
     static ItemInstance create(String typeId, Point point, String spawnId) {
-        return new ItemInstance(UUID.randomUUID().toString(), typeId, point, spawnId, null, false);
+        return ItemFactory.create(typeId,point,spawnId);
     }
 
     /** Preserves identity when changing ownership or equipment.

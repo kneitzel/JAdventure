@@ -98,6 +98,7 @@ final class TravelTest {
         closed[0]=true;
         terrain.invalidate();
         for (int i=0;i<800;i++) world.tick();
+        assertEquals('~',world.knowledge(hero.id()).known(64,15));
         assertTrue(world.locations().get(hero.id()).point().x()<64);
         assertEquals("Weg blockiert",world.view(hero.id()).notice());
         move(world,new Point(64,15));

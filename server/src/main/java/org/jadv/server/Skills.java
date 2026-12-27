@@ -66,6 +66,18 @@ final class Skills {
      * @param state permanent balances
      * @throws SQLException on write failure */
     static void write(Connection c,UUID id,Abilities.State state) throws SQLException {
+        Positions.supersede(c,id);
+        store(c,id,state);
+    }
+
+    /**
+     * Write the captured balances after the caller has fenced older checkpoints.
+     * @param c transaction holding the checkpoint head
+     * @param id verified hero
+     * @param state permanent balances
+     * @throws SQLException on write failure
+     */
+    static void store(Connection c,UUID id,Abilities.State state) throws SQLException {
         String body;
         try { body=Game.JSON.writeValueAsString(state); }
         catch (java.io.IOException failure) { throw new SQLException(failure); }

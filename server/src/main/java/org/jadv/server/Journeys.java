@@ -42,7 +42,7 @@ final class Journeys {
      * @param key original journey key
      * @return original result or null
      * @throws SQLException on storage failure */
-    private static Result read(Connection c,UUID id,UUID key) throws SQLException {
+    static Result read(Connection c,UUID id,UUID key) throws SQLException {
         try (var sql=c.prepareStatement("""
                 SELECT source_level,target_level,x,y,fare,at_ms FROM game_world.journey
                 WHERE hero_id=? AND request_id=?
@@ -101,6 +101,22 @@ final class Journeys {
         catch (SQLException failure) { throw new IllegalStateException("Reisebeleg nicht verfügbar.",failure); }
     }
 
+    /** Avoid consuming a remote seat for a known duplicate or an unfunded trip.
+     * The actual transaction checks both conditions again.
+     * @param id actor
+     * @param key travel request
+     * @throws IllegalArgumentException on an existing receipt or uncovered fare
+     * @throws IllegalStateException when the receipt cannot be read */
+    void checkFare(UUID id,UUID key) {
+        try {
+            db.transaction(c->{
+                if (read(c,id,key)!=null) throw new IllegalArgumentException("Reise bereits gebucht.");
+                if (Rewards.money(c,id,0)<Passages.FARE) throw new IllegalArgumentException("Reisekosten nicht gedeckt.");
+                return null;
+            });
+        } catch (SQLException failure) { throw new IllegalStateException("Reisebeleg nicht verfügbar.",failure); }
+    }
+
     /** @param id authenticated character
      * @param key unique intention
      * @param source last validated level
@@ -109,16 +125,70 @@ final class Journeys {
      * @param now transaction instant
      * @return original decision, including on retry */
     Result book(UUID id,UUID key,String source,Location arrival,long fare,long now) {
+        return book(id,key,source,arrival,fare,now,null,null);
+    }
+
+    /**
+     * Switch the writer and location with the fare and travel receipt.
+     * @param id actor
+     * @param key travel intention
+     * @param source validated origin
+     * @param arrival reserved landing
+     * @param fare copper charge
+     * @param now transaction instant
+     * @param previous prior authority, absent for an offline operation
+     * @param next reserved destination visit
+     * @return committed result
+     * @throws IllegalArgumentException on stale origin or invalid payment
+     * @throws Unconfirmed if the outcome cannot be established
+     */
+    Result book(UUID id,UUID key,String source,Location arrival,long fare,long now,UUID previous,UUID next) {
+        return book(id,key,source,arrival,fare,now,previous,next,null);
+    }
+
+    /** Derive the paid booking entirely from trusted ticket data.
+     * @param trip approved passage
+     * @param portal local portal coordinate shared by both zones
+     * @param now planned arrival in UTC milliseconds
+     * @param previous source visit
+     * @throws IllegalArgumentException on refused payment or stale request
+     * @throws Unconfirmed on an ambiguous charge */
+    void depart(Passages.Departure trip,Point portal,long now,UUID previous) {
+        var ticket=trip.ticket();
+        book(ticket.hero(),ticket.request(),db.fence.zone,new Location(ticket.destination(),portal),
+                Passages.FARE,now,previous,UUID.randomUUID(),trip);
+    }
+
+    /** Bind the travel evidence and in-transit visit to the immutable fare receipt.
+     * @param id verified traveller
+     * @param key journey key
+     * @param source validated origin
+     * @param arrival planned entry
+     * @param fare copper charge
+     * @param now planned arrival in UTC milliseconds
+     * @param previous source visit
+     * @param next in-transit visit
+     * @param trip confirmed destination or null for local travel
+     * @return committed receipt
+     * @throws IllegalArgumentException on a duplicate transfer, stale origin or insufficient credit
+     * @throws IllegalStateException on a refused booking without a matching receipt
+     * @throws Unconfirmed if the commit status cannot be established */
+    private Result book(UUID id,UUID key,String source,Location arrival,long fare,long now,UUID previous,UUID next,Passages.Departure trip) {
         if (fare<0 || source.equals(arrival.level())) throw new IllegalArgumentException("Ungültige Reise");
         try {
             return db.transaction(c->{
+                if (trip!=null && db.fence.account(c,trip.user(),true)!=null)
+                    throw new IllegalArgumentException("Reise bereits offen.");
                 lock(c,id);
                 var existing=read(c,id,key);
                 if (existing!=null) {
+                    if (trip!=null) throw new IllegalArgumentException("Reise bereits gebucht.");
                     if (!existing.from.equals(source) || !existing.to.equals(arrival) || existing.fare!=fare)
                         throw new IllegalArgumentException("Anderer Reiseauftrag");
                     return existing;
                 }
+                if (previous!=null) Positions.cross(c,id,previous,next);
+                else Positions.supersede(c,id);
                 if (fare>0) try (var pay=c.prepareStatement("""
                         UPDATE game_world.wallet SET balance=balance-?, revision=revision+1 WHERE hero_id=? AND balance>=?
                         """)) {
@@ -148,6 +218,7 @@ final class Journeys {
                     receipt.setLong(8,now);
                     receipt.executeUpdate();
                 }
+                if (trip!=null) new Passages(db).stage(c,trip,source,next,now);
                 return new Result(source,arrival,fare,now);
             });
         } catch (SQLException failure) {

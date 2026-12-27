@@ -35,4 +35,18 @@ final class PatchTest {
         var invalid=Play.request(null,0).looking(new Point(Double.NaN,12));
         assertThrows(IOException.class,() -> Play.decode(invalid.encode(),false));
     }
+
+    /** Complete dimensions and never disclose a padded field.
+     * @throws IOException on invalid round trip */
+    @Test @Tag("JADV-145") void rectangle() throws IOException {
+        var empty="?".repeat(9216);
+        var bit=com.google.protobuf.ByteString.EMPTY;
+        var edge=new Patch(Patch.last(32767),0,empty,bit,32767,1);
+        assertEquals(edge,Patch.decode(edge.encode()));
+        assertThrows(IllegalArgumentException.class,()->new Patch(0,0,"gg"+empty.substring(2),bit,1,1));
+        assertThrows(IllegalArgumentException.class,()->new Patch(0,0,empty,
+                com.google.protobuf.ByteString.copyFrom(new byte[]{2}),1,1));
+        var data=edge.encode();
+        assertThrows(IOException.class,()->Patch.decode(java.util.Arrays.copyOf(data,data.length-2)));
+    }
 }

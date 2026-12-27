@@ -8,29 +8,49 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 
 | English · Deutsch | Meaning in this game |
 | --- | --- |
+| Operating mode · Betriebsart | DEMO uses a local save. STANDALONE runs all account roles. CLUSTER assigns roles explicitly. Checking the settings alone cannot admit a server. |
+| Writer term · Besitznummer | Increasing number for a stable instance. A new process and activation receive a higher term. The database checks all three before each commit. |
+| Pending passage · Offene Reise | Paid departure with no active controller. One receipt remains open until confirmed arrival or a safe, refunded return. |
 | Database profile · Datenbankprofil | Server storage selection, separate from a playable profile. Schema history records the applied structure versions. |
 | Account · Konto | A private login and stable ID. Admin and wizard are independent permissions. |
 | Wizard · Magier | A separate game permission for full inspection and direct interventions in the current level while playing. It grants no administration rights. |
 | Draft · Entwurf | A private preview in the coordinates of a part, map, future level or running instance. Its base revision is fixed until applied or discarded. |
 | Terrain version · Geländeversion | One immutable set of properties for a terrain family. Painting a field binds it to this exact version. |
+| Observation window · Beobachtungsfenster | Bounded region for comparing a character’s current observations with the previous release in world coordinates. |
+| Observation key · Beobachtungskennung | A handle for one continuous appearance in a visit. Two characters can have the same label. A shared appearance has a display key without selection rights. |
+| Observation dependency · Sichtabhängigkeit | A location, line of sight, appearance or authorisation that can change what one observer sees. Checking it never grants access by itself. |
+| Encoded length · Kodierte Länge | Number of bytes in the selected protobuf fields including nested lengths. Count bytes in UTF-8 rather than characters. A message owns its output until the current recipient takes it or the sender discards it. |
+| Exploration boundary · Erkundungsrand | Last point of a planned section where the entire footprint can still move on personally remembered ground. New observations can extend or change the next section. |
+| Load grade · Laststufe | Per-activation allowance for optional work. A delayed recipient consumes its own output credit. A late proposal has no authority over a turn. |
+| Inventory claim · Inventarreservierung | A character and piece held for one admitted transfer until the original transaction has a definite outcome. |
+| Viewport · Kameraausschnitt | Area requested for display. Moving it cannot reveal unknown cells. |
+| Private recall · Persönliche Nachladung | Separate request for the last observed fixed values missing from a device. A borrowed view alone creates no memory. |
 | Account world · Kontowelt | Shared game instance entered through sign-in and character selection. Its database holds character progress separately from the local test profiles. |
 | Part · Bauteil | Reusable rectangle with ground cells, solid scenery and optional local item sites. Each map occurrence creates its own sites. |
-| Chunk · Chunk | A technical page of 32 × 32 square-metre cells. One part may cross multiple pages. |
+| Chunk · Chunk | A technical page of up to 32 × 32 square-metre cells. Edge pages stop at the level boundary. One part may cross multiple pages. |
 | Anchor · Kartenpunkt | Named world coordinate. Multiple level entries can refer to it. Moving a marker in the editor keeps other references in place. |
 | Map · Karte | Assembled terrain and named points for level authors. |
 | Level · Level | A map with actor starts, item sites and fixed objects. Visibility and collision are independent. |
 | Zone · Zone | Server simulation of one active instance. |
-| Instance · Instanz | One playthrough of a level with a persistent UUID, positions, items and deadlines. |
+| Instance · Instanz | One playthrough of a level with its own UUID, positions, items and deadlines. |
+| Activation · Aktivierung | One loading of a playthrough, identified by its instance ID and generation. A fresh ordinary account run receives a new ID. |
+| Stay · Aufenthalt | One visit by an admitted character. Even an immediate return to the same activation begins a new visit. |
+| Simulation step · Simulationsschritt | A 50 ms advance on the activation’s own timeline. |
+| Input cutoff · Eingabegrenze | The instant the writer closes a step’s input batch. Later intentions wait at least until the next step. |
+| Paused activation · Pausierte Aktivierung | A level that rejects new actions after excessive backlog. Cancellation and observation remain available. |
+| Placement · Platzierung | A spawn rule that survives replacement of its NPC. Each occupant has a separate identity. |
 | Profile · Profil | Persistent local name, Robin or Mira. There is no password or account verification. |
 | Session · Sitzung | A local profile connection or an authenticated account binding. A disconnected account player can resume within 30 seconds. |
-| Checkpoint · Sicherungspunkt | The server commits positions and dirty exploration pages together every ten seconds and on departure or controlled stop. A failed periodic save remains due. A backup is a separate copy of the complete database. |
+| Checkpoint · Sicherungspunkt | Snapshot of one visit. Acknowledge only unchanged pages. Capture every four seconds under normal load, allowing five seconds for resources and ten for position and exploration. Save again on departure and controlled stop. A backup is a separate copy of the complete database. |
+| View sequence · Ansichtsfolge | Number of an issued personal view within a visit. Acknowledging a sequence confirms application through that view. |
+| Permission generation · Freigabegeneration | A withdrawal invalidates prior views and partial transfers. New access needs a fresh projection. |
 | Connection pool · Verbindungspool | A server-owned set of reusable JDBC connections. One transaction borrows one slot exclusively. The H2 connection keeping the file open is counted separately. |
 | Actor · Figur | Visible human or dragon. The server owns position, facing and action. The local model draws them. |
 | Perception · Wahrnehmung | What one character can recognise now. A silhouette is an anonymous shape. Appearance adds species or item type. Identity permits the public name and equipment or the interaction key of a loose object. |
 | Tick · Simulationsschritt | One 50 ms simulation interval while occupied. A rendering frame is independent. |
 | Revision · Revision | Ordering value for world updates. Commands and session changes can also advance it. |
-| Frame · Zustandsbild | Complete view for one recipient and revision. The account client also reconstructs it from changes. |
-| Sequence · Folge | Per-connection number of the latest view. A change names the previous confirmed number as its base. |
+| Frame · Zustandsbild | Complete view for one recipient and revision. The account client also reconstructs it from changes. The comparison includes current permissions and private inventory. Receipts describe earlier transactions separately. |
+| Sequence · Folge | Number within a visit. A stream change names the last issued sequence. The pull comparison uses the confirmed sequence. |
 | NPC · Nichtspielerfigur | Server-controlled actor with separate blocking flags for approaching players and NPCs. |
 | Footprint · Grundfläche | Collision disc around the centre of an actor. A flying account dragon disables both blocking flags. |
 
@@ -44,6 +64,7 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Respawn · Nachschub | A new piece at a vacated site after its delay. The original stays with its owner. |
 | Item · Gegenstand | One identifiable object in exactly one place. A ground item is available to both players. |
 | Inventory · Inventar | Owned items currently carried but unequipped. Only the owner sees them. |
+| Loadout · Mitgeführter Bestand | Inventory plus equipment, including bag and socket contents. Stored pieces and buyback claims stay separate. |
 | Equipment · Ausrüstung | Worn or held items visible to others. A slot is one attachment location. One greatsword occupies two slots. |
 | Take / equip / unequip · Aufnehmen / Anlegen / Ablegen | Ground → inventory → equipment → inventory. The local meadow has no drop or trade operation. In account worlds, dropping an item and trading it are separate actions. |
 | Rig / socket · Skelett / Ansatzpunkt | Joint structure and a named local position where geometry or a grip is attached. Clothing layers are independent of weapon slots. |
@@ -53,6 +74,8 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Reference path · Referenzweg | An ordered set of scenarios across the account client, web administration, content editor and original local demo. |
 | Load series · Lastreihe | A sequence of repeatable player counts in independent copies of one synthetic frontier database. |
 | Recovery set · Wiederherstellungssatz | A database backup, matching published resources, software and approved implementation versions for a separate restore. |
+| Load window · Lastfenster | Measurement after warm-up until the final sample. The driver retains the full target. A guest may inspect the same current view repeatedly without receiving new data. Repeat a failed window only with a fresh test store. |
+| Action latency · Antwortzeit einer Aktion | Elapsed time until the driver obtains the game response. The scheduled measurement includes the delay before the call. The dispatch measurement starts immediately before the call. Both end before any JavaFX rendering. |
 | Counterentry · Gegenbuchung | A new ledger debit linked to a confirmed coin award and its justification. |
 | Dragon watch · Drachenwache | A personal assignment to make a shortsword and help defeat the dragon after the farmer story. |
 | Release history · Versionsverlauf | Immutable snapshots of approved scenario data with author, time and linked story edition. |
@@ -73,6 +96,8 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Trade approval · Tauschzustimmung | One character’s approval of the exact visible revision of a bilateral proposal. |
 | Buyback · Rückkauf | One reserved original owned exclusively by the selling character at a permanent merchant assignment. |
 | Cart · Warenkorb | A proposed exchange of specific pieces, quantities, material and money for one visitor at a known counter. |
+| Allocation · Zuteilung | Shared units and refill slots reserved for one character and an exact cart. The receipt proves settlement. |
+| Follow-up · Folgeauftrag | Durable command saved with payment. The counter records its effect and completion together. |
 | Unit price · Einzelpreis | The confirmed copper amount per unit, including condition and eligible multipliers. |
 | Matched trial · Paarvergleich | A reproducible party run in which only one member changes specialisation under identical scheduled conditions. |
 | Bond · Schutzbund | A temporary share of another group member’s incoming damage taken before either recipient uses shields. |
@@ -111,13 +136,22 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Directed relationship · Gerichtete Beziehung | One character’s attitude to a specific other character. The reverse direction is independent. |
 | Behavior assignment · Verhaltenszuordnung | One actor instance, one assignment key and its own implementation state. |
 | Inventory revision · Inventarrevision | A character’s committed inventory counter. The separate socket sequence identifies a projection. |
+| Stock version · Bestandsversion | The global version orders writes to pieces. A holder marker is the latest global version that affected one owner, permanent ground or the voluntary drops of a level. The inventory revision separately counts the character’s receipts. |
 | Receipt · Beleg | Original committed result for a character and request key. It may describe earlier ownership. |
 | Item location · Gegenstandsort | Exactly one ground position or one owner with an equipment flag per live UUID. |
 | Binding · Versionsbindung | An instance keeps its template and edition, including inherited values. A missing override restores the default. |
+| Instance store · Instanzspeicher | A named PostgreSQL database for the edition and load count of a playthrough. The directory pins its physical deployment and placement revision. A server change does not change the store. |
+| Offline move · Offline-Umzug | With every game process stopped, an administrator changes storage for an existing instance. The durable startup barrier remains until the checked switch or cancellation. |
+| Placement offer · Platzierungsangebot | A host advertises spare capacity for an approved route. Only a confirmed start reserves its slot. A separate seat reservation is for a character. |
+| Fence marker · Übernahmestand | Latest owner number recorded in the directory for each write target. Both stores must confirm the new number and the level must load before the owner can start. |
+| Control revision · Steuerungsrevision | Revision of a live activation covering confirmed interventions and automatic quarantines. The deployment has a separate revision for desired settings. |
+| Diagnostic recording · Diagnoseaufzeichnung | A temporary selection of decisions and causes in one instance. Exports omit payloads and credentials. |
+| Maintenance plan · Wartungsplan | Scope and deadline confirmed by an administrator. The plan stays in effect until explicit release. Each affected activation acknowledges its own checkpoint. |
+| Recovery set · Sicherungssatz | Offline copy of all stores and the server package with a manifest and a completion marker. Each generation has a unique UUID. |
 
 ## Planned vocabulary
 
-A **transfer** moves control between instances. A **dungeon** can have private instances per person or group. A **reset** ends a run, while unloading should preserve it. These three operations are future work. See [future scope](docs/ARCHITECTURE.md#future-scope).
+A **transfer** moves control between instances. A **dungeon** can have private instances per person or group. A **reset** ends a run, while unloading should preserve it. JADV-139 supports transfers between fixed zones. Private instances and run resets are future work. See [future scope](docs/ARCHITECTURE.md#future-scope).
 
 ---
 

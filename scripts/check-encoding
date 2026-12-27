@@ -1,0 +1,8 @@
+#!/bin/sh
+# Measure complete version-three account and transport encodings after packaging.
+set -eu
+cd "$(dirname "$0")/.."
+. .mvn/temurin.sh
+exec java -Xms256m -Xmx256m -XX:+UseG1GC -Xlog:gc:stderr \
+    -cp "protocol/target/test-classes:protocol/target/classes:server/target/quarkus-app/lib/main/*" \
+    org.jadv.protocol.EncodingCheck

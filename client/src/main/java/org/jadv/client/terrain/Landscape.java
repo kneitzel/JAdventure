@@ -14,6 +14,8 @@ import org.jadv.protocol.Patch;
 public final class Landscape extends Group {
     /** One small drawing batch. */
     private static final int BLOCK=8;
+    /** Batch columns per personal window, independent of global map dimensions. */
+    private static final int COLUMNS=Patch.SIDE/BLOCK;
     /** Base colours resolved only for observed cells. */
     private final Map<Character,Integer> custom=new HashMap<>();
     /** Textures with the author colour behind transparent pixels. */
@@ -29,7 +31,7 @@ public final class Landscape extends Group {
         else images.remove(type.symbol());
         if (patch!=null && patch.cells().indexOf(type.symbol())>=0) {
             batches.replaceAll((key,mesh)->{
-                int left=key%Patch.SIZE*BLOCK,top=key/Patch.SIZE*BLOCK;
+                int left=patch.left()+key%COLUMNS*BLOCK,top=patch.top()+key/COLUMNS*BLOCK;
                 for (int y=top;y<top+BLOCK;y++) {
                     int start=(y-patch.top())*Patch.SIDE+left-patch.left();
                     if (patch.cells().substring(start,start+BLOCK).indexOf(type.symbol())>=0) return build(left,top);
@@ -53,7 +55,7 @@ public final class Landscape extends Group {
     private final Group ground=new Group();
     /** Visible batches keyed by map row and column. */
     private final Map<Integer,MeshView> batches=new HashMap<>();
-    /** Current server window. */
+    /** Current local window. */
     private Patch patch;
     /** Last range of visible block coordinates. */
     private int x0=-1,x1=-1,y0=-1,y1=-1;
@@ -65,12 +67,19 @@ public final class Landscape extends Group {
         getChildren().addAll(ground,new AmbientLight(Color.web("#828a91")),sun);
     }
 
+    /** Release the visit's materials and geometry on close. */
+    public void dispose() {
+        accept(null);
+        images.clear();
+        custom.clear();
+    }
+
     /** Replace the displayed terrain and invalidate obsolete geometry.
      * @param next replacement terrain, or null to clear a full snapshot */
     public void accept(Patch next) {
         if (java.util.Objects.equals(next,patch)) return;
         if (next==null || patch==null || patch.left()!=next.left() || patch.top()!=next.top()) batches.clear();
-        else batches.keySet().removeIf(k -> changed(next,k%Patch.SIZE*BLOCK,k/Patch.SIZE*BLOCK));
+        else batches.keySet().removeIf(k -> changed(next,patch.left()+k%COLUMNS*BLOCK,patch.top()+k/COLUMNS*BLOCK));
         patch=next;
         ground.getChildren().setAll(batches.values());
         x0=-1;
@@ -135,16 +144,16 @@ public final class Landscape extends Group {
      */
     public void show(double left,double right,double south,double north) {
         if (patch==null) return;
-        int a=Math.max(patch.left(),(int)Math.floor(left))/BLOCK;
-        int b=Math.min(patch.left()+Patch.SIDE-1,(int)Math.ceil(right))/BLOCK;
-        int c=Math.max(patch.top(),(int)Math.floor(south)-3)/BLOCK;
-        int d=Math.min(patch.top()+Patch.SIDE-1,(int)Math.ceil(north))/BLOCK;
+        int a=Math.max(0,(int)Math.floor(left)-patch.left())/BLOCK;
+        int b=Math.min(Patch.SIDE-1,(int)Math.ceil(right)-patch.left())/BLOCK;
+        int c=Math.max(0,(int)Math.floor(south)-3-patch.top())/BLOCK;
+        int d=Math.min(Patch.SIDE-1,(int)Math.ceil(north)-patch.top())/BLOCK;
         if (a==x0 && b==x1 && c==y0 && d==y1) return;
         x0=a; x1=b; y0=c; y1=d;
-        batches.keySet().removeIf(k -> k%Patch.SIZE<a || k%Patch.SIZE>b || k/Patch.SIZE<c || k/Patch.SIZE>d);
+        batches.keySet().removeIf(k -> k%COLUMNS<a || k%COLUMNS>b || k/COLUMNS<c || k/COLUMNS>d);
         for (int y=c;y<=d;y++) for (int x=a;x<=b;x++) {
-            int key=y*Patch.SIZE+x;
-            if (!batches.containsKey(key)) batches.put(key,build(x*BLOCK,y*BLOCK));
+            int key=y*COLUMNS+x;
+            if (!batches.containsKey(key)) batches.put(key,build(patch.left()+x*BLOCK,patch.top()+y*BLOCK));
         }
         ground.getChildren().setAll(batches.values());
     }

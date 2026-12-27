@@ -84,7 +84,7 @@ final class FightTools {
 
     /** @return current selection, empty when absent */
     private String reference() {
-        var selected=field.targets.actor(field.targets.selected());
+        var selected=field.targets.actor(field.targets.key());
         return selected==null || selected.reference()==0?"":Long.toString(selected.reference());
     }
 

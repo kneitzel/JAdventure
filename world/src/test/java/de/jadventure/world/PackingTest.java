@@ -23,6 +23,66 @@ final class PackingTest {
                 new Packing.Lot(1,units,""));
     }
 
+    /**
+     * Scan every piece with the fixture's unit masses in grams, independently of packing rules.
+     * @param stock current proposal
+     * @param owner checked actor
+     */
+    private static void weigh(ItemStock stock,String owner) {
+        long grams=0;
+        int slots=0;
+        var ids=new java.util.HashSet<String>();
+        for (var item:stock.pieces().values()) {
+            if (!owner.equals(item.owner()) || "bank".equals(item.place())) continue;
+            ids.add(item.id());
+            long mass=switch (item.typeId()) {
+                case "pack" -> 500;
+                case "potion" -> 250L*item.lot().units();
+                default -> throw new AssertionError(item);
+            };
+            if (!item.equipped() && item.place()==null) slots++;
+            grams+=!item.equipped() && item.place()!=null ? Math.ceilDiv(mass,4) : mass;
+        }
+        assertEquals(grams,Packing.grams(stock,owner));
+        assertEquals(slots,Packing.occupied(stock,owner));
+        assertEquals(ids,stock.loadout(owner).carried().stream().map(ItemInstance::id).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    /** The derived data never crosses a storage, transfer or save boundary.
+     * @throws Exception on save or restore failure */
+    @Test @Tag("JADV-143") void personal() throws Exception {
+        var hero=UUID.randomUUID();
+        var owner=hero.toString();
+        var bag=UUID.randomUUID().toString();
+        var packed=potions(3,owner);
+        var loose=potions(6,owner);
+        var inputs=new HashMap<String,ItemInstance>();
+        inputs.put(bag,new ItemInstance(bag,"pack",null,null,owner,true,null,"bag1"));
+        inputs.put(packed.id(),packed.placed(false,bag));
+        inputs.put(loose.id(),loose);
+        var stock=new ItemStock(Map.of(),inputs,Map.of());
+        inputs.clear();
+        var load=stock.loadout(owner);
+        assertEquals(2188,load.grams());
+        assertThrows(UnsupportedOperationException.class,()->load.carried().clear());
+        var bank=Custody.bank(stock,hero,loose.id(),true,true,false,80,Packing.DEFAULT);
+        var back=Custody.bank(bank,hero,loose.id(),false,true,false,80,Packing.DEFAULT);
+        var sold=Packing.transfer(back,loose.id(),owner,"B",6,Packing.DEFAULT);
+        var removed=Custody.destroy(back,hero,loose.id(),Custody.Consent.VALUABLE);
+        var json=org.jadv.protocol.Game.JSON;
+        var wire=json.writeValueAsBytes(sold);
+        assertEquals(java.util.Set.of("spawns","pieces","vacant"),json.readValue(wire,Map.class).keySet());
+        var saved=json.readValue(wire,ItemStock.class);
+        assertEquals(sold,saved);
+        assertEquals(sold.hashCode(),saved.hashCode());
+        assertNotSame(sold.loadout(owner),saved.loadout(owner));
+        assertSame(load,stock.loadout(owner));
+        for (var state:java.util.List.of(stock,bank,back,sold,removed,saved)) {
+            weigh(state,owner);
+            weigh(state,"B");
+        }
+    }
+
     /** Include each boundary and both immediate neighbours. */
     @Test void thresholds() {
         var limits=Packing.DEFAULT;

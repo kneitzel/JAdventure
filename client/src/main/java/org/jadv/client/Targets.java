@@ -12,6 +12,8 @@ final class Targets {
     private final String self;
     /** Freshly released observations, in server order. */
     private final Map<String,Actor> visible=new LinkedHashMap<>();
+    /** Display labels that need a local suffix, including shared figures. */
+    private java.util.Set<String> duplicates=java.util.Set.of();
     /** Selected observation. */
     private Actor target;
     /** Independent pinned observation. */
@@ -24,23 +26,61 @@ final class Targets {
     /** @param actors full authorised view */
     void update(List<Actor> actors) {
         visible.clear();
-        for (var a:actors) if (a.reference()>0 || self.equals(a.name())) visible.put(a.name(),a);
+        duplicates=duplicates(actors);
+        for (var a:actors) if (a.reference()>0 || a.observation()==0 && self.equals(a.name())) visible.put(a.key(),a);
         target=refresh(target);
         focus=refresh(focus);
         hover=refresh(hover);
     }
 
+    /** Identify ambiguous labels within the current release only.
+     * @param actors authorised appearances
+     * @return repeated labels */
+    static java.util.Set<String> duplicates(List<Actor> actors) {
+        var seen=new java.util.HashSet<String>();
+        var repeated=new java.util.HashSet<String>();
+        for (var actor:actors) if (!seen.add(actor.name())) repeated.add(actor.name());
+        return repeated;
+    }
+
+    /** Disambiguate namesakes without assigning a persistent label.
+     * @param actor current appearance
+     * @param repeated labels requiring a local suffix
+     * @return public label for the map or surroundings */
+    static String label(Actor actor,java.util.Set<String> repeated) {
+        return repeated.contains(actor.name())?actor.name()+" "+actor.key():actor.name();
+    }
+
+    /** Resolve map and menu captions for the current projection.
+     * @param actor displayed observation
+     * @return distinguishable caption */
+    String label(Actor actor) { return label(actor,duplicates); }
+
     /** @param old previous observation
      * @return matching observation or null on loss or replacement */
     Actor refresh(Actor old) {
         if (old==null) return null;
-        var current=visible.get(old.name());
+        var current=visible.get(old.key());
         return current!=null && current.reference()==old.reference()?current:null;
     }
 
-    /** @param name displayed name
-     * @return current observation or null */
-    Actor actor(String name) { return visible.get(name); }
+    /** Resolve a displayed name only when it selects a unique personal observation.
+     * @param name observation key or a label supplied by another panel
+     * @return matching observation, absent for an ambiguous label */
+    Actor actor(String name) {
+        var direct=visible.get(name);
+        if (direct!=null || name.isEmpty() || name.startsWith("#")) return direct;
+        Actor match=null;
+        for (var actor:visible.values()) if (actor.name().equals(name)) {
+            if (match!=null) return null;
+            match=actor;
+        }
+        return match;
+    }
+
+    /** Retain the observation across changes to its pose.
+     * @return key of this exact selection or empty */
+    String key() { return target==null?"":target.key(); }
 
     /** @param name selected row */
     void select(String name) { target=actor(name); }
@@ -73,7 +113,7 @@ final class Targets {
     /** @param a authorised observation
      * @return released text */
     private String describe(Actor a) {
-        return a==null?"–":a.name()+(a.attitude()>0?" · freundlich":a.attitude()<0?" · feindlich":"");
+        return a==null?"–":label(a)+(a.attitude()>0?" · freundlich":a.attitude()<0?" · feindlich":"");
     }
 
     /** @return status with separately released focus and inspection */

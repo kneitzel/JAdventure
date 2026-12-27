@@ -273,4 +273,38 @@ final class AccountWebTest {
         }
         assertFalse(Passwords.matches("test-only-value",valid.substring(0,valid.length()-1)+"?"));
     }
+
+    /** Exercise real HTML controls with an empty standalone instance list and old capabilities.
+     * @throws Exception on web transport failure */
+    @Tag("JADV-155") @Test void dashboard() throws Exception {
+        String path="/admin/operations";
+        request(path,null,403);
+        request("/login","login=root&password=root-test-password",303);
+        request(path,null,403);
+        request("/password","old=root-test-password&password=replacement-password",303);
+        assertTrue(request(path,null,200).contains("unbekannt · ausstehend"));
+        var prefix="action=preview&verb=SETTINGS&revision=0&reason=Probe&argument=";
+        request(path,prefix+"JADV_WEB_PORT=1",400);
+        request(path,prefix+"false,true,0",400);
+        var page=request(path,prefix+"true,true,42",200);
+        var id=Pattern.compile("VORSCHAU · ([a-f0-9-]{36})").matcher(page);
+        assertTrue(id.find());
+        String confirm="action=confirm&id="+id.group(1);
+        request(path,confirm,400);
+        assertTrue(request(path,confirm+"&confirm=yes",200).contains("Sollfassung 1"));
+        assertTrue(request(path,confirm+"&confirm=yes",200).contains("Sollfassung 1"));
+        var operator=accounts.authenticate("root","replacement-password");
+        var wizard=accounts.create("Mage","mage-test-password",false,false,true);
+        var other=accounts.create("Ops","other-test-password",false,true,false);
+        var board=new Dashboard(sessions.operations);
+        assertThrows(SecurityException.class,()->board.request(wizard,Map.of()));
+        var form=Map.of("action","preview","verb","SETTINGS","argument","false,false,35","revision","1","reason","Rollback");
+        var proposal=board.request(operator,form);
+        var body=Map.of("action","confirm","id",proposal.get("id").toString(),"confirm","yes");
+        assertThrows(SecurityException.class,()->board.request(other,body));
+        accounts.flags(operator.id(),true,false,false);
+        assertThrows(SecurityException.class,()->board.request(operator,body));
+        request(path,null,403);
+        assertEquals(1L,board.request(other,Map.of()).get("revision"));
+    }
 }

@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 import org.jadv.protocol.Point;
 
-/** Creates only fresh disposable frontier stores under the test runner's temporary directory. */
+/** Creates only fresh disposable load or market stores under the test runner's temporary directory. */
 public final class LoadSeed {
     /** Test launcher only. */
     private LoadSeed() {}
@@ -30,18 +30,32 @@ public final class LoadSeed {
                 !("jdbc:postgresql://127.0.0.1:"+port+"/jadv_test").equals(env.get("JADV_DB_URL"))))
             throw new IllegalArgumentException("Dedicated cluster required");
         if (pg) disposable(env,true);
+        boolean market="yes".equals(env.get("JADV_TEST_COUNTERS"));
         var db=new Database(pg?env:java.util.Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",temp.resolve("seed").toString(),
-                "JADV_ACCOUNT_LEVEL","grenzland"));
+                "JADV_ACCOUNT_LEVEL",market?"drachenwiese":"grenzland"));
         db.initialize();
         db.retain();
         try {
             var accounts=new Accounts(db);
             String secret=System.getenv("JADV_TEST_SECRET");
             accounts.create("LoadAdmin",secret,false,true,false);
-            for (int i=0;i<100;i++) {
+            if (market) {
+                for (String name:java.util.List.of("Nord","Sued")) {
+                    var account=accounts.create(name,secret,false,false,false);
+                    var hero=accounts.heroes.create(account.id(),name,"human","paladin").id();
+                    db.transaction(c->Rewards.money(c,hero,2000));
+                }
+                return;
+            }
+            boolean remote=java.util.Set.of("shared","split").contains(env.getOrDefault("JADV_TEST_LAYOUT","single"));
+            if (remote) accounts.create("LoadWest",secret,false,true,false);
+            int population="yes".equals(env.get("JADV_TEST_PRESSURE"))?104:100;
+            for (int i=0;i<population;i++) {
                 String name="Guest"+i;
                 var account=accounts.create(name,secret,false,false,i==1 || i==2);
-                accounts.heroes.create(account.id(),name,"human","paladin");
+                var hero=accounts.heroes.create(account.id(),name,"human","paladin").id();
+                if (remote || "yes".equals(env.get("JADV_TEST_EXERCISE")))
+                    db.transaction(c->Rewards.money(c,hero,10000));
             }
             var store=accounts.possessions;
             var initial=store.load();

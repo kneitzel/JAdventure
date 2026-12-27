@@ -60,10 +60,11 @@ final class SlowProbe implements WebSocket.Listener {
                     assertEquals("ready", active.send("hello").operation());
                     assertEquals("account", active.send("login","claimA","test-claim-secret","","").operation());
                     var id = active.send("roster").roster().heroes().getFirst().id();
-                    active.send("enter", Roster.command("","",id).choose("paladin"));
-                    var start = active.send("frame").play();
+                    var entered=active.send("enter",Roster.command("","",id).choose("paladin"));
+                    assertFalse(entered.operation().equals("error"),entered::message);
+                    var start=frame(active);
                     long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-                    while (active.send("frame").play().tick() <= start.tick())
+                    while (frame(active).tick() <= start.tick())
                         if (System.nanoTime() >= until) fail("Simulation blocked");
                     active.send("leave",Roster.EMPTY);
                     active.send("logout");
@@ -72,6 +73,17 @@ final class SlowProbe implements WebSocket.Listener {
                 socket.abort();
             }
         }
+    }
+
+    /** Require a valid game reply before inspecting its tick.
+     * @param active healthy client
+     * @return actual frame
+     * @throws Exception if the transport fails */
+    private static org.jadv.protocol.Play frame(AccountConnection active) throws Exception {
+        var reply=active.send("frame");
+        assertEquals("frame",reply.operation(),reply::message);
+        assertNotNull(reply.play());
+        return reply.play();
     }
 
     /** Block the consumer at the binary reply boundary after handling a real frame.

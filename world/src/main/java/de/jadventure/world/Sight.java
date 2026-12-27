@@ -2,6 +2,7 @@ package de.jadventure.world;
 
 import org.jadv.protocol.Point;
 import org.jadv.protocol.Terrain;
+import org.jadv.protocol.Visibility;
 
 /** Integer optical attributes and continuous squared distances in metres. */
 public final class Sight {
@@ -32,8 +33,9 @@ public final class Sight {
         }
     }
 
-    /** Visibility for the current observer. */
-    private final long strengthSquared;
+    /** Eyesight percentage, zero for full blindness. */
+    @lombok.Getter @lombok.experimental.Accessors(fluent=true)
+    private final int strength;
     /** Fixed terrain range at this strength, in metres. */
     private final double metres;
 
@@ -41,13 +43,13 @@ public final class Sight {
     static final Sight BLIND=new Sight();
 
     /** Construct only the exceptional zero range sentinel. */
-    private Sight() { strengthSquared=0; metres=0; }
+    private Sight() { strength=0; metres=0; }
 
     /** @param strength observer vision in percent */
     public Sight(int strength) {
         if (strength<1 || strength>1000) throw new IllegalArgumentException("Invalid vision");
-        strengthSquared=(long)strength*strength;
-        metres=strength*.3;
+        this.strength=strength;
+        metres=Visibility.radius(strength);
     }
 
     /** @return terrain radius in metres */
@@ -58,8 +60,13 @@ public final class Sight {
      * @return squared entry distance in square metres, including near range
      */
     public double limit(Target target) {
-        return Math.max(4,target.weight*strengthSquared/288_000_000.0);
+        return Math.max(4,target.weight*strength*strength/288_000_000.0);
     }
+
+    /** Bound for an already observed subject, including exit hysteresis.
+     * @param target optical dimensions
+     * @return squared exit distance */
+    double exit(Target target) { return limit(target)*676/625; }
 
     /**
      * @param from observer position
@@ -67,8 +74,7 @@ public final class Sight {
      * @return squared distance in square metres
      */
     static double distance(Point from,Point to) {
-        double x=from.x()-to.x(),y=from.y()-to.y();
-        return x*x+y*y;
+        return Visibility.distance(from,to);
     }
 
     /**
@@ -80,9 +86,9 @@ public final class Sight {
      * @return maximum public detail, including immediate loss behind cover
      */
     public Detail detail(Terrain terrain,Point from,Point to,Target target,boolean known) {
-        if (strengthSquared==0) return Detail.HIDDEN;
+        if (strength==0) return Detail.HIDDEN;
         double squared=distance(from,to),range=limit(target);
-        if (!(squared<=(known ? range*676/625 : range)) || !clear(terrain,from,to,false)) return Detail.HIDDEN;
+        if (!(squared<=(known ? exit(target) : range)) || !clear(terrain,from,to,false)) return Detail.HIDDEN;
         if (squared<=Math.max(4,range*4/25)) return Detail.IDENTITY;
         return squared<=range*9/16 ? Detail.APPEARANCE : Detail.OUTLINE;
     }
@@ -96,67 +102,29 @@ public final class Sight {
      */
     public boolean sees(Terrain terrain,Point from,int x,int y) {
         var to=new Point(x+.5,y+.5);
-        return strengthSquared>0 && distance(from,to)<=metres*metres && clear(terrain,from,to,true);
+        return strength>0 && distance(from,to)<=metres*metres && clear(terrain,from,to,true);
     }
 
-    /**
-     * @param obstacle fixed scenery
-     * @param x column
-     * @param y row
-     * @return whether the fixture is drawn in this cell, including small shapes
-     */
-    static boolean covers(org.jadv.protocol.Obstacle obstacle,int x,int y) {
-        double dx=x+.5-obstacle.x(),dy=y+.5-obstacle.y();
-        return dx*dx+dy*dy<=obstacle.radius()*obstacle.radius()
-                || x==(int)obstacle.x() && y==(int)obstacle.y();
+    /** Observe the current range in absolute coordinates.
+     * @param terrain authoritative map
+     * @param from confirmed position
+     * @param receiver storage for observed symbols
+     * @return visible world cells at this position */
+    Visibility observe(Terrain terrain,Point from,Visibility.Receiver receiver) {
+        var result=new Visibility(terrain,from,strength,receiver);
+        rays.add(result.rays());
+        return result;
     }
 
-    /**
-     * @param map authoritative terrain
+    /** Count a single precise ray for an object or an individual target.
+     * @param map authoritative geometry
      * @param from observer
-     * @param to target
-     * @param surface whether the last cell itself is being inspected
-     * @return true when the entire ray is unobstructed
-     */
+     * @param to endpoint
+     * @param surface whether to inspect the first face only
+     * @return whether the segment is unobstructed */
     private static boolean clear(Terrain map,Point from,Point to,boolean surface) {
         rays.increment();
-        double dx=to.x()-from.x(),dy=to.y()-from.y();
-        int x=(int)from.x(),y=(int)from.y(),endX=(int)to.x(),endY=(int)to.y();
-        if (from.x()<0 || from.y()<0 || to.x()<0 || to.y()<0) return false;
-        if (endX>=map.width() || endY>=map.height() || x>=map.width() || y>=map.height()) return false;
-        boolean vertical=dx==0 && dy!=0 && x>0 && from.x()==x;
-        boolean horizontal=dy==0 && dx!=0 && y>0 && from.y()==y;
-        if ((!surface || x!=endX || y!=endY) && (map.opaque(x,y)
-                || vertical && map.opaque(x-1,y) || horizontal && map.opaque(x,y-1))) return false;
-        for (var o:map.obstacles()) {
-            if (!o.kind().equals("rock") && !o.kind().equals("pine")) continue;
-            double limit=1;
-            if (surface && covers(o,endX,endY)) {
-                if (x==endX && y==endY) continue;
-                // The inspected cell is visible up to its near boundary.
-                double enterX=x==endX?0:((dx>0?endX:endX+1)-from.x())/dx;
-                double enterY=y==endY?0:((dy>0?endY:endY+1)-from.y())/dy;
-                limit=Math.max(enterX,enterY);
-            }
-            double rx=o.x()-from.x(),ry=o.y()-from.y();
-            double length=dx*dx+dy*dy;
-            double t=length==0?0:Math.clamp((rx*dx+ry*dy)/length,0,limit);
-            double a=rx-t*dx,b=ry-t*dy;
-            double squared=a*a+b*b;
-            if (squared<o.radius()*o.radius() || squared==o.radius()*o.radius() && (limit==1 || t<limit)) return false;
-        }
-        int sx=dx<0?-1:1,sy=dy<0?-1:1;
-        double nx=Math.abs(x+(sx>0?1:0)-from.x()),ny=Math.abs(y+(sy>0?1:0)-from.y());
-        while (x!=endX || y!=endY) {
-            // Compare crossing times without dividing, visiting both neighbours at a corner.
-            int order=x==endX?1:y==endY?-1:Double.compare(nx*Math.abs(dy),ny*Math.abs(dx));
-            if (order==0 && (map.opaque(x+sx,y) || map.opaque(x,y+sy))) return false;
-            if (order<=0) { x+=sx; nx++; }
-            if (order>=0) { y+=sy; ny++; }
-            if ((!surface || x!=endX || y!=endY) && (map.opaque(x,y)
-                    || vertical && map.opaque(x-1,y) || horizontal && map.opaque(x,y-1))) return false;
-        }
-        return true;
+        return Visibility.clear(map,from,to,surface);
     }
 
     /** Actual occlusion checks, including terrain cells. */
