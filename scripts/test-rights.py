@@ -1,10 +1,13 @@
 """Negative controls. No approvals are created and no project index is touched."""
+import csv
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import warnings
+from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
 env = {k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
@@ -22,16 +25,93 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     for name in ('legal','.mvn'):
         shutil.copytree(root/name,work/name)
-    for pattern in ('pom.xml','*/pom.xml','mvnw','mvnw.cmd','scripts/check-rights.py'):
+    variants = ('human/wardrobe', 'human/wardrobe-simple', 'human/gear', 'human/class-marks', 'human/gear-expansion', 'human/wearables', 'human/quality-details',
+                'human/human-female', 'human/human-female-simple', 'human/orc-male',
+                'human/orc-male-simple', 'human/orc-female', 'human/orc-female-simple',
+                'dragon/hatchling', 'dragon/hatchling-simple')
+    models = tuple(f'models/{name}.{ext}' for name in variants for ext in ('glb', 'json'))
+    for pattern in (*models, 'pom.xml','*/pom.xml','mvnw','mvnw.cmd','scripts/check-rights.py'):
         for p in root.glob(pattern):
             dest = work/p.relative_to(root)
-            dest.parent.mkdir(exist_ok=True)
+            dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p,dest)
     check = (sys.executable,'scripts/check-rights.py')
     run('git','init','-q')
     # Compare the reviewed wrapper bytes even when the host normalises CRLF on add.
     run('git','config','--local','core.autocrlf','false')
+    kit = Path('protocol/src/main/resources/build-kit')
+    shutil.copytree(root/kit, work/kit)
     run(*check,'inputs')
+    missing_tile = work/kit/'ground/earth.png'
+    tile_image = missing_tile.read_bytes()
+    missing_tile.unlink()
+    run(*check, 'inputs', expected='Changed build kit asset list')
+    missing_tile.write_bytes(b'unreviewed')
+    run(*check, 'inputs', expected='Review changed build kit asset')
+    missing_tile.write_bytes(tile_image)
+    # No Java or network needed. Test a stale game image and an injected dependency
+    # before the launcher can execute anything. All fake archives stay in this profile.
+    runtime = work/'client/target'
+    lib = runtime/'lib'
+    lib.mkdir(parents=True)
+    (runtime/'app').mkdir()
+    run(*check, 'runtime', expected='Stale game image')
+    (runtime/'app').rmdir()
+    game = runtime/'client-0.jar'
+    with ZipFile(game, 'w') as archive:
+        archive.writestr('org/jadv/client/Launcher.class', b'')
+    run(*check, 'runtime', expected='Missing, duplicate or changed packaged model')
+    for model in models:
+        original = (work/model).read_bytes()
+        (work/model).write_bytes(b'unreviewed')
+        run(*check, 'inputs', expected='Missing or changed game model')
+        (work/model).write_bytes(original)
+        for contents in ([b'unreviewed'], [b'unreviewed', original]):
+            with ZipFile(game, 'w') as archive, warnings.catch_warnings():
+                warnings.filterwarnings('ignore', 'Duplicate name:', UserWarning)
+                archive.writestr('org/jadv/client/Launcher.class', b'')
+                for other in models:
+                    if other != model:
+                        archive.write(work/other, other)
+                for data in contents:
+                    archive.writestr(model, data)
+            run(*check, 'runtime', expected='Missing, duplicate or changed packaged model: ' + model)
+    with ZipFile(game, 'w') as archive:
+        archive.writestr('org/jadv/client/Launcher.class', b'')
+        for model in models:
+            archive.write(work/model, model)
+        archive.writestr('models/human/rover.blend', b'')
+    run(*check, 'runtime', expected='Unexpected game resource')
+    with ZipFile(game, 'w') as archive:
+        archive.writestr('org/jadv/client/Launcher.class', b'')
+        for model in models:
+            archive.write(work/model, model)
+    for module in ('world', 'protocol'):
+        (work/module/'target').mkdir(parents=True)
+        for folder in (lib, work/module/'target'):
+            (folder/f'{module}-0.jar').touch()
+    protocol = work/'protocol/target/protocol-0.jar'
+    with ZipFile(protocol, 'w'):
+        pass
+    run(*check, 'runtime', expected='Changed packaged courtyard assets')
+    with ZipFile(protocol, 'w') as archive:
+        for path in (work/kit).rglob('*'):
+            if path.is_file():
+                archive.write(path, 'build-kit/' + path.relative_to(work/kit).as_posix())
+    shutil.copyfile(protocol, lib/protocol.name)
+    family = {'darwin': 'macos-arm64', 'linux': 'linux', 'win32': 'windows'}[sys.platform]
+    with (work/'legal/client/credits.tsv').open(encoding='utf-8') as f:
+        for row in csv.DictReader(f, delimiter='\t'):
+            name = row['file']
+            if '-natives-' not in name or name.endswith(f'-natives-{family}.jar'):
+                (lib/name).touch()
+    extra = lib/'unreviewed.jar'
+    extra.touch()
+    run(*check, 'runtime', expected='Unexpected or missing game dependency')
+    extra.unlink()
+    run(*check, 'runtime', expected='Changed game archive')
+    for module in ('protocol', 'world', 'client'):
+        shutil.rmtree(work/module/'target')
     if sys.platform == 'darwin':
         wrong = work/'other-jdk'
         (wrong/'bin').mkdir(parents=True)

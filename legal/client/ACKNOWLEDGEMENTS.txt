@@ -1,28 +1,26 @@
-JAdventure / client / macOS arm64 / local test build
-This software is based in part on the work of the Independent JPEG Group.
-OpenJFX 27.0.1.1 (Oracle and contributors) supplies JavaFX base, controls,
-graphics and Swing. See javafx/ for the original licensing material, including
-third-party notices. The list includes platform-specific material.
-Eclipse Temurin 25.0.5.1+2 (Eclipse Adoptium, Oracle and contributors)
-supplies the linked OpenJDK runtime and jpackage launcher. The bundled
-FreeType component uses the GPL v2 option, with additional MIT notices.
-See Temurin-NOTICE.txt for project and trademark information.
-The runtime contains selected modules and was linked and signed locally.
-JAdventure is independent of the runtime and toolkit vendors. Preserve all module notices under runtime/Contents/Home/legal/.
-Jackson (FasterXML and contributors) provides JSON support. Retain all original
+JAdventure / game / private development runtime only
+The credits table identifies unchanged archives by SHA-256. Select only the
+three native archives for the host. No game image or redistribution approval.
+
+jMonkeyEngine Team and contributors, jMonkeyEngine 3.10.0-stable (BSD-3-Clause)
+and native-directories and native-common 0.1.5 (MIT).
+Lightweight Java Game Library and contributors, LWJGL 3.4.3 (BSD-3-Clause).
+Sam Lantinga and contributors, SDL 3.4.14 (zlib).
+Keep the original notices, terms and disclaimers. Identify changes, preserve
+authorship and do not imply endorsement. Review bundled resources and native
+components separately before delivery.
+
+Google and contributors, Gson 2.14.0. FasterXML and contributors, Jackson
+2.21.8 with annotations 2.21. See shared/Apache-2.0.txt. Keep all original
 META-INF notices, including FastDoubleParser, fast_float and Schubfach.
-See shared/ for the JAdventure license and the Apache License.
-No redistribution clearance. Corresponding sources and native inputs require
-separate review before delivery.
+Protocol Buffers Java 4.35.0, Google Inc., BSD-3-Clause.
+See shared/Protobuf-LICENSE.txt and shared/JAdventure-MIT.txt.
 
-The unmodified upstream archives supplied in sources/runtime/ contain
-OpenJDK 25.0.5.1+2, the matching Temurin build scripts and OpenJFX 27.0.1.1.
-The application launcher and standard icon originate in jdk.jpackage.
-Use of the vendor names identifies the components only.
+Java 25 and system fonts remain on the host. No font files are bundled.
+The Temurin and JavaFX notices in this directory serve the separate editor.
 
-Protocol Buffers Java 4.35.0, Google Inc., BSD-3-Clause. See shared/Protobuf-LICENSE.txt.
+JAdventure contributes the original wardrobe, gear and hatchling models and their JSON
+assignments. The GLB files were exported locally with Blender 5.3.1. The
+authoring tool and editable sources are outside the game archive.
 
-NeitzelLib fx 1.0.13, Copyright (c) 2025–2026 Konrad Neitzel, MIT.
-See client/NeitzelLib-MIT.txt. Source tag v1.0.13, kneitzel/NeitzelLib.
-SLF4J API 2.0.18, Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland).
-MIT. Keep the original copyright and permission notice in the JAR.
+Private model variants stay outside the archive. Use only original or cleared files.

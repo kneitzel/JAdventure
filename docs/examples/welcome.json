@@ -139,7 +139,9 @@
           "off"
         ],
         "modelId": "shield"
-      }
+      },
+      "plain-key": {"id": "plain-key", "name": "Einfacher Schlüssel", "slots": [], "modelId": "plain-key"},
+      "ornate-key": {"id": "ornate-key", "name": "Verzierter Schlüssel", "slots": [], "modelId": "ornate-key"}
     }
   },
   "frame": null,

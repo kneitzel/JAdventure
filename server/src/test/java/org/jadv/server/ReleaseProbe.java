@@ -1,9 +1,13 @@
 package org.jadv.server;
 
+import com.google.protobuf.Struct;
+import org.jadv.protocol.Roster;
+
 import java.util.UUID;
 import java.util.TreeMap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.jadv.server.Releases.*;
+import static org.jadv.protocol.Wizard.*;
 
 /** Competing authors and personal binding across revisions. */
 final class ReleaseProbe {
@@ -43,12 +47,37 @@ final class ReleaseProbe {
         assertEquals(82,recent.definition().copper());
         for (String id:java.util.List.of("occupiedBridge","floorLocation","dialogue.speaker"))
             assertThrows(IllegalArgumentException.class,()->db.transaction(c->publish(c,right,edit(combined,id,"missing"),14)));
-        a.flags(right,true,false,false);
+        var sessions = new Sessions(a);
+        String editor = open(sessions, "leftauthor", one);
+        String withdrawn = open(sessions, "rightauthor", two);
+        String administrator = sessions.login("leftauthor", "release-test-only", true).token();
+        var original = command(sessions, withdrawn, "reload");
+        assertEquals(2, index(original, "base"));
+        var changed = command(sessions, withdrawn, "restore", "revision", "0");
+        assertTrue(changed.getFieldsOrThrow("dirty").getBoolValue());
+        assertTrue(command(sessions, withdrawn, "undo").getFieldsOrThrow("redo").getBoolValue());
+        command(sessions, withdrawn, "redo");
+        var firstPreview = command(sessions, withdrawn, "preview", "time", "4000", "seed", "19");
+        assertEquals(firstPreview, command(sessions, withdrawn, "preview", "time", "4000", "seed", "19"));
+        assertTrue(text(firstPreview, "message").contains("Kupfer"));
+        assertEquals(combined, db.transaction(c -> get(c, -1)));
+
+        sessions.flags(administrator, right, true, false, false);
+        assertThrows(IllegalArgumentException.class, () -> command(sessions, withdrawn, "publish", "base", 2));
         assertThrows(IllegalArgumentException.class,()->db.transaction(c->publish(c,right,edit(combined,"trade.price","40"),15)));
-        assertEquals(combined,db.transaction(c->get(c,-1)));
-        var restore=new Sandbox.Bundle(base.origin(),2,base.definitions(),base.scenario());
-        var restored=db.transaction(c->publish(c,left,restore,16));
-        assertEquals(3,restored.revision());
+        sessions.flags(administrator, right, true, false, true);
+        assertThrows(IllegalArgumentException.class, () -> command(sessions, withdrawn, "export"));
+        sessions.wizard(withdrawn, data("action", "enable"));
+        assertFalse(command(sessions, withdrawn, "reload").getFieldsOrThrow("dirty").getBoolValue());
+        assertFalse(command(sessions, withdrawn, "reload").getFieldsOrThrow("undo").getBoolValue());
+
+        assertEquals(2, index(command(sessions, editor, "reload"), "base"));
+        assertEquals(2, index(command(sessions, editor, "restore", "revision", "0"), "base"));
+        assertTrue(text(command(sessions, editor, "publish", "base", 1), "message").startsWith("Fehler"));
+        assertEquals(combined, db.transaction(c -> get(c, -1)));
+        var receipt = command(sessions, editor, "publish", "base", 2);
+        assertEquals(3, index(receipt, "base"));
+        assertFalse(receipt.getFieldsOrThrow("undo").getBoolValue());
         db.transaction(c->{
             assertEquals(75,Quests.find(c,story,0).copper());
             assertEquals(old,Quests.open(c,one,story));
@@ -56,5 +85,30 @@ final class ReleaseProbe {
             assertEquals(first,get(c,1));
             return null;
         });
+    }
+    /** Open the same privileged studio entry point used by the desktop.
+     * @param sessions running isolated server
+     * @param login test author
+     * @param hero selected test character
+     * @return authenticated game token
+     */
+    private static String open(Sessions sessions, String login, UUID hero) {
+        String token = sessions.login(login, "release-test-only", false).token();
+        sessions.roster(token, "enter", Roster.command("", "", hero).choose("mage"));
+        sessions.wizard(token, data("action", "enable"));
+        return token;
+    }
+
+    /** Dispatch a supported studio command through the actual wizard service.
+     * @param sessions running isolated server
+     * @param token author bound to an existing visit
+     * @param mode studio operation
+     * @param fields alternating additional field values
+     * @return complete acknowledgement or validation result
+     */
+    private static Struct command(Sessions sessions, String token, String mode, Object... fields) {
+        var request = new java.util.ArrayList<Object>(java.util.List.of("action", "studio", "mode", mode));
+        request.addAll(java.util.List.of(fields));
+        return sessions.wizard(token, data(request.toArray()));
     }
 }

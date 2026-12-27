@@ -1,0 +1,16 @@
+{
+  "id": "rover",
+  "body": "human",
+  "detail": "full",
+  "rig": "MeadowHuman",
+  "file": "rover.glb",
+  "anchors": {"main": "grip.R", "off": "grip.L"},
+  "clips": {"idle": "idle", "walk": "walk", "run": "run", "attack": "attack", "block": "block"},
+  "materials": {
+    "chest": ["tunic", "scarf", "gold"],
+    "leathers": ["leather", "glove", "sole"],
+    "trousers": ["pants"],
+    "sleeve": ["linen"],
+    "body": ["skin", "shadow", "eyes", "hair", "fringe"]
+  }
+}

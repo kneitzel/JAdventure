@@ -7,23 +7,28 @@ import java.util.Map;
 
 /** Selections are scoped to one play screen and uninterrupted personal observations. */
 @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
+@lombok.experimental.Accessors(fluent=true)
 final class Targets {
     /** Own public label. */
     private final String self;
     /** Freshly released observations, in server order. */
     private final Map<String,Actor> visible=new LinkedHashMap<>();
-    /** Display labels that need a local suffix, including shared figures. */
+    /** Display labels that need a local prefix, including shared figures. */
     private java.util.Set<String> duplicates=java.util.Set.of();
     /** Selected observation. */
+    @lombok.Getter(lombok.AccessLevel.PACKAGE)
     private Actor target;
     /** Independent pinned observation. */
+    @lombok.Getter(lombok.AccessLevel.PACKAGE)
     private Actor focus;
     /** Nonpersistent inspection. */
+    @lombok.Getter(lombok.AccessLevel.PACKAGE)
     private Actor hover;
     /** Local safety switch. */
     boolean protect=true;
 
-    /** @param actors full authorised view */
+    /** Reconcile selections and focus with the newest release.
+     * @param actors full authorised view */
     void update(List<Actor> actors) {
         visible.clear();
         duplicates=duplicates(actors);
@@ -45,10 +50,10 @@ final class Targets {
 
     /** Disambiguate namesakes without assigning a persistent label.
      * @param actor current appearance
-     * @param repeated labels requiring a local suffix
+     * @param repeated labels requiring a local prefix
      * @return public label for the map or surroundings */
     static String label(Actor actor,java.util.Set<String> repeated) {
-        return repeated.contains(actor.name())?actor.name()+" "+actor.key():actor.name();
+        return actor.observation()!=0 && repeated.contains(actor.name())?actor.key()+"  "+actor.name():actor.name();
     }
 
     /** Resolve map and menu captions for the current projection.
@@ -56,7 +61,8 @@ final class Targets {
      * @return distinguishable caption */
     String label(Actor actor) { return label(actor,duplicates); }
 
-    /** @param old previous observation
+    /** Retain the latest pose only for an uninterrupted observation.
+     * @param old previous observation
      * @return matching observation or null on loss or replacement */
     Actor refresh(Actor old) {
         if (old==null) return null;
@@ -82,13 +88,19 @@ final class Targets {
      * @return key of this exact selection or empty */
     String key() { return target==null?"":target.key(); }
 
-    /** @param name selected row */
+    /** Select a personal observation, clearing a lost or ambiguous choice.
+     * @param name selected row */
     void select(String name) { target=actor(name); }
 
-    /** @param name actor under pointer */
+    /** Select only the admitted player, even if a namesake remains during withdrawal. */
+    void selectSelf() { target=visible.get(self); }
+
+    /** Inspect a personal observation independently of selection.
+     * @param name actor under pointer */
     void inspect(String name) { hover=actor(name); }
 
-    /** @return current primary label */
+    /** Read the public label without its temporary key.
+     * @return current primary label */
     String selected() { return target==null?"":target.name(); }
 
     /** Remember or clear an independent focus. */
@@ -97,7 +109,8 @@ final class Targets {
     /** Jump to the surviving focus. */
     void recall() { target=focus; }
 
-    /** @param previous reverse cycle */
+    /** Cycle hostile observations in server order.
+     * @param previous reverse cycle */
     void cycle(boolean previous) {
         var enemies=visible.values().stream().filter(a->a.attitude()<0).toList();
         if (enemies.isEmpty()) return;
@@ -105,19 +118,26 @@ final class Targets {
         target=enemies.get(i<0?(previous?enemies.size()-1:0):Math.floorMod(i+(previous?-1:1),enemies.size()));
     }
 
-    /** @return current permitted attack reference or zero */
+    /** Apply the local safety switch to the current relationship.
+     * @return current permitted attack reference or zero */
     long attack() {
         return target==null || target.attitude()==0 || protect && target.attitude()>0?0:target.reference();
     }
 
-    /** @param a authorised observation
-     * @return released text */
-    private String describe(Actor a) {
-        return a==null?"–":label(a)+(a.attitude()>0?" · freundlich":a.attitude()<0?" · feindlich":"");
+    /** Display the released relationship consistently in lists and labels.
+     * @param attitude signed relationship
+     * @return localised suffix, empty for neutral actors
+     */
+    static String relationship(int attitude) {
+        return attitude > 0 ? " · freundlich" : attitude < 0 ? " · feindlich" : "";
     }
 
-    /** @return status with separately released focus and inspection */
-    String status() {
-        return "Ziel · "+describe(target)+"\nFokus · "+describe(focus)+"\nZeiger · "+describe(hover);
+    /** Format only details from the released appearance.
+     * @param a authorised observation
+     * @return released text */
+    static String describe(Actor a) {
+        if (a==null) return "–";
+        String key=a.observation()==0?"Ich":a.key();
+        return key+"  "+a.name()+relationship(a.attitude());
     }
 }

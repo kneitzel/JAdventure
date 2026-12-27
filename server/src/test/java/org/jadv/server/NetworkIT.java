@@ -37,7 +37,7 @@ final class NetworkIT {
     private void identify(Frame frame) {
         var ids = new java.util.HashMap<String,String>();
         frame.types().forEach((id, type) -> assertNull(ids.put(type, id)));
-        assertEquals(Game.ITEM_TYPES.keySet(), ids.keySet());
+        assertEquals(Set.of("chest","legs","sword","greatsword","shield"), ids.keySet());
         chest = ids.get("chest");
         legs = ids.get("legs");
         shield = ids.get("shield");
@@ -61,7 +61,7 @@ final class NetworkIT {
              Peer robin = host.enter("Robin");
              Peer mira = host.enter("Mira")) {
             Frame frame = robin.await(f -> f.actors().size() == 3);
-            assertEquals(Game.ITEM_TYPES.keySet(), Set.copyOf(frame.types().values()));
+            assertEquals(Set.of("chest","legs","sword","greatsword","shield"), Set.copyOf(frame.types().values()));
             assertEquals(frame.types().keySet(), frame.ground().keySet());
             identify(frame);
             assertEquals(Set.of("Mira","Robin","Drache"), frame.actors().stream()

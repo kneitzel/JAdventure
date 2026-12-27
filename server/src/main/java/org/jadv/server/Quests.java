@@ -198,10 +198,29 @@ final class Quests {
      * @return active or ready run
      * @throws SQLException on read failure */
     static Run open(Connection c,UUID hero,String story) throws SQLException {
+        return open(c,hero,story,false);
+    }
+
+    /** @param c current transaction
+     * @param hero owner
+     * @param story key
+     * @return active or ready run held for settlement
+     * @throws SQLException on read failure */
+    static Run lockOpen(Connection c,UUID hero,String story) throws SQLException {
+        return open(c,hero,story,true);
+    }
+
+    /** @param c transaction
+     * @param hero owner
+     * @param story stable story key
+     * @param lock acquire exclusive control for the current transaction
+     * @return matching open run
+     * @throws SQLException on storage failure */
+    private static Run open(Connection c,UUID hero,String story,boolean lock) throws SQLException {
         try (var sql=c.prepareStatement("""
                 SELECT content FROM game_world.quest
                 WHERE hero_id=? AND story=? AND status IN ('ACTIVE','READY')
-                """)) {
+                """+(lock?" FOR UPDATE":""))) {
             sql.setObject(1,hero);
             sql.setString(2,story);
             try (var rows=sql.executeQuery()) {

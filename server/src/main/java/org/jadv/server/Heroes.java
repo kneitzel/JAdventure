@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.jadv.protocol.BodyForm;
 import org.jadv.protocol.Hero;
 import org.jadv.protocol.Race;
 
@@ -80,10 +81,11 @@ final class Heroes {
         return execute(connection -> {
             var result = new ArrayList<Hero>();
             try (var sql = connection.prepareStatement(
-                    "SELECT h.id,h.name,h.race_id,COALESCE(c.vocation,'') FROM game_world.hero h LEFT JOIN game_world.career c ON c.hero_id=h.id WHERE h.owner_id=? ORDER BY h.name_key")) {
+                    "SELECT h.id,h.name,h.race_id,COALESCE(c.vocation,''),h.body_form FROM game_world.hero h LEFT JOIN game_world.career c ON c.hero_id=h.id WHERE h.owner_id=? ORDER BY h.name_key")) {
                 sql.setObject(1,owner);
                 try (var rows = sql.executeQuery()) {
-                    while (rows.next()) result.add(new Hero(rows.getObject(1,UUID.class),rows.getString(2),rows.getString(3),rows.getString(4)));
+                    while (rows.next()) result.add(new Hero(rows.getObject(1,UUID.class), rows.getString(2),
+                            rows.getString(3), rows.getString(4), BodyForm.require(rows.getString(5))));
                 }
             }
             return List.copyOf(result);
@@ -142,6 +144,20 @@ final class Heroes {
      * @param vocation released profession or empty for a pre-class fixture
      * @return committed hero */
     Hero create(UUID owner,String input,String race,String vocation) {
+        return create(owner, input, race, vocation, null);
+    }
+
+    /**
+     * @param owner controlling account
+     * @param input proposed name
+     * @param race catalogue identifier
+     * @param vocation released profession
+     * @param choice explicit body form, null for a legacy request
+     * @return committed hero with its permanent appearance
+     */
+    Hero create(UUID owner, String input, String race, String vocation, BodyForm choice) {
+        var form = choice == null ? BodyForm.defaultFor(race) : choice;
+        if (!form.race().equals(race)) throw new IllegalArgumentException("Rasse oder Körperform nicht spielbar.");
         String name = Normalizer.normalize(input.strip(),Normalizer.Form.NFC);
         if (!name.matches("[\\p{L}][\\p{L}\\p{N}_-]{0,31}")) {
             throw new IllegalArgumentException("1–32 Zeichen, mit Buchstaben beginnen. Ziffern, _ und - sind erlaubt.");
@@ -162,16 +178,17 @@ final class Heroes {
                     if (row.getInt(1)>=limit) throw new IllegalArgumentException(limit==5?"Höchstens fünf Figuren pro Konto.":"Figurenplätze belegt.");
                 }
             }
-            var hero = new Hero(UUID.randomUUID(),name,race,vocation);
+            var hero = new Hero(UUID.randomUUID(), name, race, vocation, form);
             try (var sql = connection.prepareStatement("""
-                    INSERT INTO game_world.hero (id,owner_id,name,name_key,race_id)
-                    SELECT ?,?,?,?,id FROM game_world.race WHERE id=? AND playable
+                    INSERT INTO game_world.hero (id,owner_id,name,name_key,body_form,race_id)
+                    SELECT ?,?,?,?,?,id FROM game_world.race WHERE id=? AND playable
                     """)) {
                 sql.setObject(1,hero.id());
                 sql.setObject(2,owner);
                 sql.setString(3,name);
                 sql.setString(4,key);
-                sql.setString(5,race);
+                sql.setString(5,form.key());
+                sql.setString(6,race);
                 if (sql.executeUpdate()!=1) throw new IllegalArgumentException("Rasse nicht spielbar.");
             }
             if (!vocation.isEmpty()) {

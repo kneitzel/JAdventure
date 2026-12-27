@@ -26,11 +26,21 @@ public final class Packing {
         return switch (type) {
             case "acorn","letter" -> new Rule(10,10);
             case "manual" -> new Rule(10,50);
+            case "plain-key","ornate-key" -> new Rule(1,50);
             case "wood" -> new Rule(100,250);
             case "crystal","herb" -> new Rule(50,25);
             case "pick","hammer","hatchet","sickle" -> new Rule(1,500);
+            case "travel-coat" -> new Rule(1,850);
+            case "robe" -> new Rule(1,700);
             default -> RULES.getOrDefault(type,START.get(type));
         };
+    }
+
+    /** @param type released catalogue type
+     * @return whether separate units can form a material lot */
+    public static boolean stackable(String type) {
+        var policy=rule(type);
+        return policy!=null && policy.max()>1;
     }
 
     /** Static rules only. */
@@ -177,12 +187,13 @@ public final class Packing {
      * @param recipient destination owner, identical for manual split
      * @param units quantity to move
      * @param limits recipient capacity
-     * @return complete proposal ready for one commit */
+     * @return complete proposal ready for one commit
+     * @throws IllegalArgumentException on protected items, invalid quantities or insufficient capacity */
     public static ItemStock transfer(ItemStock stock, String id, String owner, String recipient, int units, Limits limits) {
         var item=stock.pieces().get(id);
         if (item==null || !owner.equals(item.owner()) || item.equipped() || Craft.inserted(item) || Custody.stored(item)
-                || Custody.trading(item) || !owner.equals(recipient) && (Custody.protectedItem(item)
-                || item.craft()!=null && item.craft().binding().key()!=null) || units<1 || units>item.units()
+                || Custody.protectedItem(item) || !owner.equals(recipient)
+                && item.craft()!=null && item.craft().binding().key()!=null || units<1 || units>item.units()
                 || recipient==null || recipient.isBlank() || (owner.equals(recipient) && units==item.units()))
             throw new IllegalArgumentException("Ungültige Übergabe");
         var entries=new HashMap<>(stock.pieces());
@@ -216,11 +227,13 @@ public final class Packing {
      * @param to destination stack
      * @param units quantity
      * @param limits effective capacity
-     * @return validated holdings after changing both stacks */
+     * @return validated holdings after changing both stacks
+     * @throws IllegalArgumentException on an equipped source, protection, incompatible stacks or insufficient capacity */
     public static ItemStock merge(ItemStock stock, String owner, String from, String to, int units,Limits limits) {
         var a=stock.pieces().get(from);
         var b=stock.pieces().get(to);
         if (a==null || b==null || a==b || !owner.equals(a.owner()) || !owner.equals(b.owner())
+                || a.equipped() || Custody.protectedItem(a) || Custody.protectedItem(b)
                 || !matches(a,b) || units<1 || units>a.units() || units>rule(b.typeId()).max-b.units())
             throw new IllegalArgumentException("Unpassende Stapel");
         var entries=new HashMap<>(stock.pieces());

@@ -55,6 +55,8 @@ final class Peer implements AutoCloseable {
     private Publication staged;
     /** Editor menu state on the most recent complete projection. */
     private boolean offered;
+    /** Last published voluntary private return authority. */
+    private boolean returnEnabled;
     /** Last requested camera position, null for following. */
     private Point camera;
     /** Last published private inventory version. */
@@ -235,7 +237,7 @@ final class Peer implements AutoCloseable {
                         case "wizard" -> wire.release()>=editorFrom;
                         case "social" -> wire.release()>=groupFrom;
                         case "play" -> request.play()!=null && request.play().intention()!=null
-                                && java.util.Set.of("cancel","move").contains(request.play().intention().op());
+                                && java.util.Set.of("cancel","move","stop").contains(request.play().intention().op());
                         case "belongings","dialogue","leave","logout","state" -> true;
                         case "frame" -> request.play()!=null && request.play().query()!=null;
                         default -> false;
@@ -345,6 +347,7 @@ final class Peer implements AutoCloseable {
         watching=true;
         var delta=answer.play();
         if (id==0 && offered==answer.wizard() && !original.changed(delta)
+                && returnEnabled==delta.returnEnabled()
                 && java.util.Objects.equals(inventory,delta.inventoryRevision())) {
             if (staged==null) original.retain(candidate,delta);
             return;
@@ -391,6 +394,7 @@ final class Peer implements AutoCloseable {
         state.updates=publication.cursor;
         inventory=publication.delta.inventoryRevision();
         offered=publication.wizard;
+        returnEnabled=publication.delta.returnEnabled();
     }
 
     /** Look up the current session grants.
@@ -402,6 +406,14 @@ final class Peer implements AutoCloseable {
      * @throws IOException on failed withdrawal */
     private boolean checkPermission() throws IOException {
         if (state.token.isEmpty() || state.offer) return false;
+        var roster=sessions.relocation(state.token);
+        if (!roster.equals(org.jadv.protocol.Roster.EMPTY)) {
+            withdraw(Wire.Loss.RELOCATION);
+            permission=scope();
+            var transition=AccountPacket.command(0,"relocated","","","","").withRoster(roster);
+            publish(transition,transition.encode());
+            return true;
+        }
         return reconcile(scope());
     }
 
@@ -424,10 +436,10 @@ final class Peer implements AutoCloseable {
     private void withdraw(Wire.Loss loss) throws IOException {
         sessions.network.waiting(this,0);
         sessions.network.rebuild.increment();
-        authority=authority.next(loss==Wire.Loss.VISIT);
+        authority=authority.next(loss.travel());
         if (loss.editor()) editorFrom=authority.release();
         if (loss.group()) groupFrom=authority.release();
-        if (loss==Wire.Loss.VISIT) {
+        if (loss.travel()) {
             watching=false;
             camera=null;
             window=new ViewWindow();
@@ -439,6 +451,7 @@ final class Peer implements AutoCloseable {
         due=0;
         staged=null;
         inventory=null;
+        returnEnabled=false;
         signal(WITHDRAW,loss.code);
         for (int i=output.count();i>0;i--) {
             var transfer=output.first();

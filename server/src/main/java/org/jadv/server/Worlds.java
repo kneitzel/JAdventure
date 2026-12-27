@@ -34,6 +34,11 @@ final class Worlds {
      * @param now real time */
     private void publish(LevelSimulation area,long now) {
         var party=area.party;
+        if (area.stages!=null) {
+            var connected=active.entrySet().stream().filter(entry->entry.getValue()==area && groups.connected(entry.getKey()))
+                    .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            milestones.arrivals(area.stages,party,connected,now);
+        }
         while (party.practice()!=null) {
             var point=party.practice();
             try {
@@ -51,7 +56,9 @@ final class Worlds {
         while (party.victory()!=null) {
             var attempt=party.victory().attempt();
             var pending=delivery.computeIfAbsent(attempt,key->{
-                var booking=accounts.rewards.book(party.victory(),now,area.boss);
+                var fight=party.victory();
+                var booking=milestones.victory(area.stages,party,fight,now);
+                if (booking==null) booking=accounts.rewards.book(fight,now,area.boss);
                 // The queue proves delivery is outstanding even if the first commit response was lost.
                 return new java.util.ArrayDeque<>(booking.result().shares());
             });
@@ -66,7 +73,8 @@ final class Worlds {
                         accounts.possessions.strengths.put(row.hero(),growth.stats().getFirst());
                     }
                 }
-                reward.accept(row.hero(),"Belohnung · "+row.copper()+" Kupfer · "+row.xp()+" Erfahrung · "+row.claims().size()+" Stück");
+                String pieces=row.claims().isEmpty()?"":" · "+row.claims().size()+" Stück";
+                reward.accept(row.hero(),"Belohnung · "+row.copper()+" Kupfer · "+row.xp()+" Erfahrung"+pieces);
                 pending.removeFirst();
             }
             party.delivered(attempt);
@@ -114,8 +122,9 @@ final class Worlds {
      * @param request durable receipt key
      * @param origin previous instance
      * @param target reserved destination
-     * @param visit durable arrival identifier */
-    private record Transfer(UUID id,UUID request,LevelSimulation origin,LevelSimulation target,UUID visit) {}
+     * @param visit durable arrival identifier
+     * @param fresh uncommitted run created for this landing */
+    private record Transfer(UUID id,UUID request,LevelSimulation origin,LevelSimulation target,UUID visit,boolean fresh) {}
     /** Present only after both the booking response and the immediate receipt lookup failed. */
     private Transfer uncertain;
     /**
@@ -161,7 +170,7 @@ final class Worlds {
         Journeys.Result receipt;
         try { receipt=accounts.journeys.prior(trip.id,trip.request); }
         catch (IllegalStateException unavailable) { throw new Journeys.Unconfirmed(unavailable); }
-        if (receipt==null) detach(trip.target,trip.id,false);
+        if (receipt==null) reject(trip);
         else arrive(trip);
         uncertain=null;
     }
@@ -179,9 +188,16 @@ final class Worlds {
      * @param phases local measurements in phase order
      * @param local non-renewing offer pools
      * @param store local inventory projection
+     * @param stages shared canonical stage projection of a private map
+     * @param doors ordinary opening scope for this activation
+     * @param authored released custom map or null for a built-in level
+     * @param run durable private identity or null for a public route
      */
     record LevelSimulation(Activation activation,Party party,Tactics tactics,Loot.Table boss,LocalStore store,
-                           LevelLoop loop,GameEvents events,TurnMetrics phases,LocalSupply local) {
+                           LevelLoop loop,GameEvents events,TurnMetrics phases,LocalSupply local,MapReleases.Edition authored,PrivateRuns.Run run,DoorService.Room doors,Milestones.State stages) {
+        /** @return private exploration partition or the current public map */
+        String namespace() { return run==null?party.level():"@"+run.id(); }
+
         /** Refresh incarnation-specific prerequisites after an administrative change.
          * @param assignment deployed key
          * @param block disable the binding or restore it after review
@@ -250,6 +266,14 @@ final class Worlds {
     private final Set<String> locked=new java.util.HashSet<>();
     /** Repository aggregate. */
     private final Accounts accounts;
+    /** Released authored worlds share the account booking store. */
+    /** Scoped door and key settlement for released maps. */
+    final DoorService doors;
+    /** Durable stage authority and reconstruction. */
+    final Milestones milestones;
+    final MapReleases maps;
+    /** Durable private map routing, independent of local activations. */
+    final PrivateRuns runs;
     /** Process clock. */
     private final Clock clock;
     /** Cross-level social identity. */
@@ -282,6 +306,11 @@ final class Worlds {
     Worlds(Accounts accounts,Groups groups,Clock clock,int capacity,double gap,java.util.function.LongSupplier monotonic) {
         this.monotonic=monotonic;
         this.accounts=accounts;
+        maps=new MapReleases(accounts.database);
+        doors=new DoorService(accounts);
+        milestones=new Milestones(accounts.database,MilestoneLoot::earn,PrivateRuns::complete);
+        runs=new PrivateRuns(accounts.database);
+
         directory=new InstanceDirectory(accounts.gameplay.idleSeconds());
         groups.admitted=(actor,group)->areas.values().forEach(area->area.party.joined(actor,group));
         this.groups=groups;
@@ -315,33 +344,67 @@ final class Worlds {
         return fence==null?accounts.level():AreaStore.Mapping.route(fence.zone).level().key();
     }
 
+    /** Local run recovery is deferred until the database has migrated and acquired its writer. */
+    private boolean recoveredRuns;
+
+    /** Prepare standalone authority once, before admitting players or sweeping existing runs. */
+    private void recoverRuns() {
+        if (!recoveredRuns && accounts.database.configured() && accounts.database.fence==null) {
+            runs.recover();
+            doors.recover();
+            recoveredRuns=true;
+        }
+    }
+
     /** Verified before loading the single fixed zone. Standalone games use bundled data. */
     AreaStore.Edition edition;
 
     /** @param key stable level
      * @return existing instance or new simulation from its definition */
-    LevelSimulation load(String key) {
+    LevelSimulation load(String key) { return load(key,null,false); }
+
+    /** @param key stable map
+     * @param run resolved private identity
+     * @param fresh admission has not committed this new run
+     * @return the selected activation, built from the current released edition */
+    private LevelSimulation load(String key,PrivateRuns.Run run,boolean fresh) {
+        recoverRuns();
         resolveTransfer();
-        if (!Set.of(Frontier.ID,"drachenwiese").contains(key)) throw new IllegalArgumentException("Unbekanntes Gebiet.");
-        var definition=new LevelId(key,1);
         var fence=accounts.database.fence;
+        var authored = fence == null && !MapReleases.builtIn(key) ? maps.latest(key) : null;
+        if (authored == null && !MapReleases.builtIn(key)) throw new IllegalArgumentException("Unbekanntes Gebiet.");
+        if (authored!=null && authored.privateMap()!=(run!=null))
+            throw new IllegalArgumentException("Instanzbindung erforderlich.");
+        var definition=new LevelId(key,1);
         if (fence!=null && !fence.clock.valid()) throw new IllegalStateException("Zuständigkeit abgelaufen.");
-        var route=fence==null?new Destination(definition,"public"):AreaStore.Mapping.route(fence.zone);
+        var route=fence==null?new Destination(definition,run==null?"public":MapReleases.runPrefix(run.id()))
+                :AreaStore.Mapping.route(fence.zone);
         if (!definition.equals(route.level()))
             throw new IllegalArgumentException("Bitte am Server für "+key+" anmelden.");
-        var address=directory.acquire(route,fence==null?null:fence.owner,activation->{
+        var address=directory.acquire(route,fence==null?null:fence.owner,run==null?null:run.id(),activation->{
             String level=activation.destination().level().key();
-            String ground=fence==null?level:fence.zone;
+            String ground=run!=null?"@"+run.id():fence==null?level:fence.zone;
+            String sites=authored==null?null:run==null?MapReleases.sitePrefix(level):MapReleases.runPrefix(run.id());
             var pack=Releases.active(accounts.database);
             var events=accounts.possessions.events.activation();
             var workshop=Village.prepare(events,pack);
-            var store=new LocalStore(accounts.possessions,ground,accounts.level().equals(ground),clock,workshop);
+            var store=new LocalStore(accounts.possessions,ground,accounts.level().equals(ground),sites,clock,workshop);
             store.bookings=bookings;
-            Party party=party(level,store);
+            if (authored!=null && run==null) {
+                maps.prepareStock(authored);
+                accounts.possessions.invalidate();
+            } else if (run!=null && !fresh) {
+                maps.preparePrivateStock(authored,run.id());
+                accounts.possessions.invalidate();
+            }
+            Party party = authored == null ? party(level, store)
+                    : new Party(clock, store, level, authored.definition().collisionMap(),
+                            authored.arrival(), authored.definition().starts().get("Drache"));
             party.participation(groups::identity,accounts.gameplay.openLoot());
             party.boss(Frontier.ID.equals(level) && accounts.gameplay.boss());
             party.cleanser((id,magic,apply)->accounts.possessions.effects(id,clock.millis()).dispel(magic,apply));
-            party.rules(p->Math.hypot(p.x()-ROAD.x(),p.y()-ROAD.y())<=1,groups::allies,false,groups::combat);
+            Point exit = authored == null ? ROAD : authored.arrival();
+            party.rules(p->Math.hypot(p.x()-exit.x(),p.y()-exit.y())<=1,groups::allies,false,groups::combat);
             var boss=pack.revision()==0?Loot.BOSS:Scenarios.table(pack.scenario().values());
             events.initialize(activation,pack.revision(),party::perform);
             events.routing((from,to)->groups.allies(from,to) && groups.connected(from) && groups.connected(to)
@@ -350,11 +413,14 @@ final class Worlds {
             if (fence!=null && (accounts.possessions.pending() || accounts.possessions.snapshot()==null))
                 accounts.possessions.arrival();
             party.prepare();
+            var doorRoom=DoorService.room(authored,run==null?null:run.id());
+            doors.restore(doorRoom,party,null);
+            var stages=milestones.activate(authored,run,party);
             workshop.configure(party);
             var tactics=new Tactics(groups,clock,party,accounts.possessions,gap,this::instance);
             if (party.smithId()!=null) accounts.dialogue.bind(party.smithId(),workshop.eligible());
             areas.put(activation,new LevelSimulation(activation,party,tactics,boss,store,
-                    new LevelLoop(monotonic),events,new TurnMetrics(),new LocalSupply()));
+                    new LevelLoop(monotonic),events,new TurnMetrics(),new LocalSupply(),authored,run,doorRoom,stages));
         });
         var result=areas.get(address);
         if (result==null) throw new IllegalStateException("Aktivierung beendet.");
@@ -368,6 +434,7 @@ final class Worlds {
     /** Connect the asynchronous inventory writer before accepting live input.
      * @param owner shared reservations and durable completions */
     void start(Bookings owner) {
+        recoverRuns();
         bookings=owner;
         for (var level:levels()) level.store.bookings=owner;
     }
@@ -466,12 +533,19 @@ final class Worlds {
      * @return available instance
      * @throws IllegalStateException on a safety stop
      * @throws IllegalArgumentException on a locked or full level or excess load */
-    private LevelSimulation admit(String level,Entry entry) {
+    private LevelSimulation admit(String level,Entry entry) { return admit(level,entry,null,false); }
+
+    /** @param level stable destination
+     * @param entry local safety stage
+     * @param run allowed private run or null
+     * @param fresh staging flag for a new run
+     * @return verified local landing target */
+    private LevelSimulation admit(String level,Entry entry,PrivateRuns.Run run,boolean fresh) {
         if (locked.contains(level)) throw new IllegalArgumentException("Gebiet gesperrt.");
-        var target=load(level);
+        var target=load(level,run,fresh);
         target.loop.checkEntry(entry);
         if (target.party.sealed()) throw new IllegalArgumentException("Gebiet gesperrt.");
-        if (target.party.population()>=capacity) throw new IllegalArgumentException("Gebiet voll.");
+        if (run==null && target.party.population()>=capacity) throw new IllegalArgumentException("Gebiet voll.");
         return target;
     }
 
@@ -495,12 +569,27 @@ final class Worlds {
      * @throws IllegalStateException on duplicate control, unavailable storage or a safety stop
      * @throws IllegalArgumentException on a locked or full level or excess load */
     void enter(Hero hero,Race race,Entry entry) {
+        recoverRuns();
         if (active.containsKey(hero.id())) throw new IllegalStateException("Figur bereits aktiv.");
         var saved=accounts.positions.load(hero.id());
+        if (saved!=null && accounts.database.fence==null && !MapReleases.builtIn(saved.level())) {
+            runs.recoverReturn(hero.id(),clock.millis());
+            saved=accounts.positions.load(hero.id());
+        }
         String key=accounts.level();
-        if (saved!=null && !key.equals(saved.level()) && Set.of(Frontier.ID,"drachenwiese").contains(saved.level())
-                && accounts.journeys.visited(hero.id(),saved.level())) key=saved.level();
-        var area=admit(key,entry);
+        PrivateRuns.Run run=null;
+        if (saved!=null && !key.equals(saved.level()) && accounts.journeys.visited(hero.id(),saved.level())) {
+            var authored=accounts.database.fence==null?maps.latest(saved.level()):null;
+            if (MapReleases.builtIn(saved.level()) || authored!=null && !authored.privateMap()) key=saved.level();
+            else if (authored!=null) {
+                var binding=runs.bound(hero.id(),saved.level());
+                if (binding!=null) {
+                    key=saved.level();
+                    run=binding.run();
+                }
+            }
+        }
+        var area=admit(key,entry,run,false);
         if (area.loop.held()) throw new IllegalStateException("Instanz pausiert.");
         if (accounts.database.fence!=null && entry==Entry.NEW) accounts.possessions.arrival();
         var skills=accounts.skills.load(hero.id(),clock.millis());
@@ -509,9 +598,12 @@ final class Worlds {
         if (growth!=null) growth.resize(skills,false);
         boolean fallen=skills.amount("Leben")==0;
         if (fallen && bookings!=null) bookings.requireLedger();
-        var visit=accounts.positions.claim(hero.id(),accounts.possessions,clock.millis());
-        attach(area,hero,race,fallen?null:saved,accounts.positions.exploration(hero.id(),key));
+        var memory=accounts.positions.exploration(hero.id(),area.namespace());
+        // Check a possible restored private landing before acquiring its authoritative seat.
+        if (run!=null) area.party.landing(race,fallen?null:saved);
+        var visit=accounts.positions.claim(hero.id(),accounts.possessions,clock.millis(),run);
         try {
+            attach(area,hero,race,fallen?null:saved,memory);
             area.party.abilities(hero.id(),skills);
             if (growth!=null) {
                 Classes.train(area.party,hero.id(),growth,path);
@@ -520,12 +612,16 @@ final class Worlds {
             occupy(hero.id(),area,visit);
             if (fallen) revive(hero.id(),skills.life().saved().death());
         } catch (RuntimeException failure) {
+            if (run!=null) {
+                try { runs.presence(hero.id(),visit,null,clock.millis()); }
+                catch (RuntimeException unavailable) { failure.addSuppressed(unavailable); }
+            }
             accounts.possessions.unbind(hero.id());
             active.remove(hero.id());
             stays.remove(hero.id());
             arrivals.remove(hero.id());
             accounts.possessions.strengths.remove(hero.id());
-            detach(area,hero.id(),false);
+            if (area.party.present(hero.id())) detach(area,hero.id(),false);
             throw failure;
         }
     }
@@ -593,6 +689,7 @@ final class Worlds {
         target.store.admit(hero.id());
         directory.observe(target.activation,false,clock.millis());
         try {
+            doors.restore(target.doors,target.party,hero.id());
             target.party.enter(hero,race,location,memory);
         } catch (RuntimeException failure) {
             if (target.party.present(hero.id())) target.party.detach(hero.id());
@@ -674,8 +771,10 @@ final class Worlds {
      */
     Positions.Snapshot capture(UUID actor,long revision,long motion,long now) {
         var world=route(actor).party;
+        var memory=world.memory(actor);
         return new Positions.Snapshot(actor,stay(actor).visit(),revision,motion,location(actor),
-                world.memory(actor).changes(),accounts.possessions.snapshot(actor),world.abilities(actor).save(now,false));
+                memory.changes(),accounts.possessions.snapshot(actor),world.abilities(actor).save(now,false),
+                area(actor).namespace(),now,memory.doorChanges());
     }
 
     /**
@@ -685,8 +784,11 @@ final class Worlds {
     void acknowledge(Positions.Snapshot captured) {
         var id=captured.actor();
         var stay=stays.get(id);
-        if (stay!=null && stay.visit().equals(captured.visit()))
-            active.get(id).party.memory(id).saved(captured.pages());
+        if (stay!=null && stay.visit().equals(captured.visit())) {
+            var memory=active.get(id).party.memory(id);
+            memory.saved(captured.pages());
+            memory.savedDoors(captured.doors());
+        }
     }
 
     /** @return combined checkpoint with exactly one position per actor */
@@ -722,7 +824,9 @@ final class Worlds {
     /** @param id verified character exiting the game */
     void leave(UUID id) {
         resolveTransfer();
-        var current=active.remove(id);
+        var current=active.get(id);
+        presence(id,null);
+        active.remove(id);
         current.party.membership(id,false);
         accounts.possessions.unbind(id);
         current.tactics.depart(id);
@@ -732,20 +836,61 @@ final class Worlds {
         accounts.possessions.strengths.remove(id);
     }
 
+    /** Synchronize the seat with the regular session's real reconnect deadline.
+     * @param id verified active visitor
+     * @param until reconnect deadline, maximum for connected, or null on departure */
+    void presence(UUID id,Long until) {
+        var current=active.get(id);
+        if (current==null || current.run==null) return;
+        UUID visit=stays.get(id).visit();
+        if (Long.valueOf(Long.MAX_VALUE).equals(until)) runs.resume(id,current.run,visit,clock.millis());
+        else runs.presence(id,visit,until,clock.millis());
+    }
+
+    /** @param target stable destination
+     * @param landing destination coordinates or null for the authored default */
+    private record Portal(String target, Point landing) {}
+
+    /** @param id verified hero
+     * @param source observed level
+     * @return permitted destination */
+    String destination(UUID id,String source) {
+        return portal(id, source).target;
+    }
+
     /** Check the portal at preparation and again at the actual movement boundary.
      * @param id verified hero
      * @param source observed level
-     * @return permitted destination
+     * @return server-selected destination and arrival
      * @throws IllegalStateException when the map cannot run
-     * @throws IllegalArgumentException outside the portal, in combat or on a closed map */
-    String destination(UUID id,String source) {
+     * @throws IllegalArgumentException outside a portal, in combat or on a closed map */
+    private Portal portal(UUID id,String source) {
+        var origin=area(id);
+        var position=portalSource(id,source);
+        if (accounts.database.fence == null) {
+            for (var entrance : maps.entrances(source)) {
+                if (origin.party.portalReachable(id,entrance.point(),MapReleases.REACH))
+                    return new Portal(entrance.map(), null);
+            }
+            if (origin.authored != null && origin.party.portalReachable(id,origin.authored.arrival(),MapReleases.REACH))
+                return new Portal(origin.authored.source(),origin.authored.entrance());
+        }
+        if (MapReleases.builtIn(source) && MapReleases.near(position.point(), ROAD, MapReleases.REACH))
+            return new Portal(Frontier.ID.equals(source)?"drachenwiese":Frontier.ID,ROAD);
+        throw new IllegalArgumentException("Zum Übergang bei 17,5 / 15 gehen und Kampf beenden.");
+    }
+
+    /** @param id verified traveller
+     * @param source expected origin
+     * @return current safe departure location for an approved portal */
+    private Party.Location portalSource(UUID id,String source) {
         var origin=area(id);
         if (origin.loop.blocked()) throw new IllegalStateException("Simulation pausiert.");
         var position=location(id);
-        if (!origin.party.living(id) || !position.level().equals(source) || origin.party.sealed() || locked.contains(source) || groups.fighting(id)
-                || Math.hypot(position.point().x()-ROAD.x(),position.point().y()-ROAD.y())>2)
-            throw new IllegalArgumentException("Zum Übergang bei 17,5 / 15 gehen und Kampf beenden.");
-        return Frontier.ID.equals(source)?"drachenwiese":Frontier.ID;
+        if (!origin.party.living(id) || !position.level().equals(source) || origin.party.sealed()
+                || locked.contains(source) || groups.fighting(id))
+            throw new IllegalArgumentException("Zum Übergang gehen und Kampf beenden.");
+        return position;
     }
 
     /** Refuse a locked or unavailable zone before issuing a seat.
@@ -821,39 +966,145 @@ final class Worlds {
      * @throws IllegalArgumentException on conflicting or ineligible travel
      * @throws Journeys.Unconfirmed on a missing booking response */
     Journeys.Result cross(Hero hero,Race race,UUID request,String source,long fare) {
+        return cross(hero,race,request,source,fare,null,false);
+    }
+
+    /** Use a server-approved alternate entrance or teleport with the same travel transaction.
+     * The caller resolves the capability before calling. Client requests can only use the normal portal.
+     * @param hero verified traveller
+     * @param race travelling body
+     * @param request durable request identity for this action
+     * @param target server-selected destination map
+     * @param landing server-selected point or default arrival
+     * @param fare authorized price
+     * @return original travel receipt */
+    Journeys.Result crossTo(Hero hero,Race race,UUID request,String target,Point landing,long fare) {
+        if (accounts.database.fence!=null) throw new IllegalStateException("Lokaler Übergang erforderlich.");
+        return cross(hero,race,request,null,fare,new Portal(target,landing),false);
+    }
+
+    /** @param hero verified traveller
+     * @param race travelling body
+     * @param request durable request key
+     * @param source expected origin or null on server-authorized alternate travel
+     * @param fare authorized price
+     * @param alternate trusted entrance, absent for regular portals
+     * @param forced terminal departure independent of combat or current position
+     * @return committed travel decision */
+    private Journeys.Result cross(Hero hero,Race race,UUID request,String source,long fare,Portal alternate,boolean forced) {
         resolveTransfer();
         UUID id=hero.id();
         var previous=accounts.journeys.prior(id,request);
         if (previous!=null) {
-            if (!previous.from().equals(source) || previous.fare()!=fare) throw new IllegalArgumentException("Abweichende Reise.");
+            if (source!=null && !previous.from().equals(source) || previous.fare()!=fare
+                    || alternate!=null && !previous.to().level().equals(alternate.target))
+                throw new IllegalArgumentException("Abweichende Reise.");
             return previous;
         }
         var db=accounts.database;
         try { db.transaction(c->{ Maintenance.requireEntry(db,c); return null; }); }
         catch (java.sql.SQLException unavailable) { throw new IllegalStateException("Wartungsstand nicht bestätigt."); }
-        var key=destination(id,source);
+        var passage=alternate==null?portal(id,source):alternate;
+        var from=alternate==null || forced?location(id):portalSource(id,location(id).level());
         var origin=area(id);
-        var target=admit(key,Entry.NEW);
-        var memory=accounts.positions.exploration(id,key);
         saveDeparture(id);
-        // Preflight under the session monitor. Only the source can receive actions until commit.
-        attach(target,hero,race,new Party.Location(key,ROAD),memory);
-        var trip=new Transfer(id,request,origin,target,UUID.randomUUID());
+        for (int attempt=1;;attempt++) {
+            var edition=accounts.database.fence==null?maps.latest(passage.target):null;
+            var plan=edition!=null && edition.privateMap()
+                    ?runs.plan(id,passage.target,groups.identity(id),edition.capacity(accounts.gameplay.group()),clock.millis())
+                    :null;
+            try { return cross(hero,race,request,fare,passage,origin,from,plan); }
+            catch (PrivateRuns.Changed changed) {
+                if (attempt==3) throw changed;
+            }
+        }
+    }
+
+    /** @param id verified active visitor
+     * @return whether the original group no longer authorizes this visitor */
+    boolean returnOffered(UUID id) {
+        var current=active.get(id);
+        return current!=null && current.run!=null && current.run.group()!=null
+                && !current.run.group().equals(groups.identity(id));
+    }
+
+    /** @param hero verified traveller
+     * @param race travelling body
+     * @param request client action identity
+     * @param source expected current map
+     * @return the confirmed personal return */
+    Journeys.Result returnFrom(Hero hero,Race race,UUID request,String source) {
+        UUID id=hero.id();
+        var receipt=accounts.journeys.prior(id,request);
+        if (receipt!=null) {
+            if (!receipt.from().equals(source) || receipt.fare()!=0)
+                throw new IllegalArgumentException("Abweichende Reise.");
+            return receipt;
+        }
+        if (!returnOffered(id)) throw new IllegalArgumentException("Keine freiwillige Instanzrückkehr verfügbar.");
+        var here=location(id);
+        if (!here.level().equals(source)) throw new IllegalArgumentException("Abreiseort veraltet.");
+        var binding=runs.bound(id,here.level());
+        if (binding==null) throw new IllegalArgumentException("Instanz bereits beendet.");
+        var entry=binding.entry();
+        return cross(hero,race,request,source,0,new Portal(entry.level(),entry.point()),false);
+    }
+
+    /** @param hero verified visitor of the ended run
+     * @param race travelling body
+     * @param order durable terminal return
+     * @return true when the old visit was replaced */
+    boolean forceReturn(Hero hero,Race race,RunLifetime.Return order) {
+        var current=active.get(hero.id());
+        if (current==null || current.run==null || !current.run.id().equals(order.run())) return false;
+        var target=order.target();
+        cross(hero,race,order.request(),current.party.level(),0,new Portal(target.level(),target.point()),true);
+        runs.returned(order);
+        return true;
+    }
+
+    /** Book a preflighted crossing with its binding only after checking the actual landing.
+     * @param hero verified traveller
+     * @param race travelling body
+     * @param request durable request identity
+     * @param fare authorized price
+     * @param passage trusted portal
+     * @param origin confirmed source
+     * @param from individual verified departure position
+     * @param plan candidate private destination, absent for public travel
+     * @return committed travel decision */
+    private Journeys.Result cross(Hero hero,Race race,UUID request,long fare,Portal passage,LevelSimulation origin,
+                                  Party.Location from,PrivateRuns.Plan plan) {
+        UUID id=hero.id();
+        String key=passage.target;
+        var target=admit(key,Entry.NEW,plan==null?null:plan.run(),plan!=null && plan.fresh());
+        var trip=new Transfer(id,request,origin,target,UUID.randomUUID(),plan!=null && plan.fresh());
         Journeys.Result result;
         try {
+            var memory=accounts.positions.exploration(id,target.namespace());
+            Point landing=passage.landing==null?target.authored.arrival():passage.landing;
+            attach(target,hero,race,new Party.Location(key,landing),memory);
             if (!hero.vocation().isEmpty()) accounts.classes.apply(target.party,id,accounts.classes.read(id));
             var next=new Party.Location(key,target.party.point(id));
-            result=accounts.journeys.book(id,request,source,next,fare,clock.millis(),stay(id).visit(),trip.visit);
+            var privateTravel=origin.run==null && plan==null?null:new Journeys.PrivateTravel(plan,target.authored,from,
+                    origin.run==null?null:origin.run.id());
+            result=accounts.journeys.book(id,request,from.level(),next,fare,clock.millis(),stay(id).visit(),trip.visit,privateTravel);
         } catch (Journeys.Unconfirmed failure) {
             uncertain=trip;
             nextProbe=clock.millis()+1000;
             throw failure;
         } catch (RuntimeException failed) {
-            detach(target,id,false);
+            reject(trip);
             throw failed;
         }
         arrive(trip);
         return result;
+    }
+
+    /** @param trip landing whose confirmation failed */
+    private void reject(Transfer trip) {
+        if (trip.target.party.present(trip.id)) detach(trip.target,trip.id,false);
+        if (trip.fresh) directory.discard(trip.target.activation,()->eligible(trip.target),()->release(trip.target));
     }
 
     /** Install the confirmed destination and release the old body.
@@ -863,6 +1114,7 @@ final class Worlds {
         var origin=trip.origin;
         var target=trip.target;
         var skills=origin.party.abilities(id);
+        if (trip.fresh) accounts.possessions.invalidate();
         skills.cancel();
         if (skills.primary().equals("Energie")) skills.adjust("Kombopunkte",-5000,clock.millis());
         target.party.abilities(id,skills);
@@ -877,6 +1129,7 @@ final class Worlds {
      * @param area retired simulation
      */
     private void release(LevelSimulation area) {
+        doors.retire(area.doors);
         if (bookings!=null) bookings.retire(area.store.demand);
         area.store.workshop.bind(null);
         if (area.party.smithId()!=null) accounts.dialogue.respawn();
@@ -924,6 +1177,10 @@ final class Worlds {
         if (!durable && (uncertain!=null || landing!=null)) return;
         resolveTransfer();
         long now=clock.millis();
+        if (durable && accounts.database.fence==null) {
+            recoverRuns();
+            runs.advance(now);
+        }
         if (durable && accounts.possessions.pending()) accounts.possessions.reconcile(null);
         for (var area:levels()) {
             directory.observe(area.activation,eligible(area),now);
@@ -941,11 +1198,17 @@ final class Worlds {
         long now=clock.millis();
         var actors=new java.util.TreeSet<UUID>();
         active.forEach((id,owner)->{ if (owner==area) actors.add(id); });
+        long before=area.party.step();
         try {
             area.advance(durable,now,actors,intentions,()->{
                 for (var id:actors) accounts.skills.step(area.party,id,now,durable,groups.fighting(id));
             });
         } finally { area.store.releaseCost(); }
+        if (durable && area.party.step()>before) {
+            var visitors=new HashMap<UUID,UUID>();
+            for (var actor:actors) if (groups.connected(actor)) visitors.put(actor,stays.get(actor).visit());
+            accounts.milestoneLoot.played(visitors,area.party.step(),(area.party.step()-before)*Party.STEP_MILLIS);
+        }
     }
 
     /**
@@ -1019,6 +1282,8 @@ final class Worlds {
         private final String level;
         /** Original realm owns historical spawn sites, edits and untagged placements. */
         private final boolean original;
+        /** Prefix of own authored sites, or null on built-in maps. */
+        private final String sitePrefix;
         /** Only staged or resident actors contribute private inventory. */
         private final Set<String> owners=new java.util.HashSet<>();
         /** Identity guard without holding the common ledger across invalidation. */
@@ -1056,22 +1321,53 @@ final class Worlds {
         /** @param repo ledger
          * @param level stable key
          * @param original whether legacy stock belongs here
+         * @param sites namespaced authored sites or null for bundled stock
          * @param clock world clock between turns
          * @param workshop approved placement binding */
-        LocalStore(Possessions repo,String level,boolean original,Clock clock,Village.Workshop workshop) {
+        LocalStore(Possessions repo,String level,boolean original,String sites,Clock clock,Village.Workshop workshop) {
             this.workshop=workshop;
             this.clock=clock;
             this.repo=repo;
             this.level=level;
             this.original=original;
+            sitePrefix=sites;
         }
+
+        @Override public String floor(String map) { return level; }
 
         /** @param item any ledger entry
          * @return owned piece or local ground */
         private boolean here(ItemInstance item) {
             if (item.owner()!=null) return owners.contains(item.owner());
+            if (item.spawnId() != null) return siteHere(item.spawnId());
             return de.jadventure.world.Inventory.locate(item,original?level:"")
                     instanceof de.jadventure.world.Inventory.ItemLocation.Ground floor && level.equals(floor.level());
+        }
+
+        /** @param key durable ordinary site identifier
+         * @return true for an authored site of this map or an original legacy site */
+        private boolean siteHere(String key) {
+            return sitePrefix == null ? original && !key.startsWith(MapReleases.SITE) && !key.startsWith(MapReleases.RUN) : key.startsWith(sitePrefix);
+        }
+
+        /** @param all shared ledger records by site
+         * @param <T> site definition or deadline
+         * @return sites of this activation */
+        private <T> Map<String,T> localSites(Map<String,T> all) {
+            var result = new HashMap<>(all);
+            result.keySet().removeIf(key -> !siteHere(key));
+            return result;
+        }
+
+        /** @param all shared ledger records by site
+         * @param local proposed records in this activation
+         * @param <T> site definition or deadline
+         * @return updated shared sites including the other maps */
+        private <T> Map<String,T> combinedSites(Map<String,T> all, Map<String,T> local) {
+            var result = new HashMap<>(all);
+            result.keySet().removeIf(this::siteHere);
+            result.putAll(local);
+            return result;
         }
 
         @Override public ItemStock load() { return reconcile(null); }
@@ -1081,7 +1377,7 @@ final class Worlds {
             if (current!=full.get()) {
                 var pieces=new HashMap<>(current.pieces());
                 pieces.values().removeIf(item->!here(item));
-                local=new ItemStock(original?current.spawns():Map.of(),pieces,original?current.vacant():Map.of());
+                local=new ItemStock(localSites(current.spawns()),pieces,localSites(current.vacant()));
                 full=new java.lang.ref.WeakReference<>(current);
             }
             return local;
@@ -1102,7 +1398,7 @@ final class Worlds {
             next.pieces().forEach((id,item)->{
                 if (!here(item) || pieces.putIfAbsent(id,item)!=null) throw new IllegalArgumentException("Ungültiger Ort.");
             });
-            return new ItemStock(original?next.spawns():full.spawns(),pieces,original?next.vacant():full.vacant());
+            return new ItemStock(combinedSites(full.spawns(),next.spawns()),pieces,combinedSites(full.vacant(),next.vacant()));
         }
 
         @Override public boolean commit(ItemStock next,UUID owner,String request) {

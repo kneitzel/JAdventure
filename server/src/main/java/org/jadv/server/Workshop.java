@@ -7,6 +7,7 @@ import de.jadventure.world.Gear;
 import de.jadventure.world.ItemInstance;
 import de.jadventure.world.Packing;
 import de.jadventure.world.Party;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,20 +75,9 @@ final class Workshop {
                 var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
                 var book=Trades.read(c,hero);
                 if (mode.equals("menu")) {
-                    String last="";
-                    try (var sql=c.prepareStatement("""
-                            SELECT result FROM game_world.item_receipt WHERE hero_id=? AND request_id LIKE 'forge-%'
-                            ORDER BY revision DESC FETCH FIRST 1 ROW ONLY
-                            """)) {
-                        sql.setObject(1,hero);
-                        try (var row=sql.executeQuery()) {
-                            if (row.next()) {
-                                var receipt=CatalogStore.decode(row.getString(1),Party.Receipt.class);
-                                if (receipt.order().action().equals("manage")) last=receipt.message();
-                            }
-                        }
-                    }
-                    return new Outcome(menu(goods,book,last),null);
+                    var forgeHistory=history(c,hero,"forge-%");
+                    var jobHistory=history(c,hero,"job-%");
+                    return new Outcome(menu(goods,book,forgeHistory,jobHistory),null);
                 }
                 var key=UUID.fromString(text(input,"key"));
                 int unit=index(input,"unit");
@@ -97,7 +87,10 @@ final class Workshop {
                 var intent=recipe+"/"+item;
                 var order=new Party.Order(hero,"forge-"+key+"-"+unit,"manage",intent,-1);
                 var prior=ItemActions.find(c,hero,order.request());
-                if (prior!=null) return new Outcome(data("message",prior.match(order).message()),null);
+                if (prior!=null) {
+                    var message=prior.match(order).message();
+                    return new Outcome(mode.equals("start")?data("message",message,"running",false):data("message",message),null);
+                }
                 if (unit>1) {
                     var previous=ItemActions.find(c,hero,"forge-"+key+"-"+(unit-1));
                     if (previous==null || !previous.order().action().equals("manage") || !previous.order().item().equals(intent)) throw new IllegalArgumentException("Serienlücke");
@@ -108,7 +101,7 @@ final class Workshop {
                 if (mode.equals("start") && original!=null && key.equals(original.key) && original.unit==unit
                         && recipe.equals(original.recipe) && item.equals(original.item) && revision==original.revision
                         && revision==Long.parseLong(text(input,"revision")))
-                    return new Outcome(data("message","In Arbeit · "+unit),null);
+                    return new Outcome(data("message","In Arbeit · "+unit,"running",true),null);
                 if (release) {
                     if (original==null || !key.equals(original.key) || original.unit!=unit
                             || !recipe.equals(original.recipe) || !item.equals(original.item))
@@ -125,12 +118,20 @@ final class Workshop {
                 Packing.verify(old.stock(),next,hero.toString(),limits);
                 var ids=old.stock().pieces().values().stream().filter(p->!p.equals(goods.pieces.get(p.id())))
                         .map(ItemInstance::id).sorted().toList();
-                var terms="Einheit "+unit+" · "+result+" · "+ids;
+                var affected=ids.stream().map(id->{
+                    var before=old.stock().pieces().get(id);
+                    var after=goods.pieces.get(id);
+                    int left=after==null?0:after.units();
+                    String detail=Exchange.label(before)+" · "+before.units()+" → "+left;
+                    return before.craft()!=null && after!=null && after.craft()!=null
+                            ?detail+" · Haltbarkeit "+before.craft().durability()+" → "+after.craft().durability():detail;
+                }).toList();
+                var terms="Einheit "+unit+" · "+result+String.join("",affected.stream().map(line->"\n"+line).toList());
                 if (mode.equals("preview")) return new Outcome(data("message",terms,"revision",Long.toString(revision)),null);
                 if (mode.equals("start")) {
                     if (original!=null || trades.tasks.containsKey(hero) || ids.stream().anyMatch(trades.repo.events.reserved::contains)
                             || revision!=Long.parseLong(text(input,"revision"))) throw new IllegalArgumentException("Erneut prüfen");
-                    return new Outcome(data("message","In Arbeit · "+unit),new Work(key,unit,recipe,item,revision,ids,now+2000));
+                    return new Outcome(data("message","In Arbeit · "+unit,"running",true),new Work(key,unit,recipe,item,revision,ids,now+2000));
                 }
                 if (!release || !ids.equals(original.ids)) throw new IllegalArgumentException("Material geändert");
                 Trades.save(c,hero,book);
@@ -156,11 +157,37 @@ final class Workshop {
         finally { if (mode.equals("finish")) trades.repo.invalidate(); }
     }
 
+    /** Read only this character's confirmed history for one kind of work.
+     * @param connection personal snapshot transaction
+     * @param hero verified owner
+     * @param family server-defined order namespace
+     * @return recent results, newest first
+     * @throws SQLException on storage failure
+     */
+    private static List<String> history(Connection connection,UUID hero,String family) throws SQLException {
+        var history=new ArrayList<String>();
+        try (var sql=connection.prepareStatement("""
+                SELECT result FROM game_world.item_receipt WHERE hero_id=? AND request_id LIKE ?
+                ORDER BY revision DESC FETCH FIRST 10 ROWS ONLY
+                """)) {
+            sql.setObject(1,hero);
+            sql.setString(2,family);
+            try (var row=sql.executeQuery()) {
+                while (row.next()) {
+                    var receipt=CatalogStore.decode(row.getString(1),Party.Receipt.class);
+                    if (receipt.order().action().equals("manage")) history.add(receipt.message());
+                }
+            }
+        }
+        return List.copyOf(history);
+    }
+
     /** @param goods working inventory
      * @param book character practice
-     * @param last verified production
+     * @param forgeHistory confirmed forge units
+     * @param jobHistory confirmed profession results
      * @return ingredient counts and exact eligible targets */
-    private Struct menu(Merchandise goods,Trades.Book book,String last) {
+    private Struct menu(Merchandise goods,Trades.Book book,List<String> forgeHistory,List<String> jobHistory) {
         var targets=new ArrayList<Struct>();
         var units=new HashMap<String,Integer>();
         int uses=0;
@@ -192,8 +219,13 @@ final class Workshop {
                 +"\nKurzschwert "+(book.recipes().contains("shortsword")?"gelernt":"Anleitung lesen")
                 +" · Weiß ab 10, Grün ab 25 mit 1 Kristall · frei"
                 +"\nJe 2 Erz, 1 Holz, 1 Hammerpunkt · verfügbar "+ore+", "+wood+", "+uses+" · Kristalle "+crystal
-                +"\nHerstellbar in Weiß "+maximum+(busy?" · Auftrag läuft":"")+" · letzte Buchung "+last;
-        return data("message",label,"targets",targets);
+                +"\nHerstellbar in Weiß "+maximum+(busy?" · Auftrag läuft":"");
+        return data("message",label,"targets",targets,"trained",!book.practice().isEmpty(),
+                "studied",book.recipes().contains("shortsword"),"busy",busy,
+                "forgeHistory",forgeHistory.stream().map(line->data("line",line)).toList(),
+                "jobHistory",jobHistory.stream().map(line->data("line",line)).toList(),
+                "forgeLast",forgeHistory.isEmpty()?"":forgeHistory.getFirst(),
+                "jobLast",jobHistory.isEmpty()?"":jobHistory.getFirst());
     }
 
     /** @param goods detached state
@@ -268,8 +300,18 @@ final class Workshop {
         try {
             var result=trades.db.transaction(c->ItemActions.find(c,hero,request));
             boolean gathering=request.startsWith("job-");
+            String expected=null;
+            if (gathering && input.containsFields("purpose")) {
+                String purpose=text(input,"purpose");
+                if (!List.of("train","study","gather").contains(purpose))
+                    throw new IllegalArgumentException("Unzulässige Belegart");
+                expected=purpose+"/"+text(input,"type");
+            } else if (!gathering && input.containsFields("recipe")) {
+                expected=text(input,"recipe")+"/"+text(input,"item");
+            }
             if (result==null || !result.order().action().equals("manage")
-                    || gathering && !result.order().item().startsWith("gather/"))
+                    || (expected!=null ? !expected.equals(result.order().item())
+                    : gathering && !result.order().item().startsWith("gather/")))
                 return data("state","absent","message","Kein Abschluss gebucht. Auftrag erneut prüfen.");
             if (gathering) {
                 trades.tasks.computeIfPresent(hero,(id,task)->task.key().equals(key)

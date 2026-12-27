@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jadv.protocol.Game;
 
@@ -53,6 +54,27 @@ final class CatalogStore {
         insert(connection, 1, Catalog.seed());
         try (var sql = connection.createStatement()) {
             sql.executeUpdate("INSERT INTO game_world.catalog_head VALUES(1,1)");
+        }
+    }
+
+    /** Publish missing builtin item names without changing previously issued definitions.
+     * @param connection startup transaction
+     * @param items exact builtin type keys introduced by this release
+     * @throws SQLException on conflicting type names or publication failure
+     */
+    static void includeDefaults(Connection connection, Set<String> items) throws SQLException {
+        long version = current(connection);
+        var existing = load(connection, version);
+        var content = existing.content;
+        var templates = new HashMap<>(content.templates());
+        var defaults = Catalog.seed().content.templates();
+        for (String id : items) {
+            var previous = templates.putIfAbsent(id, defaults.get(id));
+            if (previous != null && previous.kind() != Catalog.Kind.ITEM) throw new SQLException("Vorlagenkonflikt", "JA005");
+        }
+        if (templates.size() != content.templates().size()) {
+            publish(connection, version, new Catalog(new Catalog.Content(content.groups(), content.packs(), templates),
+                    existing.properties));
         }
     }
 

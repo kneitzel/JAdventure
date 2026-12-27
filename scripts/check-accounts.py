@@ -1,17 +1,15 @@
-# JADV-37 JADV-38 JADV-39 JADV-40 JADV-42 · P18–P20
-"""Exercise the packaged JavaFX account screen using only disposable stores."""
+"""Check isolated account servers independently of the desktop UI."""
+import argparse
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import select
-import shutil
 import socket
 import subprocess
 import time
-import sys
-import threading
-from test_processes import seed_store, stop_all, disposable_profile, require_fresh_cluster, terminal_process, drain_terminal
+from test_processes import stop_all, disposable_profile, require_fresh_cluster, terminal_process, drain_terminal
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -41,200 +39,301 @@ def start(settings, jar='server/target/quarkus-app/quarkus-run.jar', *, bootstra
         raise
 
 
-def run(mode, name, password, replacement):
-    profile = temp / (name+"-device" if mode=="arrival" and "JADV_TEST_FRESH" in base else name)
-    profile.mkdir(exist_ok=True)
-    env = dict(base, JADV_TEST_SECRET=password, JADV_TEST_NEXT=replacement,
-               JAVA_TOOL_OPTIONS='-Duser.home=' + str(profile))
-    subprocess.run([app / 'Contents/MacOS/JAdventure', url, mode, name],
-                   check=True, env=env, timeout=150 if mode == "journey" else 60)
-    if (profile / '.jadventure/servers.txt').read_text().splitlines() != [url]:
-        raise AssertionError('Unexpected server history')
+def revoke_game(driver, profile, administrator):
+    """Wait for exactly one restored game and revoke it through the real administration form."""
+    deadline = time.monotonic() + 70
+    while not (profile / 'revoke-ready').exists():
+        if driver.poll() is not None:
+            return False
+        if time.monotonic() >= deadline:
+            raise TimeoutError('No revocation target')
+        time.sleep(.1)
+    page = administrator.request('/admin')
+    targets = re.findall(r'name="id" value="([a-f0-9-]+)">\s*<span>Spiel</span>', page)
+    if len(targets) != 1:
+        raise AssertionError('Expected exactly one active game')
+    administrator.request('/admin/end', id=targets[0])
+    return True
 
 
-def missing_peer():
-    """Trigger the original group assertion while the 3D window is still rendering."""
-    profile = temp/'missing-peer'
+def check_characters(administrator):
+    """Check all accounts, including the empty administrator, with no active or paused visits."""
+    page = administrator.request('/admin')
+    rows = {}
+    for article in re.findall(r'<article>(.*?)</article>', page, re.S):
+        owner = re.search(r'<h2>(.*?)</h2>', article)[1]
+        if owner in rows:
+            raise AssertionError('Repeated account in administration')
+        heroes = article.split('<h3>Figuren</h3>')[1].split('<h3>Sitzungen</h3>')[0]
+        rows[owner] = sorted(re.findall(r'<p>(.*?)</p>', heroes))
+    if rows != {'admin': ['Keine Figuren'], 'Robin': [f'Falk{i} · Mensch' for i in range(1, 6)],
+                'Mira': ['Luna1 · Mensch']}:
+        raise AssertionError('Unexpected administrator character lists')
+    # Deleting offline possessions can load an instance without creating a visit.
+    metrics = administrator.metrics()
+    if 'Spieler 0 Pausiert 0' not in metrics or 'Aufenthalte 0' not in metrics:
+        raise AssertionError('Unexpected world visit')
+
+
+def session_checks(temp, port, web, check):
+    """Run the game account controller against one disposable H2 store across a clean restart."""
+    from recovery_check import fresh_h2
+    from test_operator import Operator
+
+    profile = temp / 'client'
     profile.mkdir()
-    env = dict(base, JADV_TEST_SECRET=users['Robin'], JADV_TEST_NEXT='', JADV_TEST_SYNC=str(profile),
-               JAVA_TOOL_OPTIONS='-Duser.home=' + str(profile) + ' -XX:ErrorFile=' + str(profile/'hs_err_pid%p.log'))
-    result = subprocess.run([app / 'Contents/MacOS/JAdventure', url, 'group', 'Robin'],
-                            env=env, cwd=profile, capture_output=True, timeout=55)
-    output = result.stdout + result.stderr
-    reports = list(profile.glob('hs_err_pid*.log'))
-    if reports or b'fatal error has been detected' in output:
-        # Keep raw VM reports and private inputs inside the disposable profile.
-        data = output + b''.join(report.read_bytes() for report in reports)
-        markers = (b'AssertionError: group size', b'SIGSEGV', b'objc_msgSend', b'libglass.dylib',
-                   b'QuartzCore', b'Before exit entered', b'VM operation: Exit')
-        raise AssertionError('Native crash during group failure ' +
-                             ', '.join(tag.decode() for tag in markers if tag in data))
-    if result.returncode != 1 or b'AssertionError: group size' not in output:
-        raise AssertionError('Expected the missing group assertion, exit ' + str(result.returncode))
-    if b'JavaFX stopped after test failure' not in output:
-        raise AssertionError('No orderly JavaFX shutdown after group failure')
-    print('OK: group size assertion, JavaFX stopped and exit 1')
+    settings = fresh_h2(temp, dict(PATH=os.environ['PATH'], HOME=str(temp), JADV_DB_PROFILE='h2',
+                                   JADV_DB_PATH=str(temp / 'accounts'), JADV_PORT=port, JADV_WEB_PORT=web,
+                                   JAVA_TOOL_OPTIONS='-Duser.home=' + str(temp)))
+    target = root / 'client/target'
+    archive, = target.glob('client-[0-9]*.jar')
+    cp = os.pathsep.join(map(str, (target / 'test-classes', archive, target / 'lib/*')))
+    command = ['java', '-Djava.awt.headless=true', '-Duser.home=' + str(profile), '-Djadventure.check.home=' + str(profile),
+               '-cp', cp, f'org.jadv.client.{check}', port]
+    passwords = {'JADV_TEST_' + name: secrets.token_urlsafe(24) for name in ('ADMIN', 'ROBIN', 'MIRA', 'OLD')}
+    for phase in ('create', 'return'):
+        server, terminal, shown = start(settings, bootstrap=phase == 'create')
+        driver = None
+        try:
+            env = dict(passwords, PATH=os.environ['PATH'], HOME=str(profile))
+            revoke = phase == 'return' and check in ('AccountCheck', 'ClientStateCheck')
+            if phase == 'create':
+                if len(shown) != 1:
+                    raise AssertionError('Expected one initial password')
+                env['JADV_TEST_INITIAL'] = shown[0].decode()
+            elif shown:
+                raise AssertionError('Unexpected account bootstrap on restart')
+            if revoke:
+                browser = Operator(web, 'Robin', passwords['JADV_TEST_ROBIN'])
+            driver = subprocess.Popen([*command, phase], cwd=profile, env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            administrator = Operator(web, 'admin', passwords['JADV_TEST_ADMIN']) if revoke else None
+            revoked = administrator and revoke_game(driver, profile, administrator)
+            output, _ = driver.communicate(timeout=25 if administrator else 90)
+            if any(value.encode() in output for key, value in env.items() if key.startswith('JADV_TEST_')):
+                raise AssertionError('Account diagnostics disclosed a password')
+            if driver.returncode:
+                # Never forward server messages, credentials or raw JVM reports.
+                frames = re.findall(rb'(?:Account|Character|ClientState)Check\.java:\d+', output)
+                raise AssertionError(f'{check} {phase} failed at {frames}')
+            if (profile / '.jadventure/servers.txt').read_text().splitlines() != ['ws://127.0.0.1:' + port]:
+                raise AssertionError('Expected only the verified address in the history')
+            if revoke and '<h1>Robin</h1>' not in browser.request('/'):
+                raise AssertionError('Game access invalidated the independent web session')
+            if revoke and not revoked:
+                raise AssertionError('No administrative revocation')
+            administrator = administrator or Operator(web, 'admin', passwords['JADV_TEST_ADMIN'])
+            if check == 'CharacterCheck':
+                check_characters(administrator)
+            administrator.stop()
+            if server.wait(timeout=20):
+                raise RuntimeError('Controlled stop failed')
+        finally:
+            stop_all(driver, server, terminal=terminal, grace=15)
+    if check == 'CharacterCheck':
+        print('OK: H2 character ownership, classes, limits, deletion, takeover, recovery, restart and administration')
+        return
+    if check == 'ClientStateCheck':
+        print('OK: H2 world entry, idle observer, private receipts, reconnect, character switch, restart and revocation')
+        return
+    print('OK: H2 account access, password changes, history, restart, takeover, web session, recovery and expiry')
 
 
-def group_checks():
-    """Exercise overlapping actors in two independent copies of the packaged client."""
-    children = []
-    crowd = None
-    try:
-        if '--crowd' in sys.argv:
-            cp = os.pathsep.join((str(app / 'Contents/app/*'), str(root / 'client/target/test-classes')))
-            crowd = subprocess.Popen(['java', '-cp', cp, 'org.jadv.client.CrowdCheck', url],
-                                     env=dict(base, JADV_TEST_SYNC=str(temp)))
-            until = time.monotonic() + 240
-            while not (temp / 'crowd.ready').exists():
-                if time.monotonic() > until or crowd.poll() is not None:
-                    raise RuntimeError('Crowd setup failed')
-                time.sleep(.1)
-        for name in ('Robin', 'Mira'):
-            profile = temp / ('group-' + name)
-            profile.mkdir()
-            env = dict(base, JADV_TEST_SECRET=users[name], JADV_TEST_NEXT='', JADV_TEST_SYNC=str(temp),
-                       JAVA_TOOL_OPTIONS='-Duser.home=' + str(profile))
-            children.append(subprocess.Popen([app / 'Contents/MacOS/JAdventure', url, 'group', name], env=env))
-        deadline = time.monotonic() + 150
-        exits = [child.wait(timeout=max(0, deadline - time.monotonic())) for child in children]
-        if any(exits):
-            raise RuntimeError('Group check failed, exit codes ' + str(exits))
-        if '--exchange' in sys.argv:
-            if not all((temp / (name + '.exchange')).exists() for name in ('Robin','Mira')):
-                raise AssertionError('Missing trade acknowledgement')
-            print('OK: simultaneous exchange profiles', flush=True)
+def wizard_flag(driver, profile, administrator, allowed):
+    """Wait for the game to reach the next role boundary, then use the real admin form."""
+    signal = profile / ('wizard-grant' if allowed else 'wizard-revoke')
+    deadline = time.monotonic() + 35
+    while not signal.exists():
+        if driver.poll() is not None:
             return
-        if not all((temp / (name + '.split')).exists() for name in ('Robin', 'Mira')):
-            raise AssertionError('Missing split')
-        winners = list(temp.glob('*.winner'))
-        if len(winners) != 1 or len(list(temp.glob('*.race'))) != 2 or (temp / 'Robin.race').read_text() != (temp / 'Mira.race').read_text():
-            raise AssertionError('Expected exactly one shield winner')
-        print('One shield winner', flush=True)
-        if crowd:
-            (temp / 'empty').touch()
-            if crowd.wait(timeout=85):
-                raise RuntimeError('Vacancy check failed')
-    finally:
-        stop_all(crowd, *children)
+        if time.monotonic() >= deadline:
+            raise TimeoutError('No wizard test window')
+        time.sleep(.05)
+    page = administrator.request('/admin')
+    article = re.search(r'<article>\s*<h2>Robin</h2>(.*?)</article>', page, re.S)
+    if not article or article[1].count('<span>Spiel</span>') != 1:
+        raise AssertionError('Expected exactly one wizard game connection')
+    fields = dict(re.findall(r'name="(id|authority)" value="([a-f0-9-]+)"', article[1].split('</form>')[0]),
+                  active='on')
+    if allowed:
+        fields['wizard'] = 'on'
+    administrator.request('/admin/flags', **fields)
 
 
-def session_checks():
-    """Cut the actual TCP stream and coordinate two launched clients with Chromium."""
+def window_check(temp, url, roles, check, secret=None, administrator=None):
+    """Drive the account window with one missing partner or two complete visits."""
+    game = runpy.run_path(str(root / 'scripts/start-game.py'))
+    cp = str(root / 'client/target/test-classes') + os.pathsep + game['prepare']()
     children = []
-
-    def launch(mode, address=url):
-        profile = temp / ('client-' + mode)
-        profile.mkdir(exist_ok=True)
-        env = dict(base, JADV_TEST_SECRET=users['Robin'], JADV_TEST_NEXT='', JADV_TEST_SYNC=str(temp),
-                   JAVA_TOOL_OPTIONS='-Duser.home=' + str(profile))
-        child = subprocess.Popen([app / 'Contents/MacOS/JAdventure', address, mode, 'Robin'], env=env)
-        children.append(child)
-        if mode != 'blocked':
-            until = time.monotonic() + 20
-            while not (temp / mode).is_file():
-                if time.monotonic() > until or child.poll() is not None:
-                    raise RuntimeError('Client did not sign in: ' + mode)
-                time.sleep(.05)
-        return child
-
-    def finish(child):
-        if child.wait(timeout=55):
-            raise RuntimeError('Session assertion failed')
-
-    def browser(mode):
-        env = dict(base, JADV_TEST_ADMIN=users['admin'], JADV_TEST_ROBIN=users['Robin'], JADV_TEST_WEB=web)
-        subprocess.run(['node', 'scripts/check-sessions.cjs', mode], env=env, check=True, timeout=30)
-
-    def cut(mode):
-        with socket.socket() as listener:
-            listener.bind(('127.0.0.1', 0))
-            listener.listen()
-            listener.settimeout(15)
-            ready = threading.Event()
-            disconnect = threading.Event()
-
-            stop = threading.Event()
-            errors = []
-
-            def forward():
-                try:
-                    for attempt in range(2 if mode == 'resume' else 1):
-                        while not stop.is_set() and not select.select([listener], [], [], .05)[0]:
-                            pass
-                        if stop.is_set():
-                            return
-                        with listener.accept()[0] as incoming, socket.create_connection(('127.0.0.1', int(port)), timeout=1) as target:
-                            incoming.settimeout(1)
-                            connected = True
-                            while connected and not stop.is_set() and (attempt or not disconnect.is_set()):
-                                for peer in select.select([incoming, target], [], [], .05)[0]:
-                                    data = peer.recv(8192)
-                                    if not data:
-                                        connected = False
-                                        break
-                                    (incoming if peer is target else target).sendall(data)
-                        ready.set()
-                except OSError as error:
-                    errors.append(error)
-
-            worker = threading.Thread(target=forward, daemon=True)
-            worker.start()
-            try:
-                child = launch(mode, 'ws://127.0.0.1:' + str(listener.getsockname()[1]))
-                disconnect.set()
-                if not ready.wait(3):
-                    raise RuntimeError('Disconnect failed')
-                if mode == 'deadline':
-                    listener.close()
-                finish(child)
-            finally:
-                stop.set()
-                worker.join(timeout=3)
-                if worker.is_alive():
-                    raise RuntimeError('Relay still active')
-            if errors:
-                raise errors[0]
-
+    failures = []
     try:
-        cut('resume')
-        previous = launch('hold')
-        current = launch('take')
-        finish(previous)
-        browser('end')
-        finish(current)
-        cut('deadline')
-        active = launch('suspend')
-        browser('block')
-        finish(active)
-        for _ in range(2):
-            finish(launch('blocked'))
+        for role in roles:
+            profile = temp / (role + '-home')
+            profile.mkdir()
+            command = game['command'](cp, str(profile), ['--check-start'])
+            command[-2:] = ['org.jadv.client.' + check, url, str(temp), role]
+            password = secret if secret is not None else secrets.token_urlsafe(24)
+            child = subprocess.Popen(command, cwd=profile, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     env=dict(PATH=os.environ['PATH'], HOME=str(profile), JADV_TEST_SECRET=password))
+            children.append((role, child, password))
+        for role, child, secret in children:
+            if administrator is not None:
+                wizard_flag(child, temp, administrator, True)
+                wizard_flag(child, temp, administrator, False)
+            output, _ = child.communicate(timeout=150 if check in ("TradeCheck", "WorkshopCheck", "StoryCheck", "AdventureCheck", "CourtyardCheck") else 90)
+            if secret.encode() in output or any(marker in output for marker in
+                                                (b'SIGSEGV', b'objc_msgSend', b'EXCEPTION_ACCESS_VIOLATION')):
+                raise AssertionError('Unsafe desktop result')
+            lines = output.splitlines()
+            failed = [line for line in lines if line.startswith(b'WINDOW_FAILURE ')]
+            expected = [b'WINDOW_FAILURE group size'] if role == 'alone' else []
+            if (child.returncode != int(role == 'alone') or failed != expected
+                    or lines.count(b'WINDOW_CLOSED') != 1 or lines.count(b'WINDOW_OK') != int(role != 'alone')):
+                steps = [line for line in failed if re.fullmatch(rb'WINDOW_FAILURE [A-Za-z ]{1,32}', line)]
+                failures.append(f'{role}, exit {child.returncode}, failed steps {steps}')
+        if failures:
+            raise AssertionError('Window checks failed: ' + '; '.join(failures))
     finally:
-        stop_all(*children)
+        stop_all(*(child for _, child, _ in children))
+    if check == 'RewardCheck':
+        print('OK: return after saved death, private claims and collection once')
+        return
+    if check == 'CareerCheck':
+        print('OK: five classes, growth, training, restored path and private skill grants')
+        return
+    if check == 'TradeCheck':
+        print('OK: two windows, price refusal, purchase, exact sale and buyback, revised exchange and transfer')
+        return
+    if check == 'WizardWindowCheck':
+        print('OK: grant, separate SDL map, independent focus, studio definition and discard, terrain draft and revocation')
+        return
+    if check == 'WorkshopCheck':
+        print('OK: independent smith offers, training, cancelled and completed gathering, restored history')
+        return
+    if check == 'CourtyardCheck':
+        print('OK: native account courtyard, two distinct forms, shared key and stage, personal flowers and loot')
+        return
+    if check == 'AdventureCheck':
+        print('OK: native village letter, training, gathering, forge, dragon victory and restored completion')
+        return
+    if check == 'StoryCheck':
+        print('OK: two windows, shared discovery, private branches, daily partial delivery and return')
+        return
+    if check == 'JourneyCheck':
+        print('OK: real portal in both directions and private inventory')
+        return
+    if check == 'WeaponCheck':
+        print('OK: missed dagger strike and in-combat change to bow')
+        return
+    if check == 'CombatCheck':
+        print('OK: two windows, personal resources, interruption, healing, block, private result and landing')
+        return
+    print('OK: group size, jME closed, exit 1' if roles == ('alone',)
+          else 'OK: two windows, invitation, acceptance, pin, follow, live chat, jME closed twice', flush=True)
 
+
+def fixture_check(temp, url, settings, subject, fixture_marker, roles):
+    """Populate a new disposable H2 store and drive the specified native clients."""
+    profile = temp / {'Reward': 'jadv-rewards', 'Career': 'jadv-career-classes', 'Adventure': 'jadv-adventure-path',
+                      'Courtyard': 'jadv-courtyard-fixture'}[subject]
+    profile.mkdir()
+    target = root / 'server/target'
+    archives = sorted((target / 'quarkus-app/app').glob('server-*.jar'))
+    if len(archives) != 1:
+        raise AssertionError('Expected one packaged test server')
+    classpath = os.pathsep.join(map(str, (target / 'test-classes', archives[0],
+                                        target / 'quarkus-app/lib/main/*', target / 'quarkus-app/lib/boot/*')))
+    secret = secrets.token_urlsafe(24)
+    launcher = ['java', '-cp', classpath, 'org.jadv.server.' + subject + 'Fixture']
+    if subject == 'Courtyard':
+        launcher.append(str(root / 'docs/examples/hofanlage.json'))
+    fixture = subprocess.run(launcher,
+                             cwd=profile, env=dict(PATH=os.environ['PATH'], HOME=str(profile), JADV_TEST_SECRET=secret),
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
+    if fixture.returncode or secret.encode() in fixture.stdout or fixture_marker not in fixture.stdout.splitlines():
+        raise AssertionError('Desktop fixture failed')
+    server, terminal, shown = start(dict(settings, JADV_DB_PATH=str(profile / 'accounts')))
+    try:
+        if shown:
+            raise AssertionError('Desktop fixture must supply the initial accounts')
+        window_check(temp, url, roles, subject + 'Check', secret)
+    finally:
+        stop_all(server, terminal=terminal, grace=15)
+
+
+def counter_check(temp, url, web, settings):
+    """Reuse the original purchase identities across one isolated server restart."""
+    from test_operator import Operator
+    from test_processes import seed_store
+
+    profile = temp / 'counter-requests'
+    profile.mkdir()
+    secret = secrets.token_urlsafe(24)
+    if settings['JADV_DB_PROFILE'] == 'h2':
+        settings = dict(settings, JADV_DB_PATH=str(temp / 'seed'))
+    seed_store(temp, settings, secret, counters=True)
+    target = root / 'client/target'
+    archive, = target.glob('client-[0-9]*.jar')
+    cp = os.pathsep.join(map(str, (target / 'test-classes', archive, target / 'lib/*')))
+    for phase, marker in (('buy', b'COUNTER_BOUGHT'), ('read', b'COUNTER_RECOVERED')):
+        server, terminal, shown = start(settings)
+        try:
+            if shown:
+                raise AssertionError('Expected existing fixture accounts')
+            command = ['java', '-Djava.awt.headless=true', '-Duser.home=' + str(profile),
+                       '-cp', cp, 'org.jadv.client.CounterCheck', url, phase]
+            driver = subprocess.run(command, cwd=profile, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    env=dict(PATH=os.environ['PATH'], HOME=str(profile), JADV_TEST_COUNTER_SECRET=secret),
+                                    timeout=60)
+            if driver.returncode or secret.encode() in driver.stdout or marker not in driver.stdout.splitlines():
+                frames = re.findall(rb'CounterCheck\.java:\d+', driver.stdout)
+                reason = re.findall(rb'COUNTER_REJECTED (?:preview|contact|busy|other|replacement|replay)', driver.stdout)
+                raise AssertionError(f'Counter check {phase} failed at {frames} {reason}')
+            Operator(web, 'LoadAdmin', secret).stop()
+            if server.wait(timeout=20):
+                raise AssertionError('Counter server failed to stop')
+        finally:
+            stop_all(server, terminal=terminal, grace=15)
+    print('OK: one last sword, two original receipt keys, exact balances and personal buyback after restart')
+
+
+parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+parser.add_argument('--postgres', action='store_true', help='use the temporary check-database cluster')
+mode = parser.add_mutually_exclusive_group(required=True)
+mode.add_argument('--recovery', action='store_true', help='exercise process failure and offline restore')
+mode.add_argument('--logins', action='store_true', help='exercise concurrent browser and game sign-ins')
+mode.add_argument('--sessions', dest='controller', action='store_const', const='AccountCheck',
+                  help='exercise account access, takeover and recovery on H2')
+mode.add_argument('--characters', dest='controller', action='store_const', const='CharacterCheck',
+                  help='exercise character selection and restart on H2')
+mode.add_argument('--visits', dest='controller', action='store_const', const='ClientStateCheck',
+                  help='exercise personal world updates and recovery on H2')
+mode.add_argument('--counter', action='store_true', help='race two paid counters and reconcile after restart')
+mode.add_argument('--workshop', action='store_true', help='check personal smith offers and work in two native windows')
+mode.add_argument('--adventure', action='store_true', help='check the continuous P125 account route in one native window')
+mode.add_argument('--courtyard', action='store_true', help='check the P162 courtyard in two native H2 windows')
+mode.add_argument('--story', action='store_true', help='check personal stories in two native H2 windows')
+mode.add_argument('--wizard-window', action='store_true', help='check the separate wizard window on H2')
+mode.add_argument('--travel', action='store_true', help='check the two local crossings in a real window')
+mode.add_argument('--trade', action='store_true', help='check merchant and direct trade in two windows on H2')
+mode.add_argument('--career', action='store_true', help='check class development and abilities in one real window on H2')
+mode.add_argument('--rewards', action='store_true', help='check recovery and private rewards in two native windows')
+mode.add_argument('--weapons', action='store_true', help='check weapon change in one real window on H2')
+mode.add_argument('--combat', action='store_true', help='check two real combat windows on H2')
+mode.add_argument('--social', action='store_true', help='check group failure and two real account windows on H2')
+mode.add_argument('--frontier', action='store_true', help='verify the personal map over the game protocol')
+mode.add_argument('--stop', action='store_true', help='change the initial password and stop through the web forms')
+args = parser.parse_args()
+if (args.controller or args.social or args.combat or args.weapons or args.career or args.rewards or args.trade or args.travel or args.workshop or args.story or args.adventure or args.courtyard or args.wizard_window) and args.postgres:
+    parser.error('game controller checks require the disposable H2 store')
 
 with disposable_profile() as temp:
     base = {k:v for k,v in os.environ.items() if not k.startswith('JADV_')}
-    app = temp / 'JAdventure.app'
-    shutil.copytree('client/target/app/JAdventure.app', app, symlinks=True)
-    conf = app / 'Contents/app/JAdventure.cfg'
-    conf.write_text(conf.read_text().replace('app.mainclass=org.jadv.client.Launcher',
-        'app.mainclass=org.jadv.client.AccountCheck\napp.classpath=' + str(root / 'client/target/test-classes')))
-    if '--login-errors' in sys.argv:
-        # Keep a port reserved without a listener. No user service can receive a credential.
-        with socket.socket() as offline:
-            offline.bind(('127.0.0.1',0))
-            url = 'ws://127.0.0.1:' + str(offline.getsockname()[1])
-            env = dict(base, JAVA_TOOL_OPTIONS='-Duser.home=' + str(temp), JADV_TEST_SECRET=secrets.token_urlsafe(24))
-            subprocess.run([app / 'Contents/MacOS/JAdventure', url, 'errors', 'Test'], env=env, check=True, timeout=18)
-            if (temp / '.jadventure/servers.txt').exists():
-                raise AssertionError('Failed endpoint remembered')
-        sys.exit(0)
     port = free_port()
     url = 'ws://127.0.0.1:' + port
     web = free_port()
     settings = dict(base, JADV_DB_PROFILE='h2', JADV_DB_PATH=str(temp / 'accounts'), JADV_WEB_PORT=web)
-    if '--postgres' in sys.argv:
+    if args.postgres:
         pg_port = int(os.environ['JADV_TEST_PG_PORT'])
         marker = os.environ['JADV_TEST_PG_CLUSTER']
         if not marker.isdecimal() or not 1 <= pg_port <= 65535:
@@ -243,111 +342,78 @@ with disposable_profile() as temp:
         settings = dict(base, JADV_DB_PROFILE='postgresql', JADV_WEB_PORT=web,
                         JADV_DB_URL=f'jdbc:postgresql://127.0.0.1:{pg_port}/jadv_test',
                         JADV_DB_USER='jadv', JADV_DB_PASSWORD=os.environ['JADV_TEST_PG_PASSWORD'])
-    if '--load' in sys.argv:
-        from load_series import series
-        series(temp,app,base,settings,start,url,web)
-        sys.exit(0)
-    if '--recovery' in sys.argv or '--logins' in sys.argv:
-        from recovery_check import check
-        check(temp,settings,start,url,web,logins='--logins' in sys.argv)
-        sys.exit(0)
-    if '--rpg-load' in sys.argv:
-        from load_series import load_options, series
-        options = load_options(sys.argv[1:])
-        series(temp, app, base, settings, start, url, web, options)
-        sys.exit(0)
-    if '--frontier' in sys.argv:
-        settings['JADV_ACCOUNT_LEVEL'] = 'grenzland'
-        base['JADV_TEST_FRONTIER'] = 'yes'
-    counters = '--market' in sys.argv
-    if counters:
-        if '--frontier' in sys.argv:
-            raise SystemExit('Market requires the meadow')
-        secret = secrets.token_urlsafe(24)
-        if settings['JADV_DB_PROFILE'] == 'h2':
-            settings['JADV_DB_PATH'] = str(temp / 'seed')
-        seed_store(temp,settings,secret,counters=True)
-        base['JADV_TEST_COUNTER_SECRET'] = secret
-    users = {name: secrets.token_urlsafe(24) for name in ('admin','Robin','Mira')}
-    if '--studio' in sys.argv:
-        if '--frontier' not in sys.argv:
-            raise SystemExit('--studio requires --frontier')
-        if '--wizard' not in sys.argv:
-            sys.argv.append('--wizard')
-        base['JADV_TEST_STUDIO']='yes'
-        users={'admin':users['admin']}
-    camera_password = secrets.token_urlsafe(24)
-    for first in (True, False):
-        bootstrap = first and not counters
-        server, terminal, shown = start(settings, bootstrap=bootstrap)
+    if args.wizard_window:
+        from test_operator import Operator
+        server, terminal, shown = start(settings, bootstrap=True)
         try:
-            if len(shown) != int(bootstrap):
+            initial, = shown
+            administrator = Operator(web, 'admin', initial.decode())
+            administrator.request('/password', old=initial.decode(), password=secrets.token_urlsafe(24))
+            window_check(temp, url, ('first',), 'WizardWindowCheck', administrator=administrator)
+        finally:
+            stop_all(server, terminal=terminal, grace=15)
+    elif args.counter:
+        counter_check(temp, url, web, settings)
+    elif args.career:
+        fixture_check(temp, url, settings, 'Career', b'CAREER_FIXTURE_OK', ('first',))
+    elif args.adventure:
+        fixture_check(temp, url, settings, 'Adventure', b'ADVENTURE_FIXTURE_OK', ('first',))
+    elif args.courtyard:
+        fixture_check(temp, url, settings, 'Courtyard', b'COURTYARD_FIXTURE_OK', ('first', 'second'))
+    elif args.rewards:
+        fixture_check(temp, url, settings, 'Reward', b'REWARD_FIXTURE_OK', ('first', 'second'))
+    elif args.social or args.combat or args.weapons or args.trade or args.travel or args.workshop or args.story:
+        check = ('StoryCheck' if args.story else 'WorkshopCheck' if args.workshop else 'JourneyCheck' if args.travel else 'TradeCheck' if args.trade else 'WeaponCheck' if args.weapons
+                 else 'CombatCheck' if args.combat else 'SocialCheck')
+        visits = [('first',)] if args.weapons or args.travel else ([('alone',)] if args.social else []) + [('first', 'second')]
+        for roles in visits:
+            endpoint = free_port()
+            config = dict(settings, JADV_PORT=endpoint, JADV_WEB_PORT=free_port(),
+                          JADV_DB_PATH=str(temp / ('accounts-' + roles[0])))
+            server, terminal, shown = start(config, bootstrap=True)
+            try:
+                if len(shown) != 1:
+                    raise AssertionError('Incorrect bootstrap count')
+                window_check(temp, 'ws://127.0.0.1:' + endpoint, roles, check)
+            finally:
+                stop_all(server, terminal=terminal, grace=15)
+    elif args.controller:
+        session_checks(temp, port, web, args.controller)
+    elif args.recovery or args.logins:
+        from recovery_check import check
+        check(temp, settings, start, url, web, logins=args.logins)
+    else:
+        if args.frontier:
+            settings['JADV_ACCOUNT_LEVEL'] = 'grenzland'
+        server, terminal, shown = start(settings, bootstrap=True)
+        try:
+            if len(shown) != 1:
                 raise AssertionError('Incorrect bootstrap count')
-            if '--market' in sys.argv or '--exchange' in sys.argv:
-                base['JADV_TEST_MARKET']='yes'
-                for name in ('Robin','Mira'):
-                    run('new', name, secrets.token_urlsafe(24), users[name])
-                if '--exchange' in sys.argv:
-                    base['JADV_TEST_EXCHANGE']='yes'
-                    group_checks()
-                print('OK: isolated market profiles')
-                sys.exit(0)
-            if '--classes' in sys.argv:
-                base['JADV_TEST_CLASSES']='yes'
-                for name in ('Robin','Mira'):
-                    run('new', name, secrets.token_urlsafe(24), users[name])
-                print('OK: isolated class profiles')
-                sys.exit(0)
-            if '--group-failure' in sys.argv:
-                run('new', 'Robin', secrets.token_urlsafe(24), users['Robin'])
-                missing_peer()
-                break
-            for name, password in users.items():
-                if first:
-                    run('admin' if name == 'admin' else 'new', name,
-                        shown[0].decode() if name == 'admin' else secrets.token_urlsafe(24), password)
-                else:
-                    run('return', name, password, '')
-            if first and '--frontier' in sys.argv:
-                cp = os.pathsep.join((str(app / 'Contents/app/*'), str(root / 'client/target/test-classes')))
-                subprocess.run(['java', '-cp', cp, 'org.jadv.client.CameraCheck', url],
-                               env=dict(base, JADV_TEST_SECRET=camera_password), check=True, timeout=30)
-                if '--wizard' in sys.argv:
-                    base['JADV_TEST_SURFACE']='yes'
-                    base['JADV_TEST_SYNC'] = str(temp)
-                    env = dict(base, JADV_TEST_ADMIN=users['admin'], JADV_TEST_WEB=web)
-                    browser = subprocess.Popen(['node', 'scripts/check-sessions.cjs', 'wizard'], env=env)
-                    try:
-                        run('wizard', 'Camera', camera_password, '')
-                        if browser.wait(timeout=10):
-                            raise RuntimeError('Wizard role test failed')
-                    finally:
-                        del base['JADV_TEST_SYNC']
-                        stop_all(browser)
-                if '--studio' in sys.argv:
-                    print('OK: privileged studio with grant and revocation')
-                    sys.exit(0)
-                run('journey', 'Camera', camera_password, '')
-            if not first and '--frontier' in sys.argv:
-                run('arrival', 'Camera', camera_password, '')
-                base['JADV_TEST_FRESH'] = 'yes'
-                run('arrival', 'Camera', camera_password, '')
-                del base['JADV_TEST_FRESH']
-            if first and '--stop' in sys.argv:
+            if args.frontier:
+                target = root / 'client/target'
+                archive, = target.glob('client-[0-9]*.jar')
+                cp = os.pathsep.join(map(str, (target / 'test-classes', archive, target / 'lib/*')))
+                password = secrets.token_urlsafe(24)
+                for phase in ('journey', 'device'):
+                    profile = temp / phase
+                    profile.mkdir()
+                    command = ['java', '-Djava.awt.headless=true', '-Duser.home=' + str(profile),
+                               '-Djadventure.check.home=' + str(profile), '-cp', cp,
+                               'org.jadv.client.CameraCheck', url, phase]
+                    subprocess.run(command, cwd=profile, env=dict(PATH=base['PATH'], HOME=str(profile),
+                                   JADV_TEST_SECRET=password), check=True, timeout=75)
+            else:
                 from test_operator import Operator
-                operator = Operator(web, 'admin', users['admin'])
+                initial = shown[0].decode()
+                operator = Operator(web, 'admin', initial)
+                operator.request('/password', old=initial, password=secrets.token_urlsafe(24))
+                # A web-only sign-in never activates the meadow.
                 metrics = operator.metrics()
-                print(metrics)
-                if 'Spieler 0' not in metrics or 'Instanzen 1' not in metrics:
+                if 'Spieler 0' not in metrics or 'Instanzen 0' not in metrics:
                     raise RuntimeError('Inconsistent counters')
                 operator.stop()
                 if server.wait(timeout=20):
                     raise RuntimeError('Server failed to stop')
-            if not first:
-                group_checks()
-            if not first and '--sessions' in sys.argv:
-                session_checks()
+                print('OK: web administration, counters and controlled stop')
         finally:
             stop_all(server, terminal=terminal, grace=15)
-    if '--group-failure' not in sys.argv:
-        print('OK: isolated account profiles, restart, server history')

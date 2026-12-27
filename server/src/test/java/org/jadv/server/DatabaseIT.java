@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.jadv.protocol.AccountConnection;
 import org.jadv.protocol.AccountPacket;
@@ -37,6 +38,31 @@ final class DatabaseIT {
     @Test @Tag("JADV-43") @Tag("JADV-46") @Tag("JADV-47")
     void embedded() throws Exception {
         exercise(Map.of("JADV_DB_PROFILE", "h2", "JADV_DB_PATH", directory.resolve("test").toString()));
+    }
+
+    /** Add the appearance column to a populated store and preserve the original human appearance.
+     * @throws Exception on a migration or storage error
+     */
+    @Test @Tag("JADV-166") void migrateForms() throws Exception {
+        var database=new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("forms").toString()));
+        database.transaction(connection->Migrations.install(connection,41));
+        var owner=new Accounts(database).create("oldhero","previous-schema-test-pass",false,false,false).id();
+        UUID id=UUID.randomUUID();
+        database.transaction(connection->{
+            try (var sql=connection.prepareStatement("""
+                    INSERT INTO game_world.hero (id,owner_id,name,name_key,race_id) VALUES (?,?,'Mira','mira','human')
+                    """)) {
+                sql.setObject(1,id);
+                sql.setObject(2,owner);
+                assertEquals(1,sql.executeUpdate());
+            }
+            return null;
+        });
+        assertTrue(database.initialize());
+        var heroes=new Heroes(database);
+        assertEquals(new org.jadv.protocol.Hero(id,"Mira","human"),heroes.require(owner,id));
+        assertTrue(database.initialize());
+        assertEquals(2,heroes.races().size());
     }
 
     /** @throws Exception on a lost rollback, durability setting or file release */
@@ -241,7 +267,7 @@ final class DatabaseIT {
         database.transaction(connection -> {
             try (var sql = connection.createStatement()) {
                 try (var rows = sql.executeQuery("SELECT version FROM accounts.schema_history ORDER BY version")) {
-                    for (int version=1;version<=41;version++) {
+                    for (int version=1;version<=Migrations.current();version++) {
                         assertTrue(rows.next());
                         assertEquals(version,rows.getInt(1));
                     }
@@ -423,7 +449,7 @@ final class DatabaseIT {
         assertEquals(owner,accounts.authenticate("creator","test-creator-pass").id());
         var heroes = new Heroes(db);
         var races = heroes.races();
-        assertEquals(1,races.size());
+        assertEquals(2,races.size());
         var human = races.getFirst();
         assertTrue(human.playable());
         assertFalse(human.description().isBlank());
@@ -433,6 +459,14 @@ final class DatabaseIT {
         assertEquals(43,human.radiusCm());
         assertEquals(100,human.vision());
         assertEquals(100,human.visibility());
+        var orc=races.getLast();
+        assertEquals("orc",orc.id());
+        assertEquals("orc",orc.model());
+        assertTrue(orc.playable());
+        assertEquals(human.heightCm(),orc.heightCm());
+        assertEquals(human.radiusCm(),orc.radiusCm());
+        assertEquals(human.vision(),orc.vision());
+        assertEquals(human.visibility(),orc.visibility());
         assertThrows(IllegalArgumentException.class, () -> heroes.create(owner,"Ida","dragon"));
         assertTrue(heroes.list(owner).isEmpty());
         race(() -> heroes.create(owner,"Luna","human"),() -> heroes.create(other,"luNA","human"),1);
@@ -694,11 +728,13 @@ final class DatabaseIT {
                 var other = foreign.roster();
                 if (saved==null) {
                     assertTrue(other.heroes().isEmpty());
-                    other=stranger.send("create",Roster.command("Anni","human",null).choose("paladin")).roster();
+                    other=stranger.send("create",Roster.command("Anni","orc",null).choose("paladin")
+                            .withForm(org.jadv.protocol.BodyForm.ORC_FEMALE)).roster();
                 }
                 assertEquals(1,other.heroes().size());
                 visitor=other.heroes().getFirst().id();
                 assertEquals("Anni",other.heroes().getFirst().name());
+                assertSame(org.jadv.protocol.BodyForm.ORC_FEMALE,other.heroes().getFirst().form());
                 if (saved!=null) assertEquals(saved.anni(),visitor);
                 stranger.send("enter",Roster.command("","",visitor).choose("paladin"));
                 var initial=stranger.send("frame").play();
@@ -729,6 +765,7 @@ final class DatabaseIT {
                 assertEquals(4,left.frame().actors().size());
                 var guest=joined.frame().actors().stream().filter(a->a.name().equals("Anni")).findFirst().orElseThrow();
                 assertEquals(java.util.List.of(guest.key()),left.removed());
+                assertSame(org.jadv.protocol.BodyForm.ORC_FEMALE,guest.form());
                 assertNotEquals("Anni",guest.key());
             }
             assertEquals("offer",second.send("login","admin","changed-admin-test","","").operation());
@@ -824,7 +861,7 @@ final class DatabaseIT {
             assertFalse(output.contains("Spielstand "));
             assertEquals(success, process.isAlive());
             if (success) {
-                assertTrue(output.contains("JAdventure DB · Schema 41"));
+                assertTrue(output.contains("JAdventure DB · Schema " + Migrations.current()));
                 var endpoint = java.util.regex.Pattern.compile("Listening on: http://127[.]0[.]0[.]1:([0-9]+)").matcher(output);
                 assertTrue(endpoint.find());
                 var address=java.net.URI.create("ws://127.0.0.1:"+endpoint.group(1));

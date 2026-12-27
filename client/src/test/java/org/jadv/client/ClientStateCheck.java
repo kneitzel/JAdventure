@@ -1,335 +1,485 @@
 package org.jadv.client;
 
-import com.google.protobuf.Struct;
-import de.neitzel.fx.docking.DockableId;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.function.Consumer;
-import javafx.animation.Animation;
-import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.TextField;
-import javafx.scene.layout.StackPane;
-import javafx.stage.Stage;
-import org.jadv.protocol.AccountPacket;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.jadv.client.AccountSession.Page;
+import org.jadv.protocol.Actor;
+import org.jadv.protocol.Command;
+import org.jadv.protocol.ItemOrder;
 import org.jadv.protocol.Game;
-import org.jadv.protocol.Welcome;
-import static org.jadv.protocol.Wizard.*;
+import org.jadv.protocol.Hero;
+import org.jadv.protocol.Play;
+import org.jadv.protocol.Point;
+import org.jadv.protocol.Roster;
+import org.jadv.protocol.Wizard;
 
-/** Offline FX checks for stale, rejected or ambiguous responses in the packaged client. */
-final class ClientStateCheck {
-    /** Test utilities only. */
-    private ClientStateCheck() {}
+/** JADV-48/51/72/73/82/88/137/149–152. Drive two independent game controllers against the isolated H2 server. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+public final class ClientStateCheck {
+    /** Loopback access and bounded waits shared with the account checks. */
+    private final AccountCheck accounts;
 
-    /** Wrap a simulated server response for a tool.
-     * @param message synthetic response
-     * @return data packet for the chosen tool */
-    private static AccountPacket response(Struct message) {
-        return AccountPacket.command(1,"reply","","","","").special(message);
-    }
-
-    /** Exercise the private tools within one FX event, before timers can poll a real server. */
-    static void run() {
-        var stage=new Stage();
-        var scene=new Scene(new StackPane(),1000,700);
-        stage.setScene(scene);
-        var field=new Field(new Welcome(Game.VERSION,Game.CONTENT,"Arno","meadow","drachenwiese","Test",
-                UUID.randomUUID(),null,Game.ACCOUNT_TYPES),cmd->{},false);
-        var workspace=new GameWorkspace(stage,new Label("Test"),stage::close,notice->{},ToolLayout.GAME,UUID.randomUUID());
-        var group=new GroupTools(workspace,field,notice->{});
-        var journal=new JournalTools(workspace);
-        var loot=new LootTools(workspace);
-        var notices=new ArrayList<String>();
-        var fight=new FightTools(workspace,field,notices::add);
-        var skills=new SkillTools(workspace,field);
-        var trade=new TradeTools(workspace);
-        var checks=new BookingChecks();
-        var workshop=new WorkshopTools(workspace,checks);
-        try {
-            workspace.start();
-            var label=workspace.leave.getText();
-            workspace.travelling(true);
-            if (!workspace.leave.isDisable() || !workspace.wizard.isDisable() || !workspace.leave.getText().contains("Reise"))
-                throw new AssertionError("leave while travelling");
-            workspace.travelling(false);
-            if (workspace.leave.isDisable() || workspace.wizard.isDisable() || !label.equals(workspace.leave.getText()))
-                throw new AssertionError("leave after travel");
-            workspace.show(new DockableId("group"));
-            scene.getRoot().applyCss();
-            group(group,scene);
-            if (!group.queued()) throw new AssertionError("departure with unsent chat");
-            workspace.travelling(true);
-            if (!group.chat.isDisabled()) throw new AssertionError("chat while travelling");
-            workspace.travelling(false);
-            if (group.chat.isDisabled()) throw new AssertionError("chat after travel");
-            workspace.show(new DockableId("journal"));
-            scene.getRoot().applyCss();
-            journal.answer(response(data("factions","","warrants",List.of(),"daily","yes","chapters",List.of())));
-            if (scene.lookup("#journal-daily")==null) throw new AssertionError("missing daily offer");
-            journal.answer(null);
-            if (scene.lookup("#journal-daily")!=null || scene.lookup("#journalOpen").isDisabled())
-                throw new AssertionError("unconfirmed journal");
-            workspace.show(new DockableId("loot"));
-            scene.getRoot().applyCss();
-            loot(loot,scene);
-            workspace.show(new DockableId("battle"));
-            scene.getRoot().applyCss();
-            revival(fight,scene,notices);
-            workspace.show(new DockableId("skills"));
-            scene.getRoot().applyCss();
-            skills(skills,scene);
-            workspace.show(new DockableId("workshop"));
-            scene.getRoot().applyCss();
-            workspace.travelling(true);
-            var collect=(Button)scene.lookup("#craftCollect");
-            if (!collect.isDisabled()) throw new AssertionError("craft during travel");
-            workspace.travelling(false);
-            workshop(workshop,checks,scene);
-            workspace.show(new DockableId("exchange"));
-            scene.getRoot().applyCss();
-            exchange(trade,scene);
-            studio();
-        } finally {
-            group.stop();
-            loot.stop();
-            fight.stop();
-            skills.stop();
-            workshop.stop();
-            trade.stop();
-            field.stop();
-            workspace.close();
-            stage.close();
-        }
-    }
-
-    /** JADV-102. A queued collection must not change the meaning of the outstanding read.
-     * @param loot personal loot tool
-     * @param scene temporary scene */
-    private static void loot(LootTools loot,Scene scene) {
-        var requests=new ArrayList<Struct>();
-        loot.channel=requests::add;
-        var reward=(Label)scene.lookup("#rewardStatus");
-        var all=(Button)scene.lookup("#collectAll");
-        var selection=(javafx.scene.control.ListView<?>)scene.lookup("#rewardItems");
-        var first=data("name","Erz","key",UUID.randomUUID().toString());
-        var second=data("name","Holz","key",UUID.randomUUID().toString());
-        var items=List.of(first,second);
-        var partial=claims(items,true);
-        all.fire();
-        if (!text(requests.getLast(),"item").equals("all")) throw new AssertionError("missing bulk collection");
-        loot.answer(partial);
-        if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("missing continuation notice");
-        loot.poll();
-        selection.getSelectionModel().selectFirst();
-        ((Button)scene.lookup("#collectSelected")).fire();
-        if (!loot.queued() || !text(requests.getLast(),"action").equals("loot")) throw new AssertionError("missing loot poll");
-        loot.answer(claims(items,false));
-        if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("lost continuation during poll");
-        var request=requests.getLast();
-        if (loot.queued() || !text(request,"action").equals("collect") || !text(request,"item").equals(text(first,"key")))
-            throw new AssertionError("missing individual collection");
-        loot.answer(claims(List.of(second),false));
-        if (reward.getText().contains("Weitere Beute")) throw new AssertionError("stale notice after collection");
-        all.fire();
-        loot.answer(claims(List.of(data("name","Stein","key",UUID.randomUUID().toString())),true));
-        if (!reward.getText().contains("Weitere Beute")) throw new AssertionError("missing second continuation notice");
-        loot.poll();
-        loot.answer(claims(List.of(),false));
-        if (reward.getText().contains("Weitere Beute")) throw new AssertionError("stale notice after empty list");
-    }
-
-    /** @param items current visible claims
-     * @param more continuation flag of this reply
-     * @return personal loot view */
-    private static AccountPacket claims(List<Struct> items,boolean more) {
-        return response(data("items",items,"history",List.of(),"balance","0","level","1","minimum",0,"more",more));
-    }
-
-    /** JADV-98. Recheck a queued choice against the exact offer.
-     * @param fight private combat tool
-     * @param scene temporary scene
-     * @param notices captured player feedback */
-    private static void revival(FightTools fight,Scene scene,List<String> notices) {
-        var requests=new ArrayList<Struct>();
-        fight.channel=requests::add;
-        var original=response(data("status","","reference","","target","","lines",List.of(),
-                "offers",List.of(data("key","old","label","Hilfe"))));
-        var replacement=response(data("status","","reference","","target","","lines",List.of(),
-                "offers",List.of(data("key","new","label","Hilfe"))));
-        fight.answer(original);
-        for (String action:List.of("revive","decline")) for (var reply:java.util.Arrays.asList(replacement,null,original)) {
-            fight.poll();
-            String label=action.equals("revive")?"Annehmen":"Ablehnen";
-            var button=scene.lookup("#battleOffers").lookupAll(".button").stream()
-                    .filter(n->n instanceof Button b && b.getText().equals(label)).map(Button.class::cast).findFirst().orElseThrow();
-            button.fire();
-            if (!fight.queued() || requests.size()!=1 || !text(requests.getFirst(),"action").equals("battle"))
-                throw new AssertionError("revival sent before refresh");
-            fight.answer(reply);
-            if (fight.queued()) throw new AssertionError("revival still queued");
-            if (reply==original) {
-                if (!notices.isEmpty() || requests.size()!=2 || !text(requests.getLast(),"choice").equals("old")
-                        || !text(requests.getLast(),"action").equals(action)) throw new AssertionError("confirmed revival");
-            } else if (requests.size()!=1 || notices.size()!=1 || !notices.getFirst().contains("nicht gesendet"))
-                throw new AssertionError("lost revival choice");
-            fight.answer(original);
-            requests.clear();
-            notices.clear();
-        }
-    }
-
-    /** JADV-84, JADV-85, JADV-86.
-     * @param group local member controls
-     * @param scene temporary scene */
-    private static void group(GroupTools group,Scene scene) {
-        var member=data("seat",1,"name","Arno","role","lead","race","Mensch","state","active",
-                "area","Grenzland","combat","Im Kampf","effects","Heilung",
-                "vitals",List.of(data("name","Leben","current",41500,"max",50000),
-                        data("name","Ausdauer","current",1,"max",10000)));
-        var packet=response(data("logging","","messages",List.of(),"following","Arno","pins",List.of(),
-                "symbol","","members",List.of(member),"offers",List.of()));
-        group.connect(request->{});
-        group.answer(packet);
-        var following=(Label)scene.lookup("#following");
-        if (scene.lookup("#group-seat1")==null || following.getText().isEmpty()) throw new AssertionError("no seat");
-        var seat=(Button)scene.lookup("#group-seat1");
-        if (!seat.getText().contains("Ausdauer <1 / 10") || !seat.getText().contains("Leben 41 / 50") || !seat.getText().contains("Im Kampf · Grenzland")
-                || !seat.getText().contains("Heilung")) throw new AssertionError("missing public values");
-        seat.fire();
-        var address=(TextField)scene.lookup("#groupName");
-        if (address.getText().isEmpty()) throw new AssertionError("seat not addressed");
-        var empty=response(data("logging","","messages",List.of(),"following","","pins",List.of(),
-                "symbol","","members",List.of(),"offers",List.of()));
-        group.answer(empty);
-        if (!address.getText().isEmpty()) throw new AssertionError("departed recipient");
-        group.answer(packet);
-        ((Button)scene.lookup("#group-seat1")).fire();
-        var history=group.chat.displayed();
-        group.answer(null);
-        group.answer(null);
-        if (!history.equals(group.chat.displayed())) throw new AssertionError("poll failure in chat");
-        if (!address.getText().isEmpty()) throw new AssertionError("stale address");
-        address.setText("Handeingabe");
-        group.answer(empty);
-        group.answer(null);
-        if (!address.getText().equals("Handeingabe")) throw new AssertionError("lost manual address");
-        if (scene.lookup("#group-seat1")!=null || !following.getText().isEmpty()) throw new AssertionError("stale seat");
-        group.answer(packet);
-        if (scene.lookup("#group-seat1")==null) throw new AssertionError("seat not restored");
-        var draft=(TextField)group.chat.lookup("#chatBody");
-        var submit=(Button)group.chat.lookup("#chatSend");
-        for (int i=0;i<10;i++) {
-            draft.setText("Nachricht");
-            submit.fire();
-            if (draft.getText().isEmpty()!=(i<9)) throw new AssertionError("chat queue "+i);
-        }
-    }
-
-    /** JADV-83, JADV-90.
-     * @param skills skill list
-     * @param scene temporary scene */
-    private static void skills(SkillTools skills,Scene scene) {
-        Button original=null;
-        for (int wait:List.of(0,1000)) {
-            var grant=data("selection","rank","name","Test","passive",false,"wait",wait,"cost","");
-            skills.answer(response(data("resources","","message","","preparing","","skills",List.of(grant))));
-            if (wait==0) {
-                var button=(Button)scene.lookup("#skill-0");
-                if (button==null) throw new AssertionError("missing rank");
-                original=button;
+    /** Visit the same world before and after a controlled server restart.
+     * @param args local server port and phase selected by the test runner
+     * @throws IOException if setup or the disposable profile fails
+     * @throws InterruptedException if the test is stopped
+     * @throws IllegalArgumentException for an unrecognised phase or nonnumeric port
+     * @throws IllegalStateException if the disposable profile guard is absent
+     */
+    public static void main(String[] args) throws IOException, InterruptedException {
+        var accounts = AccountCheck.loopback(args[0]);
+        var check = new ClientStateCheck(accounts);
+        boolean fresh = switch (args[1]) {
+            case "create" -> true;
+            case "return" -> false;
+            default -> throw new IllegalArgumentException("Unknown test phase");
+        };
+        if (fresh) accounts.create();
+        var saved = Path.of(System.getProperty("user.home"), "sword.txt");
+        try (var robin = new AccountSession()) {
+            accounts.login(robin, "Robin", System.getenv("JADV_TEST_ROBIN"));
+            robin.list();
+            accounts.await(robin, Page.ROSTER, "geladen");
+            if (fresh) {
+                try (var mira = new AccountSession()) {
+                    accounts.login(mira, "Mira", System.getenv("JADV_TEST_MIRA"));
+                    mira.list();
+                    accounts.await(mira, Page.ROSTER, "geladen");
+                    Files.writeString(saved, check.visit(robin, mira), StandardOpenOption.CREATE_NEW);
+                }
+            } else {
+                var view = check.enter(robin, "Falk");
+                equipped(view, Files.readString(saved));
+                Files.createFile(Path.of("revoke-ready"));
+                accounts.await(robin, Page.ENTRY, "Sitzung beendet");
+                withdrawn(robin);
+                if (!Roster.EMPTY.equals(robin.roster())) throw new AssertionError("Revoked roster");
             }
         }
-        var cooling=(Button)scene.lookup("#skill-0");
-        skills.channel=request->{ throw new AssertionError("cast during cooldown"); };
-        if (cooling.isDisabled() || !"rank".equals(skills.dragKey(cooling))) throw new AssertionError("drag during cooldown");
-        cooling.fire();
-        if (!((Label)scene.lookup("#skillMessage")).getText().contains("nicht bereit"))
-            throw new AssertionError("no cooldown feedback");
-        if (original==scene.lookup("#skill-0") || !"rank".equals(skills.dragKey(original)))
-            throw new AssertionError("lost rank");
-        skills.answer(response(data("resources","","message","","preparing","","skills",List.of())));
-        if (skills.dragKey(original)!=null) throw new AssertionError("retired rank");
     }
 
-    /** JADV-113. A new deal must not turn a selected piece into an empty offer.
-     * @param trade personal offer controls
-     * @param scene temporary scene */
-    private static void exchange(TradeTools trade,Scene scene) {
-        var requests=new ArrayList<Struct>();
-        trade.channel=requests::add;
-        var items=List.of(data("id","piece","label","Schwert"));
-        var goods=(javafx.scene.control.ListView<?>)scene.lookup("#swapGoods");
-        var edit=(Button)scene.lookup("#swapEdit");
-        trade.answer(response(data("key","one","revision",1,"items",items,"message","")));
-        goods.getSelectionModel().selectFirst();
-        trade.answer(response(data("key","two","revision",1,"items",items,"message","")));
-        edit.fire();
-        if (!edit.isDisabled() || !requests.isEmpty()) throw new AssertionError("unintended empty offer");
-        goods.getSelectionModel().selectFirst();
-        edit.fire();
-        if (requests.size()!=1) throw new AssertionError("selection blocked");
+    /** Exercise entry, passive observation, recovery and a second visit by another character.
+     * @param robin owner of the collected sword
+     * @param mira stationary observer with independent inventory
+     * @return the private sword UUID to check after restarting both processes
+     * @throws InterruptedException if the test is stopped
+     */
+    private String visit(AccountSession robin, AccountSession mira) throws InterruptedException {
+        robin.create("Falk", "human", "paladin");
+        accounts.await(robin, Page.ROSTER, "erstellt");
+        robin.create("Birk", "human", "priest");
+        accounts.await(robin, Page.ROSTER, "erstellt");
+        mira.create("Luna", "human", "mage");
+        accounts.await(mira, Page.ROSTER, "erstellt");
+        var first = enter(mira, "Luna");
+        var before = mira.statistics();
+        var owner = enter(robin, "Falk");
+        var seen = await(mira, view -> present(view, "Falk"));
+        if (seen.sequence() <= first.sequence() || present(first, "Falk")) throw new AssertionError("Arrival");
+        String sword = owner.frame().ground().keySet().stream()
+                .filter(key -> "sword".equals(owner.frame().types().get(key))).findFirst().orElseThrow();
+        if (!seen.frame().ground().containsKey(sword)) throw new AssertionError("Missing shared offer");
+        collect(robin, mira, sword);
+        if (mira.statistics().requests() != before.requests() || mira.statistics().applied() <= before.applied()
+                || !mira.world().frame().inventory().equals(first.frame().inventory()) || mira.receipt() != null) {
+            throw new AssertionError("Idle observer polled or received private changes");
+        }
+
+        movement(robin);
+        // Retire a release whose completion has not yet been consumed by the game thread.
+        robin.stop();
+        leave(robin);
+        await(mira, view -> !present(view, "Falk"));
+        var next = enter(robin, "Birk");
+        if (next.frame().types().containsKey(sword) || present(next, "Falk")
+                || !next.frame().replyId().isEmpty()) throw new AssertionError("Previous visit");
+        await(mira, view -> present(view, "Birk") && !present(view, "Falk"));
+        custody(mira, robin);
+        // The same request key belongs to a different character. This pickup requires an approach.
+        var legs = next.frame().ground().keySet().stream()
+                .filter(key -> "legs".equals(next.frame().types().get(key))).findFirst().orElseThrow();
+        if (!robin.play(new Command("take", "pick", legs, 0, 0))) throw new AssertionError("Distant pickup");
+        var collected = await(robin, view -> view.frame().inventory().contains(legs));
+        await(robin, view -> robin.receipt() != null);
+        if (!"pick".equals(robin.receipt().request()) || !legs.equals(robin.receipt().item())
+                || robin.receipt().revision() != collected.inventoryRevision()) {
+            throw new AssertionError("Receipt from another visit");
+        }
+        contest(robin, mira);
+        leave(robin);
+        leave(mira);
+        return sword;
     }
 
-    /** JADV-114, JADV-115.
-     * @param workshop private order controls
-     * @param checks retained queries
-     * @param scene temporary scene */
-    private static void workshop(WorkshopTools workshop,BookingChecks checks,Scene scene) {
-        workshop.channel=request->{};
-        var preview=(Button)scene.lookup("#craftPreview");
-        preview.fire();
-        workshop.answer(response(data("message","preview","revision","1")));
-        ((Button)scene.lookup("#craftCancel")).fire();
-        workshop.answer(AccountPacket.command(1,"error","","","",""));
-        if (preview.isDisabled() || checks.job!=null) throw new AssertionError("preview stuck");
-        ((Button)scene.lookup("#craftCollect")).fire();
-        if (!workshop.busy()) throw new AssertionError("departure with pending job");
-        workshop.answer(response(data("message","start")));
-        if (!workshop.busy()) throw new AssertionError("departure before timed completion");
-        var cancel=(Button)scene.lookup("#craftCancel");
-        cancel.fire();
-        if (workshop.timer.getStatus()!=Animation.Status.PAUSED) throw new AssertionError("unpaused job");
-        workshop.answer(AccountPacket.command(1,"error","","","",""));
-        if (checks.job!=null || workshop.timer.getStatus()!=Animation.Status.RUNNING) throw new AssertionError("stuck job");
-        cancel.fire();
-        workshop.answer(null);
-        if (workshop.timer.getStatus()!=Animation.Status.STOPPED || !text(checks.job,"mode").equals("receipt"))
-            throw new AssertionError("uncertain cancellation");
+    /** Follow a private stack through storage, public ground and irreversible removal.
+     * @param owner stationary visitor next to the smith
+     * @param guest second visitor with no access to the first bag
+     * @throws InterruptedException if the test is stopped
+     */
+    private void custody(AccountSession owner, AccountSession guest) throws InterruptedException {
+        var before = await(owner, view -> self(view).target() == null);
+        var farmer = org.jadv.protocol.AccountConnection.trainer(before);
+        if (farmer == null || farmer.attitude() != 0) throw new AssertionError("Personal trainer contact");
+        String id = before.frame().inventory().stream().filter(key -> "bread".equals(before.frame().types().get(key)))
+                .findFirst().orElseThrow();
+        if (before.frame().amounts().get(id) != 5) throw new AssertionError("Starter stack");
+        long revision = rearrange(owner, guest, id, before.inventoryRevision());
+        if (!owner.readItems()) throw new AssertionError("Initial read");
+        await(owner, view -> owner.items() != null);
+        if (!"Lager zugänglich".equals(Wizard.text(owner.items(), "bank"))) throw new AssertionError("Bank contact");
+        var stored = change(owner, "store", id, "NONE", revision);
+        if (stored.frame().types().containsKey(id) || !owner.readItems()) throw new AssertionError("Deposit");
+        await(owner, view -> owner.items() != null);
+        if (Wizard.rows(owner.items(), "items").stream().noneMatch(row -> id.equals(Wizard.text(row, "id"))
+                && "Lager".equals(Wizard.text(row, "place")) && Wizard.index(row, "units") == 5)) {
+            throw new AssertionError("Stored stack");
+        }
+        var taken = change(owner, "fetch", id, "NONE", revision + 1);
+        if (taken.frame().amounts().get(id) != 5) throw new AssertionError("Withdrawal");
+        var order = Link.action("drop", id);
+        if (!owner.manage(new ItemOrder(order, revision + 2, "CONFIRMED"))) throw new AssertionError("Drop");
+        var observed = await(guest, view -> view.frame().ground().containsKey(id));
+        if (observed.frame().amounts().containsKey(id) || observed.frame().inventory().contains(id)) {
+            throw new AssertionError("Ground leaked private stack");
+        }
+        // Sever the owner's link before processing the response, after independent confirmation of the drop.
+        owner.disconnect();
+        accounts.await(owner, Page.RECOVERING, "Wiederanschluss");
+        withdrawn(owner);
+        accounts.await(owner, Page.WORLD, "");
+        var recovered = confirm(owner, order, revision + 3);
+        if (!recovered.frame().ground().containsKey(id) || recovered.frame().amounts().containsKey(id)) {
+            throw new AssertionError("Drop after recovery");
+        }
+        var claim = Link.action("take", id);
+        if (!guest.play(claim)) throw new AssertionError("Protected attempt");
+        var denied = await(guest, view -> !guest.pending(claim));
+        if (guest.receipt() != null || !denied.frame().ground().containsKey(id)
+                || denied.frame().amounts().containsKey(id) || !guest.rejection().contains("Geschützt")) {
+            throw new AssertionError("Protection period");
+        }
+        var pickup = Link.action("take", id);
+        if (!owner.play(pickup)) throw new AssertionError("Reclaim");
+        var back = confirm(owner, pickup, revision + 4);
+        if (back.frame().amounts().get(id) != 5 || !back.frame().inventory().contains(id)) {
+            throw new AssertionError("Reclaimed stack");
+        }
+        var hidden = await(guest, view -> !view.frame().ground().containsKey(id));
+        if (hidden.frame().types().containsKey(id) || hidden.frame().amounts().containsKey(id)) {
+            throw new AssertionError("Ownership disclosed");
+        }
+        var requests = owner.statistics().requests();
+        if (owner.manage(new ItemOrder(Link.action("destroy", id), revision + 4, "NONE"))
+                || owner.manage(new ItemOrder(Link.action("destroy", id), revision, "CONFIRMED"))
+                || requests != owner.statistics().requests()) throw new AssertionError("Unsafe destruction");
+        var gone = change(owner, "destroy", id, "CONFIRMED", revision + 4);
+        if (gone.frame().types().containsKey(id) || gone.frame().amounts().containsKey(id)) {
+            throw new AssertionError("Removed stack");
+        }
     }
 
-    /** JADV-127. Complete only the active upload and drop callbacks after disposal. */
-    private static void studio() {
-        var callbacks=new ArrayList<Consumer<Struct>>();
-        var studio=new StudioTools((req,accept)->callbacks.add(accept));
-        var button=(Button)studio.form.lookup("#studioCompare");
-        var adopt=(Button)studio.form.lookup("#studioAdopt");
-        if (!adopt.isDisabled()) throw new AssertionError("unconfirmed adoption");
-        studio.compare("a".repeat(2404));
-        studio.compare("b");
-        if (callbacks.size()!=1 || !button.isDisabled()) throw new AssertionError("overlapping upload");
-        studio.endUpload();
-        if (button.isDisabled()) throw new AssertionError("failed comparison remains blocked");
-        studio.compare("c".repeat(2404));
-        callbacks.getFirst().accept(data("message","Weiter"));
-        if (callbacks.size()!=2) throw new AssertionError("abandoned comparison");
-        callbacks.getLast().accept(data("message","Weiter"));
-        if (callbacks.size()!=3) throw new AssertionError("missing chunk");
-        callbacks.getLast().accept(data("message","Vergleich · Basis 1 · Änderungen []","compared",true));
-        if (adopt.isDisabled()) throw new AssertionError("missing adoption");
-        if (button.isDisabled()) throw new AssertionError("completed comparison remains blocked");
-        button.fire(); // No package in the disposable profile.
-        if (!adopt.isDisabled()) throw new AssertionError("adoption after local read failure");
-        studio.compare("fresh");
-        callbacks.getLast().accept(data("message","Vergleich · Basis 2 · Änderungen []","compared",true));
-        if (adopt.isDisabled()) throw new AssertionError("fresh adoption missing");
-        int before=callbacks.size();
-        studio.compare("d".repeat(2404));
-        if (callbacks.size()!=before+1) throw new AssertionError("missing replacement upload");
-        if (!adopt.isDisabled()) throw new AssertionError("stale adoption");
-        studio.discard();
-        callbacks.getLast().accept(data("message","Weiter"));
-        if (callbacks.size()!=before+1) throw new AssertionError("upload after closing");
+    /** Split the starter bread and rejoin it under the original identity.
+     * @param owner controlling account
+     * @param witness second connection in the same scene
+     * @param id carried stack
+     * @param version initial private revision
+     * @return revision after restoring the unlocked stack
+     * @throws InterruptedException if the test is stopped
+     */
+    private static long rearrange(AccountSession owner, AccountSession witness, String id, long version)
+            throws InterruptedException {
+        change(owner, "lock", id, "NONE", version);
+        change(owner, "lock", id, "NONE", version + 1);
+        var split = Link.action("split", id);
+        if (!owner.manage(new ItemOrder(split, version + 2, "NONE", "", 2))) throw new AssertionError("Split");
+        var divided = confirm(owner, split, version + 3);
+        String part = divided.frame().inventory().stream().filter(key -> !key.equals(id)
+                && "bread".equals(divided.frame().types().get(key))).findFirst().orElseThrow();
+        if (divided.frame().amounts().get(id) != 3 || divided.frame().amounts().get(part) != 2)
+            throw new AssertionError("Split quantities");
+        witness.tick();
+        if (witness.world().frame().types().containsKey(part) || witness.world().frame().amounts().containsKey(id))
+            throw new AssertionError("Private quantity");
+        var merge = Link.action("merge", part);
+        if (owner.manage(new ItemOrder(merge, version + 2, "NONE", id, 2))
+                || !owner.manage(new ItemOrder(merge, version + 3, "NONE", id, 2))) throw new AssertionError("Merge");
+        var reunited = confirm(owner, merge, version + 4);
+        if (reunited.frame().inventory().contains(part) || reunited.frame().amounts().get(id) != 5)
+            throw new AssertionError("Original identity");
+        return reunited.inventoryRevision();
+    }
+
+    /** Require one revision for one conditional order, even after losing its first reply.
+     * @param session controlling visitor
+     * @param operation private verb
+     * @param id instance key
+     * @param consent explicit acceptance
+     * @param version current private revision
+     * @return matching personal release
+     * @throws InterruptedException if the test is stopped
+     */
+    private static Play change(AccountSession session, String operation, String id, String consent, long version)
+            throws InterruptedException {
+        var order = Link.action(operation, id);
+        if (!session.manage(new ItemOrder(order, version, consent)) || session.manage(new ItemOrder(order, version, consent))) {
+            throw new AssertionError("Operation admission");
+        }
+        return confirm(session, order, version + 1);
+    }
+
+    /** Wait for both the correlated historical answer and the separate ownership update.
+     * @param session controlling visitor
+     * @param order original intent
+     * @param expected exact new revision
+     * @return matching release
+     * @throws InterruptedException if the test is stopped
+     */
+    private static Play confirm(AccountSession session, Command order, long expected) throws InterruptedException {
+        var current = await(session, view -> view.inventoryRevision() >= expected && session.receipt() != null);
+        var receipt = session.receipt();
+        if (!receipt.request().equals(order.requestId()) || !receipt.action().equals(order.op())
+                || !receipt.item().equals(order.item()) || receipt.revision() != expected
+                || current.inventoryRevision() != expected || session.uncertain() != null) {
+            throw new AssertionError("Unexpected ownership receipt");
+        }
+        return current;
+    }
+
+    /** Claim one shared shield with two independent controllers.
+     * @param first first guest
+     * @param second second guest
+     * @throws InterruptedException if the test is stopped
+     */
+    private static void contest(AccountSession first, AccountSession second) throws InterruptedException {
+        // Return from the eastern leg armour to a position where both can see the western shield.
+        for (var player : java.util.List.of(first, second)) {
+            var approach = new Command("move", "west", "", 13, 15);
+            if (!player.play(approach)) throw new AssertionError("Move west");
+            await(player, view -> self(view).target() == null && Math.hypot(self(view).x() - 13, self(view).y() - 15) < .1);
+        }
+        var frame = first.world().frame();
+        String id = frame.ground().keySet().stream().filter(key -> "shield".equals(frame.types().get(key)))
+                .findFirst().orElseThrow();
+        await(second, view -> view.frame().ground().containsKey(id));
+        var one = Link.action("take", id);
+        var two = Link.action("take", id);
+        if (!first.play(one) || !second.play(two)) throw new AssertionError("Contested admission");
+        var left = await(first, view -> !first.pending(one) && !view.frame().ground().containsKey(id));
+        var right = await(second, view -> !second.pending(two) && !view.frame().ground().containsKey(id));
+        boolean leftWon = left.frame().inventory().contains(id);
+        var loser = leftWon ? second : first;
+        var winner = leftWon ? first : second;
+        if (leftWon == right.frame().inventory().contains(id) || loser.world().frame().types().containsKey(id)
+                || loser.receipt() != null || winner.receipt() == null || !id.equals(winner.receipt().item())) {
+            throw new AssertionError("Exactly one private shield");
+        }
+    }
+
+    /** Redirect an actual walk, release under queue pressure and discard a lost target.
+     * @param session controlling connection after reconnect
+     * @throws InterruptedException if the test is stopped
+     */
+    private static void movement(AccountSession session) throws InterruptedException {
+        var smith = session.world().frame().actors().stream().filter(a -> a.name().equals(Game.SMITH)
+                && a.attitude() > 0 && a.reference() != 0).findFirst().orElseThrow();
+        var first = new Point(24, 15);
+        var second = new Point(18, 22);
+        if (!session.play(new Command("move", "first", "", first.x(), first.y()))) throw new AssertionError("Walk");
+        var walk = await(session, view -> first.equals(self(view).target()));
+        if (!session.play(new Command("run", "gait", "", 0, 0))) throw new AssertionError("Gait");
+        await(session, view -> "run".equals(view.frame().gait()) && first.equals(self(view).target())
+                && self(view).x() > self(walk).x());
+        if (!session.play(new Command("move", "second", "", second.x(), second.y()))) throw new AssertionError("Redirect");
+        await(session, view -> second.equals(self(view).target()) && self(view).y() > self(walk).y());
+
+        long count = session.statistics().requests();
+        for (int i = 0; i < 4; i++) {
+            if (!session.play(new Command("walk", "queue" + i, "", 0, 0))) throw new AssertionError("Early limit");
+        }
+        if (session.play(new Command("move", "overflow", "", 24, 15)) || session.rejection().isEmpty()
+                || !session.rejection().isEmpty()) throw new AssertionError("Refusal");
+        session.stop();
+        session.stop();
+        if (session.play(new Command("move", "late", "", 24, 15)) || session.statistics().requests() != count + 5)
+            throw new AssertionError("Release ordering");
+        if (session.rejection().isEmpty()) throw new AssertionError("Missing busy feedback");
+        var stopped = self(await(session, view -> self(view).target() == null && "idle".equals(self(view).action())
+                && "Stopp bestätigt.".equals(session.status())));
+        if (stopped.y() >= second.y()) throw new AssertionError("Arrived instead of stopping");
+        if (session.statistics().requests() != count + 5) throw new AssertionError("Unexpected retry");
+        if (!session.play(new Command("move", "pond", "", 22.7, 10.3))) throw new AssertionError("Pond");
+        var denied = self(await(session, view -> "pond".equals(view.frame().replyId())
+                && "Ziel nicht erreichbar.".equals(session.rejection())));
+        if (!session.rejection().isEmpty()
+                || denied.x() != stopped.x() || denied.y() != stopped.y()) throw new AssertionError("Invalid goal");
+
+        if (!session.play(new Command("move", "away", "", 31, 20))) throw new AssertionError("Walk away");
+        await(session, view -> !present(view, Game.SMITH));
+        long before = session.statistics().requests();
+        if (session.strike(smith, true) || session.statistics().requests() != before)
+            throw new AssertionError("Attack after personal sight loss");
+        if (!session.play(new Command("move", "return", "", first.x(), first.y()))) throw new AssertionError("Return");
+        var returned = await(session, view -> present(view, Game.SMITH) && self(view).target() == null);
+        var current = returned.frame().actors().stream().filter(a -> a.name().equals(Game.SMITH)).findFirst().orElseThrow();
+        long reappeared = session.statistics().requests();
+        if (current.observation() == smith.observation() || session.strike(smith, false)
+                || session.statistics().requests() != reappeared || !session.strike(current, true))
+            throw new AssertionError("Replaced observation");
+        // Release the repeated attack while still approaching the smith, before weapon range.
+        await(session, view -> new Point(current.x(), current.y()).equals(self(view).target()));
+    }
+
+    /** Locate the sole controlled actor in a confirmed view.
+     * @param view current personal release
+     * @return the controlled actor
+     * @throws java.util.NoSuchElementException if the view lost its owner
+     */
+    private static Actor self(Play view) {
+        return view.frame().actors().stream().filter(actor -> actor.observation() == 0).findFirst().orElseThrow();
+    }
+
+    /** Check simultaneous intents and drop the second inventory response before the game consumes it.
+     * @param owner controlling account
+     * @param witness passive observer at the same spawn
+     * @param sword exact shared piece
+     * @throws InterruptedException if the test is stopped
+     */
+    private void collect(AccountSession owner, AccountSession witness, String sword) throws InterruptedException {
+        // Approach first so the transfer can complete during the original command.
+        var position = owner.world().frame().ground().get(sword);
+        if (!owner.play(new Command("move", "approach", "", position.x(), position.y()))) {
+            throw new AssertionError("Approach");
+        }
+        await(owner, view -> view.frame().actors().stream().anyMatch(actor -> actor.observation() == 0
+                && Math.hypot(actor.x() - position.x(), actor.y() - position.y()) < 1));
+        long requests = owner.statistics().requests();
+        var take = new Command("take", "pick", sword, 0, 0);
+        if (!owner.play(take) || owner.play(take) || !owner.play(new Command("cancel", "stop", "", 0, 0))) {
+            throw new AssertionError("Overlapping requests");
+        }
+        // The two intents are admitted together. The server requires one additional receipt read.
+        if (owner.statistics().requests() != requests + 2) throw new AssertionError("Command admission");
+        var bag = await(owner, view -> view.frame().inventory().contains(sword) && owner.receipt() != null);
+        var pickup = owner.receipt();
+        if (!pickup.request().equals("pick") || !pickup.action().equals("take") || !pickup.item().equals(sword)
+                || pickup.revision() != bag.inventoryRevision() || owner.statistics().requests() != requests + 3) {
+            throw new AssertionError("Pickup correlation");
+        }
+        var gone = await(witness, view -> !view.frame().ground().containsKey(sword));
+        if (gone.frame().types().containsKey(sword)) throw new AssertionError("Private pickup disclosed");
+
+        if (!owner.play(new Command("equip", "wear", sword, 0, 0))) throw new AssertionError("Equip");
+        var publicView = await(witness, view -> view.frame().actors().stream().anyMatch(actor ->
+                actor.name().equals("Falk") && actor.equipped().stream()
+                        .anyMatch(key -> "sword".equals(view.frame().types().get(key)))));
+        if (publicView.frame().types().containsKey(sword)) throw new AssertionError("Equipment UUID disclosed");
+        owner.disconnect();
+        accounts.await(owner, Page.RECOVERING, "Wiederanschluss");
+        withdrawn(owner);
+        accounts.await(owner, Page.WORLD, "");
+        var recovered = await(owner, view -> owner.receipt() != null);
+        var wear = owner.receipt();
+        if (!wear.request().equals("wear") || !wear.action().equals("equip") || !wear.item().equals(sword)
+                || wear.revision() != pickup.revision() + 1 || wear.revision() != recovered.inventoryRevision()) {
+            throw new AssertionError("Unconfirmed equipment after reconnect");
+        }
+        equipped(recovered, sword);
+    }
+
+    /** Require the same piece in the owner's hand only.
+     * @param view current personal baseline
+     * @param sword original piece UUID
+     */
+    private static void equipped(Play view, String sword) {
+        var frame = view.frame();
+        if (!"sword".equals(frame.types().get(sword)) || frame.inventory().contains(sword)
+                || frame.ground().containsKey(sword) || frame.actors().stream().noneMatch(actor ->
+                actor.name().equals("Falk") && actor.observation() == 0 && actor.equipped().contains(sword))) {
+            throw new AssertionError("Sword ownership");
+        }
+    }
+
+    /** Select a trained character, reject a conflicting class and retry with the confirmed selection.
+     * @param session game controller on the roster page
+     * @param name unique public name in this fixture
+     * @return first released personal view
+     * @throws InterruptedException if the test is stopped
+     */
+    private Play enter(AccountSession session, String name) throws InterruptedException {
+        Hero hero = session.roster().heroes().stream().filter(item -> name.equals(item.name())).findFirst().orElseThrow();
+        session.select(hero.id());
+        accounts.await(session, Page.ROSTER, "ausgewählt");
+        var before = session.roster();
+        session.join("warrior");
+        if (session.page() != Page.ROSTER || !session.roster().equals(before)
+                || !session.status().contains("bereits festgelegt")) throw new AssertionError("Class change");
+        withdrawn(session);
+        session.join("");
+        withdrawn(session);
+        accounts.await(session, Page.WORLD, "");
+        var first = await(session, view -> true);
+        if (!hero.id().equals(session.roster().selected()) || session.receipt() != null || first.sequence() < 1
+                || first.inventoryRevision() == null || first.patch() == null || first.frame().actors().stream()
+                .noneMatch(actor -> actor.observation() == 0 && actor.name().equals(name))) {
+            throw new AssertionError("Personal view");
+        }
+        return first;
+    }
+
+    /** Verify immediate withdrawal and the authorised selection after server acknowledgement.
+     * @param session visiting controller
+     * @throws InterruptedException if the test is stopped
+     */
+    private void leave(AccountSession session) throws InterruptedException {
+        var selected = session.roster().selected();
+        session.leave();
+        withdrawn(session);
+        accounts.await(session, Page.ROSTER, "");
+        withdrawn(session);
+        if (!selected.equals(session.roster().selected())) throw new AssertionError("Selection after departure");
+    }
+
+    /** Check that the previous view cannot be consulted or acted on.
+     * @param session controller outside a confirmed visit
+     */
+    private static void withdrawn(AccountSession session) {
+        if (session.world() != null || session.receipt() != null
+                || session.window(null) != null || !session.surfaces().isEmpty()
+                || session.play(new Command("cancel", "blocked", "", 0, 0))) throw new AssertionError("Stale authority");
+    }
+
+    /** Identify a public character in the synthetic world.
+     * @param view current observation
+     * @param name unique public character name
+     * @return whether the character is visible
+     */
+    private static boolean present(Play view, String name) {
+        return view.frame().actors().stream().anyMatch(actor -> name.equals(actor.name()));
+    }
+
+    /** Pump game updates without issuing any network commands.
+     * @param session controller receiving the stream
+     * @param ready condition on one complete projection
+     * @return the matching projection
+     * @throws InterruptedException if the test is stopped
+     */
+    private static Play await(AccountSession session, Predicate<Play> ready) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        do {
+            session.tick();
+            session.look(null);
+            var view = session.world();
+            if (view != null && session.window(null) != view.patch()) throw new AssertionError("Mismatched map");
+            if (view != null && view.result() != null) throw new AssertionError("Receipt applied as a view");
+            if (view != null && ready.test(view)) return view;
+            Thread.sleep(10);
+        } while (System.nanoTime() < until);
+        throw new AssertionError("Missing update on " + session.page());
     }
 }

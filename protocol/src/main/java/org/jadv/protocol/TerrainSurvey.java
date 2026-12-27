@@ -63,8 +63,11 @@ public record TerrainSurvey(Point eye,int strength,Patch personal,Patch mixed,Pa
         var revised=new BitSet();
         var expired=first || replacements==null?ByteString.EMPTY:replacements.collect(cursor,personal,revised);
         var discovered=first?ByteString.EMPTY:discoveries(previous,recall?request:null);
+        var marks=view.rememberedDoors();
+        var remembered=first ? (marks.isEmpty()?null:marks)
+                : (!marks.equals(previous.view.rememberedDoors()) ? marks : null);
         if (!observation && !sharing && !recall && viewport()==previous.viewport()
-                && expired.isEmpty() && discovered.isEmpty()) return null;
+                && expired.isEmpty() && discovered.isEmpty() && remembered==null) return null;
 
         var own=new Cells();
         var shared=new Cells();
@@ -86,9 +89,11 @@ public record TerrainSurvey(Point eye,int strength,Patch personal,Patch mixed,Pa
                     mapped.add(i,personal.cells().charAt(i));
             }
         }
+        var edges=personal.edges();
+        var replacement=first ? (edges.isEmpty()?null:edges) : (edges.equals(previous.personal.edges()) ? null : edges);
         var delta=new TerrainDelta(origin(),viewport(),first?pair(view.width()-1,view.height()-1):-1,
                 moved?eye:null,adjusted?strength:-1,own.packed(),shared.packed(),mapped.packed(),
-                recall?history(first?null:request):null,ByteString.EMPTY,ByteString.EMPTY,bytes(lost),expired,discovered);
+                recall?history(first?null:request):null,ByteString.EMPTY,ByteString.EMPTY,bytes(lost),expired,discovered,replacement,remembered);
         return observation?correct(delta,first?null:previous.personal):delta;
     }
 
@@ -130,7 +135,7 @@ public record TerrainSurvey(Point eye,int strength,Patch personal,Patch mixed,Pa
      * @param previous previously issued personal observation
      * @return corrected candidate */
     private TerrainDelta correct(TerrainDelta delta,Patch previous) {
-        var step=delta.step(personal.width(),personal.height(),eye,strength);
+        var step=delta.step(personal.width(),personal.height(),eye,strength,personal.edges());
         var predicted=previous!=null && delta.retains(pair(previous.left(),previous.top()))
                 ?previous:step.resolve(previous);
         var hide=new BitSet();

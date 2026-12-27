@@ -24,7 +24,7 @@ final class BookProbe {
             assertFalse(robin.toString().contains(pair.mira().toString()));
             for (var body:java.util.List.of(robin,mira)) {
                 assertEquals(java.util.Set.of("chapters","daily","factions","warrants","page","more"),body.getFieldsMap().keySet());
-                for (var row:rows(body,"chapters")) assertEquals(java.util.Set.of("run","story","label","phase","coins"),
+                for (var row:rows(body,"chapters")) assertEquals(java.util.Set.of("run","story","label","phase","coins","revision"),
                         row.getFieldsMap().keySet());
             }
             var savepoint=c.setSavepoint();

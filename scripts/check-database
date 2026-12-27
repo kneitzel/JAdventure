@@ -2,6 +2,10 @@
 # Run from the checkout. Never use an existing cluster or exported game credentials.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+    ''|--turns|--zones|--targets|--archive|--operations|--takeover|--service|--roles|--stories|--economy|--roleplay|--instances|--lifecycle|--milestone-loot|--belongings|--recovery|--logins|--frontier|--stop) ;;
+    *) echo "Unsupported database check: $1" >&2; exit 2 ;;
+esac
 for tool in initdb pg_ctl createdb psql; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
 umask 077
 dir=$(mktemp -d /tmp/jadv-db.XXXXXXXX)
@@ -94,25 +98,39 @@ if [[ "${1:-}" = --economy ]]; then
         -Dtest="EconomyTest,${2:-PricesTest}" -Dsurefire.failIfNoSpecifiedTests=false test
     exit 0
 fi
+if [[ "${1:-}" = --belongings ]]; then
+    export JADV_TEST_BELONGINGS_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest=InventoryResultTest,BelongingsTest -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --milestone-loot ]]; then
+    export JADV_TEST_MILESTONE_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest=MilestoneLootTest,BelongingsTest,RolePlayTest -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --lifecycle ]]; then
+    export JADV_TEST_LIFETIME_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl client,server -am \
+        -Dtest=RunLifetimeTest,PrivateRunsTest,InstanceDirectoryTest,MapReleaseTest,UpdatesTest,WireTest,PeerTest -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
+if [[ "${1:-}" = --instances ]]; then
+    export JADV_TEST_INSTANCE_PORT="$JADV_TEST_PG_PORT"
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest=PrivateRunsTest,InstanceDirectoryTest,MapReleaseTest,TravelTest -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
 if [[ "${1:-}" = --roleplay ]]; then
     export JADV_TEST_ROLEPLAY_PORT="$JADV_TEST_PG_PORT"
     ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
         -Dtest="RolePlayTest,${2:-GearTest,PackingTest}" -Dsurefire.failIfNoSpecifiedTests=false test
     exit 0
 fi
-if [[ "${1:-}" = --load || "${1:-}" = --rpg-load || "${1:-}" = --market || "${1:-}" = --exchange || "${1:-}" = --recovery || "${1:-}" = --logins ]]; then
+if [[ "${1:-}" = --recovery || "${1:-}" = --logins || "${1:-}" = --frontier || "${1:-}" = --stop ]]; then
     . .mvn/temurin.sh
     python3 -B scripts/check-accounts.py --postgres "$@"
-    exit 0
-fi
-if [[ "${1:-}" = --frontier ]]; then
-    . .mvn/temurin.sh
-    python3 scripts/check-accounts.py --postgres --frontier --wizard
-    exit 0
-fi
-if [[ "${1:-}" = --accounts ]]; then
-    . .mvn/temurin.sh
-    python3 scripts/check-accounts.py --postgres --sessions
     exit 0
 fi
 ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am -Dit.test=DatabaseIT verify

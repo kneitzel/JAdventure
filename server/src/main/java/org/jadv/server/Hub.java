@@ -38,7 +38,7 @@ public class Hub {
     /** Test profiles, never inferred from client commands. */
     private static final Set<String> PROFILES = Set.of("Robin", "Mira");
     /** Operations permitted on the public socket. */
-    private static final Set<String> OPS = Set.of("move", "walk", "run", "attack", "block", "take", "equip", "unequip");
+    private static final Set<String> OPS = Set.of("move", "walk", "run", "attack", "block", "take", "equip", "unequip", "gather", "open-door");
     /** Independent of the simulation clocks and their execution locks. */
     private final ScheduledExecutorService dispatch=Executors.newSingleThreadScheduledExecutor();
     /** Active sessions keyed by connection ID. */
@@ -104,7 +104,7 @@ public class Hub {
                 ? WorldCatalog.load(Path.of(settings.get("JADV_WORLD"))).level(settings.get("JADV_LEVEL"))
                 : LevelDefinition.meadow(Optional.ofNullable(settings.get("JADV_SPAWNS"))
                         .map(Path::of).map(ItemSpawn::load).orElseGet(ItemSpawn::defaults));
-        zone = new Zone(path, seed, Clock.systemUTC(), selected);
+        zone = new Zone(path,seed,Clock.systemUTC(),selected,settings.getOrDefault("JADV_QUEST_PREVIEW",""));
         clock.scheduleAtFixedRate(this::step,50,50,TimeUnit.MILLISECONDS);
         LOG.infof("%s · ws://127.0.0.1:%d · Spielstand %s",selected.title(),port,path);
     }
@@ -288,8 +288,9 @@ public class Hub {
             if (cmd == null || cmd.op()==null || !OPS.contains(cmd.op())
                     || cmd.requestId()==null || !cmd.requestId().matches("[A-Za-z0-9_-]{1,120}")
                     || !Double.isFinite(cmd.x()) || !Double.isFinite(cmd.y())
-                    || (Set.of("take","equip","unequip").contains(cmd.op())
+                    || (Set.of("take","equip","unequip","gather").contains(cmd.op())
                         && (cmd.item()==null || !cmd.item().matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")))
+                    || "open-door".equals(cmd.op()) && (cmd.item()==null || !cmd.item().matches("[a-z0-9-]{1,48}"))
                     || !peer.allow()) {
                 decline(connection,"Ungültige oder zu viele Eingaben.");
                 return;

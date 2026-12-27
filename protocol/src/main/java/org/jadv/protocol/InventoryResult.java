@@ -4,42 +4,72 @@ import com.google.protobuf.CodedInputStream;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** A historical result for the controlling character only.
  * @param request original client key
- * @param action accepted command
- * @param item affected UUID
+ * @param action original play command or belongings verb
+ * @param item source UUID or the gearApply request UUID
  * @param revision resulting inventory revision
  * @param at commit time in UTC milliseconds
  * @param message original feedback
- * @param owned original owned UUIDs with equipment flags
+ * @param owned carried UUIDs with equipment flags at commit, excluding bank and socket contents
  * @param amounts original stack quantities including equipped ammunition */
 public record InventoryResult(String request, String action, String item, long revision,
                               long at, String message, Map<String,Boolean> owned, Map<String,Integer> amounts) {
-    /** @param request original client key
+    /** Check whether a direct play command produces a durable item receipt.
+     * @param action wire action name
+     * @return true for a supported item operation
+     */
+    public static boolean supports(String action) {
+        return "take".equals(action) || "equip".equals(action) || "unequip".equals(action);
+    }
+
+    /** Identify belongings operations available through private receipt lookup.
+     * @param action belongings verb
+     * @return true for a management operation with a queryable receipt */
+    public static boolean managed(String action) {
+        return switch (action) {
+            case "drop", "store", "fetch", "destroy", "move", "lock", "split", "merge", "gearApply" -> true;
+            case null, default -> false;
+        };
+    }
+
+    /** Create an individual item receipt without stack quantities.
+     * @param request original client key
      * @param action accepted command
-     * @param item affected UUID
+     * @param item source UUID or the gearApply request UUID
      * @param revision resulting inventory revision
      * @param at UTC milliseconds
      * @param message original feedback
-     * @param owned individual pieces */
+     * @param owned individual pieces
+     * @throws IllegalArgumentException on an invalid receipt */
     public InventoryResult(String request,String action,String item,long revision,long at,String message,
                            Map<String,Boolean> owned) {
         this(request,action,item,revision,at,message,owned,Map.of());
     }
-    /** Check the bounded response, including the target. */
+    /** Check the bounded response, including the target.
+     * @throws IllegalArgumentException on an invalid target, action, quantity or receipt size */
     public InventoryResult {
         owned = Map.copyOf(owned);
         amounts=Map.copyOf(amounts);
         for (var entry:amounts.entrySet())
             if (!owned.containsKey(entry.getKey()) || entry.getValue()<1 || entry.getValue()>200)
                 throw new IllegalArgumentException("Ungültige Menge.");
-        boolean merged=action.equals("take") && !amounts.isEmpty() && !owned.containsKey(item);
-        if (request.isBlank() || request.length() > 120 || revision < 1 || at < 0
-                || !Set.of("take","equip","unequip").contains(action) || (!merged && !owned.containsKey(item))
-                || !merged && owned.get(item)!=action.equals("equip")
+        Boolean worn=owned.get(item);
+        boolean valid=switch (action) {
+            case "take" -> Boolean.FALSE.equals(worn) || worn==null && !amounts.isEmpty();
+            case "equip" -> Boolean.TRUE.equals(worn);
+            case "unequip", "fetch", "move" -> Boolean.FALSE.equals(worn);
+            case "drop", "destroy", "store" -> worn==null;
+            case "lock" -> worn!=null;
+            case "split" -> Boolean.FALSE.equals(worn) && amounts.containsKey(item) && amounts.size()>=2;
+            case "merge" -> (worn==null || Boolean.FALSE.equals(worn) && amounts.containsKey(item))
+                    && amounts.entrySet().stream().anyMatch(entry->!item.equals(entry.getKey()) && entry.getValue()>1);
+            case "gearApply" -> item.equals(request) && owned.containsValue(true);
+            case null, default -> false;
+        };
+        if (request.isBlank() || request.length() > 120 || revision < 1 || at < 0 || !valid
                 || !UUID.fromString(item).toString().equals(item)
                 || owned.size() > 256 || message.length() > 256)
             throw new IllegalArgumentException("Ungültiger Beleg.");
@@ -73,7 +103,8 @@ public record InventoryResult(String request, String action, String item, long r
         }
     }
 
-    /** @param bytes bounded result
+    /** Decode one bounded receipt.
+     * @param bytes bounded result
      * @return validated historical result
      * @throws IOException on ambiguous or malformed records */
     static InventoryResult decode(byte[] bytes) throws IOException {

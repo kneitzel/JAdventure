@@ -4,6 +4,8 @@ import com.google.protobuf.ByteString;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.List;
 import static org.jadv.protocol.Patch.SIDE;
 import static org.jadv.protocol.Terrain.EDGE;
 
@@ -16,17 +18,66 @@ public final class PersonalMap {
     private static final int COLUMNS=32768/EDGE;
     /** Only explicitly personal fixed terrain belongs here. */
     private final LinkedHashMap<Integer,char[]> pages=new LinkedHashMap<>(16,.75f,true);
+    /** Published pages are shared until the receiver changes a cell. */
+    private Map<Integer,char[]> published=Map.of();
     /** Last complete release, including temporary observations. */
     private Patch release;
     /** Only an explicitly personal observation may support the next visibility calculation. */
     private Patch personal;
     /** Last projection, shared by both displays until the origin or release changes. */
     private Patch projected;
+    /** Recently delivered positions, independent of the current personal sight window. */
+    private List<FieldEdge.Segment> rememberedDoors=List.of();
 
     /** Drop every reference to the old visit or invalid baseline. */
     public void clear() {
         pages.clear();
+        published=Map.of();
         release=personal=projected=null;
+        rememberedDoors=List.of();
+    }
+
+    /** Read-only view for one complete release. The display never touches the receiver's LRU. */
+    @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PRIVATE)
+    public static final class Projection {
+        /** Private pages as of this release. */
+        private final Map<Integer,char[]> pages;
+        /** Current observation including temporary grants in its original coordinates. */
+        private final Patch release;
+        /** Independent door positions granted for the last server viewport. */
+        private final List<FieldEdge.Segment> rememberedDoors;
+        /** Last local reframe, independent of the receiver's current viewport. */
+        private volatile Patch cached;
+
+        /** Project without granting sight or modifying personal history.
+         * @param centre camera centre or null for the observation origin
+         * @return bounded window or null without an observation */
+        public Patch window(Point centre) {
+            if (release==null || centre==null) return release;
+            var origin=release.origin(centre);
+            if (origin.matches(release)) return release;
+            var prior=cached;
+            if (prior!=null && origin.matches(prior)) return prior;
+            return cached=compose(pages,origin.left(),origin.top(),release,null).rememberDoors(rememberedDoors);
+        }
+    }
+
+    /** Freeze only the page index. Later changes detach the affected pages before writing.
+     * @return projection tied to this release */
+    Projection projection() {
+        published=Map.copyOf(pages);
+        return new Projection(published,release,rememberedDoors);
+    }
+
+    /** Preserve any extant reader's view of a modified page.
+     * @param key absolute page address
+     * @param page current receiver page
+     * @return exclusive writable page */
+    private char[] writable(int key,char[] page) {
+        if (published.isEmpty() || published.get(key)!=page) return page;
+        var copy=page.clone();
+        pages.put(key,copy);
+        return copy;
     }
 
     /** Inspect bounded memory use.
@@ -47,7 +98,7 @@ public final class PersonalMap {
      * @param y absolute row */
     void forget(int x,int y) {
         var page=pages.get(key(x,y));
-        if (page!=null) page[offset(x,y)]='?';
+        if (page!=null) writable(key(x,y),page)[offset(x,y)]='?';
         projected=null;
     }
 
@@ -64,6 +115,7 @@ public final class PersonalMap {
         if (next.equals(release)) return;
         remember(next,false);
         release=next;
+        rememberedDoors=next.rememberedDoors();
         projected=null;
     }
 
@@ -107,7 +159,16 @@ public final class PersonalMap {
                     && personal.cells().charAt(i)!='?' && !personal.remembered(i))
                 throw new IllegalArgumentException("Conflicting sight layers");
         }
-        release=compose(personal.left(),personal.top(),personal,shared);
+        release=compose(pages,personal.left(),personal.top(),personal,shared).rememberDoors(rememberedDoors);
+        projected=null;
+    }
+
+    /**
+     * @param marks complete state-neutral destination viewport grant
+     */
+    void rememberDoors(List<FieldEdge.Segment> marks) {
+        rememberedDoors=List.copyOf(marks);
+        if (release!=null) release=release.rememberDoors(rememberedDoors);
         projected=null;
     }
 
@@ -145,7 +206,10 @@ public final class PersonalMap {
                     int i=row*SIDE+col;
                     char symbol=next.cells().charAt(i);
                     if (symbol=='?') {
-                        if (!own && page!=null) page[offset]='?';
+                        if (!own && page!=null && page[offset]!='?') {
+                            page=writable(key,page);
+                            page[offset]='?';
+                        }
                     } else if (own || next.remembered(i)) {
                         if (page==null) {
                             if (pages.size()==LIMIT) pages.pollFirstEntry();
@@ -153,7 +217,10 @@ public final class PersonalMap {
                             Arrays.fill(page,'?');
                             pages.put(key,page);
                         }
-                        page[offset]=symbol;
+                        if (page[offset]!=symbol) {
+                            page=writable(key,page);
+                            page[offset]=symbol;
+                        }
                     }
                 }
             }
@@ -165,7 +232,8 @@ public final class PersonalMap {
      * @return filtered projection or null without a baseline */
     public Patch window(Point centre) {
         if (release==null || centre==null) return release;
-        return window(Patch.origin(centre.x(),release.width()),Patch.origin(centre.y(),release.height()));
+        var origin=release.origin(centre);
+        return window(origin.left(),origin.top());
     }
 
     /** Display an already aligned viewport.
@@ -175,17 +243,18 @@ public final class PersonalMap {
     Patch window(int left,int top) {
         if (left==release.left() && top==release.top()) return release;
         if (projected==null || projected.left()!=left || projected.top()!=top)
-            projected=compose(left,top,release,null);
+            projected=compose(pages,left,top,release,null).rememberDoors(rememberedDoors);
         return projected;
     }
 
     /** Read memory first, then overlay the authorised observations in absolute coordinates.
+     * @param pages private pages for this release
      * @param left first column
      * @param top first row
      * @param source current observation
      * @param shared matching borrowed observations for a personal step only
      * @return display patch */
-    private Patch compose(int left,int top,Patch source,Patch shared) {
+    private static Patch compose(Map<Integer,char[]> pages,int left,int top,Patch source,Patch shared) {
         var cells=new char[SIDE*SIDE];
         var grey=new BitSet();
         for (int row=0;row<SIDE;row++) {
@@ -213,7 +282,9 @@ public final class PersonalMap {
                 }
             }
         }
-        return new Patch(left,top,new String(cells),ByteString.copyFrom(grey.toByteArray()),source.width(),source.height());
+        var edges = source.edges().stream().filter(edge -> edge.beside((x,y) -> source.live(x,y)
+                && x>=left && y>=top && x<left+SIDE && y<top+SIDE)).toList();
+        return new Patch(left,top,new String(cells),ByteString.copyFrom(grey.toByteArray()),source.width(),source.height(),edges);
     }
 
     /** Locate a cell within a possibly shifted observation.

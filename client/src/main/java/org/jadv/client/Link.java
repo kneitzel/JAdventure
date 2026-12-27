@@ -1,22 +1,22 @@
 package org.jadv.client;
 
-import javafx.application.Platform;
 import org.jadv.protocol.*;
 import java.io.IOException;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /** One disposable, ordered connection. No commands survive a reconnect. */
+@lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Link implements WebSocket.Listener, AutoCloseable {
     /** Shared transport for successive sessions. */
     private static final HttpClient HTTP=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    /** Schedules ordered events on the owning session thread. */
+    private final Executor dispatch;
     /** Message receiver on the application thread. */
     private final Consumer<Message> receiver;
     /** Disconnect handler. */
@@ -30,28 +30,13 @@ final class Link implements WebSocket.Listener, AutoCloseable {
     /** Serializes outgoing writes. */
     private CompletableFuture<?> pending=CompletableFuture.completedFuture(null);
 
-    /** Creates one client connection.
-     * @param receiver incoming complete events
-     * @param error reason for disconnection
-     */
-    Link(Consumer<Message> receiver,Consumer<String> error) {
-        this.receiver=receiver;
-        this.error=error;
-    }
-
     /** Opens the session with a local WS or verified WSS server.
      * @param address base address
      * @param profile selected test identity
      */
     void connect(String address,String profile) {
         try {
-            var uri=URI.create(address.strip());
-            if (uri.getHost()==null || uri.getRawUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null
-                    || !Set.of("","/").contains(uri.getPath())
-                    || !("wss".equals(uri.getScheme()) || ("ws".equals(uri.getScheme())
-                        && Set.of("127.0.0.1","localhost","[::1]").contains(uri.getHost())))) {
-                throw new IllegalArgumentException();
-            }
+            var uri=AccountConnection.endpoint(address);
             HTTP.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(4))
                     .buildAsync(uri.resolve("/play/"+profile),this)
                     .exceptionally(e -> { fail("Verbindung fehlgeschlagen. Läuft der Server?"); return null; });
@@ -79,13 +64,12 @@ final class Link implements WebSocket.Listener, AutoCloseable {
                 var response=Game.JSON.readValue(buffer.append(part).toString(),Message.class);
                 buffer.setLength(0);
                 if (response.error()!=null) fail(response.error());
-                else Platform.runLater(()-> {
+                else dispatch.execute(()-> {
                     if (!closed.get()) {
                         try {
                             receiver.accept(response);
                             ws.request(1);
                         } catch (RuntimeException e) {
-                            e.printStackTrace();
                             fail("Spielstand oder Modell konnte nicht geladen werden.");
                         }
                     }
@@ -114,23 +98,26 @@ final class Link implements WebSocket.Listener, AutoCloseable {
     private void fail(String reason) {
         if (closed.compareAndSet(false,true)) {
             if (socket!=null) socket.abort();
-            Platform.runLater(()->error.accept(reason));
+            dispatch.execute(()->error.accept(reason));
         }
     }
 
     /** Queues one intention on the current session.
      * @param cmd operation with fresh ID
+     * @return whether this link accepted the write
      */
-    void send(Command cmd) {
-        if (closed.get() || socket==null) return;
+    boolean send(Command cmd) {
+        if (closed.get() || socket==null) return false;
         try {
             String text=Game.JSON.writeValueAsString(cmd);
             pending=pending.thenCompose(ignored->socket.sendText(text,true)).exceptionally(e-> {
                 fail("Befehl konnte nicht gesendet werden.");
                 return null;
             });
+            return !closed.get();
         } catch (IOException e) {
             fail("Ungültiger Befehl.");
+            return false;
         }
     }
 

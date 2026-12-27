@@ -198,7 +198,7 @@ final class Navigation {
      * @return true after a full geometry check
      * @throws ChunkMap.Unavailable if the move needs to be retried after loading */
     boolean clearMove(Point from,Point to) {
-        return inside(from) && inside(to) && dry(from,to,radius) && clear(from, to, radius, map.obstacles())
+        return inside(from) && inside(to) && !map.edgeBarrier(from,to,radius,false) && dry(from,to,radius) && clear(from, to, radius, map.obstacles())
                 && clear(from, to, radius, actors);
     }
 
@@ -207,7 +207,7 @@ final class Navigation {
      * @param to proposed next point
      * @return whether only unknown terrain prevented the segment */
     boolean frontier(Point from,Point to) {
-        return map instanceof Knowledge.Chart && inside(from) && inside(to) && dry(from,to,radius,true)
+        return map instanceof Knowledge.Chart && inside(from) && inside(to) && !map.edgeBarrier(from,to,radius,false) && dry(from,to,radius,true)
                 && clear(from,to,radius,map.obstacles()) && clear(from,to,radius,actors);
     }
 
@@ -220,7 +220,7 @@ final class Navigation {
      * @return true if near enough with a free line of access
      */
     boolean reached(Point here, Point target, double reach) {
-        try { return distance(here, target)<=reach && dry(here,target,0) && clear(here,target,0,map.obstacles()); }
+        try { return distance(here, target)<=reach && !map.edgeBarrier(here,target,0,false) && dry(here,target,0) && clear(here,target,0,map.obstacles()); }
         catch (ChunkMap.Unavailable pending) { return false; }
     }
 

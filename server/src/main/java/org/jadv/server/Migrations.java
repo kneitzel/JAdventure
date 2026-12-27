@@ -121,7 +121,21 @@ final class Migrations {
                         hero_id UUID REFERENCES game_world.hero(id) ON DELETE CASCADE,
                         request_id UUID NOT NULL, shop VARCHAR(120) NOT NULL,
                         PRIMARY KEY(hero_id,request_id))
-                    """),Followups.SCHEMA,StockVersions.SCHEMA,OperatingSchema.SCHEMA,Maintenance.SCHEMA);
+                    """),Followups.SCHEMA,StockVersions.SCHEMA,OperatingSchema.SCHEMA,Maintenance.SCHEMA,MapReleases.SCHEMA,
+            List.of("""
+                    ALTER TABLE game_world.hero ADD COLUMN IF NOT EXISTS body_form VARCHAR(24)
+                        NOT NULL DEFAULT 'human-male'
+                        CHECK (body_form IN ('human-male','human-female','orc-male','orc-female'))
+                    ""","""
+                    INSERT INTO game_world.race
+                        (id,label,description,height_cm,radius_cm,vision,visibility,model,playable)
+                    SELECT 'orc','Ork','Orks erkunden die Welt zu Fuß.',height_cm,radius_cm,vision,visibility,'orc',TRUE
+                    FROM game_world.race WHERE id='human'
+                        AND NOT EXISTS (SELECT 1 FROM game_world.race WHERE id='orc')
+                    """),PrivateRuns.SCHEMA,DoorService.SCHEMA,RunLifetime.SCHEMA,Milestones.SCHEMA,MilestoneLoot.SCHEMA,DoorMemories.SCHEMA,MapReleases.ALTERNATE_ENTRY);
+
+    /** @return most recent schema supported by this binary */
+    static int current() { return VERSIONS.size(); }
 
     /** No state outside the database. */
     private Migrations() {}
@@ -138,10 +152,15 @@ final class Migrations {
         int installed=install(connection,VERSIONS.size());
         try (var sql=connection.createStatement()) {
             CatalogStore.initialize(connection);
+            CatalogStore.includeDefaults(connection, java.util.Set.of("travel-coat","robe","plain-key","ornate-key"));
             ItemLedger.initialize(connection, false);
             StockVersions.verify(connection);
             OperatingSchema.verify(connection);
             Maintenance.verify(connection);
+            MapReleases.verify(connection);
+            QuestSites.initialize(connection);
+            DoorService.verify(connection);
+            Milestones.verify(connection);
             sql.executeQuery("SELECT id, login, password_hash, must_change_password, active, admin, wizard "
                     + "FROM accounts.account WHERE 1=0").close();
             bind(sql,level);
@@ -229,6 +248,9 @@ final class Migrations {
         StockVersions.verify(connection);
         OperatingSchema.verify(connection);
         Maintenance.verify(connection);
+        MapReleases.verify(connection);
+        DoorService.verify(connection);
+        Milestones.verify(connection);
         CatalogStore.load(connection,CatalogStore.current(connection));
         Releases.verify(connection);
     }

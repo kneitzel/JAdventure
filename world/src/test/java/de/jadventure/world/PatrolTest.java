@@ -53,29 +53,80 @@ final class PatrolTest {
         assertFalse(obstacle.blocks(npc));
     }
 
-    /** Flight allows overlap. Landing waits until the occupied point is clear. */
+    /** Cross over a player, wait for a clear landing and keep the original deadline for fire. */
     @Test
     void landing() {
-        var patrol=new Patrol(Game.meadow(),new Point(18,9.8));
-        var player=new Body(Game.meadow(),"hero",new Point(18,15),.43);
-        var npc=new Npc(Game.meadow(),"walker",new Point(16,15),.43);
+        var road=new ChunkMap(32,32,(x,y)->'g');
+        var patrol=new Patrol(road,new Point(18,9.8));
+        var player=new Body(road,"hero",new Point(18,15),.43);
+        var npc=new Npc(road,"walker",new Point(16,15),.43);
         for (int tick=1;tick<=180;tick++) {
+            if (tick==121) {
+                player.position=player.before=new Point(18.25,9.8);
+                assertTrue(patrol.position.x()>player.position.x()+patrol.radius+player.radius);
+            }
             patrol.step(tick,List.of(player,npc));
             assertEquals(tick<=120,patrol.blocks(player));
             assertEquals(tick<=120,patrol.blocks(npc));
+            if (tick==135) {
+                assertEquals("fly",patrol.view(tick,Set.of()).action());
+                assertTrue(Navigation.distance(player.position,patrol.position)<.1);
+            }
         }
         var point=patrol.position;
+        assertTrue(point.x()<player.position.x()-patrol.radius-player.radius);
         player.position=player.before=point;
         patrol.step(181,List.of(player,npc));
         assertEquals("fly",patrol.view(181,Set.of()).action());
+        assertEquals(3,patrol.view(181,Set.of()).elapsed());
+        assertEquals(5,patrol.altitude);
         assertFalse(patrol.blocks(player));
+        assertFalse(patrol.blocks(npc));
         assertEquals(point,player.position);
         assertEquals(point,patrol.position);
         player.position=player.before=new Point(18,15);
-        patrol.step(182,List.of(player,npc));
-        assertEquals("walk",patrol.view(182,Set.of()).action());
-        assertTrue(patrol.blocks(player));
-        assertTrue(patrol.blocks(npc));
+        long flight=patrol.animation();
+        for (int tick=182;tick<=241;tick++) {
+            patrol.step(tick,List.of(player,npc));
+            var pose=patrol.view(tick,Set.of());
+            assertEquals(tick<190?"land":"walk",pose.action());
+            assertEquals((tick-(tick<190?182:190))/20.0,pose.elapsed());
+            assertEquals(flight+(tick<190?1:2),patrol.animation());
+            assertEquals(0,patrol.altitude);
+            assertTrue(patrol.blocks(player));
+            assertTrue(patrol.blocks(npc));
+            if (tick==182) assertEquals(point.x()+1.7/20,pose.x(),1e-9);
+        }
+        patrol.step(242,List.of(player,npc));
+        assertEquals("fire",patrol.view(242,Set.of()).action());
+    }
+
+    /** Even a nonblocking guard occupies its footprint when the dragon tries to land. */
+    @Test
+    void occupiedByGuard() {
+        var guard=new Point(21,15);
+        var store=new Party.Store() {
+            /** {@inheritDoc} */
+            @Override public ItemStock load() { return ItemStock.fresh(Map.of()); }
+            /** {@inheritDoc} */
+            @Override public List<Point> residents() { return List.of(guard); }
+            /** {@inheritDoc} */
+            @Override public boolean commit(ItemStock value,UUID id,String request) { return fail(); }
+            /** {@inheritDoc} */
+            @Override public void delete(UUID owner,UUID id,ItemStock value) { fail(); }
+        };
+        var world=new Party(Clock.systemUTC(),store,"grenzland",new ChunkMap(64,32,(x,y)->'g'),
+                new Point(15,15),new Point(22,15));
+        var hero=new Hero(UUID.randomUUID(),"Arno","human");
+        world.enter(hero,new Race("human","Mensch","",180,43,100,100,"human",true),null);
+        while (world.step()<190) world.tick();
+        var actors=world.view(hero.id()).actors();
+        var dragon=actors.stream().filter(a->a.name().equals(Game.ACCOUNT_DRAGON)).findFirst().orElseThrow();
+        var resident=actors.stream().filter(a->a.name().startsWith("Wache")).findFirst().orElseThrow();
+        assertEquals("fly",dragon.action());
+        assertEquals(3.45,dragon.elapsed());
+        assertEquals(guard,new Point(dragon.x(),dragon.y()));
+        assertEquals(guard,new Point(resident.x(),resident.y()));
     }
 
     /** A world left empty beyond its deadline produces just one new item at entry. */

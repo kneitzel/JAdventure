@@ -2,43 +2,34 @@
 
 # JAdventure · Drachenwiese
 
-**Dein erstes Abenteuer.** Wähle eine feste Klasse, triff den Bauern und entscheide dich für deinen Weg durch die gemeinsame Wiese. [Dorfweg](docs/USER_GUIDE_de.md#erste-schritte-im-dorf) · [Nachweise und Grenzen](docs/VERIFICATION_de.md#grenzen) · [Lokale Gesamtabnahme](docs/ACCEPTANCE_de.md#p129-lokale-gesamtabnahme)
+**Privater Bau · 27. Dezember 2026.** Spiele ohne Konto als **Robin** oder **Mira**. Wähle **Drachenwiese**, gehe um den Teich und [rüste deine Figur aus](docs/USER_GUIDE_de.md#ausrüsten). Zu zweit seht ihr denselben Schild. Wer ihn zuerst aufnimmt, behält ihn. Jede Figur hat ihr eigenes Inventar und ihre eigene [Werkzeuganordnung](docs/USER_GUIDE_de.md#werkzeuge-anordnen).
 
-Im Kontospiel bestimmt der Server die Sicht, merkt sich Erkundungen und erlaubt gemeinsame Starts. Öffne mit Magierrecht den [Magiermodus](docs/USER_GUIDE_de.md#magiermodus) für den Online-Editor, Geländeversionen und die [Bildvorgaben](docs/RIGHTS_de.md).
+Über **Kontoabenteuer** kannst du dich [anmelden und Figuren verwalten](docs/USER_GUIDE_de.md#konto-im-spielclient), Kleidung ausprobieren und die Welt betreten. [Bewege dich und wähle Ziele](docs/USER_GUIDE_de.md#bewegen). Achte beim Jungdrachen auf die Bisswarnung. Öffne [dein Inventar](docs/USER_GUIDE_de.md#besitz-und-ausrüstung), um Stücke anzulegen, zu lagern oder auf den Boden zu legen. Teile Stapel und fülle Taschen. Unter **Ansicht** kannst du Tasten belegen und aktive Effekte prüfen. [Bedienung](docs/USER_GUIDE_de.md#einsteigen) · [Prüfwege](docs/ACCEPTANCE_de.md#p18-jme) · [Nachweise und Grenzen](docs/VERIFICATION_de.md#grenzen)
 
-In der Wiese lassen sich über **Ansicht** die [Werkzeugfenster anordnen](docs/USER_GUIDE_de.md#werkzeuge-anordnen). Die bisherigen Bilder zeigen die ältere feste Leiste.
+## Eigenständiges Spiel starten
 
-Für einen privaten Test den [Kontoserver](docs/OPERATIONS_de.md#datenbankprofile) im Terminal starten und auf `http://127.0.0.1:8788/` das Einmalpasswort ändern. [Gesamtabnahme](docs/ACCEPTANCE_de.md#p31-kontowelt).
+Wenn du ein privates Spielarchiv für deine Plattform hast, entpacke es und öffne das enthaltene Programm. Du kannst im Kontoabenteuer spielen oder die lokale Wiese zu zweit starten. [Installation und Start](docs/OPERATIONS_de.md#installation)
 
-Für den Serverbetrieb siehe [Überwachung und Wiederherstellung](docs/OPERATIONS_de.md#überwachung-und-wiederherstellung), [lokale Grenzen](docs/VERIFICATION_de.md#grenzen) und [Gesamtabnahme](docs/ACCEPTANCE_de.md#p61-lokaler-betrieb).
+## Start auf macOS
 
-App direkt für die [Kontoanmeldung](docs/USER_GUIDE_de.md#konto-im-spielclient) öffnen. Für die lokale Wiese `Spielen.command` verwenden.
+Verwende einen grafischen Desktop mit OpenGL, JDK 25 und Python ab 3.11. Folge der [Installation](docs/OPERATIONS_de.md#installation) für das gewählte Temurin. Im Projektstamm ausführen. Der erste Bau braucht Netzzugang.
 
-Betreiber können [Datenbankspeicher vorbereiten](docs/OPERATIONS_de.md#datenbankprofile). Wähle **Spielfiguren → Neue Figur**, danach **Welt betreten**. Figur, Position und Ausrüstung gehören zu diesem Server. Die beiden lokalen Testprofile nutzen getrennte Dateien.
+```sh
+./mvnw -B -ntp -pl client,server -am clean package
+./Spielen.command
+```
 
-**Lokale Wiese.** Zwei Spieler, fünf gemeinsame Fundstücke und ein Drache, der dir sogar im Flug den Weg versperrt. Ein lokaler Java-Server entscheidet, wem der Schild gehört. Jedes JavaFX-Fenster zeichnet seine eigene 3D-Ansicht.
+**Gemeinsam spielen.** Schließe zuerst den Einzelstart. Öffne [Zu zweit.command](Zu%20zweit.command) für beide Profile auf einer lokalen Wiese. **Welt verlassen** führt zur Profilauswahl. Schließe beide Fenster, um den Server zu beenden. Der Spielstand bleibt standardmäßig in `saves/`. [Startoptionen und Sicherung](docs/OPERATIONS_de.md#start)
 
-**Du möchtest das Spiel prüfen?** Beginne mit den [Spiel- und Kontoprüfungen](docs/ACCEPTANCE_de.md). Für den Zweihänder springe direkt zu [P5](docs/ACCEPTANCE_de.md#p5-ausrüstung-und-wiedereintritt) und vergleiche die beiden Fenster. Die [Entscheidungen und Annahmen](docs/ASSUMPTIONS_de.md) trennen vereinbarte Regeln von technischen Festlegungen.
+**Frische Beispiele.** [Nachschub.command](Nachschub.command) und [Muehlenweg.command](Muehlenweg.command) starten je zwei Fenster mit einem [temporären Spielstand](docs/OPERATIONS_de.md#frische-welt).
 
-![Robin und Mira mit den fünf Fundstücken und dem Drachen](docs/images/drachenwiese.png)
+**Eigenes Modell.** Mit `--models` in einem Fenster [eine Tunika ausprobieren](docs/DEVELOPMENT_de.md#farbe-ohne-neubau-ändern). F7 stellt die Paketfassung wieder her.
 
-**Eine eigene Welt bauen.** Nach der Einrichtung [Editor.command](Editor.command) öffnen. Links Bauteile wählen, auf die Karte setzen und rechts die Starts zuweisen. [Level gestalten und speichern](docs/USER_GUIDE_de.md#welteditor).
+**Alte Fensteranordnungen.** Bei der ersten Nachfrage ist **Behalten** ausgewählt. [Entscheidung und spätere Nachfrage](docs/USER_GUIDE_de.md#einsteigen) gelten für dieses Benutzerprofil.
 
-**Eigene Bauteile gestalten.** Unter **Bauteile** auf **＋ Neu** klicken. Einen Bach malen, eine Brücke einsetzen und am Ufer ein Fundstück ablegen. [Bauteileditor](docs/USER_GUIDE_de.md#bauteileditor).
+**Getrennte Programme.** Öffne [Editor.command](Editor.command), um [lokale Welten zu bearbeiten](docs/USER_GUIDE_de.md#welteditor). Für den Browser [Kontoserver separat starten](docs/OPERATIONS_de.md#datenbankprofile) und das erste Passwort auf `http://127.0.0.1:8788/` ändern.
 
-**Mühlenweg ausprobieren.** Nach dem Bau [Muehlenweg.command](Muehlenweg.command) öffnen. Rechts auf den Weg zur Brücke klicken. Robin umgeht eine unsichtbare Sperre. Beide Fenster schließen und mit `./Muehlenweg.command frei` auf [derselben Karte](docs/examples/muehlenweg.json) geradeaus gehen.
-
-**Nachschub ausprobieren.** Nach der Einrichtung [Nachschub.command](Nachschub.command) öffnen. Beide Fenster verwenden eine frische temporäre Welt auf Port 8877. Den westlichen Schild zweimal im Abstand von drei Sekunden holen. Der östliche bleibt einmalig. [Beide Exemplare vergleichen](docs/ACCEPTANCE_de.md#p8-respawn).
-
-## Start auf dem Mac
-
-Du brauchst eine grafische Sitzung mit 3D-Unterstützung und Eclipse Temurin 25.0.5.1+2 für Apple Silicon. Führe für die Ersteinrichtung im Projektverzeichnis `bash scripts/install-temurin` aus. Siehe [Installation](docs/OPERATIONS_de.md#installation). Öffne im Finder [Zu zweit.command](Zu%20zweit.command) für beide Spieler oder [Spielen.command](Spielen.command) zur Profilauswahl. Der erste Bau aus den Quellen benötigt Internetzugang. Die Spieloberfläche ist deutsch. Die Testprofile haben kein Passwort. Betreibe den Server nur auf diesem Mac.
-
-Klicke zum Gehen auf den Boden, dann auf ein Fundstück und zum Ausrüsten auf **Anlegen**. Lass das Terminal offen. Schließe beide Spielfenster, um den Server zu beenden. Dein Fortschritt liegt in `saves/`. Verwende zum Nachspielen einen [separaten Spielstand](docs/OPERATIONS_de.md#frische-welt).
-
-[Spielen](docs/USER_GUIDE_de.md) · [Installieren und betreiben](docs/OPERATIONS_de.md) · [Spielregeln verstehen](docs/SPECIFICATION_de.md) · [Karte oder Modell ändern](docs/DEVELOPMENT_de.md)
-
-[Lizenzhinweise und Rechteprüfung](docs/RIGHTS_de.md)
+[Wegweiser](docs/README_de.md) · [Bau und Prüfungen](docs/DEVELOPMENT_de.md#bauen) · [Rechte und Hinweise](docs/RIGHTS_de.md)
 
 ---
 

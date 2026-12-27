@@ -206,6 +206,10 @@ final class Sessions {
         boolean playing;
         /** Origin of the last successfully projected terrain, valid until the next transfer. */
         InstanceDirectory.Stay windowStay;
+        /** Controlling visit before an automatic return, retained while its receipt is uncertain. */
+        InstanceDirectory.Stay returnSource;
+        /** A successful automatic return that the current transport still needs to install. */
+        boolean relocated;
         /** Last projected inventory for this stay only, retained across delayed settlement. */
         Bag bag;
         /** Explicit rather than implicit special access. */
@@ -214,8 +218,18 @@ final class Sessions {
         java.io.ByteArrayOutputStream upload;
         /** Session-scoped data draft. */
         Studio studio;
+        /** One checked map publication proposal, valid only in this authoring session. */
+        MapReleases.Draft mapDraft;
+        /** Personal quest projection, cleared when the visit or binding changes. */
+        private QuestSites.View siteView;
         /** Revoke any partially received content as well. */
-        void disable() { inspecting=false; upload=null; studio=null; }
+        void disable() {
+            siteView=null;
+            inspecting=false;
+            upload=null;
+            studio=null;
+            mapDraft=null;
+        }
         /** Menu hint only. Each privileged call still checks the account. */
         boolean wizard;
         /** Never accept a re-enabled account on a session invalidated in the meantime. */
@@ -322,6 +336,7 @@ final class Sessions {
             UUID owner = account.id();
             var binding = bindings.get(token);
             binding.wizard=account.wizard();
+            if (!op.equals("create") && command.form()!=null) throw new IllegalArgumentException("Körperform nur beim Erstellen wählen.");
             var heroes = accounts.heroes;
             if (checkpoints.paused() && java.util.Set.of("enter","create","delete").contains(op))
                 throw new IllegalStateException("Speicherung unterbrochen.");
@@ -357,7 +372,7 @@ final class Sessions {
                 case "create" -> {
                     if (binding.playing) throw new IllegalArgumentException("Zuerst die Welt verlassen.");
                     org.jadv.protocol.Vocation.require(command.vocation());
-                    heroes.create(owner,command.name(),command.race(),command.vocation());
+                    heroes.create(owner,command.name(),command.race(),command.vocation(),command.form());
                 }
                 case "select", "enter" -> {
                     var hero = heroes.require(owner,command.selected());
@@ -370,7 +385,7 @@ final class Sessions {
                             bookings.requireLedger();
                             org.jadv.protocol.Vocation.require(command.vocation());
                         }
-                        var chosen=legacy?new org.jadv.protocol.Hero(hero.id(),hero.name(),hero.race(),command.vocation()):hero;
+                        var chosen=legacy?new org.jadv.protocol.Hero(hero.id(),hero.name(),hero.race(),command.vocation(),hero.form()):hero;
                         if (!command.vocation().isEmpty() && !chosen.vocation().equals(command.vocation()))
                             throw new IllegalArgumentException("Klasse dauerhaft festgelegt");
                         var races=heroes.races();
@@ -431,7 +446,9 @@ final class Sessions {
                     var race=heroes.races().stream().filter(r->r.id().equals(hero.race())).findFirst().orElseThrow();
                     var source=worlds.area(binding.selected);
                     try {
-                        worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
+                        if ("return".equals(command.vocation()))
+                            worlds.returnFrom(hero,race,UUID.fromString(command.name()),command.race());
+                        else worlds.cross(hero,race,UUID.fromString(command.name()),command.race(),0);
                     } catch (Journeys.Unconfirmed failure) {
                         resetAfterTravel(binding);
                         throw failure;
@@ -614,10 +631,55 @@ final class Sessions {
     /** Invalidate level-local actions and camera history.
      * @param binding session leaving the source level or waiting for its receipt */
     private void resetAfterTravel(Binding binding) {
+        binding.siteView=null;
         binding.windowStay=null;
         binding.bag=null;
         binding.menu=null;
         cancelActivities(binding.selected);
+    }
+
+    /** @param token current peer credential
+     * @return authorized new visit after an automatic return, or no transition */
+    synchronized Roster relocation(String token) {
+        var binding=bindings.get(token);
+        if (binding==null || !binding.relocated || !binding.playing || binding.until!=Long.MAX_VALUE)
+            return Roster.EMPTY;
+        var roster=new Roster("","",binding.selected,accounts.heroes.list(binding.user),accounts.heroes.races(),
+                worlds.location(binding.selected).level(),"",accounts.heroes.limit);
+        binding.relocated=false;
+        return roster;
+    }
+
+    /** Return bodies from terminal runs under the same coordinator as regular journeys. */
+    private void returnVisitors() {
+        for (var binding:bindings.values()) {
+            if (!binding.playing) continue;
+            var id=binding.selected;
+            if (binding.returnSource!=null && !binding.returnSource.equals(worlds.stay(id))) {
+                returned(binding);
+                continue;
+            }
+            var order=worlds.runs.pending(id);
+            if (order==null) continue;
+            if (paused() || bookings.pending(id)) continue;
+            var hero=accounts.heroes.require(binding.user,id);
+            var race=accounts.heroes.races().stream().filter(r->r.id().equals(hero.race())).findFirst().orElseThrow();
+            binding.returnSource=worlds.stay(id);
+            try {
+                if (worlds.forceReturn(hero,race,order)) returned(binding);
+            } catch (IllegalArgumentException notYet) {
+                // A temporarily closed or filled destination keeps its durable return for the next turn.
+                binding.returnSource=null;
+            }
+        }
+    }
+
+    /** @param binding completed automatic return */
+    private void returned(Binding binding) {
+        binding.returnSource=null;
+        resetAfterTravel(binding);
+        binding.relocated=binding.until==Long.MAX_VALUE;
+        if (!binding.relocated) worlds.presence(binding.selected,binding.until==0?null:binding.until);
     }
 
     /** End every outstanding local preparation.
@@ -681,6 +743,7 @@ final class Sessions {
     private synchronized Admission reserve(String token) {
         var binding=bindings.get(token);
         if (stopping || !executing() || binding==null || binding.web || binding.until!=Long.MAX_VALUE) throw expired();
+        if (binding.relocated || binding.returnSource!=null) throw new IllegalStateException("Rückkehr wird bestätigt.");
         if (!binding.playing) throw new IllegalArgumentException("Zuerst die Welt betreten.");
         worlds.route(binding.selected);
         var stay=worlds.stay(binding.selected);
@@ -826,6 +889,25 @@ final class Sessions {
         var level=worlds.route(binding.selected);
         if (paused()) throw new IllegalStateException("Simulation pausiert.");
         if (command==null) throw new IllegalArgumentException("Eingabe fehlt.");
+        if (command.op().equals("open-door")) {
+            if (failedSince>=0 || binding.motion!=entry.motion || command.item()==null)
+                throw new IllegalArgumentException("Tür nicht erreichbar.");
+            bookings.requireFree(binding.selected);
+            bookings.requireLedger();
+            worlds.doors.open(level.doors(),level.party(),binding.selected,UUID.fromString(command.requestId()),command.item(),
+                    clock.millis(),worlds.milestones,level.stages());
+            return;
+        }
+        if (command.op().equals("gather")) {
+            var authored=level.authored();
+            if (authored==null || failedSince>=0 || binding.motion!=entry.motion || command.requestId().isBlank()
+                    || command.requestId().length()>120) throw new IllegalArgumentException("Persönliche Fundstelle nicht verfügbar.");
+            UUID run=level.run()==null?null:level.run().id();
+            QuestSites.collect(accounts.database,authored,run,binding.selected,UUID.fromString(command.item()),level.party(),clock.millis());
+            binding.siteView=null;
+            level.party().questSiteCollected(binding.selected,command.requestId());
+            return;
+        }
         if (java.util.Set.of("move","take","follow","attack","once","block").contains(command.op()) && binding.motion!=entry.motion)
             throw new IllegalArgumentException("Laufauftrag vor Versetzung.");
         if (TRANSFER.contains(command.op())) bookings.requireFree(binding.selected);
@@ -971,17 +1053,22 @@ final class Sessions {
                     var binding=bindings.get(token);
                     if (!binding.playing) throw new IllegalStateException("Besitz gesperrt.");
                     String action=text(body,"action");
-                    if (!java.util.Set.of("journal","healer","battle","skills","effects","career").contains(action))
+                    if (action.equals("deliveryReceipt")) return Delivery.receipt(accounts,binding.selected,body);
+                    if (action.equals("mediateReceipt")) return mediationReceipt(binding.selected,body);
+                    if (action.equals("farmer") && text(body,"mode").equals("receipt"))
+                        return accounts.talks.respond(binding.selected,null,body,clock.millis());
+                    if (!java.util.Set.of("journal","healer","battle","skills","skillReceipt","effects","career").contains(action))
                         bookings.requireFree(binding.selected);
                     if ((action.equals("workshop") || action.equals("occupation")) && text(body,"mode").equals("receipt"))
-                        return accounts.workshop.receipt(binding.selected,body);
+                        return workEcho(body,accounts.workshop.receipt(binding.selected,body));
                     boolean cancel=java.util.Set.of("exchange","workshop","occupation").contains(action)
                             && text(body,"mode").equals("cancel");
                     if (!cancel) requireRunning(binding.selected);
-                    if (!cancel && !java.util.Set.of("journal","healer","battle","skills","effects","career",
+                    if (!cancel && !java.util.Set.of("journal","healer","battle","skills","skillReceipt","claimReceipt","effects","career",
                             "read","loot","filter","decline","cast").contains(action)) bookings.requireLedger();
                     if (failedSince>=0) throw new IllegalStateException("Besitz gesperrt.");
                     var current=worlds.party(binding.selected);
+                    if (action.equals("skillReceipt")) return accounts.skills.receipt(current,binding.selected,body);
                     if (action.equals("exchange")) {
                         accounts.exchange.sweep(clock.millis(),worlds::partners);
                         UUID other=null;
@@ -994,15 +1081,32 @@ final class Sessions {
                     }
                     if (action.equals("journal")) {
                         try {
-                            return accounts.database.transaction(c->QuestBook.read(c,binding.selected,clock.millis(),
-                                    body.containsFields("page")?index(body,"page"):0));
+                            var room=worlds.route(binding.selected);
+                            boolean available=QuestSites.flowerWalk(room.authored());
+                            String mode=body.containsFields("mode")?text(body,"mode"):"";
+                            if (mode.equals("stage-use")) worlds.milestones.use(room.stages(),current,binding.selected,text(body,"key"),clock.millis());
+                            return accounts.database.transaction(c->{
+                                if (!mode.isEmpty() && !mode.equals("stage-use")) {
+                                    if (!available || !current.living(binding.selected))
+                                        throw new IllegalArgumentException("Blumenweg hier nicht verfügbar.");
+                                    QuestSites.journal(c,binding.selected,mode,UUID.fromString(text(body,"key")));
+                                    binding.siteView=null;
+                                }
+                                var book=QuestBook.read(c,binding.selected,clock.millis(),body.containsFields("page")?index(body,"page"):0);
+                                var additions=book.toBuilder();
+                                if (available) additions.putAllFields(data("flowerWalk",Quests.open(c,binding.selected,QuestSites.FLOWER_WALK)==null).getFieldsMap());
+                                if (room.stages()!=null) additions.putAllFields(data("milestones",
+                                        worlds.milestones.journal(room.stages(),current,binding.selected)).getFieldsMap());
+                                return additions.build();
+                            });
                         } catch (java.sql.SQLException failure) { throw new IllegalStateException("Questbuch nicht verfügbar",failure); }
                     }
                     if (action.equals("mediate")) {
                         if (current.farmer(binding.selected)==null) throw new IllegalArgumentException("Vermittler aufsuchen");
                         try {
-                            return accounts.database.transaction(c->data("message",Justice.settle(c,binding.selected,
-                                    UUID.fromString(text(body,"id")),text(body,"mode"),clock.millis())));
+                            String id=text(body,"id"), mode=text(body,"mode");
+                            return accounts.database.transaction(c->data("state","done","key",id,"mode",mode,
+                                    "message",Justice.settle(c,binding.selected,UUID.fromString(id),mode,clock.millis())));
                         } catch (java.sql.SQLException failure) { throw new IllegalStateException("Ausgleich nicht bestätigt",failure); }
                     }
                     if (action.equals("healer")) {
@@ -1032,16 +1136,23 @@ final class Sessions {
                     if (action.equals("farmer"))
                         return accounts.talks.respond(binding.selected,current.farmer(binding.selected),body,clock.millis(),
                                 ()->Objectives.witnesses(binding.selected,groups,worlds));
-                    if (action.equals("occupation") && text(body,"mode").equals("cancel"))
-                        return accounts.trades.respond(binding.selected,body,clock.millis());
-                    if (action.equals("workshop")) {
-                        if (!text(body,"mode").equals("cancel") && !current.station(binding.selected)) throw new IllegalArgumentException("Schmiede aufsuchen");
-                        return accounts.workshop.respond(binding.selected,body,clock.millis());
-                    }
-                    if (action.equals("occupation")) {
-                        if (accounts.workshop.active.containsKey(binding.selected)) throw new IllegalArgumentException("Auftrag läuft");
-                        if (!current.station(binding.selected)) throw new IllegalArgumentException("Schmiede aufsuchen");
-                        return accounts.trades.respond(binding.selected,body,clock.millis());
+                    if (action.equals("workshop") || action.equals("occupation")) {
+                        String mode=text(body,"mode");
+                        if (!mode.equals("cancel")) {
+                            if (!current.station(binding.selected) || groups.fighting(binding.selected))
+                                throw new IllegalArgumentException("Schmiede außerhalb des Kampfes aufsuchen");
+                            String smith=current.smithId().value().toString();
+                            if (body.containsFields("station") && !smith.equals(text(body,"station")))
+                                throw new IllegalArgumentException("Werkstattangebot abgelaufen");
+                            if (action.equals("occupation") && accounts.workshop.active.containsKey(binding.selected))
+                                throw new IllegalArgumentException("Auftrag läuft");
+                        }
+                        var answer=action.equals("workshop")?accounts.workshop.respond(binding.selected,body,clock.millis())
+                                :accounts.trades.respond(binding.selected,body,clock.millis());
+                        var result=workEcho(body,answer);
+                        return mode.equals("menu")
+                                ?result.toBuilder().putAllFields(data("station",current.smithId().value().toString()).getFieldsMap()).build()
+                                :result;
                     }
                     if (java.util.Set.of("trial","exercise","gearSave","gearApply").contains(action)) {
                         if (current.farmer(binding.selected)==null || groups.fighting(binding.selected))
@@ -1059,34 +1170,79 @@ final class Sessions {
                         }
                         return reply;
                     }
-                    if (java.util.Set.of("loot","filter","collect").contains(action)) {
+                    if (java.util.Set.of("loot","filter","collect","claimReceipt").contains(action)) {
                         if (action.equals("collect") && !current.living(binding.selected))
                             throw new IllegalArgumentException("Erst wiederbeleben");
-                        return accounts.rewards.respond(binding.selected,body,clock.millis());
+                        var reward=accounts.rewards.respond(binding.selected,body,clock.millis());
+                        var active=current.rewardAttempts(binding.selected).stream()
+                                .map(row->data("key",row.attempt().toString(),"enemy",row.enemy(),"eligible",row.eligible())).toList();
+                        return reward.toBuilder().putAllFields(data("active",active).getFieldsMap()).build();
                     }
+                    String decision="";
                     if (action.equals("revive") || action.equals("decline")) {
                         UUID key=UUID.fromString(text(body,"choice"));
-                        if (action.equals("decline")) current.abilities(binding.selected).life().decline(key);
-                        else worlds.revive(binding.selected,key);
+                        if (action.equals("decline")) {
+                            current.decline(binding.selected,key);
+                            decision="declined";
+                        } else decision=worlds.revive(binding.selected,key)?"revived":"already";
                     }
                     if (java.util.Set.of("battle","revive","decline").contains(action)) {
                         var after=worlds.party(binding.selected);
                         var view=after.battle(binding.selected,text(body,"reference"));
                         var lines=view.events().stream().map(row->org.jadv.protocol.Wizard.data("sequence",""+row.sequence(),"line",row.message())).toList();
                         var offers=after.choices(binding.selected).stream().map(o->data("key",o.id().toString(),
-                                "label",o.title()+" · "+o.point().x()+" / "+o.point().y()+" · "+o.terms())).toList();
-                        return org.jadv.protocol.Wizard.data("offers",offers,"status",view.status(),"target",view.target(),"reference",view.reference(),"lines",lines);
+                                "label",o.title()+" · "+o.point().x()+" / "+o.point().y()+" · "+o.terms(),
+                                "declinable",o.route()!=de.jadventure.world.Revival.Route.POINT)).toList();
+                        return data("offers",offers,"status",view.status(),"target",view.target(),"reference",view.reference(),"lines",lines,
+                                "decision",decision,"choice",decision.isEmpty()?"":text(body,"choice"));
                     }
                     if (!current.living(binding.selected) && !java.util.Set.of("read","effects","skills").contains(action))
                         throw new IllegalArgumentException("Figur ist tot");
                     if (java.util.Set.of("skills","cast").contains(text(body,"action")))
                         return accounts.skills.respond(worlds.party(binding.selected),binding.selected,body,clock.millis());
-                    return Belongings.respond(worlds.party(binding.selected),accounts.possessions,binding.selected,body,groups.fighting(binding.selected));
+                    boolean fighting=groups.fighting(binding.selected);
+                    var reply=Belongings.respond(current,accounts.possessions,binding.selected,body,fighting);
+                    if (action.equals("read") && !fighting && current.farmer(binding.selected)!=null) {
+                        var outfits=accounts.academy.outfits(binding.selected,groups.require(binding.selected).vocation(),
+                                current.inventoryState(binding.selected));
+                        return reply.toBuilder().putAllFields(outfits.getFieldsMap()).build();
+                    }
+                    return reply;
                 }
             }
         } finally {
             transfers.release();
         }
+    }
+
+    /** Copy validated correlation fields separately from the reported work result.
+     * @param request original workshop command
+     * @param answer private committed or prepared outcome
+     * @return response bound to its exact action, phase and job
+     */
+    private static com.google.protobuf.Struct workEcho(com.google.protobuf.Struct request,com.google.protobuf.Struct answer) {
+        var result=answer.toBuilder();
+        for (String field:List.of("action","mode","key","unit","recipe","item","type","purpose")) {
+            if (request.containsFields(field)) result.putFields(field,request.getFieldsOrThrow(field));
+        }
+        return result.build();
+    }
+
+    /** Check whether the original remedy was applied, including after leaving the mediator.
+     * @param hero authenticated character
+     * @param body original incident and remedy
+     * @return read-only exact result
+     * @throws IllegalArgumentException if the incident or remedy is malformed
+     * @throws IllegalStateException on a failed lookup
+     */
+    private com.google.protobuf.Struct mediationReceipt(UUID hero,com.google.protobuf.Struct body) {
+        String id=text(body,"id"), mode=text(body,"mode");
+        if (!java.util.Set.of("coins","deed").contains(mode)) throw new IllegalArgumentException("Ausgleich");
+        try {
+            boolean applied=accounts.database.transaction(c->Justice.receipt(c,hero,UUID.fromString(id),mode));
+            return data("state",applied?"done":"absent","key",id,"mode",mode,
+                    "message",applied?"Fahndung beendet. Ruf bleibt unverändert.":"Kein Beleg für diesen Ausgleich.");
+        } catch (java.sql.SQLException failure) { throw new IllegalStateException("Ausgleichsbeleg nicht verfügbar",failure); }
     }
 
     /** @param token active game connection
@@ -1140,9 +1296,15 @@ final class Sessions {
         var window=tactics.terrain(binding.selected,display);
         var survey=tactics.survey(binding.selected,window,updates);
         long base=request.play()==null?0:request.play().base();
-        var prior=waiting || binding.bag==null || binding.bag.revision!=revision
+        var authored=level.authored();
+        boolean personal=authored!=null && !authored.definition().personalSites().isEmpty();
+        var prior=personal || waiting || binding.bag==null || binding.bag.revision!=revision
                 ?null:updates.reusable(base,knowledge.replacements());
         var observation=tactics.project(binding.selected,prior,!suspended);
+        if (personal) {
+            binding.siteView=QuestSites.view(accounts.database,authored,binding.selected,clock.millis(),binding.siteView);
+            observation=QuestSites.project(observation,party,binding.selected,binding.siteView.offers());
+        }
         var view=observation.data();
         if (waiting && (binding.bag==null || !binding.bag.matches(view))) throw busy();
         var announcement=maintenance;
@@ -1151,15 +1313,10 @@ final class Sessions {
                     failedSince>=0?"Speicherung unterbrochen.":waiting?bookings.notice(binding.selected):view.notice();
             if (announcement!=null) notice=announcement.notice(clock.millis())+(notice.isBlank()?"":" · "+notice);
             view=new org.jadv.protocol.Frame(view.revision(),view.actors(),view.ground(),view.types(),
-                    view.inventory(),view.gait(),notice,view.replyId(),view.amounts());
+                    view.inventory(),view.gait(),notice,view.replyId(),view.amounts(),view.groundGrades());
             observation=new org.jadv.protocol.Updates.Observation(view,observation.mark(),observation.steady(),observation.expired());
         }
-        org.jadv.protocol.InventoryResult result = null;
-        if (receipt!=null && !receipt.order().action().equals("manage")) {
-            var order=receipt.order();
-            result=new org.jadv.protocol.InventoryResult(order.request(),order.action(),order.item(),
-                    receipt.revision(),receipt.at(),receipt.message(),receipt.owned(),receipt.amounts());
-        }
+        var result=receipt==null ? null : Belongings.result(receipt);
         if (!waiting && !observation.steady()) {
             if (binding.bag==null || binding.bag.revision!=revision || !binding.bag.matches(view)) {
                 var carried=new HashMap<String,String>();
@@ -1169,7 +1326,7 @@ final class Sessions {
         }
         var frame=updates.publish(observation,party.step(),base,survey,
                         request.play()==null?null:request.play().recall(),knowledge.replacements())
-                .inventory(binding.bag.revision, null, result);
+                .inventory(binding.bag.revision, null, result).returnEnabled(worlds.returnOffered(binding.selected));
         binding.windowStay=worlds.stay(binding.selected);
         return frame;
     }
@@ -1231,6 +1388,7 @@ final class Sessions {
                 worlds.maintain(true);
                 worlds.completeSteps(true);
             }
+            if (accounts.database.fence==null) returnVisitors();
             accounts.exchange.sweep(now,worlds::partners);
             for (var entry:java.util.List.copyOf(accounts.workshop.active.entrySet()))
                 if (now>=entry.getValue().due()+30000 || !groups.connected(entry.getKey())
@@ -1307,6 +1465,10 @@ final class Sessions {
         if (action.equals("inspect") || action.equals("region")) return Inspector.read(party,worlds,action,body);
         if (!party.level().equals(accounts.level())) throw new IllegalArgumentException("Bearbeitung nur im Startgebiet.");
         if (action.equals("studio")) {
+            if (text(body,"mode").equals("discard")) {
+                binding.studio=null;
+                return data("message","Entwurf verworfen");
+            }
             if (binding.studio==null) {
                 var draft=new Studio(account.id());
                 Releases.respond(accounts.database,draft,data("mode","reload"),clock.millis());
@@ -1656,6 +1818,7 @@ final class Sessions {
             if (clock.millis()>=request.until()) throw expired();
             binding.stop.run();
             if (actor!=null) {
+                worlds.presence(actor.id(),Long.MAX_VALUE);
                 if (binding.until==Long.MAX_VALUE || clock.millis()>=binding.until) groups.enter(actor);
                 else groups.resume(actor.id());
             }
@@ -1766,10 +1929,14 @@ final class Sessions {
             binding.deleting=null;
             binding.menu=null;
             binding.disable();
-            binding.until = clock.millis()+30_000;
+            binding.until = clock.millis()+PrivateRuns.RECONNECT;
             revoke(token,binding);
             binding.stop.run();
-            if (binding.playing) groups.lost(binding.selected);
+            if (binding.playing) {
+                accounts.exchange.cancel(binding.selected);
+                groups.lost(binding.selected);
+                worlds.presence(binding.selected,binding.until);
+            }
         }
     }
 
@@ -1786,9 +1953,13 @@ final class Sessions {
             if (binding == null || binding.web || binding.until == Long.MAX_VALUE || clock.millis()>=binding.until) throw expired();
             var next=prepare(binding);
             if (next.user.change() || clock.millis()>=binding.until) throw expired();
-            if (binding.playing) groups.resume(binding.selected);
+            if (binding.playing) {
+                worlds.presence(binding.selected,Long.MAX_VALUE);
+                groups.resume(binding.selected);
+            }
             bindings.remove(token);
             binding.until = Long.MAX_VALUE;
+            binding.relocated=false;
             binding.wizard=next.user.wizard();
             bindings.put(next.token,binding);
             return next;
@@ -1882,6 +2053,97 @@ final class Sessions {
         var user = current(token,web);
         if (user.change()) throw new SecurityException("Zuerst Passwort ändern.");
         return user;
+    }
+
+    /** Share authorisation with the in-game editor and keep the preview separate from any release.
+     * @param token live web session
+     * @param form empty for overview, or the submitted authoring action
+     * @return data for the account world authoring page
+     * @throws SecurityException on unavailable or revoked authorisation
+     */
+    synchronized Map<String,Object> authorMap(String token, Map<String,String> form) {
+        var user = user(token, true);
+        if (!user.wizard() || accounts.database.fence != null)
+            throw new SecurityException("Magierrecht auf dem Einzelserver erforderlich.");
+        var binding = bindings.get(token);
+        String action = form.getOrDefault("action", "");
+        switch (action) {
+            case "" -> { }
+            case "cancel" -> binding.mapDraft = null;
+            case "check" -> {
+                binding.mapDraft = null;
+                var point = new org.jadv.protocol.Point(
+                        Double.parseDouble(form.getOrDefault("x", "")), Double.parseDouble(form.getOrDefault("y", "")));
+                String access=form.getOrDefault("access","public");
+                String seats=form.getOrDefault("seats","");
+                int capacity=switch (access) {
+                    case "public" -> 0;
+                    case "private" -> {
+                        if (seats.isBlank()) yield -1;
+                        int limit=Integer.parseInt(seats);
+                        if (limit<1) throw new IllegalArgumentException("Instanzgröße muss positiv sein.");
+                        yield limit;
+                    }
+                    default -> throw new IllegalArgumentException("Unbekannte Zugangsart.");
+                };
+                binding.mapDraft = worlds.maps.check(form.get("map"), form.get("level"), form.get("source"), point,
+                        form.get("document"),capacity,privateLifetime(form),alternateOrigin(form));
+            }
+            case "apply" -> {
+                var draft = binding.mapDraft;
+                if (draft == null || !draft.id().toString().equals(form.get("draft")))
+                    throw new IllegalArgumentException("Map vor der Freigabe prüfen.");
+                var result = worlds.maps.apply(user, draft, clock.millis());
+                binding.mapDraft = null;
+                return Map.of("notice", result.map() + " · Version " + result.revision() + " freigegeben.", "checked", false);
+            }
+            default -> throw new IllegalArgumentException("Unbekannte Aktion.");
+        }
+        var draft = binding.mapDraft;
+        if (draft == null) return Map.of("checked", false, "notice", "");
+        var edition = draft.edition();
+        return Map.ofEntries(Map.entry("checked",true),Map.entry("notice",""),Map.entry("draft",draft.id().toString()),
+                Map.entry("map",edition.map()),Map.entry("title",edition.definition().title()),
+                Map.entry("edition",edition.revision()),Map.entry("origin",edition.source()),
+                Map.entry("access",edition.privateMap()?"Privat · "+edition.capacity(accounts.gameplay.group())+" Plätze":"Öffentlich"),
+                Map.entry("timing",edition.privateMap()?timing(edition.lifetime()):""),
+                Map.entry("point",edition.entrance().x()+" / "+edition.entrance().y()),
+                Map.entry("alternate",edition.alternate()==null?"":edition.alternate().level()+" bei "
+                        +edition.alternate().point().x()+" / "+edition.alternate().point().y()));
+    }
+
+    /** @param form submitted authoring inputs
+     * @return approved entry proposal, or null when all optional fields are empty */
+    private static MapReleases.Origin alternateOrigin(Map<String,String> form) {
+        String level=form.getOrDefault("alternate", "");
+        String x=form.getOrDefault("alternate-x", "");
+        String y=form.getOrDefault("alternate-y", "");
+        if (level.isBlank() && x.isBlank() && y.isBlank()) return null;
+        return new MapReleases.Origin(level,new org.jadv.protocol.Point(Double.parseDouble(x),Double.parseDouble(y)));
+    }
+
+    /** @param policy reviewed intervals
+     * @return the timing summary included in the publication preview */
+    private static String timing(RunLifetime.Policy policy) {
+        return "Leerlauf "+policy.idle()/60_000+" min · Ausstieg "+policy.exit()/60_000+" min"
+                +(policy.limit()==0?"":" · Zeitlimit "+policy.limit()/60_000+" min");
+    }
+
+    /** @param form confirmed authoring fields
+     * @return private real-time policy with standard defaults */
+    private static RunLifetime.Policy privateLifetime(Map<String,String> form) {
+        return new RunLifetime.Policy(minutes(form.get("idle"),RunLifetime.IDLE),minutes(form.get("exit"),RunLifetime.EXIT),
+                minutes(form.get("limit"),0));
+    }
+
+    /** @param text optional minute count
+     * @param fallback interval when omitted
+     * @return validated milliseconds */
+    private static long minutes(String text,long fallback) {
+        if (text==null || text.isBlank()) return fallback;
+        long value=Long.parseLong(text);
+        if (value<0 || value>525_600) throw new IllegalArgumentException("Ungültige Instanzfrist.");
+        return value*60_000L;
     }
 
     /**

@@ -115,12 +115,10 @@ final class Conversations {
         try {
             var response=db.transaction(c->{
                 var ticket=mode.equals("menu")?UUID.randomUUID():UUID.fromString(text(input,"key"));
-                if (mode.equals("confirm")) {
-                    try (var find=c.prepareStatement("SELECT message FROM game_world.answer WHERE hero_id=? AND ticket=?")) {
-                        find.setObject(1,hero);
-                        find.setObject(2,ticket);
-                        try (var row=find.executeQuery()) { if (row.next()) return data("message",row.getString(1),"state","done"); }
-                    }
+                if (mode.equals("confirm") || mode.equals("receipt")) {
+                    var reply=receipt(c,hero,ticket);
+                    if (mode.equals("receipt") || reply!=null)
+                        return reply==null?data("state","absent","key",ticket.toString(),"message","Keine Gesprächsbestätigung."):reply;
                 }
                 if (speaker==null) {
                     menus.remove(hero);
@@ -135,7 +133,7 @@ final class Conversations {
                 if (mode.equals("menu")) {
                     menus.put(hero,new Menu(speaker,ticket,now+30000,run,offer,state,choices,""));
                     return data("state","menu","message",run==null?"Der Bauer grüßt dich.":run.current().title(),
-                            "key",ticket.toString(),"rows",choices.entrySet().stream()
+                            "key",ticket.toString(),"validFor",30000,"rows",choices.entrySet().stream()
                                     .map(e->data("id",e.getKey(),"label",e.getValue())).toList());
                 }
                 if (prior==null || !ticket.equals(prior.key) || !speaker.equals(prior.speaker) || now>=prior.until
@@ -146,7 +144,8 @@ final class Conversations {
                     if (!choices.containsKey(choice)) throw new IllegalArgumentException("Antwort fehlt");
                     var key=UUID.randomUUID();
                     menus.put(hero,new Menu(speaker,key,prior.until,run,offer,state,choices,choice));
-                    return data("message","Verbindliche Wahl · "+choices.get(choice),"state","preview","key",key.toString());
+                    return data("message","Verbindliche Wahl · "+choices.get(choice),"state","preview","key",key.toString(),
+                            "replaces",ticket.toString(),"id",choice,"validFor",prior.until-now);
                 }
                 var selected=prior.selected;
                 if (!mode.equals("confirm") || selected.isEmpty()) throw new IllegalArgumentException("Bestätigung fehlt");
@@ -170,14 +169,31 @@ final class Conversations {
                     put.setString(3,message);
                     put.executeUpdate();
                 }
-                return data("message",message,"state","done");
+                return data("message",message,"state","done","key",ticket.toString());
             });
             if (mode.equals("confirm")) menus.computeIfPresent(hero,(id,menu)->
                     menu.key.toString().equals(text(input,"key"))?null:menu);
             return response;
         } catch (SQLException failure) {
-            menus.remove(hero);
+            if (!mode.equals("receipt")) menus.remove(hero);
             throw new IllegalStateException("Gespräch nicht gesichert",failure);
+        }
+    }
+
+    /** Look up a committed answer for this hero without requiring a current offer.
+     * @param connection current transaction
+     * @param hero authenticated visitor
+     * @param ticket original preview identity
+     * @return exact committed choice, or null if none exists
+     * @throws SQLException on a failed lookup
+     */
+    private static Struct receipt(Connection connection,UUID hero,UUID ticket) throws SQLException {
+        try (var find=connection.prepareStatement("SELECT message FROM game_world.answer WHERE hero_id=? AND ticket=?")) {
+            find.setObject(1,hero);
+            find.setObject(2,ticket);
+            try (var row=find.executeQuery()) {
+                return row.next()?data("message",row.getString(1),"state","done","key",ticket.toString()):null;
+            }
         }
     }
 }

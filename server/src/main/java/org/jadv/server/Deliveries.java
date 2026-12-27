@@ -38,7 +38,7 @@ final class Deliveries implements AutoCloseable {
          * @param loss invalidated channels
          * @return whether the transfer can start again */
         boolean restart(Wire.Loss loss) {
-            if (view || symbol>=0 || loss==Wire.Loss.VISIT || loss==Wire.Loss.SESSION
+            if (view || symbol>=0 || loss.travel() || loss==Wire.Loss.SESSION
                     || privileged && loss.editor()) return false;
             offset=-1;
             return true;

@@ -120,7 +120,7 @@ final class StockProbe {
                     sql.execute("DROP TABLE accounts."+table);
                 sql.execute("ALTER TABLE accounts.account DROP COLUMN authority");
                 sql.execute("ALTER TABLE accounts.account DROP COLUMN invalidated");
-                assertEquals(3,sql.executeUpdate("DELETE FROM accounts.schema_history WHERE version IN (39,40,41)"));
+                assertEquals(Migrations.current()-38,sql.executeUpdate("DELETE FROM accounts.schema_history WHERE version>=39"));
             }
             return null;
         });

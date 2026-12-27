@@ -160,6 +160,50 @@ final class PeerTest {
         assertEquals(2,next.sequence());
     }
 
+    /** The existing connection receives a new visit before its automatic return roster.
+     * @param temp disposable database location
+     * @throws Exception on failed storage or wire delivery */
+    @Test @Tag("JADV-158") void automaticReturn(@TempDir Path temp) throws Exception {
+        var db=new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",temp.resolve("return").toString()));
+        db.initialize();
+        try {
+            var accounts=new Accounts(db);
+            var editor=accounts.create("returneditor","return-test-password",false,false,true);
+            var hero=accounts.heroes.create(editor.id(),"Mira","human","mage");
+            var gate=new org.jadv.protocol.Point(17.5,20);
+            var doc=java.nio.file.Files.readString(Path.of("..","docs","examples","muehlenweg.json"));
+            var sessions=new Sessions(accounts);
+            sessions.worlds.maps.apply(editor,sessions.worlds.maps.check("returntest","frei","drachenwiese",gate,doc,-1),1000);
+            var token=sessions.login("returneditor","return-test-password",false).token();
+            sessions.roster(token,"enter",Roster.command("","",hero.id()));
+            sessions.worlds.area(hero.id()).party().intervene("teleport",hero.id().toString(),gate,"",change->{});
+            sessions.roster(token,"journey",Roster.command(java.util.UUID.randomUUID().toString(),"drachenwiese",hero.id()));
+            var state=new AccountSocket.State();
+            state.token=token;
+            peer=new Peer(this::write,reason->{},sessions,state);
+            peer.start();
+            peer.receive(Wire.greeting(false,true,false).encode());
+            read(READY);
+            submit(request("frame").withPlay(Play.request(null,0)));
+            var first=reply("frame").play();
+            long priorVisit=visit;
+            peer.receive(Wire.control(APPLIED,visit,release,first.sequence()).encode());
+            sessions.worlds.runs.finish(sessions.worlds.area(hero.id()).run().id(),System.currentTimeMillis(),true);
+            sessions.tick();
+            assertEquals(Wire.Loss.RELOCATION.code,read(WITHDRAW).value());
+            assertEquals(priorVisit+1,visit);
+            var arrival=AccountPacket.decode(read(UPDATE).body().toByteArray(),true);
+            assertEquals("relocated",arrival.operation());
+            assertEquals("drachenwiese",arrival.roster().level());
+            assertEquals(hero.id(),arrival.roster().selected());
+            submit(request("frame").withPlay(Play.request(null,0)));
+            assertEquals(0,reply("frame").play().base());
+        } finally {
+            if (peer!=null) peer.close();
+            db.release();
+        }
+    }
+
     /** Hold the greeting while the normal queue fills. The next control must pass all requests.
      * @param temp disposable local database
      * @throws Exception on lost correlation, premature closure or missing rejection */
@@ -326,7 +370,7 @@ final class PeerTest {
             if (scenario==Scenario.SATURATE) { saturated(region); return; }
             if (scenario==Scenario.STOP) {
                 peer.receive(Wire.control(APPLIED,visit,release,4).encode());
-                submit(request("play").withPlay(Play.request(new org.jadv.protocol.Command("move","halt-again","",17.5,15),0)));
+                submit(request("play").withPlay(Play.request(new org.jadv.protocol.Command("stop","halt-again","",0,0),0)));
                 resume.countDown();
                 var stopped=reply("frame").play().frame();
                 assertEquals("halt-again",stopped.replyId());
@@ -363,7 +407,7 @@ final class PeerTest {
             peer.receive(new Wire(REQUEST,visit,previous,0,0,ByteString.copyFrom(start.encode())).encode());
             assertNotNull(reply("frame").play().frame().actors().stream()
                     .filter(a->a.name().equals("Winta")).findFirst().orElseThrow().target());
-            var stop=request("play").withPlay(Play.request(new org.jadv.protocol.Command("move","delayed","",17.5,15),0));
+            var stop=request("play").withPlay(Play.request(new org.jadv.protocol.Command("stop","delayed","",0,0),0));
             peer.receive(new Wire(REQUEST,visit,previous,0,0,ByteString.copyFrom(stop.encode())).encode());
             var stopped=reply("frame").play().frame();
             assertEquals("delayed",stopped.replyId());

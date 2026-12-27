@@ -3,25 +3,32 @@ package de.jadventure.world;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.jadv.protocol.ItemGrade;
 
 /** Individual gear state. A later upgrade never changes the rolled tier. */
 public final class Craft {
     /** Ordered grade IDs, accessible names and display colours. */
     public enum Quality {
-        /** Grey. */ POOR("Minderwertig","#929292"),
-        /** White. */ COMMON("Gewöhnlich","#ffffff"),
-        /** Green. */ UNCOMMON("Ungewöhnlich","#68d66b"),
-        /** Blue. */ RARE("Selten","#529aff"),
-        /** Silver. */ EPIC("Episch","#c7d4e4"),
-        /** Gold. */ LEGENDARY("Legendär","#ffcc47");
+        /** Grey. */ POOR(ItemGrade.POOR),
+        /** White. */ COMMON(ItemGrade.COMMON),
+        /** Green. */ UNCOMMON(ItemGrade.UNCOMMON),
+        /** Blue. */ RARE(ItemGrade.RARE),
+        /** Silver. */ EPIC(ItemGrade.EPIC),
+        /** Gold. */ LEGENDARY(ItemGrade.LEGENDARY);
 
         /** Visible German name. */
         public final String label;
         /** Display colour in sRGB. */
         public final String colour;
-        /** @param label readable tier
-         * @param colour hex colour */
-        Quality(String label,String colour) { this.label=label; this.colour=colour; }
+        /** Shared wire and appearance grade for this persistent quality key. */
+        final ItemGrade appearance;
+
+        /** @param appearance stable release grade */
+        Quality(ItemGrade appearance) {
+            this.appearance=appearance;
+            this.label=appearance.label();
+            this.colour=appearance.colour();
+        }
     }
 
     /** Clock used for an optional deadline. */

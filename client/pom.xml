@@ -7,31 +7,28 @@
         <version>0.1-SNAPSHOT</version>
     </parent>
     <artifactId>client</artifactId>
-    <repositories>
-        <repository>
-            <id>gitea-neitzellib</id>
-            <url>https://gitea.neitzel.de/api/packages/konrad/maven</url>
-            <snapshots><enabled>false</enabled></snapshots>
-        </repository>
-    </repositories>
+    <!-- Private development build. Resolve only the three native libraries of this host. -->
+    <profiles>
+        <profile>
+            <id>macos-arm64</id>
+            <activation><os><family>mac</family><arch>aarch64</arch></os></activation>
+            <properties><target.native>natives-macos-arm64</target.native></properties>
+        </profile>
+        <profile>
+            <id>linux</id>
+            <activation><os><name>Linux</name><arch>amd64</arch></os></activation>
+            <properties><target.native>natives-linux</target.native></properties>
+        </profile>
+        <profile>
+            <id>windows</id>
+            <activation><os><family>windows</family><arch>amd64</arch></os></activation>
+            <properties><target.native>natives-windows</target.native></properties>
+        </profile>
+    </profiles>
     <dependencies>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
-        </dependency>
-        <!-- Docking uses the existing JavaFX runtime and SLF4J only. -->
-        <dependency>
-            <groupId>de.neitzel.lib</groupId>
-            <artifactId>fx</artifactId>
-            <version>${neitzellib.version}</version>
-            <exclusions>
-                <exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>${slf4j.version}</version>
         </dependency>
         <dependency>
             <groupId>org.jadv</groupId>
@@ -43,17 +40,92 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-controls</artifactId>
-            <version>${javafx.version}</version>
+            <groupId>org.jmonkeyengine</groupId>
+            <artifactId>jme3-lwjgl3</artifactId>
+            <version>${jme.version}</version>
+            <exclusions>
+                <exclusion><groupId>org.lwjgl</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.lwjglx</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.ngengine</groupId><artifactId>*</artifactId></exclusion>
+                <exclusion><groupId>org.jmonkeyengine</groupId><artifactId>drako</artifactId></exclusion>
+                <exclusion><groupId>com.google.errorprone</groupId><artifactId>*</artifactId></exclusion>
+            </exclusions>
         </dependency>
         <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-swing</artifactId>
-            <version>${javafx.version}</version>
+            <groupId>org.jmonkeyengine</groupId>
+            <artifactId>jme3-core</artifactId>
+            <version>${jme.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-sdl</artifactId>
+            <version>${lwjgl.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-opengl</artifactId>
+            <version>${lwjgl.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl</artifactId>
+            <version>${lwjgl.version}</version>
+            <classifier>${target.native}</classifier>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-sdl</artifactId>
+            <version>${lwjgl.version}</version>
+            <classifier>${target.native}</classifier>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-opengl</artifactId>
+            <version>${lwjgl.version}</version>
+            <classifier>${target.native}</classifier>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
     <build>
+        <resources>
+            <resource>
+                <directory>${project.basedir}/..</directory>
+                <includes>
+                    <include>models/human/wardrobe.glb</include>
+                    <include>models/human/wardrobe.json</include>
+                    <include>models/human/wardrobe-simple.glb</include>
+                    <include>models/human/wardrobe-simple.json</include>
+                    <include>models/human/human-female.glb</include>
+                    <include>models/human/human-female.json</include>
+                    <include>models/human/human-female-simple.glb</include>
+                    <include>models/human/human-female-simple.json</include>
+                    <include>models/human/orc-male.glb</include>
+                    <include>models/human/orc-male.json</include>
+                    <include>models/human/orc-male-simple.glb</include>
+                    <include>models/human/orc-male-simple.json</include>
+                    <include>models/human/orc-female.glb</include>
+                    <include>models/human/orc-female.json</include>
+                    <include>models/human/orc-female-simple.glb</include>
+                    <include>models/human/orc-female-simple.json</include>
+                    <include>models/human/class-marks.glb</include>
+                    <include>models/human/class-marks.json</include>
+                    <include>models/human/gear-expansion.glb</include>
+                    <include>models/human/gear-expansion.json</include>
+                    <include>models/human/wearables.glb</include>
+                    <include>models/human/wearables.json</include>
+                    <include>models/human/quality-details.glb</include>
+                    <include>models/human/quality-details.json</include>
+                    <include>models/human/gear.glb</include>
+                    <include>models/human/gear.json</include>
+                    <include>models/dragon/hatchling.glb</include>
+                    <include>models/dragon/hatchling.json</include>
+                    <include>models/dragon/hatchling-simple.glb</include>
+                    <include>models/dragon/hatchling-simple.json</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -63,52 +135,20 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
-                <version>${antrun.version}</version>
                 <executions>
                     <execution>
-                        <id>local-app-image</id>
+                        <id>private-game-runtime</id>
                         <phase>package</phase>
                         <goals><goal>run</goal></goals>
                         <configuration>
                             <target>
-                                <property name="input" location="${project.build.directory}/image-input"/>
-                                <property name="output" location="${project.build.directory}/app"/>
-                                <property name="fx.module.path" location="${project.build.directory}/fx-modules"/>
-                                <delete dir="${fx.module.path}"/>
-                                <delete dir="${input}"/>
-                                <delete dir="${output}"/>
-                                <mkdir dir="${input}"/>
-                                <copy todir="${input}/legal">
-                                    <fileset dir="${project.basedir}/../legal" includes="shared/**,client/**"/>
-                                </copy>
-                                <copy file="${project.build.directory}/${project.build.finalName}.jar" todir="${input}"/>
-                                <copy todir="${input}" flatten="true">
+                                <delete dir="${project.build.directory}/lib"/>
+                                <copy todir="${project.build.directory}/lib" flatten="true">
                                     <restrict>
                                         <path refid="maven.runtime.classpath"/>
                                         <type type="file"/>
-                                        <not><name name="**/javafx-*.jar"/></not>
                                     </restrict>
                                 </copy>
-                                <copy todir="${fx.module.path}" flatten="true">
-                                    <restrict>
-                                        <path refid="maven.runtime.classpath"/>
-                                        <type type="file"/>
-                                        <name name="**/javafx-*-${javafx.version}-*.jar"/>
-                                    </restrict>
-                                </copy>
-                                <exec executable="${java.home}/bin/jpackage" failonerror="true">
-                                    <arg value="--type"/><arg value="app-image"/>
-                                    <arg value="--name"/><arg value="JAdventure"/>
-                                    <arg value="--dest"/><arg value="${output}"/>
-                                    <arg value="--input"/><arg value="${input}"/>
-                                    <arg value="--main-jar"/><arg value="${project.build.finalName}.jar"/>
-                                    <arg value="--main-class"/><arg value="org.jadv.client.Launcher"/>
-                                    <arg value="--module-path"/><arg value="${fx.module.path}"/>
-                                    <arg value="--add-modules"/><arg value="javafx.controls,javafx.swing,java.net.http,java.logging,java.naming,java.sql"/>
-                                    <arg value="--java-options"/><arg value="--module-path=$APPDIR/fx-${neitzellib.version}.jar"/>
-                                    <arg value="--java-options"/><arg value="--add-modules=fx"/>
-                                    <arg value="--java-options"/><arg value="--enable-native-access=javafx.graphics,fx"/>
-                                </exec>
                             </target>
                         </configuration>
                     </execution>

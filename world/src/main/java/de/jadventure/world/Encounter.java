@@ -49,7 +49,8 @@ final class Encounter {
     private UUID id;
     /** Current disposition. */
     private Status status=Status.READY;
-    /** First threshold not yet decided. */
+    /** Number of thresholds already crossed, retained even if the boss heals. */
+    @lombok.Getter(lombok.AccessLevel.PACKAGE) @lombok.experimental.Accessors(fluent=true)
     private int phase;
     /** First tick without a capable participant. */
     private long empty=-1;

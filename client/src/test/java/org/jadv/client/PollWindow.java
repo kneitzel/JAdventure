@@ -57,7 +57,7 @@ final class PollWindow {
         return cursor-previous;
     }
 
-    /** Anchor foreground readings to the original start, even after a slow JavaFX callback.
+    /** Anchor foreground readings to the original start, even after a slow display callback.
      * @param elapsed nanoseconds since the initial frame count
      * @param duration total measurement length in nanoseconds
      * @return next whole second or the end of the measurement, whichever comes first */

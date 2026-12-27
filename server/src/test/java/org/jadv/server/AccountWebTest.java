@@ -89,6 +89,26 @@ final class AccountWebTest {
         return response.body();
     }
 
+    /** Checks the two-stage publication on the author-only web route.
+     * @throws Exception on invalid HTML, storage or transport failure */
+    @Test @Tag("JADV-160")
+    void authoring() throws Exception {
+        accounts.create("author","author-test-password",false,false,true);
+        request("/",null,200);
+        request("/world-authoring",null,403);
+        request("/login","login=author&password=author-test-password",303);
+        assertTrue(request("/world-authoring",null,200).contains("Offline-Map freigeben"));
+        var source = java.nio.file.Files.readString(Path.of("..","docs","examples","muehlenweg.json"));
+        var encoded = java.net.URLEncoder.encode(source,java.nio.charset.StandardCharsets.UTF_8);
+        var checked = request("/world-authoring",
+                "action=check&map=hof&level=frei&source=drachenwiese&x=17.5&y=20&document=" + encoded,200);
+        assertNull(sessions.worlds.maps.latest("hof"));
+        var proof=Pattern.compile("name=\"draft\" value=\"([^\"]+)\"").matcher(checked);
+        assertTrue(proof.find());
+        request("/world-authoring","action=apply&draft=" + proof.group(1),200);
+        assertEquals(1,sessions.worlds.maps.latest("hof").revision());
+    }
+
     /**
      * Checks mandatory change, CSRF, logout and registration policy.
      * @throws Exception on transport failure

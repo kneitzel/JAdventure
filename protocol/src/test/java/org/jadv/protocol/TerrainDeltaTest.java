@@ -89,6 +89,52 @@ final class TerrainDeltaTest {
                 next.view().cells().length(),next.view().encode().length);
     }
 
+    /** Edge changes and withdrawals travel independently of terrain symbols.
+     * @throws IOException on invalid encoding */
+    @Test @Tag("JADV-164")
+    void fieldEdgeGrants() throws IOException {
+        var ground = row("gw");
+        var wall = new FieldEdge("wall",0,1,0,"straight-wall",true,true);
+        var view = new Patch(0,0,ground.cells(),ground.memory(),ground.width(),ground.height(),List.of(wall));
+        assertEquals(view,Patch.decode(view.encode()));
+        assertEquals(List.of(wall),send(survey(view,view),null).terrain().edges());
+        assertEquals(List.of(wall),reader.terrain().edges());
+        assertNull(send(survey(view,view),null).terrain());
+
+        var noEdge = writer.fork().project(VIEW,writer.sequence()+1,reader.sequence(),survey(ground,ground),null);
+        assertTrue(writer.critical(noEdge));
+        var withdrawal = send(survey(ground,ground),null).terrain();
+        assertTrue(withdrawal.edges().isEmpty());
+        assertEquals(0,withdrawal.count());
+        assertEquals(ground,reader.terrain());
+    }
+
+    /** Hidden doors retain a position without granting a live edge or click authority.
+     * @throws IOException on invalid encoding */
+    @Test @Tag("JADV-57")
+    void recalledDoorPositions() throws IOException {
+        var door = new FieldEdge("door",0,1,0,"door",true,true);
+        var position = door.segments().getFirst();
+        var plain = row("gw");
+        var live = new Patch(0,0,plain.cells(),plain.memory(),plain.width(),plain.height(),List.of(door));
+        send(survey(live,live),null);
+        var known = row("g",0).rememberDoors(List.of(position));
+        assertEquals(known,Patch.decode(known.encode()));
+        var hidden = new TerrainSurvey(new Point(.5,.5),0,known,known,known);
+        var delta = send(hidden,null).terrain();
+        assertEquals(List.of(position),delta.rememberedDoors());
+        assertTrue(delta.edges().isEmpty());
+        assertEquals(List.of(position),reader.terrain().rememberedDoors());
+        assertFalse(reader.terrain().released(Map.of()).edgeBarrier(new Point(.5,.5),new Point(.5,1.5),0,true));
+        assertNull(send(hidden,null).terrain());
+        var blank = row("g",0);
+        var withdrawal = send(new TerrainSurvey(new Point(.5,.5),0,blank,blank,blank),null);
+        assertEquals(List.of(),withdrawal.terrain().rememberedDoors());
+        assertTrue(reader.terrain().rememberedDoors().isEmpty());
+        reader.clear();
+        assertNull(reader.terrain());
+    }
+
     /** Build a one-row personal release.
      * @param row observed prefix
      * @param grey remembered cells

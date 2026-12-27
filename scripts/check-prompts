@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Check prompt ownership on a native double launch in a synthetic profile."""
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from test_processes import disposable_profile, stop_all
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+game = runpy.run_path(str(root / 'scripts/start-game.py'))
+
+
+def pair(home, group, expected):
+    """Check that the two windows together offer exactly the intended number of questions."""
+    children = []
+    shown = 0
+    group.mkdir()
+    try:
+        for name in ('Robin', 'Mira'):
+            folder = group / name
+            folder.mkdir()
+            args = ['--check-start', '--pair=true', '--player=' + name]
+            command = game['command'](classpath, str(folder), args, group, test_home=home)
+            children.append(subprocess.Popen(command, cwd=folder, text=True, stdout=subprocess.PIPE))
+        for child in children:
+            output, _ = child.communicate(timeout=60)
+            markers = [line for line in output.splitlines() if line.startswith(('PROMPT_', 'START_'))]
+            if child.returncode or markers not in (['START_OK', 'START_CLOSED'],
+                                                   ['PROMPT_KEEP', 'START_OK', 'START_CLOSED']):
+                sys.exit('Unvollständiger Dialogtest')
+            shown += markers.count('PROMPT_KEEP')
+    finally:
+        stop_all(*children)
+    if shown != expected:
+        sys.exit(f'{group.name}: {shown} Dialoge statt {expected}')
+    print(f'{group.name} {shown}')
+
+
+def aborted(home, case, options, status, expected):
+    """Abort before creating a window, or close the modal using its native window."""
+    folder = home / case
+    folder.mkdir()
+    command = game['command'](classpath, str(folder), ['--check-start', *options], test_home=home)
+    command.insert(1, '-Djadventure.check.close=true')
+    child = subprocess.Popen(command, cwd=folder, text=True, stdout=subprocess.PIPE)
+    try:
+        output, _ = child.communicate(timeout=60)
+        markers = [line for line in output.splitlines() if line.startswith(('PROMPT_', 'START_'))]
+        if child.returncode != status or markers != expected:
+            sys.exit(f'{case}: Exit {child.returncode}, Folge {markers}')
+    finally:
+        stop_all(child)
+    print(case, 'OK')
+
+
+if __name__ == '__main__':
+    classpath = game['prepare']()
+    with disposable_profile(parent=None) as home:
+        pair(home, home / 'empty', 0)
+        data = home / '.jadventure'
+        old = data / 'layout-game.json'
+        old.write_bytes(b'old')
+        aborted(home, 'invalid', ['--player=Nobody'], 2, [])
+        aborted(home, 'uncoordinated', ['--player=Mira', '--pair=true'], 0, ['START_OK', 'START_CLOSED'])
+        aborted(home, 'closed', [], 0, ['PROMPT_KEEP', 'PROMPT_CLOSE', 'START_CLOSED'])
+        if old.read_bytes() != b'old' or (data / 'jme/layout-prompt-v1.txt').exists():
+            sys.exit('Abbruch oder Fensterschließen hat die Auswahl verändert.')
+        pair(home, home / 'matching', 1)
+        if old.read_bytes() != b'old' or (data / 'jme/layout-prompt-v1.txt').exists():
+            sys.exit('Escape hat die Auswahl verändert.')
+        (data / 'jme/layout-prompt-v1.txt').write_bytes(b'off')
+        pair(home, home / 'suppressed', 0)
+        if old.read_bytes() != b'old':
+            sys.exit('Unterdrückte Nachfrage hat frühere Anordnung geändert.')
+        print('PROMPTS_OK')

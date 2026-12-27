@@ -89,9 +89,9 @@ class ShutdownError(ExceptionGroup):
 
 
 @contextmanager
-def disposable_profile():
+def disposable_profile(*, parent='/tmp'):
     """Only delete the test profile after all children have been reaped."""
-    folder = Path(tempfile.mkdtemp(prefix='jadv-ui-', dir='/tmp'))
+    folder = Path(tempfile.mkdtemp(prefix='jadv-ui-', dir=parent))
     scope = _uncertain.set(False)
     try:
         yield folder

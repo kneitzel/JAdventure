@@ -1,17 +1,23 @@
 package org.jadv.server;
 
+import de.jadventure.world.Abilities;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jadv.protocol.BodyForm;
+import org.jadv.protocol.Roster;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.jadv.protocol.Wizard.data;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Cross-channel authorisation and ownership with no network timing dependency. */
@@ -136,6 +142,122 @@ final class SessionsTest {
         var created=s.roster(token,"create",blank.choose("mage"));
         assertEquals(1,created.heroes().size());
         assertEquals("mage",created.heroes().getFirst().vocation());
+    }
+
+    /** Persist every cosmetic selection before acknowledging it and reject attempts to change it later. */
+    @Test @Tag("JADV-166") void forms() {
+        var sessions=setup();
+        String token=sessions.login("player","user-test-password",false).token();
+        var bad=Roster.command("Unpassend","human",null).choose("paladin").withForm(BodyForm.ORC_MALE);
+        assertThrows(IllegalArgumentException.class,()->sessions.roster(token,"create",bad));
+        for (var form:BodyForm.values()) {
+            String name="Form"+form.ordinal();
+            var request=Roster.command(name,form.race(),null).choose("paladin").withForm(form);
+            var created=sessions.roster(token,"create",request).heroes().stream()
+                    .filter(hero->name.equals(hero.name())).findFirst().orElseThrow();
+            assertSame(form,created.form());
+        }
+        var before=sessions.roster(token,"roster",Roster.EMPTY);
+        sessions.logout(token);
+        var fresh=sessions.login("player","user-test-password",false).token();
+        var after=sessions.roster(fresh,"roster",Roster.EMPTY);
+        assertEquals(before.heroes(),after.heroes());
+        var chosen=after.heroes().stream().filter(hero->hero.form()==BodyForm.ORC_FEMALE).findFirst().orElseThrow();
+        var selected=Roster.command("","",chosen.id());
+        assertThrows(IllegalArgumentException.class,()->sessions.roster(fresh,"enter",selected.withForm(BodyForm.ORC_MALE)));
+        assertEquals(chosen.id(),sessions.roster(fresh,"select",selected).selected());
+        sessions.roster(fresh,"enter",selected);
+        assertSame(BodyForm.ORC_FEMALE,sessions.worlds.party(chosen.id()).view(chosen.id()).actors().getFirst().form());
+        sessions.logout(fresh);
+    }
+
+    /** Identified viewers see two distinct dagger handles with the actual grip slots. */
+    @Test @Tag("JADV-168") void gearAppearance() {
+        var sessions=setup();
+        fixture.create("guest","gear-test-guest-pass",false,false,false);
+        var first=sessions.login("player","user-test-password",false).token();
+        var second=sessions.login("guest","gear-test-guest-pass",false).token();
+        var rogue=sessions.roster(first,"create",Roster.command("Falk","human",null).choose("rogue")).heroes().getFirst();
+        var observer=sessions.roster(second,"create",Roster.command("Lia","human",null).choose("mage")).heroes().getFirst();
+        sessions.roster(first,"enter",Roster.command("","",rogue.id()));
+        sessions.roster(second,"enter",Roster.command("","",observer.id()));
+        var party=sessions.worlds.party(rogue.id());
+        var own=party.view(rogue.id());
+        var self=own.actors().stream().filter(a->a.observation()==0).findFirst().orElseThrow();
+        var witnessed=party.view(observer.id());
+        var guest=witnessed.actors().stream().filter(a->a.name().equals(rogue.name())).findFirst().orElseThrow();
+        assertNotEquals(self.slots().get("main"),self.slots().get("off"));
+        assertNotEquals(guest.slots().get("main"),guest.slots().get("off"));
+        for (String hand:List.of("main","off")) {
+            assertEquals("dagger",own.types().get(self.slots().get(hand)));
+            assertEquals("dagger",witnessed.types().get(guest.slots().get(hand)));
+            assertFalse(guest.equipped().contains(self.slots().get(hand)));
+        }
+        assertEquals("boots",witnessed.types().get(guest.slots().get("feet")));
+        sessions.logout(first);
+        sessions.logout(second);
+    }
+
+    /** A technique receipt confirms admission during preparation, never a new cast or another hero's action. */
+    @Test @Tag("JADV-90") void skillReceipt() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",Roster.command("Hella","human",null).choose("priest")).heroes().getFirst();
+        String key=UUID.randomUUID().toString();
+        String selection="Technik/Grundheilung 1";
+        var query=data("action","skillReceipt","request",key,"selection",selection);
+        var unknown=data("request",key,"selection",selection,"result","unknown");
+        assertThrows(IllegalStateException.class,()->s.belongings(token,query));
+        s.roster(token,"enter",Roster.command("","",hero.id()));
+        assertThrows(IllegalArgumentException.class,()->s.belongings(token,
+                data("action","skillReceipt","request","1-1-1-1-1","selection",selection)));
+        assertThrows(IllegalArgumentException.class,()->s.belongings(token,
+                data("action","skillReceipt","request",key,"selection","")));
+        assertEquals(unknown,s.belongings(token,query));
+        var book=s.worlds.party(hero.id()).abilities(hero.id());
+        assertNull(book.pending());
+        s.belongings(token,data("action","cast","request",key,"selection",selection,"target","0","ally",hero.name()));
+        var cast=book.pending();
+        assertNotNull(cast);
+        var expected=data("request",key,"selection",selection,"result","confirmed");
+        assertEquals(expected,s.belongings(token,query));
+        assertEquals(expected,s.belongings(token,query));
+        String wrong="Technik/Grundheilung 2";
+        assertEquals(data("request",key,"selection",wrong,"result","unknown"),
+                s.belongings(token,data("action","skillReceipt","request",key,"selection",wrong)));
+        String internal=cast.grant().key();
+        assertEquals(data("request",key,"selection",internal,"result","unknown"),
+                s.belongings(token,data("action","skillReceipt","request",key,"selection",internal)));
+        assertSame(cast,book.pending());
+        assertEquals(123000,book.available("Mana"));
+        var guest=s.login("root","root-test-password",false).token();
+        var other=s.roster(guest,"create",Roster.command("Helga","human",null).choose("priest")).heroes().getFirst();
+        s.roster(guest,"enter",Roster.command("","",other.id()));
+        assertEquals(unknown,s.belongings(guest,query));
+        assertEquals(138000,s.worlds.party(other.id()).abilities(other.id()).available("Mana"));
+    }
+
+    /** A receipt read leaves a borrowed reservation intact until the source itself is withdrawn. */
+    @Test @Tag("JADV-90") void borrowedReceipt() {
+        var s=setup();
+        var token=s.login("player","user-test-password",false).token();
+        var hero=s.roster(token,"create",Roster.command("Lutz","human",null).choose("mage")).heroes().getFirst();
+        s.roster(token,"enter",Roster.command("","",hero.id()));
+        var book=s.worlds.party(hero.id()).abilities(hero.id());
+        var rank=new Abilities.Grant(UUID.randomUUID().toString(),"Atemholen",2,false,
+                Map.of("Mana",20000),"Atemholen",5000,false);
+        book.borrow(List.of(rank));
+        var request=UUID.randomUUID();
+        book.prepare(request,rank.key(),time,8);
+        var query=data("action","skillReceipt","request",request.toString(),"selection",rank.key());
+        assertEquals(data("request",request.toString(),"selection",rank.key(),"result","pending"),
+                s.belongings(token,query));
+        assertEquals(152000,book.available("Mana"));
+        book.borrow(List.of());
+        assertEquals(data("request",request.toString(),"selection",rank.key(),"result","unknown"),
+                s.belongings(token,query));
+        assertNull(book.pending());
+        assertEquals(172000,book.available("Mana"));
     }
 
     /** A travelling account cannot bypass the lock. A lost session retains its attempt. */
@@ -940,6 +1062,35 @@ final class SessionsTest {
             var menu=org.jadv.protocol.Wizard.data("action",action,"mode","menu");
             assertThrows(IllegalStateException.class,()->sessions.belongings(token,menu));
         }
+    }
+
+    /** Reconnection before a sweep cannot restore consent from the previous transport.
+     * @throws Exception on failure to seed or read the disposable ledger
+     */
+    @Test @Tag("JADV-113") void exchangeAfterImmediateResume() throws Exception {
+        var sessions=setup();
+        fixture.create("other","other-test-password",false,false,false);
+        var first=sessions.login("player","user-test-password",false).token();
+        var second=sessions.login("other","other-test-password",false).token();
+        var from=sessions.roster(first,"create",Roster.command("Karla","human",null).choose("mage")).heroes().getFirst();
+        var to=sessions.roster(second,"create",Roster.command("Luna","human",null).choose("mage")).heroes().getFirst();
+        sessions.roster(first,"enter",Roster.command("","",from.id()));
+        sessions.roster(second,"enter",Roster.command("","",to.id()));
+        db.transaction(c->{ Rewards.money(c,from.id(),100); return null; });
+        var exchange=fixture.exchange;
+        var offer=ExchangeProbe.send(exchange,from.id(),to.id(),"invite",null,0,null,0);
+        var edited=ExchangeProbe.send(exchange,from.id(),null,"edit",offer,12,null,0);
+        var signed=ExchangeProbe.send(exchange,from.id(),null,"sign",edited,0,null,0);
+        assertTrue(signed.getFieldsOrThrow("signed").getBoolValue());
+        sessions.lost(first);
+        assertEquals(from.id(),sessions.resume(first).roster().selected());
+        var result=ExchangeProbe.send(exchange,to.id(),null,"sign",edited,0,null,0);
+        assertEquals("absent",org.jadv.protocol.Wizard.text(result,"result"));
+        db.transaction(c->{
+            assertEquals(100,Rewards.money(c,from.id(),0));
+            assertEquals(0,Rewards.money(c,to.id(),0));
+            return null;
+        });
     }
 
     /** Failed reads in the last second cannot extend either deadline.

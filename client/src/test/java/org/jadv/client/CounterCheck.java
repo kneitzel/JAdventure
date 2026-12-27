@@ -12,12 +12,39 @@ import static org.jadv.protocol.Wizard.*;
 /** JADV-111, JADV-112. Two network buyers and a fresh connection with only the original receipt key. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
 final class CounterCheck {
-    /** Exercise the packaged server through independent authenticated sessions.
-     * @param address private test endpoint
-     * @throws Exception on unverified identity, lost ownership or duplicate debit */
-    static void run(String address) throws Exception {
-        var endpoint=AccountConnection.endpoint(address);
+    /** Exercise the packaged server before and after a process restart.
+     * @param args isolated address and phase name
+     * @throws Exception on unverified identity, lost ownership or duplicate debit
+     */
+    public static void main(String[] args) throws Exception {
+        var endpoint=AccountConnection.endpoint(args[0]);
         if (!"127.0.0.1".equals(endpoint.getHost())) throw new IllegalArgumentException("Expected private test");
+        var keys=java.nio.file.Path.of("purchase-keys");
+        if (args[1].equals("buy")) {
+            java.nio.file.Files.write(keys,buy(endpoint),java.nio.file.StandardOpenOption.CREATE_NEW,
+                    java.nio.file.StandardOpenOption.WRITE);
+            System.out.println("COUNTER_BOUGHT");
+        } else if (args[1].equals("read")) {
+            var approvals=java.nio.file.Files.readAllLines(keys);
+            if (approvals.size()!=2 || approvals.stream().anyMatch(k->!org.jadv.protocol.ItemOrder.canonical(k)))
+                throw new AssertionError("Invalid fixture keys");
+            try (var first=login(endpoint,"Nord"); var second=login(endpoint,"Sued")) {
+                boolean won=receipt(first,approvals.get(0));
+                if (won==receipt(second,approvals.get(1))) throw new AssertionError("Expected one sword");
+                buyback(won?first:second);
+                first.send("logout");
+                second.send("logout");
+            }
+            System.out.println("COUNTER_RECOVERED");
+        } else throw new IllegalArgumentException("Unknown test phase");
+    }
+
+    /** Approve the last shared sword from parallel independent buyers and discard both application replies.
+     * @param endpoint isolated loopback service
+     * @return both original approval keys for the next process
+     * @throws Exception on preparation failure or an unbounded concurrent response
+     */
+    private static List<String> buy(URI endpoint) throws Exception {
         try (var northBuyer=login(endpoint,"Nord"); var southBuyer=login(endpoint,"Sued")) {
             for (var buyer:List.of(northBuyer,southBuyer)) purchase(buyer,"ore");
             var north=approve(northBuyer,"sword");
@@ -26,21 +53,13 @@ final class CounterCheck {
                 var ready=new java.util.concurrent.CyclicBarrier(2);
                 var northReply=workers.submit(()->{ ready.await(5,TimeUnit.SECONDS); return northBuyer.belongings(north); });
                 var southReply=workers.submit(()->{ ready.await(5,TimeUnit.SECONDS); return southBuyer.belongings(south); });
-                // Discard both application results. Only the durable receipt can identify the winner.
                 northReply.get(12,TimeUnit.SECONDS);
                 southReply.get(12,TimeUnit.SECONDS);
             }
             northBuyer.send("logout");
             southBuyer.send("logout");
-            try (var first=login(endpoint,"Nord"); var second=login(endpoint,"Sued")) {
-                boolean won=receipt(first,north);
-                if (won==receipt(second,south)) throw new AssertionError("Expected one sword");
-                buyback(won?first:second);
-                first.send("logout");
-                second.send("logout");
-            }
+            return List.of(text(north,"key"),text(south,"key"));
         }
-        System.out.println("OK: competing counters, reconnect, private buyback and receipt replay");
     }
 
     /** Open the sole test character on a new socket.
@@ -83,21 +102,32 @@ final class CounterCheck {
      * @throws IOException on communication failure */
     private static void purchase(AccountConnection socket,String id) throws IOException {
         var request=approve(socket,id);
-        var paid=socket.belongings(request).special();
-        if (!"paid".equals(text(paid,"state")) || !paid.equals(socket.belongings(request).special()))
-            throw new AssertionError("Payment mismatch");
+        var response=socket.belongings(request);
+        var paid=response.special();
+        if (paid==null) {
+            var reason=switch(response.message()) {
+                case "Vorschau fehlt" -> "preview";
+                case "Handel unterbrochen" -> "contact";
+                case "Inventar ausgelastet." -> "busy";
+                default -> "other";
+            };
+            throw new AssertionError("COUNTER_REJECTED "+reason);
+        }
+        if (!"paid".equals(text(paid,"state"))) throw new AssertionError("COUNTER_REJECTED replacement");
+        if (!paid.equals(socket.belongings(request).special())) throw new AssertionError("COUNTER_REJECTED replay");
     }
 
     /** Compare fresh inventory with the original reply and the actual balance.
      * @param socket newly authenticated buyer
-     * @param order original confirmation
+     * @param key original confirmation
      * @return whether the character won
      * @throws IOException on communication failure */
-    private static boolean receipt(AccountConnection socket,Struct order) throws IOException {
-        var check=data("action","market","mode","receipt","key",text(order,"key"));
+    private static boolean receipt(AccountConnection socket,String key) throws IOException {
+        var check=data("action","market","mode","receipt","key",key);
+        var order=data("action","market","mode","confirm","key",key);
         var receipt=socket.belongings(check).special();
         boolean won="paid".equals(text(receipt,"state"));
-        if (!receipt.equals(socket.belongings(check).special())
+        if (!key.equals(text(receipt,"key")) || !receipt.equals(socket.belongings(check).special())
                 || won && !receipt.equals(socket.belongings(order).special())
                 || !won && !"absent".equals(text(receipt,"state"))) throw new AssertionError("Replay");
         var items=rows(socket.belongings(data("action","read")).special(),"items");

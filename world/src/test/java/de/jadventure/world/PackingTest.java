@@ -122,6 +122,32 @@ final class PackingTest {
         assertThrows(IllegalArgumentException.class,()->Packing.transfer(next,y.id(),"B","A",1,Packing.DEFAULT));
     }
 
+    /** Equal protection never authorises consuming one of the protected identities. */
+    @Test void protectedStacks() {
+        for (var guard:java.util.List.of(new Custody.Guard(true,false,false,null),
+                new Custody.Guard(false,true,false,null),new Custody.Guard(false,false,true,null))) {
+            var a=potions(2,"A").guarded(guard);
+            var b=potions(3,"A").guarded(guard);
+            var stock=new ItemStock(Map.of(),Map.of(a.id(),a,b.id(),b),Map.of());
+            assertThrows(IllegalArgumentException.class,()->Packing.transfer(stock,a.id(),"A","A",1,Packing.DEFAULT));
+            assertThrows(IllegalArgumentException.class,()->Packing.merge(stock,"A",a.id(),b.id(),2));
+            assertEquals(1250,Packing.grams(stock,"A"));
+        }
+    }
+
+    /** Keep a full ammunition stack in the equipment slot until explicitly unequipped. */
+    @Test void ammunition() {
+        String source=UUID.randomUUID().toString(),target=UUID.randomUUID().toString();
+        var loose=new ItemInstance(source,"arrow",null,null,"A",false,new Packing.Lot(1,199,""));
+        var worn=new ItemInstance(target,"arrow",null,null,"A",true,new Packing.Lot(1,1,""));
+        var stock=new ItemStock(Map.of(),Map.of(source,loose,target,worn),Map.of());
+        assertThrows(IllegalArgumentException.class,()->Packing.merge(stock,"A",target,source,1));
+        var filled=Packing.merge(stock,"A",source,target,199);
+        assertEquals(200,filled.pieces().get(target).units());
+        assertTrue(filled.pieces().get(target).equipped());
+        assertFalse(filled.pieces().containsKey(source));
+    }
+
     /** Extra units may fill existing entries when the last free slot is occupied. */
     @Test void wholeResult() {
         var map=new HashMap<String,ItemInstance>();

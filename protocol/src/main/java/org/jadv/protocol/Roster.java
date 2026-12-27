@@ -16,8 +16,24 @@ import java.util.UUID;
  * @param races visible server catalogue
  * @param vocation class choice
  * @param limit roster capacity
+ * @param form requested body form, null when absent
  */
-public record Roster(String name, String race, UUID selected, List<Hero> heroes, List<Race> races,String level,String vocation,int limit) {
+public record Roster(String name, String race, UUID selected, List<Hero> heroes, List<Race> races,String level,String vocation,int limit, BodyForm form) {
+    /**
+     * @param name public name
+     * @param race available race
+     * @param selected character id
+     * @param heroes authorised list
+     * @param races catalogue
+     * @param level current world
+     * @param vocation chosen class
+     * @param limit roster capacity
+     */
+    public Roster(String name, String race, UUID selected, List<Hero> heroes, List<Race> races,
+                  String level, String vocation, int limit) {
+        this(name, race, selected, heroes, races, level, vocation, limit, null);
+    }
+
     /** @param name public name
      * @param race available race
      * @param selected character id
@@ -30,7 +46,15 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
 
     /** @param choice stable class key
      * @return command with explicit permanent selection */
-    public Roster choose(String choice) { return new Roster(name,race,selected,heroes,races,level,choice,limit); }
+    public Roster choose(String choice) { return new Roster(name,race,selected,heroes,races,level,choice,limit,form); }
+
+    /**
+     * @param choice requested permanent body form
+     * @return command carrying the explicit appearance
+     */
+    public Roster withForm(BodyForm choice) {
+        return new Roster(name, race, selected, heroes, races, level, vocation, limit, choice);
+    }
 
     /** No character fields on legacy messages. */
     public static final Roster EMPTY = new Roster("","",null,List.of(),List.of(),"");
@@ -63,6 +87,7 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
      * @throws IllegalArgumentException on excessive size */
     void write(Protobuf out) throws IOException {
         if (!vocation.isEmpty()) out.writeString(7,vocation);
+        if (form != null) out.writeString(9, form.key());
         if (limit!=5 || !races.isEmpty() || !heroes.isEmpty()) out.writeUInt32(8,limit);
         if (!name.isEmpty()) out.writeString(1,name);
         if (!level.isEmpty()) out.writeString(6,level);
@@ -74,6 +99,7 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
                 item.writeString(2,hero.name());
                 item.writeString(3,hero.race());
                 if (!hero.vocation().isEmpty()) item.writeString(4,hero.vocation());
+                if (hero.form() != BodyForm.defaultFor(hero.race())) item.writeString(5, hero.form().key());
             });
         }
         for (var type : races) {
@@ -101,23 +127,27 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
         var heroes = new ArrayList<Hero>();
         var races = new ArrayList<Race>();
         String name="", race="",level="",vocation="";
+        BodyForm form = null;
         int limit=5;
         UUID selected = null;
         int seen=0;
         for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
-            if ((field<=3 || field>=6 && field<=8) && (seen & (1<<field))!=0) throw new IOException("Duplicate roster field");
-            if (field<=3 || field>=6 && field<=8) seen |= 1<<field;
+            if ((field<=3 || field>=6 && field<=9) && (seen & (1<<field))!=0) throw new IOException("Duplicate roster field");
+            if (field<=3 || field>=6 && field<=9) seen |= 1<<field;
             switch (tag) {
                 case 10 -> name = in.readStringRequireUtf8();
                 case 18 -> race = in.readStringRequireUtf8();
                 case 58 -> vocation=in.readStringRequireUtf8();
                 case 64 -> limit=in.readUInt32();
+                case 74 -> form = decodeForm(in.readStringRequireUtf8());
                 case 50 -> level=in.readStringRequireUtf8();
                 case 26 -> selected = uuid(in.readStringRequireUtf8());
                 case 34 -> {
                     var item = values(in.readByteArray(),false);
-                    heroes.add(new Hero(uuid(item[1]),item[2],item[3],item[4]));
+                    var formChoice = item[5].isEmpty() ? BodyForm.defaultFor(item[3]) : decodeForm(item[5]);
+                    if (!item[5].isEmpty() && !formChoice.race().equals(item[3])) throw new IOException("Incompatible race and form");
+                    heroes.add(new Hero(uuid(item[1]),item[2],item[3],item[4],formChoice));
                 }
                 case 42 -> {
                     var item = values(in.readByteArray(),true);
@@ -125,11 +155,11 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
                             Integer.parseInt(item[6]),Integer.parseInt(item[7]),item[8],"1".equals(item[9])));
                 }
                 default -> {
-                    if (field<=8 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid roster field");
+                    if (field<=9 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid roster field");
                 }
             }
         }
-        return new Roster(name,race,selected,heroes,races,level,vocation,limit);
+        return new Roster(name,race,selected,heroes,races,level,vocation,limit,form);
     }
 
     /**
@@ -140,11 +170,12 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
      */
     private static String[] values(byte[] bytes,boolean race) throws IOException {
         var in = CodedInputStream.newInstance(bytes);
-        String[] result = {null,"","","",race?"0":"","0","0","0","","0"};
+        String[] result = race ? new String[]{null,"","","","0","0","0","0","","0"}
+                : new String[]{null,"","","","",""};
         int seen=0;
         for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
-            if (field>(race?9:4)) {
+            if (field>(race?9:5)) {
                 if ((tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid catalogue field");
                 continue;
             }
@@ -155,6 +186,19 @@ public record Roster(String name, String race, UUID selected, List<Hero> heroes,
             result[field]=text?in.readStringRequireUtf8():field==9?(in.readBool()?"1":"0"):Integer.toString(in.readUInt32());
         }
         return result;
+    }
+
+    /**
+     * @param value transmitted cosmetic identifier
+     * @return matching supported form
+     * @throws IOException if the wire key is unknown
+     */
+    static BodyForm decodeForm(String value) throws IOException {
+        try {
+            return BodyForm.require(value);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid body form", invalid);
+        }
     }
 
     /**

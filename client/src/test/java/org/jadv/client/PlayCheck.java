@@ -1,371 +1,437 @@
 package org.jadv.client;
 
-import de.neitzel.fx.docking.*;
-import javafx.application.Application;
-import javafx.application.Platform;
-import javafx.embed.swing.SwingFXUtils;
-import javafx.geometry.Point2D;
-import javafx.scene.Node;
-import javafx.scene.Parent;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.MenuBar;
-import javafx.scene.control.TextField;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
-import javafx.stage.Window;
+import com.jme3.system.lwjgl.LwjglWindow;
+import com.jme3.util.BufferUtils;
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import javax.imageio.ImageIO;
+import org.jadv.protocol.Actor;
+import org.jadv.protocol.Frame;
+import org.jadv.protocol.Point;
+import org.lwjgl.sdl.SDL_Event;
 
-/** Interactive display check run with a second, packaged client by scripts/check-play. */
-public final class PlayCheck {
-    /** Entry point only. */
-    private PlayCheck() {}
+import static org.lwjgl.sdl.SDLEvents.*;
+import static org.lwjgl.sdl.SDLKeycode.*;
 
-    /** Opens the production application and drives only its public controls.
-     * @param args output directory and test server address
+/** Drive two real game processes only on the disposable local server selected by check-play. */
+@lombok.RequiredArgsConstructor(access = lombok.AccessLevel.PRIVATE)
+public final class PlayCheck extends FrameCheck {
+    /** Real desktop entry point. */
+    private final Launcher app;
+    /** Test profile selected in this window. */
+    private final String player;
+    /** Shared directory containing only this test's signals and evidence. */
+    private final Path folder;
+    /** Scenario selected by the harness. */
+    private final String scenario;
+    /** Last release or loading message for diagnostics. */
+    private String last = "";
+
+    /** Launch only on an explicit loopback endpoint with isolated settings.
+     * @param args address, player, evidence directory and scenario
+     * @throws IllegalArgumentException without a disposable profile or loopback endpoint
      */
     public static void main(String[] args) {
-        var outcome=new FxFailure();
-        Thread.ofPlatform().daemon().start(()->{
-            try {
-                for (int i=0;i<100;i++) {
-                    Thread.sleep(100);
-                    try {
-                        if (fx(()->!Window.getWindows().isEmpty())) break;
-                    } catch (IllegalStateException starting) { continue; }
-                }
-                check(Path.of(args[0]),args[1]);
-                // Request both exits while both event loops are still running.
-                if (!"1".equals(System.getenv("JADV_TEST_NO_SIGNAL"))) {
-                    java.nio.file.Files.createFile(Path.of(args[0],"finish"));
-                    System.out.println("finish signal ns "+System.nanoTime());
-                }
-                leave();
-                await(() -> root().lookup("#join") != null, "signed out");
-                // Let the new scene finish its layout and native focus callbacks before the last window closes.
-                Thread.sleep(600);
-                fx(()->{ Window.getWindows().getFirst().hide(); outcome.passed(); return null; });
-            } catch (Throwable failure) {
-                try { capture(Path.of(args[0]),"failure"); } catch (Exception ignored) { }
-                outcome.stop(failure);
-            }
-        });
-        Application.launch(Adventure.class);
-        outcome.finish();
+        if (!System.getProperty("user.home").equals(System.getProperty("jadventure.check.home"))
+                || !args[0].matches("ws://127[.]0[.]0[.]1:[0-9]+")) throw new IllegalArgumentException("Testprofil fehlt");
+        var options = args[3].startsWith("solo-")
+                ? StartMenu.Options.parse("--server=" + args[0], "--player=" + args[1])
+                : StartMenu.Options.parse("--server=" + args[0], "--player=" + args[1], "--pair=true");
+        var app = new Launcher(options);
+        var check = new PlayCheck(app, args[1], Path.of(args[2]), args[3]);
+        app.getStateManager().attach(check);
+        Thread.ofPlatform().daemon().start(check::exercise);
+        app.start();
     }
 
-    /** Runs one operation on the JavaFX thread.
-     * @param task interface operation
-     * @return its result
-     * @param <T> result type
-     * @throws Exception on UI failure
+    /** Wait only for an acknowledged release.
+     * @param name test step
+     * @param condition required observation
+     * @return matching release
+     * @throws Exception on timeout or lost session
      */
-    private static <T> T fx(Callable<T> task) throws Exception {
-        var result=new FutureTask<>(task);
-        Platform.runLater(result);
-        return result.get(15,TimeUnit.SECONDS);
-    }
-
-    /** Gets the displayed screen.
-     * @return current scene root
-     */
-    private static Parent root() { return Window.getWindows().getFirst().getScene().getRoot(); }
-
-    /** Waits for an observable result.
-     * @param test application-thread predicate
-     * @param label diagnostic
-     * @throws Exception if the UI does not respond
-     */
-    private static void await(Callable<Boolean> test,String label) throws Exception {
-        long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
-        while (System.nanoTime()<end) {
-            if (fx(test)) return;
-            Thread.sleep(70);
-        }
-        throw new AssertionError(label);
-    }
-
-    /** Clicks an existing action.
-     * @param id control ID
-     * @throws Exception if unavailable
-     */
-    private static void press(String id) throws Exception {
-        await(()->root().lookup("#"+id) instanceof Button b && !b.isDisabled(),id);
-        fx(()->{ ((Button)root().lookup("#"+id)).fire(); return null; });
-    }
-
-    /** Saves full-window visual evidence.
-     * @param out evidence directory
-     * @param name screenshot stem
-     * @throws Exception on rendering or output failure
-     */
-    private static void capture(Path out,String name) throws Exception {
-        var image=fx(()->SwingFXUtils.fromFXImage(root().snapshot(null,null),null));
-        ImageIO.write(image,"png",out.resolve(name+".png").toFile());
-    }
-
-    /** Sends a primary click at the projected location.
-     * @param point local map pixels
-     * @param field actual rendered world
-     */
-    private static void click(Point2D point,Field field) {
-        var p=field.localToScene(point);
-        field.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED,p.getX(),p.getY(),p.getX(),p.getY(),
-                MouseButton.PRIMARY,1,false,false,false,false,false,false,false,false,false,true,null));
-    }
-
-    /** Uses two distinct buttons for two copies of a shield from the same site.
-     * @param out screenshot directory
-     * @throws Exception on UI failure
-     */
-    private static void respawn(Path out) throws Exception {
-        // verifies: JADV-25 JADV-27
-        var ids = new java.util.ArrayList<String>();
-        for (int i=0; i<2; ++i) {
-            await(() -> root().lookupAll(".loot-shield").size()==2,"both offers");
-            String id = fx(() -> {
-                var field = (Field)root().lookup("#field");
-                Node west = root().lookupAll(".loot-shield").stream()
-                        .min(java.util.Comparator.comparingDouble(n -> n.getBoundsInParent().getCenterX()))
-                        .orElseThrow();
-                var bounds = west.getBoundsInParent();
-                click(new Point2D(bounds.getCenterX(),bounds.getCenterY()),field);
-                return west.getId().substring("take-".length());
+    private Frame await(String name, Predicate<Frame> condition) throws Exception {
+        System.out.println(player + " " + name);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
+        do {
+            var frame = rendered(() -> {
+                var desk = app.getDesk();
+                if (desk == null) return null;
+                last = desk.meadow.status();
+                var play = desk.meadow.world();
+                return play == null ? null : play.frame();
             });
-            if (ids.contains(id)) throw new AssertionError("Reused offer ID");
-            ids.add(id);
-            await(() -> root().lookup("#equip-"+id)!=null && root().lookup("#take-"+id)==null,"shield pickup");
-        }
-        capture(out,"two-shields");
-        press("equip-"+ids.getFirst());
-        await(() -> root().lookup("#equip-"+ids.getFirst())==null,"first shield");
-        press("equip-"+ids.getLast());
-        await(() -> root().lookup("#equip-"+ids.getFirst())!=null
-                && root().lookup("#equip-"+ids.getLast())==null,"second shield");
-        System.out.println("OK: respawn, two inventory entries, independent equipment swap");
+            if (frame != null && condition.test(frame)) return frame;
+        } while (System.nanoTime() < end);
+        throw new AssertionError(name + " · " + last);
     }
 
-    /** P9. Walk to the bridge and collect the shield on the opposite bank.
-     * @param out screenshots
-     * @throws Exception on UI failure
+    /** Deliver a hardware-independent key or click through the SDL queue.
+     * @param type event kind
+     * @param key key code or zero
+     * @param x design column
+     * @param y design row including the menu
+     * @throws IllegalStateException if SDL rejects the event
      */
-    private static void mill(Path out) throws Exception {
-        // verifies: JADV-28 JADV-30
-        for (int i=0;i<3;i++) press("minus");
-        fx(()->{
-            Field field=(Field)root().lookup("#field");
-            click(field.project(12.5,12.5,0),field);
-            return null;
-        });
-        if ("gesperrt".equals(System.getenv("JADV_TEST_LEVEL"))) {
-            await(()->((Label)root().lookup(".feedback")).getText().contains("nicht erreichbar"),"barrier");
-            capture(out,"barrier");
-        } else {
-            await(()->onRoad(12.5),"open road");
+    private void send(int type, int key, double x, double y) {
+        var desktop = (LwjglWindow) app.getContext();
+        try (var event = SDL_Event.calloc()) {
+            event.type(type).window().windowID(desktop.getWindowId());
+            if (type == SDL_EVENT_KEY_DOWN) event.key().key(key).down(true);
+            else {
+                var desk = app.getDesk();
+                var window = desktop.getSettings();
+                event.button().button((byte) 1).down(type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+                        .x((float) (x * window.getWindowWidth() / desk.width))
+                        .y((float) (y * window.getWindowHeight() / (desk.height + Desk.BAR)));
+            }
+            if (!SDL_PushEvent(event)) throw new IllegalStateException("SDL input");
         }
-        fx(()->{
-            Field field=(Field)root().lookup("#field");
-            click(field.project(15,12.5,0),field);
-            return null;
-        });
-        await(()->onRoad(15),"west bank");
-        capture(out,"bridge");
-        String id=fx(()->{
-            Field field=(Field)root().lookup("#field");
-            Node label=root().lookup(".loot-shield");
-            var bounds=label.getBoundsInParent();
-            click(new Point2D(bounds.getCenterX(),bounds.getCenterY()),field);
-            return label.getId().substring("take-".length());
-        });
-        await(()->root().lookup("#equip-"+id)!=null,"east bank");
-        System.out.println("OK: mill road, bridge and shield");
     }
 
-    /** Tests the position tracked by the camera.
-     * @param x expected position on the road
-     * @return true on arrival
+    /** Queue a non-repeating key.
+     * @param key key to send
+     * @throws Exception on dispatch failure
      */
-    private static boolean onRoad(double x) {
-        Field field=(Field)root().lookup("#field");
-        var center=field.unproject(field.getWidth()/2,field.getHeight()/2);
-        return Math.hypot(center.x()-x,center.y()-12.5)<.1;
+    private void key(int key) throws Exception {
+        rendered(() -> { send(SDL_EVENT_KEY_DOWN, key, 0, 0); return null; });
     }
 
-    /** @throws Exception when the game cannot leave through the main menu */
-    private static void leave() throws Exception {
-        fx(() -> {
-            ((MenuBar)root().lookup("#gameMenu")).getMenus().getFirst().getItems().getFirst().fire();
+    /** Queue both halves of a click in one frame.
+     * @param x design column
+     * @param y design row
+     */
+    private void click(double x, double y) {
+        send(SDL_EVENT_MOUSE_BUTTON_DOWN, 0, x, y);
+        send(SDL_EVENT_MOUSE_BUTTON_UP, 0, x, y);
+    }
+
+    /** Aim the real camera and click on a projected ground or item.
+     * @param point absolute position
+     * @throws Exception on projection or dispatch failure
+     */
+    private void aim(Point point) throws Exception {
+        rendered(() -> {
+            var rig = app.getDesk().camera();
+            rig.pan(point.x() - rig.centre().x(), point.y() - rig.centre().y());
+            return null;
+        });
+        rendered(() -> {
+            var rig = app.getDesk().camera();
+            var pixel = rig.screen(point.x(), point.y(), 0);
+            if (!rig.box().contains((int) pixel.x(), (int) pixel.y())) throw new AssertionError("Off screen");
+            click(pixel.x(), pixel.y());
             return null;
         });
     }
 
-    /** Checks JADV-44 against the manager attached to the live game. */
-    private static void checkWorkspace() {
-        var manager = (DockingManager)root().lookup("#gameDocks").getUserData();
-        var game = new DockableId("game");
-        var tool = new DockableId("inventory");
-        if (root().lookup("#gameMenu")==null || !(manager.checkMove(game,DockTarget.floating()) instanceof MoveCheck.Rejected)
-                || !(manager.checkMove(tool,DockTarget.area("centre")) instanceof MoveCheck.Rejected)
-                || !(manager.checkMove(tool,DockTarget.area("top")) instanceof MoveCheck.Rejected)) {
-            throw new AssertionError("game must remain fixed");
+    /** Retrieve this local player.
+     * @param frame current release
+     * @return confirmed actor
+     */
+    private static Actor self(Frame frame) {
+        return frame.actors().stream().filter(a -> a.observation() == 0).findFirst().orElseThrow();
+    }
+
+    /** Resolve a loose piece, preferring the western one for identical types.
+     * @param frame current release
+     * @param type requested definition
+     * @return stable instance key
+     */
+    private static String loose(Frame frame, String type) {
+        return frame.ground().keySet().stream().filter(id -> type.equals(frame.types().get(id)))
+                .min(java.util.Comparator.comparingDouble(id -> frame.ground().get(id).x())).orElseThrow();
+    }
+
+    /** Pick up one specific instance.
+     * @param type expected type
+     * @return confirmed instance
+     * @throws Exception on missing personal update
+     */
+    private String take(String type) throws Exception {
+        Frame before = await("Find " + type, f -> f.ground().keySet().stream().anyMatch(id -> type.equals(f.types().get(id))));
+        var id = loose(before, type);
+        aim(before.ground().get(id));
+        await("Take " + type, f -> f.inventory().contains(id));
+        return id;
+    }
+
+    /** Click the first visible carried piece.
+     * @param id expected instance
+     * @throws Exception on inventory disagreement
+     */
+    private void wear(String id) throws Exception {
+        rendered(() -> {
+            var box = app.getDesk().group(Tools.Tool.INVENTORY).body();
+            click(box.x() + 55, Desk.BAR + box.y() + 42);
+            return null;
+        });
+        await("Wear " + id, f -> self(f).equipped().contains(id) && !f.inventory().contains(id));
+    }
+
+    /** Capture the actual framebuffer of the disposable window after scene rendering.
+     * @param stage evidence label
+     * @throws Exception when image capture fails
+     */
+    private void capture(String stage) throws Exception {
+        var image = rendered(() -> {
+            int w = app.getContext().getFramebufferWidth();
+            int h = app.getContext().getFramebufferHeight();
+            var pixels = BufferUtils.createByteBuffer(w * h * 4);
+            app.getRenderer().readFrameBuffer(null, pixels);
+            var shot = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            for (int i = 0; i < w * h; i++) {
+                int offset = i * 4;
+                shot.setRGB(i % w, h - 1 - i / w, (pixels.get(offset) & 255) << 16
+                        | (pixels.get(offset + 1) & 255) << 8 | pixels.get(offset + 2) & 255);
+            }
+            return shot;
+        });
+        ImageIO.write(image, "png", folder.resolve(player + "-" + stage + ".png").toFile());
+    }
+
+    /** Run the selected workflow in one of the two processes. */
+    private void exercise() {
+        try {
+            boolean solo = scenario.startsWith("solo-");
+            var initial = await("Join", f -> f.actors().size() == (solo ? 2 : 3));
+            capture("start");
+            if (solo) {
+                key(SDLK_2);
+                await("Solo run", f -> f.gait().equals("run") && self(f).action().equals("run"));
+                key(SDLK_1);
+                await("Solo walk", f -> f.gait().equals("walk") && self(f).action().equals("walk"));
+            } else if (scenario.equals("race")) race(initial);
+            else if (player.equals("Mira")) observe();
+            else {
+                switch (scenario) {
+                    case "meadow" -> meadow();
+                    case "restart" -> {
+                        verifyPossessions(await("Restored", f -> self(f).equipped().size() == 2 && f.inventory().size() == 3));
+                        cycle();
+                    }
+                    case "respawn" -> respawn();
+                    case "frei", "gesperrt" -> mill();
+                    case "hof" -> courtyard();
+                    case "verlies" -> dungeon();
+                    default -> throw new AssertionError("Unknown scenario");
+                }
+                capture("done");
+                Files.createFile(folder.resolve("done"));
+                await("Peer confirmed", f -> Files.exists(folder.resolve("seen")));
+            }
+            System.out.println("PLAY_OK " + player + " " + scenario);
+        } catch (Throwable failure) {
+            failure.printStackTrace();
+            System.err.println("Last status " + last);
+            System.exit(1);
+        } finally {
+            app.stop();
         }
-        for (String edge : List.of("left","bottom","right")) {
-            if (!(manager.checkMove(game,DockTarget.area(edge)) instanceof MoveCheck.Rejected))
-                throw new AssertionError("map moved to "+edge);
-            if (!(manager.checkMove(tool,DockTarget.area(edge)) instanceof MoveCheck.Rejected)) continue;
-            throw new AssertionError(edge);
+    }
+
+    /** Follow each server phase without predicting landing from a local timer.
+     * @throws Exception on absent phases or failed capture
+     */
+    private void cycle() throws Exception {
+        for (String phase : List.of("walk", "run", "fly", "land", "fire")) {
+            await(phase, f -> f.actors().stream().anyMatch(a -> Dragon.visible(a) && phase.equals(a.action())));
+            rendered(() -> {
+                var desk = app.getDesk();
+                var dragon = desk.meadow.world().frame().actors().stream().filter(Dragon::visible).findFirst().orElseThrow();
+                var rig = desk.camera();
+                rig.pan(dragon.x() - rig.centre().x(), dragon.y() - rig.centre().y());
+                return null;
+            });
+            capture(phase);
         }
+    }
+
+    /** Check personal privacy and public equipment in the other window.
+     * @throws Exception on inconsistent evidence
+     */
+    private void observe() throws Exception {
+        if (scenario.equals("restart")) cycle();
+        if (scenario.equals("meadow")) {
+            await("Shield and sword", f -> f.actors().stream().anyMatch(a -> a.name().equals("Robin") && a.equipped().size() == 4));
+            capture("shield");
+            Files.createFile(folder.resolve("shield"));
+        }
+        await("Finish", f -> Files.exists(folder.resolve("done")) && f.actors().size() == 3
+                && f.inventory().isEmpty() && self(f).equipped().isEmpty());
+        capture("other");
+        Files.createFile(folder.resolve("seen"));
+    }
+
+    /** Check movement, replacement of both hands and fresh admission.
+     * @throws Exception on a failed interaction
+     */
+    private void meadow() throws Exception {
+        aim(new Point(22.7, 10.3));
+        await("Pond", f -> f.notice().contains("nicht erreichbar"));
+        aim(new Point(11, 9));
+        await("Approach", f -> self(f).target() != null);
+        key(SDLK_2);
+        await("Run", f -> f.gait().equals("run"));
+        aim(new Point(11.2, 12.5));
+        await("Redirect", f -> self(f).target() == null && Math.hypot(self(f).x() - 11.2, self(f).y() - 12.5) < .1);
+        key(SDLK_HOME);
+        for (String type : List.of("chest", "legs", "sword", "shield")) wear(take(type));
+        key(SDLK_4);
+        await("Block", f -> self(f).action().equals("block"));
+        key(SDLK_HOME);
+        capture("shield");
+        await("Peer observation", f -> Files.exists(folder.resolve("shield")));
+        wear(take("greatsword"));
+        await("Two hands", f -> self(f).equipped().size() == 3 && f.inventory().size() == 2);
+        key(SDLK_HOME);
+        key(SDLK_3);
+        await("Attack", f -> self(f).action().equals("attack"));
+        capture("two-hands");
+        rendered(() -> {
+            var tab = app.getDesk().controls.stream().filter(c -> c.action() == Desk.Action.NEXT).findFirst().orElseThrow().box();
+            click(tab.x() + 10, tab.y() + Desk.BAR + 10);
+            return null;
+        });
+        rendered(() -> {
+            var box = app.getDesk().group(Tools.Tool.EQUIPMENT).body();
+            if (box.height() < 248) throw new AssertionError("Equipment view too short");
+            click(box.x() + 55, Desk.BAR + box.y() + 42 + 3 * 44);
+            return null;
+        });
+        var saved = await("Free hands", f -> self(f).equipped().size() == 2 && f.inventory().size() == 3);
+        Files.writeString(folder.resolveSibling("pieces"), pieces(saved));
+        key(SDLK_ESCAPE);
+        awaitMenu();
+        key(SDLK_RETURN);
+        verifyPossessions(await("Rejoin", f -> self(f).equipped().size() == 2 && f.inventory().size() == 3));
+    }
+
+    /** Stable test representation of both storage locations.
+     * @param frame personal frame
+     * @return equipped and carried IDs in deterministic order
+     */
+    private static String pieces(Frame frame) {
+        return self(frame).equipped().stream().sorted().toList() + " / " + frame.inventory().stream().sorted().toList();
+    }
+
+    /** Compare permanent identities instead of counts across both kinds of restart.
+     * @param frame replacement release
+     * @throws java.io.IOException if the original evidence is missing
+     */
+    private void verifyPossessions(Frame frame) throws java.io.IOException {
+        String observed = pieces(frame);
+        System.out.println("PIECES " + observed);
+        if (!observed.equals(Files.readString(folder.resolveSibling("pieces")))) throw new AssertionError("Replaced IDs");
+    }
+
+    /** Wait for the local profile chooser before re-entry.
+     * @throws Exception on lost navigation
+     */
+    private void awaitMenu() throws Exception {
+        for (int i = 0; i < 80; i++) if (rendered(() -> app.getDesk() == null)) return;
+        throw new AssertionError("Profilwahl");
+    }
+
+    /** Request the same ground shield from each window.
+     * @param initial shared starting frame
+     * @throws Exception on duplicate or missing ownership
+     */
+    private void race(Frame initial) throws Exception {
+        String id = loose(initial, "shield");
+        String other = player.equals("Mira") ? "Robin" : "Mira";
+        Files.createFile(folder.resolve(player + ".ready"));
+        await("Both contenders", f -> Files.exists(folder.resolve(other + ".ready")));
+        aim(initial.ground().get(id));
+        var after = await("Shield awarded", f -> !f.ground().containsKey(id) && f.ground().size() == 4
+                && !f.replyId().isBlank() && f.notice().equals(f.inventory().contains(id)
+                ? "Schild aufgenommen" : "Bereits aufgenommen"));
+        System.out.println("RACE " + after.replyId() + " " + after.notice());
+        Files.writeString(folder.resolve(player), id + " " + after.inventory().contains(id));
+        await("Other player", f -> Files.exists(folder.resolve(player.equals("Mira") ? "Robin" : "Mira")));
+        capture("race");
+    }
+
+    /** Distinguish two shields from one source.
+     * @throws Exception on incorrect identity or replacement
+     */
+    private void respawn() throws Exception {
+        String first = take("shield");
+        await("Respawn", f -> f.ground().size() == 2);
+        String second = take("shield");
+        if (first.equals(second)) throw new AssertionError("Stale instance");
+        wear(first);
+        wear(second);
+        await("Swap", f -> f.inventory().contains(first) && self(f).equipped().contains(second));
+    }
+
+    /** Compare the same road with the secret barrier active and inactive.
+     * @throws Exception on wrong road or missing respawn
+     */
+    private void mill() throws Exception {
+        aim(new Point(12.5, 12.5));
+        if (scenario.equals("gesperrt")) await("Barrier", f -> f.notice().contains("nicht erreichbar"));
+        else await("Free road", f -> Math.abs(self(f).x() - 12.5) < .1 && self(f).target() == null);
+        aim(new Point(15, 12.5));
+        await("Bridge", f -> Math.abs(self(f).x() - 15) < .1 && self(f).target() == null);
+        take("shield");
+        await("New shield", f -> f.ground().size() == 1);
     }
 
     /**
-     * Exercises JADV-44 and JADV-45 with the actual menu and tab contents.
-     * @throws Exception on a lost window, duplicate control or rejected placement
+     * Walk from the garden into the hall using the ordinary desktop input.
+     * @throws Exception on wrong fixture, route or evidence
      */
-    private static void tools() throws Exception {
-        var manager = fx(() -> (DockingManager)root().lookup("#gameDocks").getUserData());
-        var bag = new DockableId("inventory");
-        var gear = new DockableId("equipment");
-        fx(() -> {
-            view("surroundings");
-            if (!(root().lookup("#surroundings") instanceof javafx.scene.control.ListView<?> visible)
-                    || !visible.getItems().contains("Mira")) throw new AssertionError("surroundings");
-            view("events");
-            if (root().lookup("#events")==null) throw new AssertionError("events");
-            view("events");
-            return null;
-        });
-        await(() -> manager.findDockable(new DockableId("events")).isEmpty(),"hide events");
-        fx(() -> {
-            manager.requestTabClose(new DockableId("surroundings"));
-            return null;
-        });
-        await(() -> manager.findDockable(new DockableId("surroundings")).isEmpty(),"hide surroundings");
-        fx(() -> {
-            moved(manager.move(bag,DockTarget.floating()));
-            if (manager.layout().windows().size()!=2) throw new AssertionError("floating");
-            moved(manager.move(bag,DockTarget.group(new DockGroupId("gear"))));
-            moved(manager.move(gear,DockTarget.split(new DockGroupId("gear"),javafx.geometry.Side.BOTTOM)));
-            return null;
-        });
-        fx(() -> { manager.requestTabClose(bag); return null; });
-        await(() -> manager.findDockable(bag).isEmpty(),"close inventory");
-        fx(() -> { view("inventory"); return null; });
-        await(() -> manager.findDockable(bag).isPresent(),"reopen inventory");
-        fx(() -> {
-            if (manager.resetLayout() instanceof ActionResult.Rejected rejection) throw new AssertionError(rejection);
-            return null;
-        });
-        await(() -> manager.layout().windows().size()==1 && root().lookup("#inventory")!=null,"reset");
+    private void courtyard() throws Exception {
+        var entry = new Point(9.5,9.5);
+        aim(entry);
+        await("Courtyard hall",f -> arrived(f,entry));
+        boolean wall = rendered(() -> app.getDesk().meadow.world().patch().edges().stream()
+                .anyMatch(edge -> edge.id().equals("halleneingang")));
+        if (!wall) throw new AssertionError("Courtyard edge grant missing");
     }
 
-    /** @param result placement expected to change the workspace */
-    private static void moved(ActionResult result) {
-        if (!(result instanceof ActionResult.Applied)) throw new AssertionError(result);
-    }
-
-    /** @param key menu action for one tool */
-    private static void view(String key) {
-        ((MenuBar)root().lookup("#gameMenu")).getMenus().getLast().getItems().stream()
-                .filter(item -> ("view-"+key).equals(item.getId())).findFirst().orElseThrow().fire();
-    }
-
-    /** Tests P1, P2, P5 and P6 using the production controls.
-     * @param out screenshot directory
-     * @param server independent save and port
-     * @throws Exception if a check fails
+    /**
+     * Pick up the original key, click the mounted door, then cross the authorized opening.
+     * @throws Exception on an incorrect door state or collection result
      */
-    private static void check(Path out,String server) throws Exception {
-        // verifies: JADV-06 JADV-07 JADV-08 JADV-09 JADV-10 JADV-13 JADV-14 JADV-15 JADV-16
-        capture(out,"login");
-        fx(()->{ ((TextField)root().lookup("#server")).setText(server); return null; });
-        press("profile-Robin");
-        press("join");
-        await(()->root().lookupAll(".actor").stream().anyMatch(n->n instanceof Label l && l.getText().equals("Mira")),"Mira");
-        Thread.sleep(400);
-        capture(out,"meadow");
-        fx(() -> {
-            checkWorkspace();
+    private void dungeon() throws Exception {
+        String key = take("ornate-key");
+        var approach = new Point(10.44,7.5);
+        aim(approach);
+        await("Door approach",f -> arrived(f,approach));
+        rendered(() -> {
+            var rig = app.getDesk().camera();
+            var pixel = rig.screen(11,7.5,.64);
+            click(pixel.x(),pixel.y());
             return null;
         });
-        tools();
-        if (System.getenv("JADV_TEST_LEVEL")!=null) {
-            mill(out);
-            return;
-        }
-        if ("1".equals(System.getenv("JADV_TEST_RESPAWN"))) {
-            respawn(out);
-            return;
-        }
-        fx(()->{
-            Field f=(Field)root().lookup("#field");
-            Point2D water=f.project(22.7,10.3,0);
-            var p=f.unproject(water.getX(),water.getY());
-            if (Math.hypot(p.x()-22.7,p.y()-10.3)>.0001) throw new AssertionError("projection");
-            click(water,f);
-            return null;
-        });
-        await(()->((Label)root().lookup(".feedback")).getText().contains("nicht erreichbar"),"pond");
-        fx(() -> {
-            view("events");
-            var log = (javafx.scene.control.ListView<?>)root().lookup("#events");
-            if (!log.getItems().getFirst().toString().contains("nicht erreichbar")) {
-                throw new AssertionError("event history");
-            }
-            view("events");
-            return null;
-        });
-        await(() -> root().lookup("#events")==null,"hide history");
-        Thread.sleep(250);
-        fx(()->{
-            Field f=(Field)root().lookup("#field");
-            click(f.project(17.5,18,0),f);
-            return null;
-        });
-        press("run");
-        await(()->{
-            Field f=(Field)root().lookup("#field");
-            var center=f.unproject(f.getWidth()/2,f.getHeight()/2);
-            return Math.hypot(center.x()-17.5,center.y()-18)<.1;
-        },"ground destination");
-        press("minus");
-        press("minus");
-        press("minus");
-        var ids = new java.util.HashMap<String,String>();
-        for (String type:List.of("chest","legs","sword","shield","greatsword")) {
-            String id = fx(()->{
-                var field=(Field)root().lookup("#field");
-                Node label=root().lookup(".loot-"+type);
-                var b=label.getBoundsInParent();
-                click(new Point2D(b.getCenterX(),b.getCenterY()),field);
-                return label.getId().substring("take-".length());
-            });
-            ids.put(type, id);
-            await(()->root().lookup("#equip-"+id)!=null,"pickup "+id);
-            if (!type.equals("greatsword")) {
-                press("equip-"+id);
-                await(()->root().lookup("#equip-"+id)==null,"wear "+id);
-            }
-        }
-        press("block");
-        Thread.sleep(420);
-        capture(out,"sword");
-        press("equip-"+ids.get("greatsword"));
-        await(()->root().lookup("#equip-"+ids.get("sword"))!=null && root().lookup("#equip-"+ids.get("shield"))!=null,"displacement");
-        press("attack");
-        Thread.sleep(500);
-        capture(out,"greatsword");
-        press("slot-off");
-        await(()->root().lookup("#equip-"+ids.get("greatsword"))!=null,"free both hands");
-        leave();
-        Thread.sleep(400);
-        press("join");
-        await(()->root().lookup("#equip-"+ids.get("greatsword"))!=null && root().lookup("#slot-legs")!=null,"reconnect");
-        capture(out,"restored");
-        System.out.println("OK: two JavaFX clients, ground click, projected water, five pickups, gear, gestures, reconnect");
+        await("Consumed key", f -> !f.inventory().contains(key));
+        boolean opened = rendered(() -> app.getDesk().meadow.world().patch().edges().stream()
+                .anyMatch(edge -> edge.id().equals("verliestuer") && !edge.blocksMovement() && !edge.blocksSight()));
+        if (!opened) throw new AssertionError("Opened door not reflected in the local frame");
+        var beyond = new Point(12.5,7.5);
+        aim(beyond);
+        await("Door crossing",f -> arrived(f,beyond));
+        var flower = new Point(13.5,7.5);
+        await("Personal flower", f -> f.ground().entrySet().stream().anyMatch(row -> flower.equals(row.getValue())
+                && org.jadv.protocol.QuestFlower.TYPE.equals(f.types().get(row.getKey()))));
+        aim(flower);
+        await("Flower gathered",f -> f.ground().values().stream().noneMatch(flower::equals));
     }
+
+    /**
+     * @param frame last accepted visible frame
+     * @param point requested ground position
+     * @return whether the controlled body reached the goal
+     */
+    private static boolean arrived(Frame frame,Point point) {
+        Actor actor = self(frame);
+        return Math.hypot(actor.x()-point.x(),actor.y()-point.y())<.12 && actor.target()==null;
+    }
+
 }

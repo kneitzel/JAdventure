@@ -1,6 +1,7 @@
 package de.jadventure.world;
 
 import org.jadv.protocol.Actor;
+import org.jadv.protocol.BodyForm;
 import org.jadv.protocol.Terrain;
 import org.jadv.protocol.Obstacle;
 import org.jadv.protocol.Point;
@@ -16,6 +17,8 @@ import static de.jadventure.world.Navigation.distance;
 class Body {
     /** Server steps per second. */
     static final int HZ = 20;
+    /** First 400 ms of the grounded walk after flight, in simulation steps. */
+    private static final int LANDING_TICKS = 8;
     /** Current level collision geometry, including hidden barriers. */
     final Terrain geometry;
     /** Profile or dragon name. */
@@ -119,6 +122,27 @@ class Body {
         }
     }
 
+    /** Check whether the grounded walk still shows its initial landing pose.
+     * @return true until the pose expires or another action replaces it */
+    boolean landing() { return action.equals("land"); }
+
+    /**
+     * Resume walking at the original deadline, even after skipped steps.
+     * A combat pose or relocation already replacing the landing takes precedence.
+     * @param tick current simulation step
+     */
+    void finishLanding(long tick) {
+        if (landing() && tick - started >= LANDING_TICKS) {
+            animate("walk", started + LANDING_TICKS, true);
+        }
+    }
+
+    /** @return confirmed player body form or null for a local profile or NPC */
+    BodyForm form() { return null; }
+
+    /** @return confirmed class key or empty for an actor without a published class appearance */
+    String vocation() { return ""; }
+
     /**
      * Builds public state without private inventory data.
      * @param tick server step
@@ -126,8 +150,18 @@ class Body {
      * @return detached network snapshot
      */
     Actor view(long tick, Set<String> equipped) {
+        return view(tick, equipped, java.util.Map.of(), java.util.Map.of());
+    }
+
+    /** @param tick server step
+     * @param equipped visible item IDs
+     * @param slots authorised slot bindings
+     * @param grades authorised equipment grade details
+     * @return detached network snapshot */
+    Actor view(long tick, Set<String> equipped, java.util.Map<String,String> slots,
+               java.util.Map<String,org.jadv.protocol.ItemGrade> grades) {
         return new Actor(name, position.x(), position.y(), heading, alive()?action:"dead",
-                (tick - started) / (double) HZ, Set.copyOf(equipped), target);
+                (tick - started) / (double) HZ, equipped, target, 0, 0, 0, form(), vocation(), slots, grades);
     }
 
     /**

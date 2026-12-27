@@ -128,6 +128,22 @@ final class Justice {
         return "Fahndung beendet. Ruf bleibt unverändert.";
     }
 
+    /** Read the settlement of a specific incident and remedy without charging or consuming a deed.
+     * @param c active transaction
+     * @param hero authenticated visitor
+     * @param id original incident
+     * @param mode exact original remedy
+     * @return whether that remedy was committed for this owner
+     * @throws SQLException on read failure
+     */
+    static boolean receipt(Connection c,UUID hero,UUID id,String mode) throws SQLException {
+        try (var read=c.prepareStatement("SELECT remedy FROM game_world.incident WHERE id=? AND hero_id=?")) {
+            read.setObject(1,id);
+            read.setObject(2,hero);
+            try (var row=read.executeQuery()) { return row.next() && mode.equals(row.getString(1)); }
+        }
+    }
+
     /** @param c active transaction
      * @param hero beneficiary
      * @param id incident

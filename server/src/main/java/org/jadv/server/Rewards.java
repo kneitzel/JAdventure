@@ -58,6 +58,10 @@ final class Rewards {
     /** @param piece reserved item
      * @param until real time or zero for mandatory */
     record Claim(ItemInstance piece,long until) {}
+    /** @param claim persisted existing claim format
+     * @param playRemaining remaining simulated play for a milestone claim, null for traditional claims */
+    private record Available(Claim claim,Long playRemaining) {}
+
     /** @param hero verified beneficiary
      * @param copper direct award
      * @param xp actual experience
@@ -153,7 +157,7 @@ final class Rewards {
      * @return committed or newly proposed result
      * @throws SQLException on database failure */
     static Booking book(Connection c,Participation.Victory victory,long copper,long now,RandomGenerator rng) throws SQLException {
-        return book(c,victory,copper,now,rng,Loot.BOSS);
+        return book(c,victory,copper,now,rng,Loot.BOSS,true);
     }
 
     /** @param c transaction
@@ -162,9 +166,10 @@ final class Rewards {
      * @param now settlement time
      * @param rng random source
      * @param boss frozen release
+     * @param ordinaryClaims whether this encounter supplies ordinary item claims
      * @return committed result
      * @throws SQLException on storage failure */
-    private static Booking book(Connection c,Participation.Victory victory,long copper,long now,RandomGenerator rng,Loot.Table boss) throws SQLException {
+    private static Booking book(Connection c,Participation.Victory victory,long copper,long now,RandomGenerator rng,Loot.Table boss,boolean ordinaryClaims) throws SQLException {
         // Reserve the attempt before locking participants, including victories with no remaining heroes.
         // On PostgreSQL a duplicate key aborts the statement's transaction until rolled back to a savepoint.
         var reservation=c.setSavepoint();
@@ -177,13 +182,9 @@ final class Rewards {
             if (!"23505".equals(failure.getSQLState())) throw failure;
             c.rollback(reservation);
             c.releaseSavepoint(reservation);
-            try (var find=c.prepareStatement("SELECT body FROM game_world.victory WHERE attempt=?")) {
-                find.setObject(1,victory.attempt());
-                try (var row=find.executeQuery()) {
-                    if (row.next()) return new Booking(CatalogStore.decode(row.getString(1),Result.class),false);
-                    throw failure;
-                }
-            }
+            var prior=prior(c,victory.attempt());
+            if (prior!=null) return prior;
+            throw failure;
         }
         c.releaseSavepoint(reservation);
         if (copper<0) throw new IllegalArgumentException("Kupfer");
@@ -203,8 +204,10 @@ final class Rewards {
         var ids=new ArrayList<>(victory.records().values().stream().filter(Participation.Record::eligible)
                 .map(Participation.Record::actor).distinct().sorted().toList());
         var filters=new HashMap<UUID,Map<UUID,Integer>>();
-        for (var id:ids) filters.computeIfAbsent(victory.records().get(id).circle(),k->new LinkedHashMap<>())
-                .put(id,filter(c,id));
+        if (ordinaryClaims) {
+            for (var id:ids) filters.computeIfAbsent(victory.records().get(id).circle(),k->new LinkedHashMap<>())
+                    .put(id,filter(c,id));
+        }
         for (int i=ids.size();i>1;i--) Collections.swap(ids,i-1,rng.nextInt(i));
         var shares=new ArrayList<Share>();
         var source="dragon".equals(victory.enemy())?boss:Loot.ORDINARY;
@@ -215,12 +218,14 @@ final class Rewards {
             int level=progress==null?1:progress.level();
             long xp=progress==null?0:Progress.share(100,ids.size(),1-level);
             if (progress!=null) Progress.award(c,id,victory.attempt(),new Progress.Grant(xp,Progress.DEFAULT,"",0));
-            var selected=source.roll(id,job,filters.get(victory.records().get(id).circle()),rng);
             var claims=new ArrayList<Claim>();
-            if (selected!=null) claims.add(new Claim(new ItemInstance(UUID.randomUUID().toString(),selected.type(),
-                    null,null,id.toString(),false).crafted(selected.craft()),Math.addExact(now,WEEK)));
-            claims.add(new Claim(new ItemInstance(UUID.randomUUID().toString(),"ore",null,null,id.toString(),false,
-                    new Packing.Lot(CatalogStore.current(c),1,"standard")),0));
+            if (ordinaryClaims) {
+                var selected=source.roll(id,job,filters.get(victory.records().get(id).circle()),rng);
+                if (selected!=null) claims.add(new Claim(new ItemInstance(UUID.randomUUID().toString(),selected.type(),
+                        null,null,id.toString(),false).crafted(selected.craft()),Math.addExact(now,WEEK)));
+                claims.add(new Claim(new ItemInstance(UUID.randomUUID().toString(),"ore",null,null,id.toString(),false,
+                        new Packing.Lot(CatalogStore.current(c),1,"standard")),0));
+            }
             long coins=copper/ids.size()+(shares.size()<copper%ids.size()?1:0);
             money(c,id,coins);
             shares.add(new Share(id,coins,xp,List.copyOf(claims)));
@@ -244,6 +249,29 @@ final class Rewards {
         return new Booking(result,true);
     }
 
+    /** @param c current transaction
+     * @param attempt confirmed encounter identity
+     * @return existing victory receipt or null before confirmation
+     * @throws SQLException on unavailable evidence */
+    static Booking prior(Connection c,UUID attempt) throws SQLException {
+        try (var find=c.prepareStatement("SELECT body FROM game_world.victory WHERE attempt=?")) {
+            find.setObject(1,attempt);
+            try (var row=find.executeQuery()) {
+                return row.next()?new Booking(CatalogStore.decode(row.getString(1),Result.class),false):null;
+            }
+        }
+    }
+
+    /** Settle victory progress while the owning milestone books its own item claims.
+     * @param c same transaction as the milestone
+     * @param victory sealed contribution
+     * @param now settlement time
+     * @return durable experience, quest and copper receipt
+     * @throws SQLException on unavailable storage */
+    static Booking stagedVictory(Connection c,Participation.Victory victory,long now) throws SQLException {
+        return book(c,victory,101,now,draws(SEED,victory.attempt()),Loot.BOSS,false);
+    }
+
     /** @param victory pending simulation result
      * @param now real time
      * @return receipt safe to announce */
@@ -256,7 +284,7 @@ final class Rewards {
      * @param boss encounter release
      * @return idempotent receipt */
     Booking book(Participation.Victory victory,long now,Loot.Table boss) {
-        try { return db.transaction(c->book(c,victory,101,now,draws(SEED,victory.attempt()),boss)); }
+        try { return db.transaction(c->book(c,victory,101,now,draws(SEED,victory.attempt()),boss,true)); }
         catch (SQLException failure) { throw new IllegalStateException("Sieg ausstehend",failure); }
     }
 
@@ -266,35 +294,66 @@ final class Rewards {
      * @param item null for display, all or a specific claim for collection
      * @return current pending items only
      * @throws SQLException on failure */
-    private static List<Claim> claims(Connection c,UUID id,long now,String item) throws SQLException {
-        var list=new ArrayList<Claim>();
+    private static List<Available> claims(Connection c,UUID id,long now,String item) throws SQLException {
+        var list=new ArrayList<Available>();
         boolean single=item!=null && !item.equals("all");
-        String query="SELECT body,expires FROM game_world.claim WHERE hero_id=? AND (expires=0 OR expires>?)"
-                +(single?" AND piece=?":"")+" ORDER BY expires,piece"
+        String query="""
+                SELECT pending.body,pending.expires,earned.play_until-clock.elapsed_ms
+                FROM game_world.claim pending
+                LEFT JOIN game_world.milestone_claim earned ON earned.piece=pending.piece
+                LEFT JOIN game_world.milestone_play clock ON clock.hero_id=earned.hero_id
+                WHERE pending.hero_id=? AND (
+                    earned.piece IS NULL AND (pending.expires=0 OR pending.expires>?)
+                    OR earned.piece IS NOT NULL AND earned.play_until>clock.elapsed_ms)
+                """+(single?" AND pending.piece=?":"")+" ORDER BY pending.expires,pending.piece"
                 +(single?"":item==null?" FETCH FIRST 100 ROWS ONLY":" FETCH FIRST 10 ROWS ONLY");
         try (var sql=c.prepareStatement(query)) {
             sql.setObject(1,id);
             sql.setLong(2,now);
             if (single) sql.setObject(3,UUID.fromString(item));
             try (var row=sql.executeQuery()) {
-                while (row.next()) list.add(new Claim(CatalogStore.decode(row.getString(1),ItemInstance.class),row.getLong(2)));
+                while (row.next()) list.add(new Available(
+                        new Claim(CatalogStore.decode(row.getString(1),ItemInstance.class),row.getLong(2)),row.getObject(3,Long.class)));
             }
         }
         return list;
     }
 
-    /** @param c enclosing transaction
+    /** Bind a collection to a private inventory receipt without sharing the normal item key space.
      * @param hero verified recipient
-     * @param item original piece
+     * @param item original selector
+     * @param key original collection UUID
+     * @return canonical inventory order
+     * @throws IllegalArgumentException for an invalid selector or key
+     */
+    private static Party.Order collection(UUID hero, String item, String key) {
+        if (!org.jadv.protocol.ItemOrder.canonical(key)
+                || !("all".equals(item) || org.jadv.protocol.ItemOrder.canonical(item)))
+            throw new IllegalArgumentException("Ungültige Abholung");
+        return new Party.Order(hero,"claim-"+key,"manage","claim/"+item,-1);
+    }
+
+    /** Collect once, or recover the original receipt under the same ledger lock.
+     * @param c enclosing transaction
+     * @param hero verified recipient
+     * @param item original selector, accepted in either UUID case for legacy requests
+     * @param request original client key, empty for an earlier client
      * @param now current timestamp
-     * @throws SQLException on delivery failure */
-    private void collect(Connection c,UUID hero,String item,long now) throws SQLException {
+     * @return the confirmed receipt or null when no claim was available
+     * @throws SQLException on delivery failure
+     * @throws IllegalArgumentException on a changed selector or an invalid request
+     */
+    private Party.Receipt collect(Connection c,UUID hero,String item,String request,long now) throws SQLException {
+        var order = collection(hero,request.isEmpty() && !"all".equals(item)
+                ? UUID.fromString(item).toString() : item,request.isEmpty()?UUID.randomUUID().toString():request);
+        ItemActions.lock(c,hero);
+        var prior=ItemActions.find(c,hero,order.request());
+        if (prior!=null) return prior.match(order);
         var previous=ItemLedger.load(c);
         var all=new HashMap<>(previous.stock().pieces());
         try (var delete=c.prepareStatement("DELETE FROM game_world.claim WHERE hero_id=? AND piece=?")) {
-            var wanted=claims(c,hero,now,item);
-            for (var row:wanted) {
-                var piece=row.piece;
+            for (var row:claims(c,hero,now,item)) {
+                var piece=row.claim().piece();
                 if (!piece.owner().equals(hero.toString()) || all.putIfAbsent(piece.id(),piece)!=null)
                     throw new IllegalStateException("Beute widersprüchlich");
                 delete.setObject(1,hero);
@@ -302,11 +361,37 @@ final class Rewards {
                 if (delete.executeUpdate()!=1) throw new SQLException("Abholung geändert");
             }
         }
-        if (all.equals(previous.stock().pieces())) return;
+        if (all.equals(previous.stock().pieces())) return null;
         var next=new ItemStock(previous.stock().spawns(),all,previous.stock().vacant());
-        var order=new Party.Order(hero,"claim-"+UUID.randomUUID(),"manage","claim",-1);
-        var transfer=ItemActions.apply(c,previous,next,order,now,"Abgeholt",repo.events,repo.limits(next,hero.toString()));
-        if (!transfer.applied()) throw new SQLException("Beute nicht übertragen");
+        return ItemActions.applyLocked(c,previous,next,order,now,"Abgeholt",repo.events,repo.limits(next,hero.toString())).receipt();
+    }
+
+    /** Read a receipt for the original selection, even after the collected piece is moved or lost.
+     * @param c transaction
+     * @param order exact original collection
+     * @return confirmed delivery or null
+     * @throws SQLException on an unreadable receipt
+     */
+    private static Party.Receipt collectionReceipt(Connection c, Party.Order order) throws SQLException {
+        var receipt = ItemActions.find(c,order.hero(),order.request());
+        return receipt == null || !receipt.order().equals(order) ? null : receipt;
+    }
+
+    /** @param row confirmed available claim
+     * @param now UTC time for ordinary claims
+     * @return existing collection row with the appropriate deadline label */
+    private static Struct describe(Available row,long now) {
+        var claim=row.claim();
+        var piece=claim.piece();
+        String name=(piece.craft()==null?org.jadv.protocol.Game.ACCOUNT_TYPES.get(piece.typeId()).name()
+                :piece.craft().name())+" · "+piece.grade().display();
+        if (row.playRemaining()!=null) {
+            long seconds=Math.ceilDiv(row.playRemaining(),1000);
+            return data("key",piece.id(),"name",name+" · "+seconds/60+" min "+seconds%60+" s Spielzeit");
+        }
+        var expiry=claim.until()==0?" · dauerhaft":(claim.until()-now<=86400000?" · bald fällig":"")
+                +" · bis "+java.time.Instant.ofEpochMilli(claim.until());
+        return data("key",piece.id(),"name",name+expiry);
     }
 
     /** @param id verified owner
@@ -318,25 +403,33 @@ final class Rewards {
         try {
             return db.transaction(c->{
                 if (action.equals("filter")) filter(c,id,index(input,"minimum"));
-                if (action.equals("collect")) collect(c,id,text(input,"item"),now);
+                boolean collecting=action.equals("collect");
+                boolean lookup=action.equals("claimReceipt");
+                String selector=collecting || lookup?text(input,"item"):"";
+                String request=input.containsFields("request")?text(input,"request"):"";
+                Party.Receipt receipt=collecting?collect(c,id,selector,request,now)
+                        :lookup?collectionReceipt(c,collection(id,selector,request)):null;
                 var history=new ArrayList<Struct>();
                 try (var sql=c.prepareStatement("""
-                        SELECT body FROM game_world.reward WHERE hero_id=? ORDER BY at_ms DESC,attempt FETCH FIRST 30 ROWS ONLY
+                        SELECT attempt,body FROM game_world.reward WHERE hero_id=? ORDER BY at_ms DESC,attempt FETCH FIRST 30 ROWS ONLY
                         """)) {
                     sql.setObject(1,id);
                     try (var row=sql.executeQuery()) {
                         while (row.next()) {
-                            var share=CatalogStore.decode(row.getString(1),Share.class);
-                            history.add(data("line",share.copper+" Kupfer · "+share.xp+" Erfahrung · "+share.claims.size()+" Stück"));
+                            var share=CatalogStore.decode(row.getString(2),Share.class);
+                            String attempt=row.getString(1);
+                            var quality=share.claims.stream().map(claim->claim.piece.craft())
+                                    .filter(java.util.Objects::nonNull).map(craft->craft.quality().label).findFirst();
+                            history.add(data("attempt",attempt,"line",share.copper+" Kupfer · "+share.xp
+                                    +" Erfahrung · "+share.claims.size()+" Stück · "+quality.orElse("Ohne Ausrüstung")));
                         }
                     }
                 }
-                var list=claims(c,id,now,null).stream().map(row->data("key",row.piece.id(),"name",
-                        (row.piece.craft()==null?org.jadv.protocol.Game.ACCOUNT_TYPES.get(row.piece.typeId()).name():row.piece.craft().name())
-                                +(row.until==0?" · dauerhaft":(row.until-now<=86400000?" · bald fällig":"")+" · bis "+java.time.Instant.ofEpochMilli(row.until)))).toList();
+                var list=claims(c,id,now,null).stream().map(row->describe(row,now)).toList();
                 var progress=Progress.read(c,id);
-                boolean more=action.equals("collect") && text(input,"item").equals("all") && !list.isEmpty();
+                boolean more=receipt!=null && "all".equals(selector) && !list.isEmpty();
                 return data("more",more,"minimum",filter(c,id),"balance",Long.toString(money(c,id,0)),"items",list,"history",history,
+                        "request",request,"item",selector,"confirmed",receipt!=null,
                         "level",progress==null?"":("Stufe "+progress.level()+" · Erfahrung "+progress.rest()+" · Fähigkeitspunkte "+progress.points()));
             });
         } catch (SQLException failure) { throw new IllegalStateException("Beute nicht verfügbar",failure); }

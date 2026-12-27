@@ -11,8 +11,10 @@ import java.util.Set;
  * @param types complete or changed types
  * @param ground loose positions
  * @param inventory carried IDs
- * @param amounts private lot contents */
-record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inventory,Map<String,Integer> amounts) {
+ * @param amounts private lot contents
+ * @param groundGrades grades of identified loose pieces */
+record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inventory,Map<String,Integer> amounts,
+              Map<String,ItemGrade> groundGrades) {
     /** Combined bound for ground, private pieces and public appearance keys. */
     static final int LIMIT=512;
     /** Maximum simultaneous observations in one account stream. */
@@ -22,13 +24,13 @@ record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inve
      * @param frame filtered personal release
      * @return existing columns without copying */
     static Pieces of(Frame frame) {
-        return new Pieces(frame.types(),frame.ground(),frame.inventory(),frame.amounts());
+        return new Pieces(frame.types(),frame.ground(),frame.inventory(),frame.amounts(),frame.groundGrades());
     }
 
     /** Prepare empty columns for a new projection.
      * @return mutable destination, never shared with an earlier revision */
     private static Pieces empty() {
-        return new Pieces(new LinkedHashMap<>(),new LinkedHashMap<>(),new HashSet<>(),new LinkedHashMap<>());
+        return new Pieces(new LinkedHashMap<>(),new LinkedHashMap<>(),new HashSet<>(),new LinkedHashMap<>(),new LinkedHashMap<>());
     }
 
     /** Copy the current location and any private quantity.
@@ -39,6 +41,7 @@ record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inve
         if (source.ground().containsKey(id)) ground.put(id,source.ground().get(id));
         if (source.inventory().contains(id)) inventory.add(id);
         if (source.amounts().containsKey(id)) amounts.put(id,source.amounts().get(id));
+        if (source.groundGrades().containsKey(id)) groundGrades.put(id,source.groundGrades().get(id));
     }
 
     /** Remove the old location before assigning a new one.
@@ -48,6 +51,7 @@ record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inve
         ground.remove(id);
         inventory.remove(id);
         amounts.remove(id);
+        groundGrades.remove(id);
     }
 
     /** Compare every visible piece against its last release.
@@ -62,6 +66,7 @@ record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inve
             if (!entry.getValue().equals(prior.types().get(id))
                     || !Objects.equals(prior.ground().get(id),current.ground().get(id))
                     || !Objects.equals(prior.amounts().get(id),current.amounts().get(id))
+                    || prior.groundGrades().get(id)!=current.groundGrades().get(id)
                     || prior.inventory().contains(id)!=current.inventory().contains(id)) delta.insert(id,current);
         }
         return delta;
@@ -133,6 +138,7 @@ record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inve
             result.ground.putAll(prior.ground());
             result.inventory.addAll(prior.inventory());
             result.amounts.putAll(prior.amounts());
+            result.groundGrades.putAll(prior.groundGrades());
             for (var id:removed) {
                 if (!result.types.containsKey(id) || rows.types.containsKey(id)) return null;
                 result.erase(id);
@@ -144,6 +150,6 @@ record Pieces(Map<String,String> types,Map<String,Point> ground,Set<String> inve
         }
         if (!result.valid(actors)) return null;
         return new Frame(data.revision(),actors,result.ground,result.types,result.inventory,
-                data.gait(),data.notice(),data.replyId(),result.amounts);
+                data.gait(),data.notice(),data.replyId(),result.amounts,result.groundGrades);
     }
 }

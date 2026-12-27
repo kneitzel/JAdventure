@@ -5,8 +5,12 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jadv.protocol.BuildKit;
+import org.jadv.protocol.DoorPositions;
+import org.jadv.protocol.FieldEdge;
 import org.jadv.protocol.Patch;
 import org.jadv.protocol.Point;
 import org.jadv.protocol.Terrain;
@@ -50,6 +54,12 @@ public final class Knowledge {
     private double footprint;
     /** Personal terrain observation for this visit only. */
     private Visibility visible;
+    /** Current personal edge placements. Never drawn from remembered or borrowed ground. */
+    private List<FieldEdge> edges=List.of();
+    /** Personal fixed door positions, independent of status at the time of observation. */
+    private final Set<FieldEdge.Segment> knownDoors=new HashSet<>();
+    /** Whether the durable snapshot needs a fresh complete list. */
+    private boolean doorsChanged;
     /** Source identity is part of the proof even if two maps have equal generations. */
     private Terrain observedMap;
     /** Last observed position. */
@@ -76,6 +86,7 @@ public final class Knowledge {
         cached=null;
         observedMap=null;
         visible=null;
+        edges=List.of();
     }
     /** Fixed visual overlay for observed terrain. Never stored in the exploration pages. */
     private java.util.List<org.jadv.protocol.Obstacle> fixtures=java.util.List.of();
@@ -181,6 +192,7 @@ public final class Knowledge {
             revision=-1;
             cached=null;
             visible=null;
+            edges=List.of();
         }
     }
 
@@ -234,12 +246,14 @@ public final class Knowledge {
     Terrain routeMap(Terrain terrain) {
         // The small meadow has fixed circular shapes. Use only those already discovered.
         var scenery=terrain.obstacles().stream().filter(this::discovered).toList();
+        var knownEdges=edges;
         return new Chart() {
             @Override public java.util.List<org.jadv.protocol.Surface> palette() { return terrain.palette(); }
             @Override public org.jadv.protocol.Surface type(char symbol) { return terrain.type(symbol); }
             @Override public int width() { return terrain.width(); }
             @Override public int height() { return terrain.height(); }
             @Override public java.util.List<org.jadv.protocol.Obstacle> obstacles() { return scenery; }
+            @Override public List<FieldEdge> edges() { return knownEdges; }
             @Override public char cell(double x,double y) {
                 return known((int)x,(int)y);
             }
@@ -289,6 +303,36 @@ public final class Knowledge {
     }
 
     /**
+     * @param marks previously committed positions in this exact figure and instance namespace
+     */
+    public void restoreDoors(List<FieldEdge.Segment> marks) {
+        knownDoors.clear();
+        knownDoors.addAll(DoorPositions.checked(marks));
+        doorsChanged=false;
+        cached=null;
+    }
+
+    /** @return only a changed complete door-memory list, null when no write is needed */
+    public List<FieldEdge.Segment> doorChanges() {
+        return doorsChanged ? DoorPositions.checked(knownDoors) : null;
+    }
+
+    /**
+     * @param captured actual committed position list, null when unchanged
+     */
+    public void savedDoors(List<FieldEdge.Segment> captured) {
+        if (captured!=null && captured.size()==knownDoors.size() && knownDoors.containsAll(captured)) doorsChanged=false;
+    }
+
+    /** Remember only currently released doors and replace obsolete positions on direct observation. */
+    private void rememberDoors() {
+        var seen = new HashSet<FieldEdge.Segment>();
+        for (var edge : edges) if (edge.piece().equals(BuildKit.Piece.DOOR.id())) seen.addAll(edge.segments());
+        doorsChanged |= knownDoors.removeIf(edge -> edge.beside(this::current) && !seen.contains(edge));
+        doorsChanged |= knownDoors.addAll(seen);
+    }
+
+    /**
      * @param x absolute column
      * @param y absolute row
      * @return storage index
@@ -308,18 +352,7 @@ public final class Knowledge {
      * @return fixed fixture symbol, or zero for an ordinary terrain cell
      */
     private char fixture(int x,int y) {
-        for (var obstacle:fixtures) {
-            if (Visibility.covers(obstacle,x,y)) {
-                return switch (obstacle.kind()) {
-                    case "pond" -> '~';
-                    case "pine" -> 'f';
-                    case "stump" -> 's';
-                    case "marker" -> 'm';
-                    default -> '#';
-                };
-            }
-        }
-        return 0;
+        return Visibility.fixture(fixtures, x, y);
     }
 
     /**
@@ -344,6 +377,12 @@ public final class Knowledge {
         cached=null;
         visible=null;
         visible=sight.observe(map,from,this::remember);
+        var next=map.edges().stream().filter(edge -> edge.beside(this::current)).toList();
+        if (!next.equals(edges)) {
+            edges=FieldEdge.checked(next,width,height);
+            barriers++;
+        }
+        if (!edges.isEmpty() || !knownDoors.isEmpty()) rememberDoors();
         observedMap=map;
         revision=observed;
     }
@@ -406,7 +445,7 @@ public final class Knowledge {
                 cached=null;
             }
         }
-        return new Patch(own.left(),own.top(),new String(result),ByteString.copyFrom(memory.toByteArray()),own.width(),own.height());
+        return new Patch(own.left(),own.top(),new String(result),ByteString.copyFrom(memory.toByteArray()),own.width(),own.height(),own.edges(),own.rememberedDoors());
     }
 
     /**
@@ -423,7 +462,11 @@ public final class Knowledge {
             if (cell!='?' && !current(col,row)) memory.set(cells.length());
             cells.append(display(cell,col,row));
         }
-        cached=new Patch(x,y,cells.toString(),ByteString.copyFrom(memory.toByteArray()),width,height);
+        var released = edges.stream().filter(edge -> edge.beside((col,row) -> current(col,row)
+                && col>=x && row>=y && col<x+Patch.SIDE && row<y+Patch.SIDE)).toList();
+        var marks = knownDoors.stream().filter(edge -> !edge.beside(this::current)
+                && DoorPositions.inside(edge,x,y,width,height)).toList();
+        cached=new Patch(x,y,cells.toString(),ByteString.copyFrom(memory.toByteArray()),width,height,released,marks);
         return cached;
     }
 

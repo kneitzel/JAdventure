@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jadv.protocol.Game;
+import org.jadv.protocol.ItemGrade;
 
 import static org.jadv.protocol.Wizard.*;
 import static org.jadv.server.Conditions.*;
@@ -426,7 +427,7 @@ final class Market {
             var check=db.transaction(c->{
                 long version=lock(c,db,hero);
                 var prior=key==null?null:receipt(c,hero,shop,key);
-                return new Decision(prior==null?absent():paid(prior.message()),null,null,null,version);
+                return new Decision(prior==null?absent(key):paid(key,prior.message()),null,null,null,version);
             });
             return new Outcome(check.response,project(check.version,null),false);
         } catch (SQLException failure) {
@@ -435,8 +436,11 @@ final class Market {
     }
 
     /** Report an absent receipt without granting a second allocation.
+     * @param key original proposal, null when no proposal could be found
      * @return explicit negative outcome */
-    private static Struct absent() { return data("state","absent","message","Keine Buchung. Angebote erneut laden."); }
+    private static Struct absent(UUID key) {
+        return data("state","absent","key",key==null?"":key.toString(),"message","Keine Buchung. Angebote erneut laden.");
+    }
 
     /**
      * Describes the next step after inspecting a trade under the stock lock.
@@ -501,8 +505,8 @@ final class Market {
         String op=text(input,"mode");
         UUID key=confirmation!=null?confirmation:op.equals("receipt")?UUID.fromString(text(input,"key")):UUID.randomUUID();
         var prior=receipt(c,hero,shop,key);
-        if (prior!=null) return new Decision(paid(prior.message()),null,null,null,version);
-        if (op.equals("receipt")) return new Decision(absent(),null,null,null,version);
+        if (prior!=null) return new Decision(paid(key,prior.message()),null,null,null,version);
+        if (op.equals("receipt")) return new Decision(absent(key),null,null,null,version);
         var waiting=Followups.next(c);
         if (waiting!=null) return new Decision(null,null,waiting,null,version);
         Followups.requireClear(c);
@@ -555,14 +559,15 @@ final class Market {
             units.put(code,amount);
             if (!menu) continue;
             String name=Game.ACCOUNT_TYPES.get(code).name();
-            list.add(data("id",code,"label","Kauf · "+name+" · "+amount+" Kupfer"+(code.equals("sword")?" + 1 Erz":"")
+            list.add(data("id",code,"grade",ItemGrade.COMMON.number(),"label","Kauf · "+name+" · "+ItemGrade.COMMON.display()
+                    +" · "+amount+" Kupfer"+(code.equals("sword")?" + 1 Erz":"")
                     +" · "+(offer.maximum<0?"unbegrenzt":supply.units+(offer.personal?" persönlich":" gemeinsam"))));
         }
         for (var item:old.stock().pieces().values()) if (goods.transferable(item)) {
             long amount=Prices.unit(item.typeId(),item,Prices.Side.BUY,context);
             if (amount<0) continue;
             units.put(item.id(),amount);
-            list.add(data("id",item.id(),"label","Verkauf · "+title(item)
+            list.add(data("id",item.id(),"grade",item.grade().number(),"label","Verkauf · "+title(item)+" · "+item.grade().display()
                     +" × "+item.units()+" · "+amount+" Kupfer · "+item.id().substring(0,8)));
         }
         var buyback=new Buyback(c,hero,shop,now);
@@ -570,11 +575,18 @@ final class Market {
             var item=entry.piece();
             String code="back/"+item.id();
             units.put(code,entry.copper());
-            String title=title(item)+" · "+item.id().substring(0,8);
-            list.add(data("id",code,"label","Rückkauf · "+title+" × "+item.units()+" · "+entry.copper()+" Kupfer"
+            String title=title(item)+" · "+item.id().substring(0,8)+" · "+item.grade().display();
+            list.add(data("id",code,"grade",item.grade().number(),"label","Rückkauf · "+title+" × "+item.units()+" · "+entry.copper()+" Kupfer"
                     +(entry.materials().isEmpty()?"":" + 1 Erz")+" · bis "+java.time.Instant.ofEpochMilli(entry.until())));
         }
-        if (menu) return new Decision(data("state","menu","message",Prices.COIN.format(balance),"offers",list),null,null,null,version);
+        if (menu) {
+            var response=data("state","menu","message",Prices.COIN.format(balance),"offers",list);
+            var earliest=buyback.active.stream().mapToLong(Buyback.Entry::until).min();
+            if (earliest.isPresent()) response=response.toBuilder()
+                    .putFields("validFor",com.google.protobuf.Value.newBuilder().setNumberValue(earliest.getAsLong()-now).build())
+                    .build();
+            return new Decision(response,null,null,null,version);
+        }
         var purchases=new LinkedHashMap<Offer,Integer>();
         var quotas=new HashMap<Pool,Supply>();
         var incoming=new HashMap<String,Integer>();
@@ -595,7 +607,7 @@ final class Market {
                 var claim=buyback.back.getLast();
                 var item=claim.piece();
                 lines.add("Rückkauf "+item.units()+" × "+title(item)+" · "+item.id().substring(0,8)
-                        +" für "+total+(claim.materials().isEmpty()?"":" und 1 Erz"));
+                        +" · "+item.grade().display()+" für "+total+(claim.materials().isEmpty()?"":" und 1 Erz"));
             } else if (offer!=null) {
                 var supply=supplies.get(id);
                 if (count>offer.limit || offer.maximum>=0 && count>supply.units)
@@ -603,7 +615,7 @@ final class Market {
                 if (offer.personal) quotas.put(pool(offer,hero),new Supply(supply.units-count,supply.time));
                 purchases.put(offer,count);
                 delta=Math.subtractExact(delta,total);
-                lines.add("Kauf "+count+" × "+Game.ACCOUNT_TYPES.get(id).name()+" für "+total+(id.equals("sword")?" und 1 Erz":""));
+                lines.add("Kauf "+count+" × "+Game.ACCOUNT_TYPES.get(id).name()+" · "+ItemGrade.COMMON.display()+" für "+total+(id.equals("sword")?" und 1 Erz":""));
             } else {
                 var binding=CatalogStore.binding(c,UUID.fromString(id));
                 var piece=goods.remove(id,count);
@@ -615,7 +627,8 @@ final class Market {
                 }
                 var split=buyback.allocate(piece,binding,price,supplies,incoming,barter,goods.edition);
                 delta=Math.addExact(delta,total);
-                lines.add("Verkauf "+count+" × "+title(piece)+" · "+id.substring(0,8)+" für "+total+(barter.isEmpty()?"":" und 1 Erz")+split);
+                lines.add("Verkauf "+count+" × "+title(piece)+" · "+id.substring(0,8)
+                        +" · "+piece.grade().display()+" für "+total+(barter.isEmpty()?"":" und 1 Erz")+split);
             }
         }
         if (purchases.keySet().stream().anyMatch(a->a.type.equals("sword"))) goods.consume("ore",1);
@@ -632,9 +645,12 @@ final class Market {
         if (op.equals("preview") || now>=held.expires || !npc.equals(held.npc) || grade!=held.grade
                 || held.stock.stamp()!=old.stamp() || held.revision!=rev || held.wallet!=wallet || held.edition!=goods.edition || !held.summary.equals(summary)) {
             var nextKey=UUID.randomUUID();
-            var preview=new Preview(nextKey,shop,npc,contact,grade,now+30000,rev,wallet,goods.edition,cart,summary,old);
+            long expires=buyback.back.stream().mapToLong(Buyback.Entry::until).filter(until->until<now+30000)
+                    .min().orElse(now+30000);
+            var preview=new Preview(nextKey,shop,npc,contact,grade,expires,rev,wallet,goods.edition,cart,summary,old);
             return new Decision(data("state","preview","message",(op.equals("preview")?"":"Geändert · ")+summary,
-                    "key",nextKey.toString()),null,null,preview,version);
+                    "key",nextKey.toString(),"replaces",op.equals("confirm")?key.toString():"",
+                    "validFor",expires-now),null,null,preview,version);
         }
         var order=new Party.Order(hero,"cart-"+key,"manage",shop,rev);
         var reserved=Purchase.reserve(key,old,next,rev,request.reserved);
@@ -643,16 +659,19 @@ final class Market {
         var message=allocation.allocate(c,now);
         var payment=new Purchase.Payment(wallet,balance,delta,now,summary);
         var purchase=new Purchase(key,old,next,order,payment,limits,quotas,buyback.plan(),message,reserved);
-        return new Decision(paid(summary),purchase,null,null,version);
+        return new Decision(paid(key,summary),purchase,null,null,version);
     }
 
-    /** @param message exact receipt
+    /** @param key original approved proposal
+     * @param message exact receipt
      * @return terminal response */
-    private Struct paid(String message) { return data("state","paid","message","Gebucht · "+message); }
+    private Struct paid(UUID key,String message) {
+        return data("state","paid","key",key.toString(),"message","Gebucht · "+message);
+    }
 
     /** Resolve the name consistently in offers and durable receipts.
-     * @param piece displayed sale or buyback
-     * @return custom name or catalogue name */
+     * @param piece identified own piece
+     * @return the confirmed name */
     private static String title(de.jadventure.world.ItemInstance piece) {
         return piece.craft()==null?Game.ACCOUNT_TYPES.get(piece.typeId()).name():piece.craft().name();
     }

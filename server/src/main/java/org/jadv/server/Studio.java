@@ -1,6 +1,7 @@
 package org.jadv.server;
 
 import com.google.protobuf.Struct;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,22 @@ final class Studio {
             } catch (IllegalArgumentException ex) { throw new IllegalArgumentException(id+".value"); }
         }
     }
+
+    /** Maximum personal undo steps in one privileged draft. */
+    private static final int HISTORY_LIMIT = 16;
+
+    /** Previously validated content at this draft's current base revision.
+     * @param entries checked set of definitions
+     * @param rules connected scenario configuration
+     */
+    private record Draft(Map<String,Entry> entries, Scenarios rules) {}
+
+    /** Validated states preceding the current draft. */
+    private final ArrayDeque<Draft> undo = new ArrayDeque<>();
+    /** Validated states that can be reapplied before the next change. */
+    private final ArrayDeque<Draft> redo = new ArrayDeque<>();
+    /** Whether the draft differs from the last loaded or activated snapshot. */
+    private Draft baseline = new Draft(Map.of(), new Scenarios(Scenarios.DEFAULTS));
 
     /** Connected scenario retained across successful edits. */
     Scenarios rules=new Scenarios(Scenarios.DEFAULTS);
@@ -86,17 +103,62 @@ final class Studio {
         Village.workshop(candidate);
     }
 
+    /** Replace a validated draft and retain the prior one for undo.
+     * @param definitions validated definitions
+     * @param scenario checked scenario
+     */
+    void change(Map<String,Entry> definitions, Scenarios scenario) {
+        if (entries.equals(definitions) && rules.equals(scenario)) return;
+        remember(undo);
+        redo.clear();
+        entries = new TreeMap<>(definitions);
+        rules = scenario;
+    }
+
+    /** Reset local history at an acknowledged server revision.
+     * @param active loaded or activated release
+     */
+    void load(Sandbox.Bundle active) {
+        entries = new TreeMap<>(active.definitions());
+        rules = active.scenario();
+        version = active.revision();
+        baseline = new Draft(Map.copyOf(entries), rules);
+        undo.clear();
+        redo.clear();
+        sandbox.clear();
+    }
+
+    /** Record the current draft in an independent bounded history.
+     * @param history history receiving the current state
+     */
+    private void remember(ArrayDeque<Draft> history) {
+        if (history.size() == HISTORY_LIMIT) history.removeFirst();
+        history.addLast(new Draft(Map.copyOf(entries), rules));
+    }
+
+    /** Switch between already validated drafts without modifying any release.
+     * @param forward whether to redo an undone edit
+     */
+    private void history(boolean forward) {
+        var source = forward ? redo : undo;
+        if (source.isEmpty()) throw new IllegalArgumentException("Kein weiterer Entwurfsschritt");
+        remember(forward ? undo : redo);
+        var selected = source.removeLast();
+        entries = new TreeMap<>(selected.entries);
+        rules = selected.rules;
+    }
+
     /** @param request authorized operation
      * @return isolated editor projection */
     Struct respond(Struct request) {
         String mode=text(request,"mode");
         if (List.of("export","compare","adopt","preview").contains(mode)) return sandbox.respond(this,request);
-        sandbox.pending=null;
+        sandbox.clear();
         try {
             if (mode.equals("rules")) {
                 var candidate=Scenarios.parse(request);
                 candidate.farm(version+1);
-                rules=candidate;
+                change(entries, candidate);
             } else if (mode.equals("put")) {
                 var e=new Entry(text(request,"id"),text(request,"kind"),text(request,"base"),text(request,"field"),
                         text(request,"operation"),text(request,"type"),text(request,"value"),text(request,"implementation"),
@@ -104,7 +166,9 @@ final class Studio {
                 var proposal=new TreeMap<>(entries);
                 proposal.put(e.id,e);
                 new Sandbox.Bundle(Sandbox.SOURCE,version,proposal,rules);
-                entries=proposal;
+                change(proposal, rules);
+            } else if (mode.equals("undo") || mode.equals("redo")) {
+                history(mode.equals("redo"));
             } else if (!mode.equals("read")) throw new IllegalArgumentException("Vorgang");
             return view("Entwurf geprüft");
         } catch (IllegalArgumentException e) { return view("Fehler · "+e.getMessage()); }
@@ -121,7 +185,9 @@ final class Studio {
                     "kind",e.kind,"base",e.base,"field",e.field,"operation",e.operation,"type",e.type,"value",e.value,
                     "implementation",e.implementation,"parameter",e.parameter,"reference",e.reference));
         }
-        return data("message",message+" · Basis "+version+" · Autor "+owner,"entries",rows,"contracts",Village.descriptions(),
+        return data("message",message+" · Basis "+version,
+                "base",version,"dirty",!baseline.entries.equals(entries) || !baseline.rules.equals(rules),
+                "undo",!undo.isEmpty(),"redo",!redo.isEmpty(),"entries",rows,"contracts",Village.descriptions(),
                 "rules",new TreeMap<>(rules.values()).entrySet().stream().map(e->data("id",e.getKey(),"value",e.getValue())).toList());
     }
 }

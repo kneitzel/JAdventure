@@ -116,14 +116,6 @@ final class Possessions implements Party.Store {
         return state==null ? java.util.List.of() : state.visible();
     }
 
-    /** @param hero verified character
-     * @param item inspected equipment
-     * @return current strength contribution when worn */
-    synchronized int strength(UUID hero,de.jadventure.world.ItemInstance item) {
-        return item.craft()==null ? 0 : item.craft().strength(System.currentTimeMillis(),
-                activeTime.getOrDefault(hero,0L),instanceTime.getOrDefault(hero,simulated));
-    }
-
     /**
      * Capture independent timers only and never share mutable spell state with the writer.
      * @param id active owner

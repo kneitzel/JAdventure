@@ -79,6 +79,10 @@ public final class Updates {
     /** Ordered local reconstruction on the receiving side only. */
     private final TerrainReader reader=new TerrainReader();
 
+    /** Publish the receiver's complete terrain for the current step.
+     * @return read-only personal projection */
+    PersonalMap.Projection projection() { return reader.projection(); }
+
     /** Check whether the display has missing personal history.
      * @return selection or null */
     Recall missing() { return reader.missing(); }
@@ -187,12 +191,14 @@ public final class Updates {
         if (!delta.retired().isEmpty()) return true;
         for (var id:delta.frame().types().keySet())
             if (previous.ground().containsKey(id) && !delta.frame().ground().containsKey(id)) return true;
-        if (delta.terrain()!=null && (!delta.terrain().departed().isEmpty() || !delta.terrain().hide().isEmpty()))
+        if (delta.terrain()!=null && (!delta.terrain().departed().isEmpty() || !delta.terrain().hide().isEmpty()
+                || delta.terrain().edges()!=null && survey!=null && !delta.terrain().edges().containsAll(survey.personal().edges())))
             return true;
         if (delta.patch()!=null && terrain!=null) {
             var next=delta.patch();
             if (next.left()!=terrain.left() || next.top()!=terrain.top()
-                    || next.width()!=terrain.width() || next.height()!=terrain.height()) return true;
+                    || next.width()!=terrain.width() || next.height()!=terrain.height()
+                    || !next.edges().containsAll(terrain.edges())) return true;
             for (int i=0;i<terrain.cells().length();i++)
                 if (terrain.cells().charAt(i)!='?' && !terrain.remembered(i)
                         && (next.cells().charAt(i)=='?' || next.remembered(i))) return true;
@@ -228,7 +234,7 @@ public final class Updates {
         }
         double elapsed=phase(actor.name(),actor.elapsed(),steps);
         return new Actor(actor.name(),x,y,actor.heading(),actor.action(),elapsed,actor.equipped(),
-                actor.target(),actor.reference(),actor.attitude(),actor.observation());
+                actor.target(),actor.reference(),actor.attitude(),actor.observation(),actor.form(),actor.vocation(),actor.slots(),actor.gearGrades());
     }
 
     /** Advance a confirmed animation, preserving same-tick corrections exactly.
@@ -283,6 +289,7 @@ public final class Updates {
     }
 
     /**
+     * Publish a view without terrain.
      * @param view current server projection for this recipient
      * @param step current simulation tick
      * @param confirmed issued base, client acknowledgement in pull mode or zero
@@ -293,6 +300,7 @@ public final class Updates {
     }
 
     /**
+     * Publish a view with an optional filtered window.
      * @param view current projection
      * @param step current simulation tick
      * @param confirmed previous issued sequence, confirmed in pull mode
@@ -393,7 +401,7 @@ public final class Updates {
         boolean items=rows.changed(previous,retired);
         boolean bag=rows.bag(previous,retired);
         var data=new Frame(view.revision(),movement.changed(),rows.ground(),rows.types(),rows.inventory(),
-                gait,notice,reply,rows.amounts());
+                gait,notice,reply,rows.amounts(),rows.groundGrades());
         tracks=new Tracks(view.actors(),step);
         strides=movement.strides();
         tick=step;
@@ -402,6 +410,7 @@ public final class Updates {
     }
 
     /**
+     * Apply the next authorised frame or reject a broken chain.
      * @param change decoded wire changes
      * @return complete view or null when the caller must request a fresh projection
      */

@@ -38,10 +38,11 @@ final class Exchange {
      * @return public description only */
     static String label(ItemInstance item) {
         var state=item.craft();
-        return (state==null?org.jadv.protocol.Game.ACCOUNT_TYPES.get(item.typeId()).name()
-                :state.name()+" "+state.quality().label+" "+state.durability()+"/"+state.maximum()
+        String name=state==null?org.jadv.protocol.Game.ACCOUNT_TYPES.get(item.typeId()).name():state.name();
+        String details=state==null?"":" · "+state.durability()+"/"+state.maximum()
                 +" · Bindung "+state.binding().trigger()+" · "+state.enhancements().values().stream()
-                .map(e->e.definition()+" +"+e.strength()).toList())+" · "+item.id();
+                .map(e->e.definition()+" +"+e.strength()).toList();
+        return name+" · "+item.grade().display()+details+" · "+item.id();
     }
 
     /** Both participants see one revision. */
@@ -140,12 +141,27 @@ final class Exchange {
      * @param input operation
      * @param now real milliseconds
      * @param names verified labels
-     * @return private state */
+     * @return private terms or the requester's exact exchange receipt
+     * @throws IllegalArgumentException for malformed, stale or inadmissible actions
+     * @throws IllegalStateException when the ledger cannot confirm the action
+     */
     Struct respond(UUID hero,UUID other,Struct input,long now,Function<UUID,String> names) {
         String mode=text(input,"mode");
         var deal=active.get(hero);
         if (deal!=null && now>=deal.until) { cancel(hero); deal=null; }
         try {
+            if (mode.equals("receipt")) {
+                String raw=text(input,"key");
+                if (!org.jadv.protocol.ItemOrder.canonical(raw)) throw new IllegalArgumentException("Ungültiger Tauschbeleg");
+                var key=UUID.fromString(raw);
+                int version=input.containsFields("revision")?index(input,"revision"):0;
+                if (deal!=null && deal.key.equals(key)) {
+                    String result=version!=0 && deal.revision!=version?"revised"
+                            :deal.signed.contains(hero)?"pending":"unsigned";
+                    return status(key,version,result,"Tausch noch offen");
+                }
+                return result(hero,key,version);
+            }
             if (mode.equals("invite")) {
                 if (deal!=null || other==null || hero.equals(other) || active.containsKey(other))
                     throw new IllegalArgumentException("Tausch nicht möglich");
@@ -153,11 +169,11 @@ final class Exchange {
                 active.put(hero,deal);
                 active.put(other,deal);
             } else if (!mode.equals("view")) {
-                if (deal==null) return result(hero,UUID.fromString(text(input,"key")));
+                if (deal==null) return result(hero,UUID.fromString(text(input,"key")),index(input,"revision"));
                 if (!deal.key.toString().equals(text(input,"key")) || deal.revision!=index(input,"revision"))
                     throw new IllegalArgumentException("Vorschlag veraltet");
                 switch (mode) {
-                    case "cancel" -> { cancel(hero); return result(hero,deal.key); }
+                    case "cancel" -> { cancel(hero); return result(hero,deal.key,deal.revision); }
                     case "edit" -> {
                         var previous=deal.offers.get(hero);
                         var next=db.transaction(c->proposal(c,hero,previous,input));
@@ -175,7 +191,7 @@ final class Exchange {
                             cancel(hero);
                             try { db.transaction(c->{ settle(c,approved,now); return null; }); }
                             finally { repo.invalidate(); }
-                            return result(hero,approved.key);
+                            return result(hero,approved.key,approved.revision);
                         }
                     }
                     default -> throw new IllegalArgumentException("Tauschaktion");
@@ -187,14 +203,22 @@ final class Exchange {
             var previous=deal.offers.get(hero);
             var items=view.pieces.values().stream().filter(view::transferable)
                     .filter(p->available(p.id(),previous))
-                    .map(p->data("id",p.id(),"label",label(p)+" × "+p.units())).toList();
+                    .map(p->data("id",p.id(),"grade",p.grade().number(),"label",label(p)+" × "+p.units())).toList();
             var lines=deal.actors.stream().map(id->names.apply(id)).toList();
             String description="Revision "+deal.revision;
+            var terms=new ArrayList<Struct>();
             for (int i=0;i<2;i++) {
                 var id=deal.actors.get(i);
-                description+="\n"+lines.get(i)+(deal.signed.contains(id)?" ✓ ":" · ")+deal.offers.get(id).description();
+                var offer=deal.offers.get(id);
+                String heading=lines.get(i)+(deal.signed.contains(id)?" ✓ ":" · ");
+                description+="\n"+heading+offer.description();
+                terms.add(data("label",heading+offer.coins()+" Kupfer"));
+                for (var line:offer.lines())
+                    terms.add(data("label",line.count()+" × "+label(line.piece()),"grade",line.piece().grade().number()));
             }
-            return data("key",deal.key.toString(),"revision",deal.revision,"message",description,"items",items);
+            String peer=lines.get(hero.equals(deal.actors.getFirst())?1:0);
+            return data("key",deal.key.toString(),"revision",deal.revision,"message",description,"items",items,
+                    "peer",peer,"signed",deal.signed.contains(hero),"terms",terms);
         } catch (SQLException failure) { throw new IllegalStateException("Tausch nicht bestätigt",failure); }
     }
 
@@ -212,7 +236,7 @@ final class Exchange {
                     String status="Kein offener Tausch";
                     if (row.next()) {
                         var r=CatalogStore.decode(row.getString(1),Party.Receipt.class);
-                        if (r.order().action().equals("manage") && r.order().item().equals("exchange")) status="Letzter abgeschlossener Tausch · "+r.message();
+                        if (r.order().action().equals("manage") && exchangeReceipt(r)) status="Letzter abgeschlossener Tausch · "+r.message();
                     }
                     return data("key","","revision",0,"message",status,"items",List.of());
                 }
@@ -266,7 +290,7 @@ final class Exchange {
         for (var id:deal.actors) {
             var peer=deal.actors.get(id.equals(deal.actors.getFirst())?1:0);
             String message=summary+" · Gegeben "+deal.offers.get(id).description()+" · Erhalten "+deal.offers.get(peer).description();
-            ItemActions.apply(c,old,next,new Party.Order(id,request,"manage","exchange",-1),now,message,
+            ItemActions.apply(c,old,next,new Party.Order(id,request,"manage","exchange/"+deal.revision,-1),now,message,
                     repo.events,repo.limits(next,id.toString()));
             old=old.advance(next);
         }
@@ -281,14 +305,39 @@ final class Exchange {
 
     /** @param hero verified participant
      * @param key exact requested agreement
+     * @param expected exact checked revision, or zero for a legacy query
      * @return its result without conflating a cancellation with earlier history
      * @throws SQLException on unavailable storage */
-    private Struct result(UUID hero,UUID key) throws SQLException {
+    private Struct result(UUID hero,UUID key,int expected) throws SQLException {
         return db.transaction(c->{
             var match=ItemActions.find(c,hero,"swap-"+key);
-            String message=match!=null && match.order().action().equals("manage") && match.order().item().equals("exchange")
-                    ? match.message() : "Tausch nicht gebucht";
-            return data("key","","revision",0,"message",message,"items",List.of());
+            if (match==null || !exchangeReceipt(match))
+                return status(key,expected,"absent","Tausch nicht gebucht");
+            String item=match.order().item();
+            int version=item.equals("exchange")?0:Integer.parseInt(item.substring("exchange/".length()));
+            if (expected!=0 && version!=expected)
+                return status(key,expected,"revised","Andere Tauschrevision bereits gebucht");
+            return status(key,version,"paid",match.message());
         });
+    }
+
+    /** Recognise both previously persisted exchanges and new revision-bound ones.
+     * @param receipt original personal ledger result
+     * @return whether the receipt represents an exchange
+     */
+    private static boolean exchangeReceipt(Party.Receipt receipt) {
+        return "manage".equals(receipt.order().action()) && receipt.order().item().matches("exchange(?:/[1-9][0-9]*)?");
+    }
+
+    /** Form a private answer to the original exchange review.
+     * @param key exact original proposal
+     * @param revision checked proposal version or zero in a legacy query
+     * @param state confirmed outcome or a still open approval
+     * @param message display feedback
+     * @return receipt with no live offer rows
+     */
+    private static Struct status(UUID key,int revision,String state,String message) {
+        return data("key","","revision",0,"message",message,"items",List.of(),
+                "receipt",key.toString(),"receiptRevision",revision,"result",state);
     }
 }

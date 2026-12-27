@@ -44,6 +44,33 @@ public interface Terrain {
     /** @return depth in metres */
     int height();
 
+    /** @return applicable authored edges in this terrain view */
+    default List<FieldEdge> edges() { return List.of(); }
+
+    /**
+     * @param from first centre
+     * @param to final centre
+     * @param radius body radius or zero for a ray
+     * @param optical true for sight or false for traversal
+     * @return whether an applicable edge blocks the sweep
+     */
+    default boolean edgeBarrier(Point from, Point to, double radius, boolean optical) {
+        var geometry = FieldEdges.of(this);
+        return geometry != null && geometry.blocks(from, to, radius, optical);
+    }
+
+    /**
+     * @param left first column
+     * @param bottom first row
+     * @param right last column
+     * @param top last row
+     * @return whether this rectangle could intersect an opaque field edge
+     */
+    default boolean edgeCover(int left, int bottom, int right, int top) {
+        var geometry = FieldEdges.of(this);
+        return geometry != null && geometry.covers(left, bottom, right, top);
+    }
+
     /** @return fixed circular blockers in addition to the grid */
     List<Obstacle> obstacles();
 

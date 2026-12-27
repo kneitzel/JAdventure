@@ -113,13 +113,22 @@ final class InstanceDirectory {
      * @return ready activation
      * @throws RuntimeException on failed initialization or unresolved retirement */
     Activation acquire(Destination target,Registry.Owner fixed,Consumer<Activation> initialize) {
+        return acquire(target,fixed,null,initialize);
+    }
+
+    /** @param target selected route
+     * @param fixed optional clustered owner
+     * @param run durable private identity when the target is a private map
+     * @param initialize sandboxed activation construction
+     * @return ready activation */
+    Activation acquire(Destination target,Registry.Owner fixed,UUID run,Consumer<Activation> initialize) {
         Slot slot;
         boolean owner;
         synchronized (this) {
             slot=slots.get(target);
             owner=slot==null;
             if (owner) {
-                slot=new Slot(fixed==null?new Activation(target,new InstanceId(UUID.randomUUID()),++generation)
+                slot=new Slot(fixed==null?new Activation(target,new InstanceId(run==null?UUID.randomUUID():run),++generation)
                         :new Activation(target,new InstanceId(fixed.instance()),fixed.term()));
                 slots.put(target,slot);
                 slot.phase=Phase.INITIALIZING;
@@ -181,6 +190,24 @@ final class InstanceDirectory {
             slot.phase=Phase.ACTIVE;
             return false;
         }
+        return unload(address,slot,release);
+    }
+
+    /** Discard an unused preparation whose entry transaction did not commit.
+     * @param address staged candidate
+     * @param eligible whether no live activity uses it
+     * @param release remove all prepared references */
+    synchronized void discard(Activation address,BooleanSupplier eligible,Runnable release) {
+        var slot=slots.get(address.destination());
+        if (slot!=null && slot.activation.equals(address) && slot.phase==Phase.IDLE && eligible.getAsBoolean())
+            unload(address,slot,release);
+    }
+
+    /** @param address matching activation in this directory
+     * @param slot authoritative entry
+     * @param release remove all execution references
+     * @return successful retirement */
+    private boolean unload(Activation address,Slot slot,Runnable release) {
         slot.phase=Phase.UNLOADING;
         try {
             release.run();

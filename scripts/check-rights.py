@@ -5,15 +5,76 @@ from collections import Counter
 import csv
 from hashlib import sha256
 import json
+import os
+import platform
 from pathlib import Path
 import re
 import subprocess
 import sys
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 SELF = Path(__file__)
 LEGAL = Path('legal')
 LOCK = LEGAL / 'inputs.sha256'
+GAME_MODELS = {
+    'models/human/wardrobe.glb': '85fc05008b77248be211998eef020f10ae576134ab6a5143a49fb706599f1c77',
+    'models/human/wardrobe.json': '97e426c1daa762bec7295278c9860ebd2330fc80d8bdc3f84c2d85ea30c26a16',
+    'models/human/wardrobe-simple.glb': 'a516f5bc4a22266f3aece294179867861c513ed2edbe015da1293e8cb02fae94',
+    'models/human/wardrobe-simple.json': '338a78d4ce36895b00ffd2a0ded69ec5c28f34493f0ab69baa6210dc39dd44c9',
+    'models/human/human-female.glb': '3e9ba088aaa30eb769408af06d8541f10eccd64effcc85d17fb6fd6711b3a411',
+    'models/human/human-female.json': 'a53bcd311ab2988a0c3655a9868108b999a5407b20779e9172f57d0d9b4b848c',
+    'models/human/human-female-simple.glb': '760087e7bcb81deaa1471c9ba0481aa3b6188a17ef03bf65ac7ae09136bc8471',
+    'models/human/human-female-simple.json': '5e58203c940a44c90ecdf39198e4aa226901102e583ad9b225424442e84f5556',
+    'models/human/orc-male.glb': '79478324b71fc08e3db73edb2f7a485c7ce1fa74e5dce634b2b4cf68486720a9',
+    'models/human/orc-male.json': 'da0d8117574f738020050a9375899007518c4509b2eaa63ebb3594439299d6e5',
+    'models/human/orc-male-simple.glb': 'ee9fe171eb996349ed762c955bb61fc3d4095194e190210fd03b28c432cedc1e',
+    'models/human/orc-male-simple.json': '9690ba9b96527a5bde439524bf74b6675ddb583b2e5aa1e5c57cdb1ec25cb8dd',
+    'models/human/orc-female.glb': '1268b7d4d43b644b595fa46cfa938c104c530ef02011934c8b9c3ca7d1ec6ae5',
+    'models/human/orc-female.json': 'd17ef3e86adc07aaa8709803063ad589bc40f9cc584c3820a54929218f23d574',
+    'models/human/orc-female-simple.glb': '9ff5bfa837780b258f40aa78fab231e39e770efec8e1e91bbabdccf1c32a6d23',
+    'models/human/orc-female-simple.json': 'a30db8933b7c9db9fecbfd1794569d0a1213ef9ec1f4a19ec5947be4b602e3c7',
+    'models/human/class-marks.glb': '47d3dd0deed1ddd43363220ad1a3a5bafa1998fe4a30f58f2492aaaf0a64e5da',
+    'models/human/class-marks.json': '98da88cfac971db473e307c82909599d91f638890ca2c94c006f2c712e7a78a9',
+    'models/human/gear-expansion.glb': '4ff470d71b2d52442bd15979a7b24e327dbbb64315e17900a50eb70e68753be6',
+    'models/human/gear-expansion.json': '223e2b9920cb281269016e922b419f4d9b5bca5f02d508d666745a11e0e6f99e',
+    'models/human/wearables.glb': 'c25de077e60570950d2e77e4b212052ce7b6254d55c5c57c7f65ff5fd7695430',
+    'models/human/wearables.json': '32ecf5d044d4304a4775b79bba148c39744047343e975e253a79ed8b1f87313a',
+    'models/human/quality-details.glb': 'b683ac2cadef126a562b55250258d4f03c80cb3ba8d87a5320a70b0ad2e73e2f',
+    'models/human/quality-details.json': 'ee4630a2d3a2184a4cdca58b5261b98e2a535f9531c52420529dbddc6314cd20',
+    'models/human/gear.glb': 'e228a44c77a63003f9d383d007d1ea1d857804ae426ca76868fa233e85a9202f',
+    'models/human/gear.json': 'c2717fee5f25c2f327538b63a0d9754a2caef821748429473280c911387bb651',
+    'models/dragon/hatchling.glb': '8e8343b736bc33d63fa1efd9f654ebba4e520a21b63d7a56b3cfeab83076dd15',
+    'models/dragon/hatchling.json': '3c7047c96cbc88856c08319fbf7ba1a42df3aa28437552c9b795696b9b819bae',
+    'models/dragon/hatchling-simple.glb': '2204c50c8a6ad5bd2bd823db4e40aa2c1f864034225f73d06728fca9d01451e1',
+    'models/dragon/hatchling-simple.json': 'd53fcb14b7ccec46808417989c6adead4a3508cc14f8b761801cddcd958a9117',
+}
+
+
+KIT_ROOT = 'protocol/src/main/resources/'
+KIT_LOCK = 'legal/shared/build-kit.sha256'
+
+
+def kit_manifest(read):
+    """Read the scoped list of reviewed original tiles and wall pieces."""
+    entries = {}
+    for line in read(KIT_LOCK).decode().splitlines():
+        code, name = line.split('  ', 1)
+        require(re.fullmatch(r'[a-f0-9]{64}', code) and
+                re.fullmatch(r'build-kit/(?:ground/[a-z-]+\.png|pieces/[a-z-]+\.glb)', name) and
+                name not in entries, 'Invalid build kit entry: ' + name)
+        entries[name] = code
+    require(entries, 'Empty build kit manifest')
+    return entries
+
+
+def kit_archive(path):
+    """Require the exact approved resources in the shared runtime archive."""
+    entries = kit_manifest(lambda name: Path(name).read_bytes())
+    with ZipFile(path) as jar:
+        actual = Counter(name for name in jar.namelist() if name.startswith('build-kit/') and not name.endswith('/'))
+        require(actual == Counter(entries.keys()), 'Changed packaged courtyard assets')
+        for name, code in entries.items():
+            require(digest(jar.read(name)) == code, 'Changed packaged build kit asset: ' + name)
 
 
 def require(ok, message):
@@ -32,48 +93,106 @@ def git(*args):
 def inputs(read, paths):
     """Cover both legal files and switches that can change the dependency graph."""
     expected = {}
-    for line in read(str(LOCK)).decode().splitlines():
+    for line in read(LOCK.as_posix()).decode().splitlines():
         code, name = line.split('  ', 1)
         expected[name] = code
-    actual = {name for name in paths if name != str(LOCK) and
+    actual = {name for name in paths if name != LOCK.as_posix() and
               (name.startswith(('legal/', '.mvn/')) or Path(name).name == 'pom.xml'
                or name in ('mvnw','mvnw.cmd'))}
     for path in ('legal/client/credits.tsv', 'legal/server/credits.tsv',
                  'legal/shared/Apache-2.0.txt', 'legal/shared/JAdventure-MIT.txt',
-                 'legal/wrapper/NOTICE.txt', 'pom.xml', 'server/pom.xml', 'client/pom.xml'):
+                 'legal/wrapper/NOTICE.txt', 'pom.xml', 'server/pom.xml', 'client/pom.xml',
+                 'editor/pom.xml', 'terrain-fx/pom.xml', 'legal/editor/credits.tsv'):
         require(path in actual, 'Missing rights input: ' + path)
     require(set(expected) == actual, 'Changed input set: ' + str(sorted(set(expected) ^ actual)))
+    for path, code in GAME_MODELS.items():
+        require(path in paths and digest(read(path)) == code, 'Missing or changed game model: ' + path)
+    kit = kit_manifest(read)
+    included = {name.removeprefix(KIT_ROOT) for name in paths if name.startswith(KIT_ROOT + 'build-kit/')}
+    require(included == kit.keys(), 'Changed build kit asset list')
+    for name, code in kit.items():
+        require(digest(read(KIT_ROOT + name)) == code, 'Review changed build kit asset: ' + name)
     for path, code in expected.items():
         require(digest(read(path)) == code, 'Review changed input: ' + path)
 
 
 def sources():
-    paths = [str(p) for p in Path('.').rglob('*') if p.is_file()
-             and not {'.git','target','saves','saves-test'} & set(p.parts)]
+    paths = []
+    for folder, dirs, names in os.walk('.'):
+        dirs[:] = [d for d in dirs if d not in ('.git', 'target', 'saves', 'saves-test')]
+        paths.extend((Path(folder)/name).as_posix() for name in names)
     inputs(lambda path: Path(path).read_bytes(), paths)
     print('Reviewed inputs match. Inspect all other files and changes manually.')
 
 
-def package():
+def runtime(server=None):
+    """Check all game class path entries before launch, also comparing shared modules at package time."""
     sources()
+    host = platform.system(), platform.machine().lower()
+    classifier = {('Darwin', 'arm64'): 'macos-arm64', ('Linux', 'x86_64'): 'linux',
+                  ('Windows', 'amd64'): 'windows'}.get(host)
+    require(classifier, f'Unreviewed game host: {host}')
+    with (LEGAL/'client/credits.tsv').open(encoding='utf-8') as f:
+        expected = {r['file']: r['sha256'] for r in csv.DictReader(f, delimiter='\t')
+                    if '-natives-' not in r['file'] or r['file'].endswith('-natives-' + classifier + '.jar')}
+    target = Path('client/target')
+    libs = target/'lib'
+    require(libs.is_dir() and not libs.is_symlink(), 'Build the private game runtime first')
+    require(not (target/'app').exists(), 'Stale game image. Run a clean build.')
+    clients = list(target.glob('client-[0-9]*.jar'))
+    require(len(clients) == 1 and not clients[0].is_symlink(), 'Expected one game archive')
+    with ZipFile(clients[0]) as jar:
+        require('org/jadv/client/Launcher.class' in jar.namelist(), 'Missing game launcher')
+        entries = Counter(jar.namelist())
+        for path, code in GAME_MODELS.items():
+            require(entries[path] == 1 and digest(jar.read(path)) == code,
+                    'Missing, duplicate or changed packaged model: ' + path)
+        for path in jar.namelist():
+            if path.endswith('.class'):
+                require(path.startswith('org/jadv/client/') and b'javafx/' not in jar.read(path),
+                        'Unexpected game class: ' + path)
+            else:
+                require(path in GAME_MODELS or path.endswith('/') or path.startswith('META-INF/'),
+                        'Unexpected game resource: ' + path)
+    for module in ('world', 'protocol'):
+        name = module + clients[0].name.removeprefix('client')
+        reference = Path(module)/'target'/name
+        if module == 'protocol':
+            kit_archive(reference)
+        expected[name] = digest(reference.read_bytes())
+        if server is not None:
+            require(expected[name] == digest((server/'lib/main'/('org.jadv.' + name)).read_bytes()),
+                    f'Game differs from server: {name}')
+    files = list(libs.iterdir())
+    require(all(p.is_file() and not p.is_symlink() for p in files), 'Unexpected game runtime entry')
+    require({p.name for p in files} == expected.keys(), 'Unexpected or missing game dependency')
+    for p in files:
+        require(digest(p.read_bytes()) == expected[p.name], 'Changed game archive: ' + p.name)
+    print('Game runtime:', len(files) - 2, 'third-party archives match for', classifier)
+
+
+def package():
     server = Path('server/target/quarkus-app')
-    client = Path('client/target/app/JAdventure.app/Contents')
-    for kind in ('client', 'server'):
+    runtime(server)
+    editor = Path('editor/target/app/JAdventureEditor.app')
+    for kind in ('editor', 'server'):
         with (LEGAL/kind/'credits.tsv').open() as f:
             rows = list(csv.DictReader(f, delimiter='\t'))
         expected = Counter(r['sha256'] for r in rows)
-        if kind == 'client':
-            # Offline editing uses the very same first-party world implementation as the server.
-            worlds = list((client/'app').glob('world-[0-9]*.jar'))
-            require(len(worlds) == 1, 'Expected one editor world module')
-            world = worlds[0]
-            reference = server/'lib/main'/('org.jadv.' + world.name)
-            require(reference.is_file() and world.read_bytes() == reference.read_bytes(),
-                    'Editor world module differs from server')
-            files = [p for p in (client/'app').rglob('*.jar')
-                     if p != world and not re.fullmatch(r'(client|protocol)-[0-9][^/]*\.jar', p.name)]
-            files += list(Path('client/target/fx-modules').glob('*.jar'))
-            home = client/'runtime/Contents/Home'
+        if kind == 'editor':
+            contents = editor/'Contents'
+            files = list((contents/'app').rglob('*.jar'))
+            for module in (kind, 'world', 'terrain-fx', 'protocol'):
+                jars = list((contents/'app').glob(module+'-[0-9]*.jar'))
+                require(len(jars) == 1, f'{kind} needs one {module} archive')
+                archive = jars[0]
+                reference = (server/'lib/main'/('org.jadv.' + archive.name)
+                             if module in ('world', 'protocol') else Path(module)/'target'/archive.name)
+                require(reference.is_file() and archive.read_bytes() == reference.read_bytes(),
+                        f'{kind} differs from {reference}')
+                files.remove(archive)
+            files += list((Path(kind)/'target/fx-modules').glob('*.jar'))
+            home = contents/'runtime/Contents/Home'
             modules = re.search('MODULES="([^"]+)"', (home/'release').read_text())[1].split()
             require({m for m in modules if m.startswith('javafx.')} ==
                     {r['coordinate'].split(':')[1].replace('-','.') for r in rows
@@ -95,16 +214,19 @@ def package():
         prefix = 'META-INF/jadventure/'
         expected = {p.relative_to(LEGAL).as_posix(): digest(p.read_bytes())
                     for p in LEGAL.rglob('*') if p.is_file()}
-        for name, actual in (
-            ('client', {p.relative_to(client/'app/legal').as_posix(): digest(p.read_bytes())
-                        for p in (client/'app/legal').rglob('*') if p.is_file()}),
-            ('server', {p.removeprefix(prefix): digest(jar.read(p))
-                        for p in jar.namelist() if p.startswith(prefix) and not p.endswith('/')}),
-        ):
-            required = {key:value for key,value in expected.items() if key.startswith(('shared/',name+'/'))}
-            mismatch = sorted(k for k in actual.keys() | required.keys() if actual.get(k) != required.get(k))
-            require(not mismatch, f'{name} notices changed or stale: {mismatch}. Run a clean build.')
-    subprocess.run([sys.executable, 'scripts/check-macos.py'], check=True)
+        notices = {'server': {p.removeprefix(prefix): digest(jar.read(p))
+                              for p in jar.namelist() if p.startswith(prefix) and not p.endswith('/')}}
+    folder = editor/'Contents/app/legal'
+    notices['editor'] = {p.relative_to(folder).as_posix(): digest(p.read_bytes())
+                         for p in folder.rglob('*') if p.is_file()}
+    for name, actual in notices.items():
+        prefixes = ('shared/', name+'/')
+        if name == 'editor':
+            prefixes += ('client/javafx/', 'client/Temurin-NOTICE.txt')
+        required = {key:value for key,value in expected.items() if key.startswith(prefixes)}
+        mismatch = sorted(k for k in actual.keys() | required.keys() if actual.get(k) != required.get(k))
+        require(not mismatch, f'{name} notices changed or stale: {mismatch}. Run a clean build.')
+    subprocess.run([sys.executable, 'scripts/check-macos.py', editor], check=True)
     print('Packaged notices match. No distribution approval.')
 
 
@@ -208,6 +330,8 @@ if __name__ == '__main__':
             hooks(cmd)
         elif cmd == 'inputs':
             sources()
+        elif cmd == 'runtime':
+            runtime()
         elif cmd == 'packages':
             package()
         elif cmd == 'pre-commit':
@@ -224,5 +348,5 @@ if __name__ == '__main__':
             delivery(Path(args[0]),args[1],Path(args[2]))
         else:
             raise SystemExit('See docs/RIGHTS.md for review commands')
-    except (OSError,ValueError,KeyError,subprocess.CalledProcessError) as error:
+    except (BadZipFile,OSError,ValueError,KeyError,subprocess.CalledProcessError) as error:
         raise SystemExit(str(error))

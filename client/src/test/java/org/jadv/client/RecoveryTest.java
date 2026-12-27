@@ -3,16 +3,17 @@ package org.jadv.client;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jadv.protocol.AccountPacket;
+import org.jadv.protocol.Roster;
+import org.jadv.protocol.Wizard;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** The recovery deadline may interrupt either phase before a credential is sent. */
 @Tag("JADV-40")
+@lombok.NoArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class RecoveryTest {
-    /** Created by JUnit. */
-    RecoveryTest() {}
-
     /** Exercise cancellation and timeout at the transport boundary.
      * @throws IOException if the active attempt rejects a valid hello */
     @Test void openingAndGreeting() throws IOException {
@@ -32,20 +33,31 @@ final class RecoveryTest {
         assertEquals(2,closed.get());
     }
 
+    /** Only an explicit disable acknowledgement confirms ending wizard mode. */
+    @Test @Tag("JADV-59") void wizardClosure() {
+        var denied=new AccountPacket(1,AccountPacket.VERSION,"error",
+                "","","","","Eingang ausgelastet.",false,false,false,Roster.EMPTY,null,null);
+        assertEquals("Eingang ausgelastet.",Login.disableFailure(denied));
+        var reply=AccountPacket.command(2,"wizard","","","","");
+        assertFalse(Login.disableFailure(reply).isBlank());
+        assertFalse(Login.disableFailure(reply.special(Wizard.data("action","enable"))).isBlank());
+        assertEquals("",Login.disableFailure(reply.special(Wizard.data("action","disable"))));
+    }
+
     /** A provisional cancellation stores only a lookup for the exact operation. */
     @Test @Tag("JADV-115") void cancellation() {
         for (String action:java.util.List.of("occupation","workshop")) {
-            var start=org.jadv.protocol.Wizard.data("action",action,"mode","start","key","a","unit",4,"recipe","white");
+            var start=Wizard.data("action",action,"mode","start","key","a","unit",4,"recipe","white");
             var cancel=BookingChecks.jobRequest(start,"cancel");
-            assertEquals("cancel",org.jadv.protocol.Wizard.text(cancel,"mode"));
-            if (action.equals("workshop")) assertEquals(4,org.jadv.protocol.Wizard.index(cancel,"unit"));
+            assertEquals("cancel",Wizard.text(cancel,"mode"));
+            if (action.equals("workshop")) assertEquals(4,Wizard.index(cancel,"unit"));
             else assertFalse(cancel.containsFields("unit"));
             var query=BookingChecks.completion(start);
-            assertEquals("a",org.jadv.protocol.Wizard.text(query,"key"));
-            assertEquals(action,org.jadv.protocol.Wizard.text(query,"action"));
-            assertEquals("receipt",org.jadv.protocol.Wizard.text(query,"mode"));
+            assertEquals("a",Wizard.text(query,"key"));
+            assertEquals(action,Wizard.text(query,"action"));
+            assertEquals("receipt",Wizard.text(query,"mode"));
             assertFalse(query.containsFields("recipe"));
-            if (action.equals("workshop")) assertEquals(4,org.jadv.protocol.Wizard.index(query,"unit"));
+            if (action.equals("workshop")) assertEquals(4,Wizard.index(query,"unit"));
             else assertFalse(query.containsFields("unit"));
         }
     }

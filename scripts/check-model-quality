@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Exercise JADV-18, JADV-19 and JADV-97 on a real local display."""
+from pathlib import Path
+import os
+import runpy
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from test_processes import disposable_profile
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+game = runpy.run_path(str(root / 'scripts/start-game.py'))
+classpath = game['prepare']() + os.pathsep + str(root / 'client/target/test-classes')
+for mode, expected_skinning in (('hardware', 'true/true'), ('software', 'false/false')):
+    with disposable_profile() as profile:
+        command = game['command'](classpath, str(profile), ['--check-start'])
+        command[-2:] = ['org.jadv.client.ModelQualityCheck', mode]
+        result = subprocess.run(command, cwd=profile, timeout=45, text=True, stdout=subprocess.PIPE)
+        print(result.stdout, end='')
+        lines = result.stdout.splitlines()
+        frames = [line for line in lines if line.startswith('DETAIL_FRAME ')]
+        if (result.returncode or lines.count('DETAIL_OK') != 1
+                or [line.split()[1] for line in frames] != [str(i) for i in range(6)]
+                or not all(line.endswith(f'shader={expected_skinning}') for line in frames)):
+            sys.exit(f'Fehler in der Modellprüfung ({mode}, shader={expected_skinning} erwartet)')
+print('OK: both geometries, attack, block, flight, fire and two skinning paths')
