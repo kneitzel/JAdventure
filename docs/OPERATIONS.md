@@ -2,7 +2,7 @@
 
 # Operations manual
 
-The local meadow supports one or two players with a JSON save. Run a separate database server for account play. See [evidence](VERIFICATION.md) for the limits of the private source build. Load and endurance testing is suspended.
+The local meadow supports one or two players with a JSON save. Run a separate database server for account play. See [evidence](VERIFICATION.md) for the limits of the private source build. Server load and endurance testing is suspended.
 
 The [third-party notices](RIGHTS.md) apply to test packages too. The tested game includes its desktop libraries. Homebrew is unnecessary for running it. Keep game, editor and server local pending separate clearance.
 
@@ -766,7 +766,7 @@ From the project root run `./mvnw -DskipTests package`, then `python3 -B scripts
 <!-- doc: id=graphics.presentation.review kind=procedure audience=operator -->
 <!-- relates: JADV-51 JADV-132 -->
 
-For a separately authorised future device comparison, keep a separate capture and device record per machine, actor count, mode and repetition. Use the same initial scene and camera path. After a 30-second warm-up, record three 120-second runs with fixed balanced profiles and three with adaptive graphics using the same ceilings. Use 1920 × 1080 physical pixels, at least 60 Hz actual refresh and a 60 FPS limit. Record alternative display conditions separately. Keep reference states and the later live-server comparison separate.
+For a separately authorised device comparison, keep a separate capture and device record per machine, actor count, mode and repetition. Use the same initial scene and camera path. After a 30-second warm-up, record three 120-second runs with fixed balanced profiles and three with adaptive graphics using the same ceilings. Use 1920 × 1080 physical pixels, at least 60 Hz actual refresh and a 60 FPS limit. Record alternative display conditions separately. Keep reference states and the later live-server comparison separate.
 
 1. Fill in the [device template](examples/presentation-device-template.json) with the OS, CPU, GPU, RAM, driver, graphics path, version, build, profile ceilings, monitor, actual refresh and VSync. Add the capture tool, presentation clock source, scene revision and repetition number from 1 to 3. Use `fixed-balanced` or `automatic-balanced` as the mode. For `live-server` also provide `server_location`, `server_revision` and `network_conditions`. Set `complete_capture` to `true` only after verifying that all presentation events are present.
 2. In the CSV identify each timestamp as physical presentation only when the capture tool establishes that event. Timestamps are integer nanoseconds relative to the scene start after warm-up. Use the columns `timestamp_ns,source,event,focused,visible,uncovered,change`. Keep one `source` per file. `presentation` with `presented` records verified presentation. `render-callback` with `callback` records a render callback. Use `synthetic` for all test data, `missing` for a known gap and `window` for a window observation. The three visibility fields take `yes`, `no` or `unknown`. The `change` field can record an adjustment reason.

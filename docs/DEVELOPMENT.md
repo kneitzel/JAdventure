@@ -4,7 +4,7 @@
 
 Start in the directory containing the root [POM](../pom.xml). Use a copy for content experiments. The examples below change one variable at a time and identify what should remain unchanged. [Protocol and save contracts](ARCHITECTURE.md) are shared with operators.
 
-Read the [rights review](RIGHTS.md) first. Server, protocol and offline editors are independent. Use [verification](VERIFICATION.md) to distinguish supported actions from acceptance targets. Load and endurance runs remain suspended.
+Read the [rights review](RIGHTS.md) first. Server, protocol and offline editors are independent. Use [verification](VERIFICATION.md) to distinguish supported actions from acceptance targets. Server load and endurance runs remain suspended. Foreground graphics measurements require separate approval.
 
 ## Contents
 
@@ -275,7 +275,7 @@ Compare bones and animations, then expect 16,976 → 7,621 triangles with 85 mat
 
 [Events](../ui-probe/src/main/java/org/jadv/ui/Events.java) pushes marked input to the local SDL queue. [Surface](../ui-probe/src/main/java/org/jadv/ui/Surface.java) accepts only that window and, in replay, only that mark. It enables text input on field focus, previews editing and inserts only committed UTF-8. Keys control shortcuts and submission. Keep one route for world actions. Disable the default jME input path because its Escape binding would close the window. During composition, leave editing keys to the input method and block Tab and pointer changes of field until commitment or cancellation with Escape. [Field](../ui-probe/src/main/java/org/jadv/ui/Field.java) compares Lemur widgets against Nifty field logic with a jME label. The default and interactive runs use a private buffer per window. On disposable GitHub Actions desktops only, `GITHUB_ACTIONS=true` and `JADV_TEST_CLIPBOARD=disposable` together enable an automatic SDL clipboard check. It overwrites the desktop clipboard with generated text. Never enable this on a personal workstation. [Inventory](../ui-probe/src/main/java/org/jadv/ui/Inventory.java) uses a Lemur panel or Nifty layout box. Two window units correspond to one UI unit on both axes. Apply the framebuffer ratio separately.
 
-[InputProbe](../ui-probe/src/main/java/org/jadv/ui/InputProbe.java) samples the rendered [test glyphs](../ui-probe/src/main/java/org/jadv/ui/SampleFont.java) and the old and new slot positions. Two stars cover 352 samples. As a negative control change the first row of the star from 0 to 4, rerun and expect `rendered fields` to fail. Restore 0 and repeat. For a German device use [P84](ACCEPTANCE.md#p84-target-and-focus).
+[InputProbe](../ui-probe/src/main/java/org/jadv/ui/InputProbe.java) samples the rendered field labels, focus outline, selection background, test text and old and new slot positions. The [original bitmap glyphs](../ui-probe/src/main/java/org/jadv/ui/SampleFont.java) include German letters, digits and common punctuation. Two stars cover 352 samples. As a negative control change the first row of the star from 0 to 4, rerun and expect `rendered mask and German name` to fail. Restore 0 and repeat. For a German device use [P84](ACCEPTANCE.md#p84-target-and-focus).
 
 Check world rules, full reactor and graphical startup separately.
 

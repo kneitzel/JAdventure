@@ -4,7 +4,7 @@
 
 Beginne im Verzeichnis der [Haupt-POM](../pom.xml). Verwende für Inhaltsexperimente eine Kopie. Die Beispiele verändern jeweils eine Größe und nennen das erwartete unveränderte Verhalten. [Protokoll und Speicherformat](ARCHITECTURE_de.md) gelten auch für den Betrieb.
 
-Zuerst die [Rechteprüfung](RIGHTS_de.md) lesen. Server, Protokoll und Offline-Editoren sind unabhängig. Der [Prüfstand](VERIFICATION_de.md) trennt verfügbare Spielhandlungen von Abnahmezielen. Last- und Dauerläufe bleiben ausgesetzt.
+Zuerst die [Rechteprüfung](RIGHTS_de.md) lesen. Server, Protokoll und Offline-Editoren sind unabhängig. Der [Prüfstand](VERIFICATION_de.md) trennt verfügbare Spielhandlungen von Abnahmezielen. Last- und Dauerläufe des Servers bleiben ausgesetzt. Vordergrundmessungen brauchen eine gesonderte Freigabe.
 
 ## Inhalt
 
@@ -255,7 +255,7 @@ Gelenke und Animationen vergleichen. Für die ursprüngliche menschliche Gardero
 
 [Events](../ui-probe/src/main/java/org/jadv/ui/Events.java) legt markierte Eingaben in die lokale SDL-Warteschlange. [Surface](../ui-probe/src/main/java/org/jadv/ui/Surface.java) berücksichtigt nur dieses Fenster und bei der Wiedergabe nur diese Markierung. Feldfokus aktiviert die Texteingabe. Während der Komposition erscheint eine Vorschau. Erst bestätigter UTF-8-Text gelangt ins Feld. Tasten steuern Kurzbefehle und Versand. Spielaktionen über denselben Weg führen. Der jME-Standardeingang bleibt aus, weil seine Escape-Bindung das Fenster schließen würde. Während der Textkomposition bleiben die Bearbeitungstasten der Eingabemethode vorbehalten. Tab und Mausklick wechseln das Feld erst nach der Bestätigung oder dem Abbruch mit Escape. [Field](../ui-probe/src/main/java/org/jadv/ui/Field.java) vergleicht Lemur-Bedienelemente mit Nifty-Feldlogik und jME-Textanzeige. Die normalen und interaktiven Läufe nutzen je Fenster eine private Zwischenablage. Nur auf kurzlebigen GitHub-Actions-Rechnern aktivieren `GITHUB_ACTIONS=true` und `JADV_TEST_CLIPBOARD=disposable` gemeinsam den automatischen SDL-Test der Systemzwischenablage. Er überschreibt sie mit erzeugtem Text. Am persönlichen Arbeitsplatz ausgeschaltet lassen. [Inventory](../ui-probe/src/main/java/org/jadv/ui/Inventory.java) nutzt eine Lemur-Fläche oder eine Nifty-Layoutbox. Pro Achse entsprechen zwei Fenstereinheiten einer UI-Einheit. Das Verhältnis zu den Bildpunkten gesondert anwenden.
 
-[InputProbe](../ui-probe/src/main/java/org/jadv/ui/InputProbe.java) prüft die gerenderten [Testzeichen](../ui-probe/src/main/java/org/jadv/ui/SampleFont.java) sowie alte und neue Platzpositionen. Zwei Sterne bedecken 352 Messpunkte. Als Gegenprobe die erste Zeile des Sterns von 0 auf 4 ändern. Beim nächsten Lauf muss `rendered fields` fehlschlagen. Auf 0 zurückstellen und wiederholen. Für ein Gerät mit deutscher Tastatur [P84](ACCEPTANCE_de.md#p84-ziel-und-fokus) verwenden.
+[InputProbe](../ui-probe/src/main/java/org/jadv/ui/InputProbe.java) prüft gerenderte Feldbeschriftungen, Fokusrahmen, Auswahlfarbe und Testtext sowie alte und neue Platzpositionen. Die [eigenen Bitmap-Zeichen](../ui-probe/src/main/java/org/jadv/ui/SampleFont.java) umfassen deutsche Buchstaben, Ziffern und gängige Satzzeichen. Zwei Sterne bedecken 352 Messpunkte. Als Gegenprobe die erste Zeile des Sterns von 0 auf 4 ändern. Beim nächsten Lauf muss `rendered mask and German name` fehlschlagen. Auf 0 zurückstellen und wiederholen. Für ein Gerät mit deutscher Tastatur [P84](ACCEPTANCE_de.md#p84-ziel-und-fokus) verwenden.
 
 Weltregeln, Gesamtbau und Grafikstart getrennt prüfen.
 

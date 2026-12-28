@@ -2,7 +2,7 @@
 
 # Betriebshandbuch
 
-Die lokale Wiese unterstützt Einzel- und Doppelstart mit einem JSON-Spielstand. Für das Kontoabenteuer einen eigenen Server mit Datenbank betreiben. Die [Nachweise](VERIFICATION_de.md) nennen die Grenzen des privaten Quellbaus. Last- und Dauertests sind ausgesetzt.
+Die lokale Wiese unterstützt Einzel- und Doppelstart mit einem JSON-Spielstand. Für das Kontoabenteuer einen eigenen Server mit Datenbank betreiben. Die [Nachweise](VERIFICATION_de.md) nennen die Grenzen des privaten Quellbaus. Last- und Dauertests des Servers sind ausgesetzt.
 
 Die [Lizenzhinweise](RIGHTS_de.md) gelten auch für Testpakete. Das geprüfte Spiel enthält seine Desktopbibliotheken. Zum Start der App ist Homebrew entbehrlich. Spiel, Editor und Server bis zur gesonderten Freigabe nur lokal verwenden.
 
@@ -746,7 +746,7 @@ Im Projektstamm in einer grafischen Sitzung `./mvnw -DskipTests package` und dan
 
 ### Vorhandene Präsentationsdaten auswerten
 
-Für den später gesondert freizugebenden Gerätevergleich pro Rechner, Figurenzahl, Modus und Wiederholung einen eigenen Mitschnitt und ein eigenes Geräteprotokoll führen. Nutze dieselbe Ausgangsszene und dieselbe Kamerafahrt. Erfasse nach 30 Sekunden Aufwärmen drei Durchgänge zu 120 Sekunden mit festen ausgewogenen Profilen und drei mit Automatik und denselben Obergrenzen. Auflösung in physischen Pixeln 1920 × 1080, mindestens 60 Hz tatsächliche Bildwiederholung und 60 FPS Begrenzung einstellen. Abweichende Aufbauten gesondert ausweisen. Trenne Referenzzustände und den späteren Vergleich mit einem echten Server.
+Für einen gesondert freigegebenen Gerätevergleich pro Rechner, Figurenzahl, Modus und Wiederholung einen eigenen Mitschnitt und ein eigenes Geräteprotokoll führen. Nutze dieselbe Ausgangsszene und dieselbe Kamerafahrt. Erfasse nach 30 Sekunden Aufwärmen drei Durchgänge zu 120 Sekunden mit festen ausgewogenen Profilen und drei mit Automatik und denselben Obergrenzen. Auflösung in physischen Pixeln 1920 × 1080, mindestens 60 Hz tatsächliche Bildwiederholung und 60 FPS Begrenzung einstellen. Abweichende Aufbauten gesondert ausweisen. Trenne Referenzzustände und den späteren Vergleich mit einem echten Server.
 
 1. Fülle die [Gerätevorlage](examples/presentation-device-template.json) mit Betriebssystem, CPU, GPU, RAM, Treiber, Grafikpfad, Version, Build, Profilgrenzen, Monitor, tatsächlicher Frequenz und VSync aus. Ergänze Mitschnittwerkzeug, Quelle der Präsentationsuhr, Revision der Referenzszene und die Durchgangsnummer 1–3. Verwende den Modus `fixed-balanced` oder `automatic-balanced`. Bei `live-server` ergänze `server_location`, `server_revision` und `network_conditions`. Setze `complete_capture` nur nach Prüfung aller Präsentationsereignisse auf `true`.
 2. Weise jeden Zeitpunkt in der CSV der realen Bildschirmausgabe zu, sofern das Werkzeug sie belegen kann. Zeitstempel sind ganze Nanosekunden relativ zum Szenenstart nach dem Aufwärmen. Verwende die Spalten `timestamp_ns,source,event,focused,visible,uncovered,change`. `source` bleibt pro Datei gleich. `presentation` mit `presented` bedeutet nachgewiesene Ausgabe. `render-callback` mit `callback` hält nur einen Render-Rückruf fest. `synthetic` kennzeichnet alle Testdaten. Verwende `missing` für eine bekannte Datenlücke und `window` für eine Fensterbeobachtung. Die drei Zustände enthalten `yes`, `no` oder `unknown`. `change` kann den Grund eines Stufenwechsels festhalten.

@@ -19,6 +19,8 @@ import static org.lwjgl.sdl.SDLVideo.*;
 
 /** Real SDL queue and scaled framebuffer probe alongside JADV-37, JADV-83, JADV-86 and JADV-88. */
 public final class InputProbe extends SimpleApplication {
+    /** Number of rendered assertion groups before the inventory sequence. */
+    private static final int FIELD_STEPS = 11;
     /** One candidate per JVM. */
     private final String candidate;
     /** Explicitly enabled physical keyboard test. */
@@ -129,7 +131,7 @@ public final class InputProbe extends SimpleApplication {
             return;
         }
         require(events.sent == ui.received, "SDL event count");
-        if (step <= 5) {
+        if (step < FIELD_STEPS) {
             fields();
         } else {
             inventory();
@@ -149,12 +151,38 @@ public final class InputProbe extends SimpleApplication {
         switch (step) {
             case 0 -> {
                 require(SDL_TextInputActive(handle), "text input start");
+                for (int field = Surface.NAME; field <= Surface.CHAT; field++) {
+                    int top = 2 * Surface.top(field);
+                    require(ink(20, top - 20, 140, top) > 15 && wellBlue(field) > 20, "empty field and label");
+                }
+                require(focusOutline(Surface.NAME) && !focusOutline(Surface.PASSWORD)
+                        && !focusOutline(Surface.CHAT), "initial focus outline");
+                events.text(true, "Mira!");
+            }
+            case 1 -> {
+                require(name.value().equals("Mira!") && fieldInk(Surface.NAME) == 880, "rendered ordinary name");
+                events.key(SDLK_X, shortcut, false);
+                events.key(SDLK_A, shortcut, false);
+            }
+            case 2 -> {
+                require(name.selected() && wellBlue(Surface.NAME) - wellBlue(Surface.PASSWORD) > 40
+                        && fieldInk(Surface.NAME) == 880, "visible name selection");
+                events.key(SDLK_X, shortcut, false);
+            }
+            case 3 -> {
+                require(name.value().isEmpty() && fieldInk(Surface.NAME) == 0
+                        && ui.buffer.get().equals("Mira!"), "cut selection");
+                events.key(SDLK_V, shortcut, false);
+            }
+            case 4 -> {
+                require(name.value().equals("Mira!") && fieldInk(Surface.NAME) == 880, "paste cut name");
+                events.key(SDLK_A, shortcut, false);
                 events.text(true, "äöüß");
                 events.key(SDLK_Q, SDL_KMOD_LCTRL | SDL_KMOD_RALT, false);
                 events.text(true, "@");
                 events.text(false, "é");
             }
-            case 1 -> {
+            case 5 -> {
                 require(name.value().equals("äöüß@") && ui.composition.getText().equals("é"), "preedit");
                 events.text(true, "é");
                 events.key(SDLK_A, shortcut, false);
@@ -164,42 +192,53 @@ public final class InputProbe extends SimpleApplication {
                 events.key(SDLK_TAB);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 36, 160);
             }
-            case 2 -> {
+            case 6 -> {
                 require(ui.owner == Surface.PASSWORD && password.value().isEmpty() && ui.composition.getText().equals("*"), "masked preview");
+                require(focusOutline(Surface.PASSWORD) && !focusOutline(Surface.NAME), "password focus outline");
                 require(ui.buffer.get().equals("äöüß@é"), "copy selection");
                 events.key(SDLK_ESCAPE);
-                events.text(true, "w12");
+                events.text(true, "M12");
                 events.key(SDLK_BACKSPACE);
                 events.key(SDLK_A, shortcut, false);
                 events.key(SDLK_C, shortcut, false);
+                events.key(SDLK_X, shortcut, false);
                 events.key(SDLK_TAB, SDL_KMOD_LSHIFT, false);
             }
-            case 3 -> {
-                require(ui.owner == Surface.NAME && password.value().equals("w1") && password.display().equals("**"), "password and reverse tab");
-                require(ui.buffer.get().equals("äöüß@é"), "password copy blocked");
-                require(ink(20, 88, 68, 124) == 352 && ink(20, 24, 164, 60) == 1536, "rendered fields");
+            case 7 -> {
+                require(ui.owner == Surface.NAME && password.value().equals("M1") && password.display().equals("**"), "password and reverse tab");
+                require(ui.buffer.get().equals("äöüß@é"), "password copy and cut blocked");
+                require(fieldInk(Surface.PASSWORD) == 352 && fieldInk(Surface.NAME) == 1536, "rendered mask and German name");
+                require(!name.selected() && !password.selected(), "selection released on tab");
+                events.text(true, "!");
                 events.key(SDLK_TAB);
                 events.key(SDLK_TAB);
                 events.key(SDLK_W);
-                events.text(true, "w");
+                events.text(true, "Hallo!");
+            }
+            case 8 -> {
+                require(name.value().equals("äöüß@é!") && fieldInk(Surface.NAME) == 1632, "name survives focus return");
+                require(chat.value().equals("Hallo!") && fieldInk(Surface.CHAT) == 1104, "rendered ordinary chat");
+                require(focusOutline(Surface.CHAT) && !focusOutline(Surface.NAME), "chat focus outline");
                 events.key(SDLK_A, shortcut, false);
                 events.key(SDLK_V, shortcut, false);
                 events.text(false, "é");
                 events.key(SDLK_BACKSPACE);
                 events.key(SDLK_RETURN);
             }
-            case 4 -> {
+            case 9 -> {
                 require(ui.owner == Surface.CHAT && ui.submitted == 0 && chat.value().equals("äöüß@é"), "paste, IME Enter");
+                require(fieldInk(Surface.CHAT) == 1536, "rendered pasted text in chat");
                 events.key(SDLK_ESCAPE);
                 events.text(false, "é");
                 events.text(true, "é");
                 events.key(SDLK_RETURN);
                 events.key(SDLK_RETURN, 0, true);
             }
-            case 5 -> {
+            case 10 -> {
                 require(ui.submitted == 1 && "äöüß@éé".equals(ui.message) && chat.value().isEmpty(), "chat exactly once");
                 require(ui.movements == 0 && ui.clicks == 0, "chat isolation");
-                System.out.println("FIELDS_OK mask tab select copy paste erase umlauts AltGr preedit commit chat");
+                require(fieldInk(Surface.CHAT) == 0 && focusOutline(Surface.CHAT), "rendered empty chat after send");
+                System.out.println("FIELDS_OK labels focus selection ordinary-text mask tab copy cut paste erase umlauts AltGr preedit commit chat");
                 events.key(SDLK_TAB);
                 events.key(SDLK_RIGHT);
                 events.key(SDLK_RETURN);
@@ -214,14 +253,14 @@ public final class InputProbe extends SimpleApplication {
      */
     private void inventory() {
         var tool = ui.inventory;
-        switch (step) {
-            case 6 -> {
+        switch (step - FIELD_STEPS) {
+            case 0 -> {
                 require(ui.owner == Surface.TOOL && !SDL_TextInputActive(handle) && tool.confirmed == 1, "keyboard inventory");
                 require(green(332, 110), "initial slot colour");
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 332, 110);
                 events.pointer(SDL_EVENT_MOUSE_MOTION, 440, 110);
             }
-            case 7 -> {
+            case 1 -> {
                 require(tool.source == 0 && tool.selection == 0 && ui.clicks == 0, "pointer inventory");
                 tool.confirmed = -1;
                 events.key(SDLK_ESCAPE);
@@ -231,23 +270,23 @@ public final class InputProbe extends SimpleApplication {
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_UP, 332, 110);
                 events.focus(true);
             }
-            case 8 -> {
+            case 2 -> {
                 require(tool.source == -1 && tool.confirmed == -1, "Escape and focus cancellation");
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 332, 60);
                 events.pointer(SDL_EVENT_MOUSE_MOTION, 292, 60);
             }
-            case 9 -> {
+            case 3 -> {
                 require(tool.left() == 140 && green(292, 110), "title move");
                 events.key(SDLK_ESCAPE);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_UP, 292, 60);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 440, 110);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_UP, 332, 110);
             }
-            case 10 -> {
+            case 4 -> {
                 require(tool.left() == 160 && tool.confirmed == 0 && ui.clicks == 0, "title rollback and drop");
                 require(SDL_SetWindowSize(handle, 740, 380), "resize request");
             }
-            case 11 -> {
+            case 5 -> {
                 if (width != 740 || height != 380) {
                     require(frames < 480, "resize timeout");
                     step--;
@@ -257,23 +296,23 @@ public final class InputProbe extends SimpleApplication {
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 332, 110);
                 events.key(SDLK_W);
             }
-            case 12 -> {
+            case 6 -> {
                 require(ui.clicks == 1 && ui.moving && ui.movements == 1, "world positive control");
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 552, 110);
             }
-            case 13 -> {
+            case 7 -> {
                 require(tool.source == 0 && !ui.moving && ui.clicks == 1, "resized hit and movement release");
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 36, 160);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_UP, 664, 110);
             }
-            case 14 -> {
+            case 8 -> {
                 require(ui.owner == Surface.CHAT && tool.source == -1 && tool.confirmed == 0 && SDL_TextInputActive(handle), "focus return");
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 552, 60);
                 events.pointer(SDL_EVENT_MOUSE_MOTION, 52, 36);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_UP, 52, 36);
                 events.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 52, 36);
             }
-            case 15 -> {
+            case 9 -> {
                 require(tool.left() == 20 && ui.owner == Surface.TOOL && !SDL_TextInputActive(handle),
                         "inventory title above name field");
                 System.out.println("INVENTORY_OK keys pointer drag cancel focus resize overlap world");
@@ -315,7 +354,35 @@ public final class InputProbe extends SimpleApplication {
         return Byte.toUnsignedInt(data.get(i + 1)) > 200 && Byte.toUnsignedInt(data.get(i)) < 50;
     }
 
-    /** Count text pixels in a window region.
+    /** Detect the active border against an inactive outline.
+     * @param field field index
+     * @return whether the rendered outline is the bright focus colour
+     */
+    private boolean focusOutline(int field) {
+        var data = pixels();
+        int i = offset(2 * Surface.LEFT + 1, 2 * Surface.top(field) + 10);
+        return Byte.toUnsignedInt(data.get(i + 1)) > 200 && Byte.toUnsignedInt(data.get(i + 2)) > 220;
+    }
+
+    /** Sample the field background at its right edge, away from fixture text.
+     * @param field field index
+     * @return blue channel of an interior sample
+     */
+    private int wellBlue(int field) {
+        var data = pixels();
+        return Byte.toUnsignedInt(data.get(offset(2 * (Surface.LEFT + Field.WIDTH) - 6, 2 * Surface.top(field) + 20) + 2));
+    }
+
+    /** Count visible glyph ink inside the specified text field.
+     * @param field field index
+     * @return sampled white pixels
+     */
+    private int fieldInk(int field) {
+        int top = 2 * Surface.top(field);
+        return ink(2 * Surface.LEFT, top, 2 * (Surface.LEFT + Field.WIDTH), top + 2 * Field.HEIGHT);
+    }
+
+    /** Count white text pixels in a window region, excluding coloured surfaces.
      * @param left first x
      * @param top first y
      * @param right exclusive x
@@ -327,7 +394,9 @@ public final class InputProbe extends SimpleApplication {
         int count = 0;
         for (int x = left; x < right; x++) {
             for (int y = top; y < bottom; y++) {
-                if (Byte.toUnsignedInt(data.get(offset(x, y))) > 100) {
+                int i = offset(x, y);
+                if (Byte.toUnsignedInt(data.get(i)) > 200 && Byte.toUnsignedInt(data.get(i + 1)) > 200
+                        && Byte.toUnsignedInt(data.get(i + 2)) > 200) {
                     count++;
                 }
             }

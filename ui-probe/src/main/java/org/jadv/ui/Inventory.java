@@ -59,6 +59,11 @@ final class Inventory {
             box = new Box(0, 0, 96, 48);
             tile(assets, 0, 0, box.getWidth(), box.getHeight(), ColorRGBA.Blue);
         }
+        var title = new BitmapText(font);
+        title.setSize(12);
+        title.setText("Inventar");
+        title.setLocalTranslation(6, -6, 4);
+        root.attachChild(title);
         for (int i = 0; i < labels.length; i++) {
             tile(assets, 48 * i, 24, 48, 24, ColorRGBA.Green);
             var label = new BitmapText(font);

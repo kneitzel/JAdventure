@@ -2,7 +2,11 @@ package org.jadv.ui;
 
 import com.jme3.asset.AssetManager;
 import com.jme3.font.BitmapText;
+import com.jme3.material.Material;
+import com.jme3.math.ColorRGBA;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.shape.Quad;
 import org.lwjgl.sdl.SDL_Event;
 import com.jme3.system.lwjgl.LwjglWindow;
 
@@ -10,12 +14,14 @@ import static org.lwjgl.sdl.SDLKeyboard.*;
 
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
+import static org.lwjgl.sdl.SDLVideo.SDL_GetWindowFlags;
+import static org.lwjgl.sdl.SDLVideo.SDL_WINDOW_INPUT_FOCUS;
 
 /** Route input from one window, using SDL text for content and keys for commands. */
 final class Surface {
     /** First field in tab order. */
     static final int NAME = 0;
-    /** Masked field, excluded from copy. */
+    /** Masked field, excluded from copy and cut. */
     static final int PASSWORD = 1;
     /** Submission field. */
     static final int CHAT = 2;
@@ -24,7 +30,17 @@ final class Surface {
     /** World focus requires a deliberate click outside the controls. */
     static final int WORLD = 4;
     /** Start of the field column. */
-    private static final int LEFT = 10;
+    static final int LEFT = 10;
+    /** Labels are visible even when the fields are empty. */
+    private static final String[] FIELD_LABELS = {"Name", "Kennwort", "Chat"};
+    /** Unfocused field outline. */
+    private static final ColorRGBA OUTLINE = ColorRGBA.fromRGBA255(101, 118, 138, 255);
+    /** Outline of the current text field while its window owns focus. */
+    private static final ColorRGBA FOCUS = ColorRGBA.fromRGBA255(84, 212, 239, 255);
+    /** Backing colour under unselected field text. */
+    private static final ColorRGBA FIELD = ColorRGBA.fromRGBA255(36, 51, 71, 255);
+    /** Backing colour under the active candidate's select-all range. */
+    private static final ColorRGBA SELECTION = ColorRGBA.fromRGBA255(34, 91, 153, 255);
     /** Bound SDL window. */
     private final LwjglWindow window;
     /** Interactive mode accepts local test typing only on request. */
@@ -33,14 +49,18 @@ final class Surface {
     final Field.Buffer buffer;
     /** Name, password, chat. */
     final Field[] fields = new Field[CHAT + 1];
+    /** Outline material for each field. */
+    private final Material[] outlines = new Material[fields.length];
+    /** Interior material for each field. */
+    private final Material[] interiors = new Material[fields.length];
     /** Provisional text remains separate until the IME commits. */
     final BitmapText composition;
     /** Tool and its interaction state. */
     final Inventory inventory;
     /** Owner of the next key, three means inventory, four means world. */
     int owner;
-    /** Live virtual focus. */
-    private boolean focused = true;
+    /** Native focus in manual mode and simulated focus during replay. */
+    private boolean focused;
     /** Number of received test events. */
     int received;
     /** Number of chat submissions. */
@@ -64,11 +84,25 @@ final class Surface {
     Surface(Node parent, AssetManager assets, boolean lemur, LwjglWindow window, boolean manual) {
         this.window = window;
         this.manual = manual;
+        focused = !manual || (SDL_GetWindowFlags(window.getWindowHandle()) & SDL_WINDOW_INPUT_FOCUS) != 0;
         buffer = new Field.Buffer(manual);
         var font = SampleFont.create(assets);
         for (int i = 0; i < fields.length; i++) {
+            var label = new BitmapText(font);
+            label.setSize(9);
+            label.setText(FIELD_LABELS[i]);
+            label.setLocalTranslation(LEFT, -top(i) + 10, 1);
+            parent.attachChild(label);
+            var outline = rectangle(assets, Field.WIDTH, Field.HEIGHT, OUTLINE);
+            outline.setLocalTranslation(LEFT, -top(i) - Field.HEIGHT, 0);
+            parent.attachChild(outline);
+            outlines[i] = outline.getMaterial();
+            var interior = rectangle(assets, Field.WIDTH - 2, Field.HEIGHT - 2, FIELD);
+            interior.setLocalTranslation(LEFT + 1, -top(i) - Field.HEIGHT + 1, .5f);
+            parent.attachChild(interior);
+            interiors[i] = interior.getMaterial();
             fields[i] = lemur ? new Field.Lemur(buffer, i == PASSWORD) : new Field.Nifty(font, buffer, i == PASSWORD);
-            fields[i].view().setLocalTranslation(LEFT, -top(i), 1);
+            fields[i].view().setLocalTranslation(LEFT + 2, -top(i) - 2, 1);
             parent.attachChild(fields[i].view());
         }
         composition = new BitmapText(font);
@@ -77,13 +111,29 @@ final class Surface {
         parent.attachChild(composition);
         inventory = new Inventory(parent, assets, font, lemur);
         focus(NAME);
+        updateFields();
+    }
+
+    /** Draw a backing surface with one material so input feedback can change its colour.
+     * @param assets jME materials
+     * @param width logical width
+     * @param height logical height
+     * @param color initial backing colour
+     * @return drawable rectangle
+     */
+    private static Geometry rectangle(AssetManager assets, int width, int height, ColorRGBA color) {
+        var shape = new Geometry("field", new Quad(width, height));
+        var material = new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md");
+        material.setColor("Color", color);
+        shape.setMaterial(material);
+        return shape;
     }
 
     /** Locate the field for rendering and hit tests.
      * @param field field index
      * @return upper edge in logical units
      */
-    private static int top(int field) {
+    static int top(int field) {
         return 12 + 32 * field;
     }
 
@@ -95,6 +145,9 @@ final class Surface {
         inventory.cancel();
         moving = false;
         composition.setText("");
+        if (owner < fields.length && (owner != next || !focused)) {
+            fields[owner].clearSelection();
+        }
         owner = next;
         long handle = window.getWindowHandle();
         boolean needText = focused && owner < fields.length;
@@ -102,6 +155,15 @@ final class Surface {
             if (!(needText ? SDL_StartTextInput(handle) : SDL_StopTextInput(handle))) {
                 throw new AssertionError("SDL text state");
             }
+        }
+    }
+
+    /** Paint focus and the candidate's select-all state independently from glyph rendering. */
+    private void updateFields() {
+        for (int i = 0; i < fields.length; i++) {
+            boolean active = focused && owner == i;
+            outlines[i].setColor("Color", active ? FOCUS : OUTLINE);
+            interiors[i].setColor("Color", active && fields[i].selected() ? SELECTION : FIELD);
         }
     }
 
@@ -143,6 +205,7 @@ final class Surface {
                 default -> { }
             }
         }
+        updateFields();
     }
 
     /** Apply keyboard commands before considering world movement.
@@ -167,9 +230,12 @@ final class Surface {
             if ((mods & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0 && (mods & SDL_KMOD_ALT) == 0) {
                 switch (code) {
                     case SDLK_A -> field.select();
-                    case SDLK_C -> {
-                        if (owner != PASSWORD) {
+                    case SDLK_C, SDLK_X -> {
+                        if (owner != PASSWORD && (code == SDLK_C || field.selected())) {
                             field.copy();
+                            if (code == SDLK_X) {
+                                field.erase();
+                            }
                         }
                     }
                     case SDLK_V -> field.paste();
