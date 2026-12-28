@@ -385,6 +385,19 @@ final class DatabaseIT {
         var other = accounts.create("rival","test-rival-pass",false,false,false).id();
         db.transaction(connection -> {
             try (var sql = connection.createStatement()) {
+                // Recreate the version-two fixture before reinstalling every world migration.
+                sql.execute("DROP TABLE game_world.known_doors");
+                sql.execute("DROP TABLE game_world.milestone_claim");
+                sql.execute("DROP TABLE game_world.milestone_play");
+                sql.execute("DROP TABLE game_world.milestone_award");
+                sql.execute("DROP TABLE game_world.milestone_progress");
+                sql.execute("DROP TABLE game_world.milestone_alias");
+                sql.execute("DROP TABLE game_world.private_return");
+                sql.execute("DROP TABLE game_world.private_binding");
+                sql.execute("DROP TABLE game_world.private_run");
+                sql.execute("DROP TABLE game_world.door_opening");
+                sql.execute("DROP TABLE game_world.map_stock");
+                sql.execute("DROP TABLE game_world.map_release");
                 sql.execute("DROP TABLE game_world.surface");
                 sql.execute("DROP TABLE game_world.texture");
                 sql.execute("DROP TABLE game_world.revision");
