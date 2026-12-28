@@ -2,7 +2,7 @@
 
 # JAdventure · Wegweiser
 
-**Heute verfügbar** · Spiele allein oder zu zweit auf der lokalen Drachenwiese, sammle Fundstücke und wechsle die Ausrüstung. Das Kontoabenteuer bietet Anmeldung, Figurenverwaltung mit 3D-Vorschau, Bewegung, Karte, Auswahl, Ausrüstungsanzeige und Jungdrachen. Verwalte Stapel, Taschen und Ausrüstung im Inventar. Prüfe Werte und Effekte, belege Kurzbefehle und verwalte Sätze beim Ausbilder. Offline-Editoren, Browser, Server und getrennte Proben haben eigene Anleitungen. Last- und Dauerläufe sind ausgesetzt.
+**Heute verfügbar** · Spiele allein oder zu zweit auf der lokalen Drachenwiese, sammle Fundstücke und wechsle die Ausrüstung. Das Kontoabenteuer bietet Anmeldung, Figurenverwaltung mit 3D-Vorschau, Bewegung, Karte, Auswahl, Ausrüstungsanzeige und Jungdrachen. Verwalte Stapel, Taschen und Ausrüstung im Inventar. Prüfe Werte und Effekte, belege Kurzbefehle und verwalte Sätze beim Ausbilder. Offline-Editoren, Browser, Server und getrennte Proben haben eigene Anleitungen. Last- und Dauerläufe des Servers sind ausgesetzt. Vordergrundmessungen brauchen eine gesonderte Freigabe.
 
 [Eigenes Modell ausprobieren](DEVELOPMENT_de.md#farbe-ohne-neubau-ändern) oder [eine abgelehnte Datei prüfen](OPERATIONS_de.md).
 

@@ -14,6 +14,8 @@ import de.lessvoid.nifty.layout.Box;
 
 /** A draggable title and two slots in logical UI units, measured from the top left. */
 final class Inventory {
+    /** Visible inventory title shared with the focus indicator. */
+    static final String TITLE_LABEL = "Inventar";
     /** Missed all inventory surfaces. */
     private static final int OUTSIDE = -2;
     /** Hit the draggable title. */
@@ -61,7 +63,7 @@ final class Inventory {
         }
         var title = new BitmapText(font);
         title.setSize(12);
-        title.setText("Inventar");
+        title.setText(TITLE_LABEL);
         title.setLocalTranslation(6, -6, 4);
         root.attachChild(title);
         for (int i = 0; i < labels.length; i++) {

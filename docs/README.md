@@ -2,7 +2,7 @@
 
 # JAdventure · Reading paths
 
-**Available today** · Play alone or together on the local meadow, collect items and change equipment. Account play includes sign-in, character management with 3D preview, movement, map, selection, equipment display and the hatchling. Manage stacks, bags and equipment in the inventory. Check personal attributes and effects, bind shortcuts and visit the trainer for sets. Offline editors, browser, server and independent probes have separate instructions. Load and endurance runs are suspended.
+**Available today** · Play alone or together on the local meadow, collect items and change equipment. Account play includes sign-in, character management with 3D preview, movement, map, selection, equipment display and the hatchling. Manage stacks, bags and equipment in the inventory. Check personal attributes and effects, bind shortcuts and visit the trainer for sets. Offline editors, browser, server and independent probes have separate instructions. Server load and endurance runs are suspended. Foreground graphics measurements require separate approval.
 
 [Try a private model](DEVELOPMENT.md#edit-a-colour-without-rebuilding) or [troubleshoot a rejected file](OPERATIONS.md).
 

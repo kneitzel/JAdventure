@@ -31,8 +31,8 @@ final class Surface {
     static final int WORLD = 4;
     /** Start of the field column. */
     static final int LEFT = 10;
-    /** Labels are visible even when the fields are empty. */
-    private static final String[] FIELD_LABELS = {"Name", "Kennwort", "Chat"};
+    /** Labels shared by the controls and the window's focus indicator. */
+    private static final String[] OWNER_LABELS = {"Name", "Kennwort", "Chat", Inventory.TITLE_LABEL, "Welt"};
     /** Unfocused field outline. */
     private static final ColorRGBA OUTLINE = ColorRGBA.fromRGBA255(101, 118, 138, 255);
     /** Outline of the current text field while its window owns focus. */
@@ -90,7 +90,7 @@ final class Surface {
         for (int i = 0; i < fields.length; i++) {
             var label = new BitmapText(font);
             label.setSize(9);
-            label.setText(FIELD_LABELS[i]);
+            label.setText(OWNER_LABELS[i]);
             label.setLocalTranslation(LEFT, -top(i) + 10, 1);
             parent.attachChild(label);
             var outline = rectangle(assets, Field.WIDTH, Field.HEIGHT, OUTLINE);
@@ -112,6 +112,11 @@ final class Surface {
         inventory = new Inventory(parent, assets, font, lemur);
         focus(NAME);
         updateFields();
+    }
+
+    /** @return visible label of the current input owner */
+    String ownerLabel() {
+        return OWNER_LABELS[owner];
     }
 
     /** Draw a backing surface with one material so input feedback can change its colour.

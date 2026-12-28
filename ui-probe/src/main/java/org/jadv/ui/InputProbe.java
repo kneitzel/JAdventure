@@ -114,8 +114,7 @@ public final class InputProbe extends SimpleApplication {
         surface.setLocalTranslation(0, camera.getHeight(), 0);
         surface.setLocalScale(2f * camera.getWidth() / width, 2f * camera.getHeight() / height, 1);
         if (manual) {
-            String[] names = {"Name", "Kennwort", "Chat", "Inventar", "Welt"};
-            SDL_SetWindowTitle(handle, candidate + " · " + names[ui.owner] + " · Chat " + ui.submitted
+            SDL_SetWindowTitle(handle, candidate + " · " + ui.ownerLabel() + " · Chat " + ui.submitted
                     + " · Bewegung " + ui.movements + " · Platz " + (ui.inventory.confirmed + 1));
         }
     }
