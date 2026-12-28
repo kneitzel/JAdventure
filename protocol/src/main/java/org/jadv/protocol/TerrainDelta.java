@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Map;
+import java.util.List;
 import static org.jadv.protocol.Patch.SIDE;
 
 /** Changes to authorised terrain. A packed position uses 15 bits per axis.
@@ -22,10 +23,34 @@ import static org.jadv.protocol.Patch.SIDE;
  * @param hide negative corrections
  * @param departed borrowed observations that have ended
  * @param expired absolute positions of superseded private values outside the observation
- * @param discovered new private memory in the viewport outside the observation */
+ * @param discovered new private memory in the viewport outside the observation
+ * @param edges complete current personal edge grant, null when unchanged
+ * @param rememberedDoors previous door positions in the viewport, null when unchanged */
 public record TerrainDelta(int origin,int viewport,int extent,Point eye,int strength,
                            ByteString own,ByteString shared,ByteString mapped,ByteString recalled,
-                           ByteString show,ByteString hide,ByteString departed,ByteString expired,ByteString discovered) {
+                           ByteString show,ByteString hide,ByteString departed,ByteString expired,ByteString discovered,
+                           List<FieldEdge> edges,List<FieldEdge.Segment> rememberedDoors) {
+    /**
+     * @param origin observation window origin
+     * @param viewport requested display origin
+     * @param extent map dimensions or minus one for unchanged
+     * @param eye confirmed observer, absent when unchanged
+     * @param strength eyesight percentage
+     * @param own newly visible and changed observed symbols
+     * @param shared new or changed temporary observations
+     * @param mapped explicit changes to persistent cartography
+     * @param recalled separately recalled personal history
+     * @param show positive corrections
+     * @param hide negative corrections
+     * @param departed borrowed observations that have ended
+     * @param expired superseded personal positions
+     * @param discovered new private memory in the viewport
+     */
+    public TerrainDelta(int origin,int viewport,int extent,Point eye,int strength,ByteString own,ByteString shared,
+                        ByteString mapped,ByteString recalled,ByteString show,ByteString hide,ByteString departed,
+                        ByteString expired,ByteString discovered) {
+        this(origin,viewport,extent,eye,strength,own,shared,mapped,recalled,show,hide,departed,expired,discovered,null,null);
+    }
     /** Number of fields and exclusive upper bound for a layer index. */
     private static final int COUNT=SIDE*SIDE;
     /** Maximum encoded layer size in bytes. */
@@ -54,6 +79,8 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
         validate(mapped);
         validate(discovered);
         if (recalled!=null) validate(recalled);
+        if (edges!=null) edges=FieldEdge.checked(edges,32768,32768);
+        if (rememberedDoors!=null) rememberedDoors=DoorPositions.checked(rememberedDoors);
     }
 
     /** Validate one ordered sequence of packed fixed32 entries.
@@ -120,7 +147,7 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
      * @param hidden negative corrections
      * @return immutable corrected update */
     TerrainDelta corrected(ByteString visible,ByteString hidden) {
-        return new TerrainDelta(origin,viewport,extent,eye,strength,own,shared,mapped,recalled,visible,hidden,departed,expired,discovered);
+        return new TerrainDelta(origin,viewport,extent,eye,strength,own,shared,mapped,recalled,visible,hidden,departed,expired,discovered,edges,rememberedDoors);
     }
 
     /** Pure camera, recall and temporary-layer packets preserve previous corrections.
@@ -128,7 +155,7 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
      * @return true when no personal sight input changed */
     boolean retains(int previous) {
         return previous==origin && eye==null && strength<0 && own.isEmpty() && mapped.isEmpty()
-                && hide.isEmpty() && show.isEmpty();
+                && hide.isEmpty() && show.isEmpty() && edges==null;
     }
 
     /** Assemble a local step on the same input at both endpoints.
@@ -136,13 +163,14 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
      * @param height complete height
      * @param observer effective eye
      * @param vision effective strength
+     * @param currentEdges applicable live edge grant
      * @return geometry and corrections */
-    SightStep step(int width,int height,Point observer,int vision) {
+    SightStep step(int width,int height,Point observer,int vision,List<FieldEdge> currentEdges) {
         var cells=UNKNOWN.toCharArray();
         fill(own,cells,null);
         var memory=new BitSet();
         fill(mapped,cells,memory);
-        var patch=new Patch(x(origin),y(origin),new String(cells),bytes(memory),width,height);
+        var patch=new Patch(x(origin),y(origin),new String(cells),bytes(memory),width,height,currentEdges);
         return new SightStep(patch,observer,vision,Map.of(),show,hide);
     }
 
@@ -222,6 +250,8 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
         if (!departed.isEmpty()) out.writeBytes(13,departed);
         if (!expired.isEmpty()) out.writeBytes(14,expired);
         if (!discovered.isEmpty()) out.writeBytes(15,discovered);
+        if (edges!=null) out.writeBytes(16,FieldEdgeWire.encode(edges));
+        if (rememberedDoors!=null) out.writeBytes(17,DoorPositions.encode(rememberedDoors));
     }
 
     /** Reject ambiguous geometry and duplicate packed fields.
@@ -229,17 +259,19 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
      * @return validated change
      * @throws IOException on malformed data */
     static TerrainDelta decode(byte[] input) throws IOException {
-        if (input.length>5*LIMIT+3*COUNT/8+4*MemoryChanges.LIMIT+128) throw new IOException("Terrain too large");
+        if (input.length>5*LIMIT+3*COUNT/8+4*MemoryChanges.LIMIT+FieldEdgeWire.LIMIT+DoorPositions.WIRE_LIMIT+128) throw new IOException("Terrain too large");
         var in=CodedInputStream.newInstance(input);
         int origin=-1,viewport=-1,extent=-1,strength=-1,seen=0;
         double x=0,y=0;
+        List<FieldEdge> edges=null;
+        List<FieldEdge.Segment> marks=null;
         var values=new ByteString[9];
         Arrays.fill(values,ByteString.EMPTY);
         values[3]=null;
         for (int tag;(tag=Lengths.tag(in,input))!=0;) {
             int field=tag>>>3;
-            if (field<=15 && (seen&1<<field)!=0) throw new IOException("Duplicate terrain field");
-            if (field<=15) seen|=1<<field;
+            if (field<=17 && (seen&1<<field)!=0) throw new IOException("Duplicate terrain field");
+            if (field<=17) seen|=1<<field;
             switch (tag) {
                 case 8 -> origin=in.readUInt32();
                 case 16 -> viewport=in.readUInt32();
@@ -248,8 +280,10 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
                 case 41 -> y=in.readDouble();
                 case 48 -> strength=in.readUInt32();
                 case 58,66,74,82,90,98,106,114,122 -> values[field-7]=in.readBytes();
+                case 130 -> edges=FieldEdgeWire.decode(in.readBytes());
+                case 138 -> marks=DoorPositions.decode(in.readBytes());
                 default -> {
-                    if (field<=15 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid terrain field");
+                    if (field<=17 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid terrain field");
                 }
             }
         }
@@ -257,7 +291,7 @@ public record TerrainDelta(int origin,int viewport,int extent,Point eye,int stre
             throw new IOException("Incomplete terrain parameters");
         try {
             return new TerrainDelta(origin,viewport,extent,(seen&16)==0?null:new Point(x,y),strength,
-                    values[0],values[1],values[2],values[3],values[4],values[5],values[6],values[7],values[8]);
+                    values[0],values[1],values[2],values[3],values[4],values[5],values[6],values[7],values[8],edges,marks);
         } catch (IllegalArgumentException invalid) {
             throw new IOException(invalid);
         }

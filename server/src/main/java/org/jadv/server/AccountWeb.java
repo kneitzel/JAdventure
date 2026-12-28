@@ -38,6 +38,8 @@ final class AccountWeb implements AutoCloseable {
     private final Template page;
     /** Detached operational overview and two-stage confirmation. */
     private final Template operations;
+    /** Two-step authoring of offline world data. */
+    private final Template authoring;
     /** Static stylesheet. */
     private final String css;
     /** Request handlers block on JDBC. */
@@ -75,6 +77,7 @@ final class AccountWeb implements AutoCloseable {
             var engine = Engine.builder().addDefaults().addResultMapper(new HtmlEscaper(List.of("text/html"))).build();
             page = engine.parse(resource("account.html"), Variant.forContentType("text/html"));
             operations=engine.parse(resource("operations.html"),Variant.forContentType("text/html"));
+            authoring=engine.parse(resource("authoring.html"),Variant.forContentType("text/html"));
             css = resource("style.css");
             var address = new InetSocketAddress(settings.getOrDefault("JADV_WEB_HOST","127.0.0.1"),
                     Integer.parseInt(settings.getOrDefault("JADV_WEB_PORT","8788")));
@@ -172,16 +175,17 @@ final class AccountWeb implements AutoCloseable {
 
     /**
      * @param exchange URL-encoded POST
+     * @param maximum maximum UTF-8 bytes after URL encoding
      * @return bounded unique form fields
      * @throws IOException on network failure
      */
-    private static Map<String,String> fields(HttpExchange exchange) throws IOException {
+    private static Map<String,String> fields(HttpExchange exchange, int maximum) throws IOException {
         var type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";",2)[0].equalsIgnoreCase("application/x-www-form-urlencoded")) {
             throw new IllegalArgumentException("Formulardaten erwartet.");
         }
-        byte[] body = exchange.getRequestBody().readNBytes(8193);
-        if (body.length > 8192) throw new IllegalArgumentException("Formular zu groß.");
+        byte[] body = exchange.getRequestBody().readNBytes(maximum + 1);
+        if (body.length > maximum) throw new IllegalArgumentException("Formular zu groß.");
         var values = new HashMap<String,String>();
         for (var pair : new String(body,UTF_8).split("&")) {
             int at = pair.indexOf('=');
@@ -289,8 +293,13 @@ final class AccountWeb implements AutoCloseable {
                 }
                 if (!csrf.equals(supplied) || !token.isEmpty() && bound.isEmpty())
                     throw new SecurityException("Formular neu laden.");
-                Map<String,String> form = fields(exchange);
+                boolean publishing = path.equals("/world-authoring");
+                Map<String,String> form = fields(exchange, publishing ? 3 * MapReleases.MAX_BYTES + 2048 : 8192);
                 if (!csrf.equals(form.get("csrf"))) throw new SecurityException("Formular neu laden.");
+                if (publishing) {
+                    authoring(exchange,token,csrf,form);
+                    return;
+                }
                 String login = form.getOrDefault("login","");
                 String password = form.getOrDefault("password","");
                 if (panel) {
@@ -360,6 +369,9 @@ final class AccountWeb implements AutoCloseable {
                     exchange.sendResponseHeaders(303,-1);
                     return;
                 }
+            } else if ("/world-authoring".equals(path) && "GET".equals(exchange.getRequestMethod())) {
+                authoring(exchange,token,csrf,Map.of());
+                return;
             } else if ("/admin/operations".equals(path) && "GET".equals(exchange.getRequestMethod())) {
                 overview(exchange,token,csrf,Map.of());
                 return;
@@ -394,7 +406,21 @@ final class AccountWeb implements AutoCloseable {
                 .data("metrics",panel && operator ? sessions.report(token) : "")
                 .data("users",panel && operator ? users(token,query) : List.of())
                 .data("signup",signup).data("registration",sessions.registrations())
+                .data("author",user!=null && user.wizard() && !user.change())
                 .data("change",user!=null && user.change()).render());
+    }
+
+    /** Serve the authoring view with the current session proof and one checked proposal.
+     * @param exchange browser request
+     * @param token live web session
+     * @param csrf session form proof
+     * @param form declared operation or an empty overview request
+     * @throws IOException on disconnection
+     */
+    private void authoring(HttpExchange exchange, String token, String csrf, Map<String,String> form) throws IOException {
+        var view = authoring.data("csrf",csrf);
+        sessions.authorMap(token,form).forEach(view::data);
+        send(exchange,200,"text/html",view.render());
     }
 
     /** Serve an escaped overview or explicitly requested plain-text download.

@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import static org.jadv.protocol.Wizard.*;
 
@@ -42,7 +41,13 @@ final class Sandbox {
     /** Bounded upload assembled from individually authorized requests. */
     private final StringBuilder buffer=new StringBuilder();
     /** Unapplied candidate. */
-    Bundle pending;
+    private Bundle pending;
+
+    /** Erase both preliminary bytes and the checked comparison. */
+    void clear() {
+        pending = null;
+        buffer.setLength(0);
+    }
 
     /** @param studio current draft
      * @return data-only payload */
@@ -121,21 +126,19 @@ final class Sandbox {
                     var candidate=parse(new String(payload,StandardCharsets.UTF_8));
                     String message=difference(bundle(draft),candidate);
                     pending=candidate;
-                    yield data("message",message,"compared",true);
+                    yield data("message",message,"compared",true,"compatible",candidate.revision==draft.version);
                 }
                 case "adopt" -> {
                     if (pending==null) throw new IllegalArgumentException("Vergleich fehlt");
                     if (pending.revision!=draft.version) throw new IllegalArgumentException("Andere Basis");
-                    draft.entries=new TreeMap<>(pending.definitions);
-                    draft.rules=pending.scenario;
-                    pending=null;
+                    draft.change(pending.definitions,pending.scenario);
+                    clear();
                     yield draft.view("Importiert als Entwurf");
                 }
                 default -> throw new IllegalArgumentException("Paketaktion");
             };
         } catch (SQLException | IllegalArgumentException ex) {
-            pending=null;
-            buffer.setLength(0);
+            clear();
             return data("message","Paket oder Vorschau ungültig");
         }
     }

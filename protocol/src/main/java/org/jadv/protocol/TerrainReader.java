@@ -1,8 +1,10 @@
 package org.jadv.protocol;
 
+import java.util.List;
+
 import static org.jadv.protocol.TerrainDelta.*;
 
-/** One receiving cursor. The sender and the JavaFX thread never mutate its personal pages. */
+/** One receiving cursor. The sender and the display thread never mutate its personal pages. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class TerrainReader {
     /** Bounded history and last personal observation of the visit. */
@@ -13,9 +15,15 @@ final class TerrainReader {
     private int strength,width,height,viewport,origin;
     /** Last borrowed symbols, never saved as personal history. */
     private Patch borrowed;
+    /** Last personally approved edges, replaced atomically by the next grant. */
+    private List<FieldEdge> edges=List.of();
     /** Published to the input worker for a separate, optional history request. */
     @lombok.Getter @lombok.experimental.Accessors(fluent=true)
     private volatile Recall missing;
+
+    /** Publish the receiver's complete terrain for the current step.
+     * @return read-only personal projection */
+    PersonalMap.Projection projection() { return map.projection(); }
 
     /** Test an absolute address against a packed origin.
      * @param start packed origin
@@ -31,6 +39,7 @@ final class TerrainReader {
         map.clear();
         eye=null;
         borrowed=null;
+        edges=List.of();
         missing=null;
     }
 
@@ -72,8 +81,15 @@ final class TerrainReader {
         boolean retained=delta.retains(origin);
         boolean sharing=!delta.shared().isEmpty() || !delta.departed().isEmpty();
         if (!retained || sharing) borrowed=delta.borrow(borrowed,width,height);
-        if (!retained) map.advance(delta.step(width,height,eye,strength),borrowed);
+        if (delta.edges()!=null) edges=delta.edges();
+        if (!retained) map.advance(delta.step(width,height,eye,strength,edges),borrowed);
         else if (sharing || memory!=null) map.overlay(borrowed);
+        var marks=delta.rememberedDoors();
+        if (marks!=null) {
+            if (marks.stream().anyMatch(edge -> !DoorPositions.inside(edge,left,top,width,height)))
+                throw new IllegalArgumentException("Remembered door outside viewport");
+            map.rememberDoors(marks);
+        }
         origin=delta.origin();
         var display=map.window(left,top);
         if (retry) missing=Recall.missing(display);

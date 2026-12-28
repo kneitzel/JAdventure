@@ -16,8 +16,8 @@ final class Patrol extends Npc {
 
     /** @return current centre for validating future steps */
     Point home() { return home; }
-    /** Phase names use the existing dragon model. */
-    private static final String[] PHASES={"walk","run","fly","walk","fire"};
+    /** The second walk begins with a landing only after both blocking flags are restored. */
+    private static final String[] PHASES={"walk","run","fly","land","fire"};
     /** Index of the next phase. */
     private int phase;
     /** Earliest step for the next change of behaviour. */
@@ -31,6 +31,34 @@ final class Patrol extends Npc {
         super(map,Game.ACCOUNT_DRAGON,start,Game.DRAGON_RADIUS,new GameCharacter.PlacementId("dragon"));
         home=start;
         change(true,true,java.util.List.of());
+    }
+
+    /**
+     * Keep flight and its original start through pursuit and return.
+     * Combat cleanup can coincide with the first confirmed landing step.
+     * @param next requested pose
+     * @param tick current simulation step
+     * @param restart whether to restart the requested pose
+     */
+    @Override void animate(String next,long tick,boolean restart) {
+        if (altitude>0 && !next.equals("fly")) return;
+        if (!restart && next.equals("idle") && landing()) return;
+        super.animate(next,tick,restart);
+    }
+
+    /** Identify landing attempts before collecting nearby occupants.
+     * @param tick current simulation step
+     * @return whether the next patrol step will try to restore both blocking flags */
+    boolean landingDue(long tick) { return altitude>0 && tick>=until; }
+
+    /** End combat at the patrol centre without forcing a flying dragon onto occupied ground.
+     * Flight keeps its current deadline and retries landing through the usual contact check.
+     * @param tick current simulation step */
+    void resetEncounter(long tick) {
+        if (altitude>0) {
+            before=position=home;
+            threat.anchor(home);
+        } else relocate(home,tick);
     }
 
     /**
@@ -71,6 +99,7 @@ final class Patrol extends Npc {
             phase=(phase+1)%PHASES.length;
             until=tick+3*HZ;
         }
+        finishLanding(tick);
         if (path.isEmpty()) return;
         var obstacles=new ArrayList<Body>();
         for (var other : bodies) {

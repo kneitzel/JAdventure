@@ -1,0 +1,61 @@
+{
+  "id": "gear-expansion",
+  "body": "human",
+  "detail": "full",
+  "rig": "MeadowHuman",
+  "file": "gear-expansion.glb",
+  "items": {
+    "dagger": {
+      "node": "dagger",
+      "anchors": {
+        "main": "dagger_grip"
+      }
+    },
+    "mace": {
+      "node": "mace",
+      "anchors": {
+        "main": "mace_grip"
+      }
+    },
+    "bow": {
+      "node": "bow",
+      "anchors": {
+        "main": "bow_grip",
+        "off": "bow_second"
+      }
+    },
+    "staff": {
+      "node": "staff",
+      "anchors": {
+        "main": "staff_grip",
+        "off": "staff_second"
+      }
+    },
+    "wand": {
+      "node": "wand",
+      "anchors": {
+        "main": "wand_grip"
+      }
+    },
+    "plain-key": {
+      "node": "plain-key",
+      "anchors": {}
+    },
+    "ornate-key": {
+      "node": "ornate-key",
+      "anchors": {}
+    },
+    "boots": {
+      "node": "boots",
+      "anchors": {}
+    },
+    "travel-coat": {
+      "node": "travel-coat",
+      "anchors": {}
+    },
+    "robe": {
+      "node": "robe",
+      "anchors": {}
+    }
+  }
+}

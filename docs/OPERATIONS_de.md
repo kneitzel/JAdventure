@@ -2,9 +2,9 @@
 
 # Betriebshandbuch
 
-Alle Befehle im JAdventure-Verzeichnis mit `pom.xml` und `Spielen.command` ausführen. Auf einem vertrauenswürdigen Mac zwischen lokaler Wiese mit zwei Testprofilen und Datenbankserver mit privaten Konten wählen. Der Standardstarter öffnet die lokale Wiese. Port privat halten. Weder Profilname noch gesperrter Browser-Origin sind eine Authentifizierung.
+Die lokale Wiese unterstützt Einzel- und Doppelstart mit einem JSON-Spielstand. Für das Kontoabenteuer einen eigenen Server mit Datenbank betreiben. Die [Nachweise](VERIFICATION_de.md) nennen die Grenzen des privaten Quellbaus. Last- und Dauertests sind ausgesetzt.
 
-Die [Lizenzhinweise](RIGHTS_de.md) gelten auch für Testpakete. Das geprüfte App-Image enthält seine Desktopbibliotheken. Zum Start der App ist Homebrew entbehrlich. App und Server bis zur gesonderten Freigabe nur lokal verwenden.
+Die [Lizenzhinweise](RIGHTS_de.md) gelten auch für Testpakete. Das geprüfte Spiel enthält seine Desktopbibliotheken. Zum Start der App ist Homebrew entbehrlich. Spiel, Editor und Server bis zur gesonderten Freigabe nur lokal verwenden.
 
 ## Inhalt
 
@@ -17,10 +17,27 @@ Die [Lizenzhinweise](RIGHTS_de.md) gelten auch für Testpakete. Das geprüfte Ap
 7. [Fehlersuche](#fehlersuche)
 8. [Datenbankprofile](#datenbankprofile)
 9. [Überwachung und Wiederherstellung](#überwachung-und-wiederherstellung)
+10. [Vorhandene Präsentationsdaten auswerten](#vorhandene-präsentationsdaten-auswerten)
 
 ## Installation
 
-1. In einen beschreibbaren Ordner außerhalb bestehender Installationen entpacken. Verstecktes `.mvn/` und das ganze Serververzeichnis erhalten. Geprüft wurden macOS 27.2.1 arm64, Eclipse Temurin 25.0.5.1+2, JavaFX 27.0.1.1 und Quarkus 3.40.2.1. Der Client braucht eine grafische Sitzung mit JavaFX-3D-Unterstützung. Der Server benötigt kein Display.
+**Eigenständiges Spiel.** Archiv für die eigene Plattform vollständig entpacken und den Ordner zusammenlassen. Unter macOS arm64 **JAdventure.app** öffnen, unter Windows x64 **JAdventure.exe** starten und unter Linux x64 **bin/JAdventure** aus dem entpackten Spielordner in einer grafischen Sitzung aufrufen. Das enthaltene Java wird automatisch verwendet. Der Editor bleibt eine separate Installation. Der gewöhnliche lokale Spielstand liegt unter `~/.jadventure/meadow`. Für einen anderen bekannten Spielstand `JADV_SAVE` ausdrücklich setzen. Das Spiel wählt standardmäßig einen freien Loopback-Port. Ist ein mit `JADV_PORT` gesetzter Port belegt, den anderen Prozess beenden oder einen anderen Port wählen.
+
+| Plattform | Archiv | Doppelstart aus dem entpackten Ordner im Terminal |
+| --- | --- | --- |
+| macOS arm64 | `JAdventure-macos-arm64.zip` | `./JAdventure.app/Contents/MacOS/JAdventure --two` |
+| Windows x64 | `JAdventure-windows-x64.zip` | `& '.\JAdventure\JAdventure.exe' --two` |
+| Linux x64 | `JAdventure-linux-x64.tar.gz` | `./JAdventure/bin/JAdventure --two` |
+
+**Startfehler prüfen.** Vor dem Entpacken Betriebssystem und Architektur vergleichen. Das Betriebssystem kann eine unpassende Startdatei bereits vor Java abweisen. Archiv und entpackten Ordner über die Paketliste gemäß [P61](ACCEPTANCE_de.md#p61-lokaler-betrieb) vergleichen. Mit `--check-package --check-output=<neue Datei>` schreibt ein intaktes Abbild `PACKAGE_OK` in die Ergebnisdatei. Die Meldung benennt fehlende oder veränderte Bibliotheken. Nach einem gewöhnlichen Fehlstart auf dem Desktop die aktuelle Diagnose in `~/.jadventure/package-start.txt` lesen. Ein vollständig geprüftes Archiv in einen frischen Ordner entpacken. Den Spielstand außerhalb des Abbilds behalten, damit ein Paketwechsel ihn erhält.
+
+**Windows-Grafik.** Das Spiel benötigt einen Treiber mit OpenGL-Core-Profil ab 3.2. Falls der Starter vor dem Öffnen des Fensters endet, steht die Diagnose in `%USERPROFILE%/.jadventure/package-start.txt`. Die Meldung zum OpenGL-Profil bezieht sich auf den in der aktuellen Windows-Sitzung verfügbaren Treiber.
+
+**Linux-Grafik.** Den Starter auf einem lokalen X11- oder Wayland-Desktop mit OpenGL ab 3.2 öffnen. Kann SDL keine Anzeige öffnen, endet der normale Paketstarter mit Status 4. In `~/.jadventure/package-start.txt` steht `Keine grafische Sitzung erreichbar`. Aus einer grafischen Sitzung erneut starten. Für X11 `DISPLAY`, die X11-Systembibliotheken und einen OpenGL-Treiber mit GLX prüfen. Unter nativem Wayland den Socket des Compositors, die Wayland-Systembibliotheken und einen OpenGL-Treiber mit EGL prüfen. Ein Compositor kann seinen Standardsocket in `XDG_RUNTIME_DIR` bereitstellen.
+
+**Quellbaum.** Zum Bauen oder Ändern der Software wie folgt vorgehen.
+
+1. Unter macOS arm64 einen beschreibbaren Quellbaum, Python ab 3.11, JDK 25 und eine grafische Sitzung mit Desktop-OpenGL für jME verwenden. Der separate Offline-Editor nutzt JavaFX. Der Server braucht keine Anzeige.
 2. Im Quellprojekt das [Installationsskript](../scripts/install-temurin) starten. Es lädt beim ersten Mal das festgelegte macOS-arm64-JDK von Eclipse Adoptium, prüft SHA-256 und Codesignatur und installiert es unter `~/.local/share/jadventure/temurin-25.0.5.1+2`. Das System-JDK bleibt unverändert. Für eine vorhandene Kopie `JADV_JAVA_HOME` auf deren `Contents/Home` setzen und die Installation überspringen. In jedem Terminal für direkte Java-Aufrufe die Auswahl laden.
 
 ```sh
@@ -31,31 +48,71 @@ java -version
 jpackage --version
 ```
 
-Maven muss Eclipse Adoptium nennen, Java Temurin 25.0.5.1+2 und jpackage die Version 25.0.5.1. Bei falscher Auswahl `JADV_JAVA_HOME` prüfen oder die Variable entfernen. Für die Rücknahme nur das dedizierte JDK-Verzeichnis verschieben und ein neues Terminal öffnen. Beim **gebauten Paket** beide folgenden Pfade prüfen. Die Anwendung enthält ihre JavaFX-Laufzeit. Der Serverstarter benötigt weiterhin das installierte JDK. Bei **reinen Quellen** zuerst [bauen](DEVELOPMENT_de.md#bauen). Maven lädt beim ersten Online-Bau Abhängigkeiten nach. Separate Datenbank, Maven-Installation und JavaFX-SDK entfallen.
+Temurin 25.0.5.1+2 prüfen. Bei Abweichung `JADV_JAVA_HOME` berichtigen oder entfernen. Der [Gesamtbau](DEVELOPMENT_de.md#bauen) erfordert Netzzugang für fehlende Abhängigkeiten. Er erzeugt Server, Editorabbild, Spielabbild und Entwicklungs-Klassenpfad. Diese Pfade prüfen.
 
 ```sh
 test -f server/target/quarkus-app/quarkus-run.jar && echo "Server OK"
-test -x client/target/app/JAdventure.app/Contents/MacOS/JAdventure && echo "Client OK"
+test -d client/target/lib && echo "Client libraries OK"
+test -x editor/target/app/JAdventureEditor.app/Contents/MacOS/JAdventureEditor && echo "Editor OK"
 ```
 
-Falls beim Entpacken Ausführungsrechte verloren gingen, diese bei vertrauenswürdigen Quellen mit `chmod +x mvnw Spielen.command "Zu zweit.command" scripts/check-play scripts/check-no-brew` wiederherstellen. Bei beschädigtem App-Paket aus Quellen neu bauen. macOS-Sicherheitsprüfungen aktiviert lassen.
+Falls beim Entpacken Ausführungsrechte verloren gingen, diese bei vertrauenswürdigen Quellen mit `chmod +x mvnw Editor.command scripts/check-editor Spielen.command "Zu zweit.command" Nachschub.command Muehlenweg.command scripts/check-no-brew` wiederherstellen. Bei beschädigtem App-Paket aus Quellen neu bauen. macOS-Sicherheitsprüfungen aktiviert lassen.
 
 ## Start
 
-[Spielen.command](../Spielen.command) öffnet die Profilauswahl, [Zu zweit.command](../Zu%20zweit.command) meldet Robin und Mira automatisch an. Der folgende Terminalbefehl startet ebenfalls beide. Je Welt nur einen Starter verwenden.
+Im Projektstamm Spiel und Server gemeinsam bauen. Nach Quelländerungen den Bau wiederholen. [Spielen.command](../Spielen.command) ruft [start-game.py](../scripts/start-game.py) auf. Der Starter baut fehlende Laufzeitbibliotheken und bei Bedarf den fehlenden Server. Er prüft die Spielbibliotheken bei jedem Start. Bei Abweichung die [geprüften Eingaben](RIGHTS_de.md) vergleichen und aus passenden Quellen neu bauen. Keine Prüfsummen zur Fehlerumgehung ersetzen.
+
+Die folgenden Starts sind Alternativen. Vor dem Wechsel alle Fenster des vorigen Starts schließen. Für Tests zuerst eine [frische Welt](#frische-welt) wählen.
 
 ```sh
-./Spielen.command --two
+./mvnw -B -ntp -pl client,server -am clean package
+./Spielen.command
+./Spielen.command --meadow
+./Spielen.command --player=Robin
+./Spielen.command --player=Mira
+"./Zu zweit.command"
 ```
 
-Der Starter wechselt in sein Verzeichnis, baut fehlende Pakete oder ersetzt ein Image mit fehlendem oder veraltetem Temurin-Hinweis, startet den Server und wartet bis etwa 15 Sekunden auf `Listening on:`. Terminal offen lassen. Das Serverprotokoll liegt vorübergehend als `jadventure.*` im temporären Systemverzeichnis. Beim Ende gibt der Starter es aus und entfernt die Datei. Abmelden lässt den Client offen. Alle gemeinsam gestarteten Fenster schließen, um den Server zu beenden. Separat geöffnete Clients verlängern die Lebensdauer des Starters nicht.
+**Einzelstart.** Das Hauptmenü markiert **Kontoabenteuer**, mit `--meadow` stattdessen **Drachenwiese**. Erst die Wahl von Robin oder Mira fordert den lokalen Server an. Mit `--player` startet die gewählte Figur nach einer möglichen Layoutfrage direkt auf der Wiese. Für eine [eigene Modellvariante](DEVELOPMENT_de.md#farbe-ohne-neubau-ändern) beim Einzelstart `--models=/absoluter/Ordner` ergänzen.
 
-**Editor.** Nach der Installation [Editor.command](../Editor.command) öffnen. Der Starter öffnet die Desktop-App mit `--editor` und der [Mühlenweg-Vorlage](examples/muehlenweg.json). Er baut ein fehlendes Editor-Image. Nach Quelländerungen ausdrücklich neu bauen. Zum Bearbeiten ist kein laufender Server nötig. Über **Speichern unter** vertrauenswürdige Welten getrennt von Spielständen ablegen. Zum Beispiel `welt.json` im Projektverzeichnis speichern und die Level-ID `gesperrt` beibehalten. Der erste Befehl öffnet sie erneut. Nach dem Schließen des Editors mit dem zweiten eine Testpartie mit frischem Spielstand starten.
+**Doppelstart.** [Zu zweit.command](../Zu%20zweit.command) übergibt je Prozess `--pair=true` und einen eigenen `--player`. Die Paaroption allein ist ungültig. Beide Fenster teilen einen Server. Nur ein Fenster fragt gegebenenfalls nach alten Anordnungen. **Welt verlassen** beendet die Sitzung dieser Figur. Der Server bleibt bis zum Schließen des letzten Fensters dieses Starts aktiv.
+
+**Lokaler Server.** In einer sauberen Shell ohne `JADV_DB_*`, `JADV_ACCOUNT_LEVEL`, `JADV_CONFIG` und weitere Kontoeinstellungen starten. `JADV_MODE` weglassen oder `DEMO` wählen. Der Starter gibt den Spielstandordner und die gebundene Adresse aus. Das Serverprotokoll ist temporär. Für dauerhafte Protokolle den Server getrennt starten. Die Vorgaben sind `JADV_SAVE=saves` relativ zum Projektstamm und `JADV_PORT=8787` auf `127.0.0.1`. Mit `JADV_PORT=0` einen freien Port wählen lassen. Vor dem ersten Start mit einem vorhandenen Spielstand eine [Sicherung](#spielstand-und-wiederherstellung) anlegen. Für eine zweite unabhängige Partie sowohl Ordner als auch Port wechseln.
+
+**Vorhandener Server.** Mit `--server=ws://127.0.0.1:8787` einem [laufenden Server beitreten](#getrennte-prozesse). Der Starter öffnet dann keinen eigenen Server und beendet den vorhandenen auch nicht. Nur die Basisadresse ohne Zugangsdaten, Pfad oder Abfrage übergeben. Unverschlüsseltes WebSocket nur auf Loopback verwenden. Bei einem belegten Port gibt es keinen automatischen Beitritt.
+
+**Kontoabenteuer.** Den [Datenbankserver](#datenbankprofile) getrennt starten. Die angegebene Adresse hat Vorrang vor der letzten Kontoanmeldung. Nur erfolgreiche Adressen stehen in `~/.jadventure/servers.txt`. Keine Passwörter in Argumenten oder Protokollen. Mit `"./Zu zweit.command" --check-start` nur den Start in Wegwerfprofilen prüfen. [P18](ACCEPTANCE_de.md#p18-jme) prüft den Einstieg, die [Funktionsprüfung](#funktionsprüfung) das lokale Spiel.
+
+**Figur oder Vorschau fehlt.** Vor dem Aktualisieren der Liste Serveradresse und Konto prüfen. Bei unklarer Antwort zuerst die Liste lesen. Anlage und Löschung nie auf Verdacht wiederholen. Die Figuren gehören zur Datenbanksicherung des Servers. Farbe und Pose sind vorübergehend. Bei „Vorschau nicht verfügbar“ im passenden Bau `python3 scripts/check-rights.py packages` prüfen und P27 wiederholen. Bei Bedarf den passenden Client wiederherstellen.
+
+**Kleidung fehlt.** Zuerst die Proberüstung ablegen. Im Projektstamm `python3 scripts/check-rights.py inputs` und dann `python3 scripts/check-rights.py packages` ausführen. Bei Abweichung die geprüfte Fassung mit beiden GLB-Dateien und ihren JSON-Zuordnungen wiederherstellen, mit `./mvnw clean package` neu bauen und neu starten. P6 wiederholen. Die Anprobe braucht weder eine Rücksicherung der Datenbank noch Blender.
+
+**Drache im Kontoabenteuer bleibt in der Luft.** Zuerst den Landeplatz räumen. Bei einer Abweichung zwischen gemeldeter Phase und Bild die Stände von Spiel und Server zusammen prüfen. GLB und JSON des Jungdrachen mit beiden obigen Rechteprüfungen kontrollieren. Die Belegung mit [P32](ACCEPTANCE_de.md#p32-landung) und die Anzeige mit [P3](ACCEPTANCE_de.md#p3-drache) prüfen. Keine Figur versetzen oder den Spielstand ändern, um eine Landung zu erzwingen.
+
+**Modell abgelehnt.** Nach zehn Sekunden den Hinweis mit F6 erneut anzeigen. F7 stellt das Paket im Spiel wieder her. Eine offene Layoutfrage zuerst schließen. Absoluten lokalen Pfad zu einem vertrauenswürdigen Ordner und direkt darin liegende reguläre Dateien verwenden. Schreibweise, Zugriffsrechte und [Formatgrenzen](DEVELOPMENT_de.md#modelle-und-materialien) prüfen. Vor F8 das Kopieren abschließen. Originale getrennt sichern. Server und Spielstand bleiben unverändert.
+
+**Modellqualität wiederherstellen.** Bei geschlossenem Spiel `~/.jadventure/jme/model-quality.txt` sichern. Die einzelne ASCII-Zeile enthält `HIGH`, `BALANCED` oder `SIMPLE`. Für **Ausgewogen** die Datei beiseitelegen oder die Sicherung vor dem Start zurückkopieren. Wenn das Speichern fehlschlägt, Rechte und Platz wie bei Fenstereinstellungen prüfen. Fällt eine Stufe auf das Paket zurück, unter F6 ihren Basisnamen prüfen. F8 lädt den gewählten Ordner neu.
+
+**Animationsqualität wiederherstellen.** Schließe das Spiel. Sichere `~/.jadventure/jme/animation-quality.txt` und verschiebe die Datei, damit der nächste Start **Ausgewogen** verwendet. Die Datei enthält eine Zeile mit `HIGH`, `BALANCED` oder `SIMPLE`. Spiele die Sicherung bei geschlossenem Spiel zurück. Bei fehlgeschlagenem Speichern meldet das Terminal `Animationsqualität konnte nicht gespeichert werden.` und die aktuelle Auswahl gilt bis zum Ende des Spiels.
+
+**Grafikautomatik wiederherstellen.** Bei beendetem Spiel die Datei `~/.jadventure/jme/automatic-graphics.txt` sichern und für die Standardeinstellung beiseitelegen. Eine Zeile mit `on` aktiviert, `off` deaktiviert die Anpassung. Das Spiel speichert nur ausdrückliche Änderungen. Wirksame Stufen werden beim Neustart aus den gespeicherten Obergrenzen übernommen. In der Grafikdiagnose sind CPU-Zeit, Posenarbeit und GPU-Zeit getrennt. Fehlender Fokus, Laden und Wiederanschluss können die Messung unterbrechen. Ein unbekannter Wert erfordert keine Profiländerung.
+
+**Weltansicht im Kontoabenteuer fehlt.** Serverwahl und Verfügbarkeit des Dienstes prüfen. Während des Neuaufbaus bleibt die alte Szene ausgeblendet. Bei Verbindungsverlust bis zu 30 Sekunden für die Wiederaufnahme abwarten. Bei aktivem Zugang vor einem erneuten Versuch **Welt verlassen** wählen. Bei lokalem Grafikfehler Spielarchiv prüfen und [P28](ACCEPTANCE_de.md#p28-weltbeitritt) mit einem Wegwerfkonto wiederholen. Die Datenbank unverändert lassen. Einen Auftrag mit unklarem Beleg nicht wiederholen.
+
+**Inventarergebnis fehlt.** Wiederanschluss und persönliche Änderung abwarten. Im Stand **Inventar → Neu** wählen. **Gepäck**, beim Dorfschmied **Lager** und **Ausrüstung** prüfen. Bei unklarem Ausgang keine weitere Übertragung auslösen. Prüfen, ob Client und Server aus demselben Bau stammen. Auftrags- und Stückkennungen, Mengen und Zugangsdaten aus öffentlichen Berichten heraushalten. Keine neuen Dateien oder Datenbankumstellung.
+
+**Anzeige sichern.** Schließe alle Spielprozesse. Sichere `~/.jadventure/jme/` vor einer Aktualisierung. Bei `Anordnung konnte nicht gespeichert werden.` oder `Fenstereinstellungen konnten nicht gespeichert werden.` im Terminal die Schreibrechte und den freien Platz prüfen. Verschiebe nur `window-v1.txt` zur Seite, um wieder im Vollbild mit 100 % zu starten. Wähle für eine Werkzeuganordnung zuerst [Standardlayout](USER_GUIDE_de.md#werkzeuge-anordnen). Für die Rückkehr zum gesicherten Stand das Spiel schließen, die [passende Datei](ARCHITECTURE_de.md#prozesse-und-zuständigkeit) unter demselben Namen zurückkopieren und P23 wiederholen. Keine Verknüpfungen einsetzen.
+
+**Alte Anordnungen sichern.** Wähle im Zweifel **Behalten** und schließe beide Fenster. Prüfe direkt in `~/.jadventure/` die Dateien `layout-game.json`, `layout-game-<UUID>.json` mit vollständiger Figuren-UUID und `layout-wizard.json`. Sichere benötigte Originale außerhalb des Profils, bevor du über die [Bereinigung](USER_GUIDE_de.md#einsteigen) entscheidest. Nur eine eigene Sicherung erlaubt die Wiederherstellung gelöschter Dateien. Kopiere sie bei beendetem Spiel unter dem ursprünglichen Namen zurück, ohne vorhandene Dateien zu überschreiben. Die neue Ansicht bleibt davon unabhängig.
+
+Bleibt eine Datei erhalten, prüfe die Meldung und den Pfad im Terminal. Mit **Weiter** siehst du weitere betroffene Pfade. Erhalte bei einem Konflikt auch die gemeldete Datei unter `.layout-check-…`, bis du sie gesichert hast. Kontrolliere Eigentümer, Zugriffsrechte und zwischenzeitliche Änderungen. Veröffentliche Pfade mit Kennungen nicht. Das Spiel bleibt nutzbar. Löse nach der Klärung **Jetzt prüfen** aus. Unter `jme/layout-prompt-v1.txt` unterdrückt `off` die Nachfrage. Über **Wieder fragen** stellst du `on` ein.
+
+**Editor.** [Editor.command](../Editor.command) öffnen, die [Vorlage](examples/muehlenweg.json) als `welt.json` im Projektstamm speichern und schließen. Mit dem ersten Befehl erneut öffnen. Nach dem Schließen mit dem zweiten das Laden allein im Server prüfen.
 
 ```sh
 ./Editor.command welt.json
-JADV_WORLD="$PWD/welt.json" JADV_LEVEL=gesperrt JADV_PORT=8878 \
-  JADV_SAVE="$(mktemp -d)" ./Spielen.command --two
+java "-Djadv.save=$(mktemp -d)" "-Djadv.world=$PWD/welt.json" -Djadv.level=gesperrt -Dquarkus.http.port=8878 -jar server/target/quarkus-app/quarkus-run.jar
+
 ```
 
 Für ein neues Level `gesperrt` durch dessen ID ersetzen. Eine Datei jeweils in nur einem Editor bearbeiten. Vor dem Überschreiben JSON sichern. Für die Fortsetzung einer unveränderten Partie die vorherige Datei wiederherstellen. Bei Speicherfehler den Editor offen lassen, die Statusmeldung prüfen und einen beschreibbaren lokalen Ordner versuchen. Siehe [Bedienung](USER_GUIDE_de.md#welteditor).
@@ -72,63 +129,90 @@ java "-Djadv.save=$PWD/saves" -Dquarkus.http.port=8787 \
   -jar server/target/quarkus-app/quarkus-run.jar 2>&1 | tee -a saves/server.log
 ```
 
-In Terminal B einen oder beide Clients öffnen. Für die manuelle Profilauswahl `--player=Robin` durch `--meadow` ersetzen. Ohne beide Optionen erscheint die Kontoanmeldung. Ein weiteres Fenster kann kein belegtes Profil steuern. Zum Beenden Clients schließen und dann in Terminal A den Server unterbrechen. Auf `server stopped` achten.
+Im Projektstamm in Terminal B Robin, in Terminal C Mira verbinden. Für ein gemeinsames Fensterpaar stattdessen nur den dritten Befehl ausführen. Für einen Testserver den Port jeweils durch den tatsächlich gebundenen Port ersetzen.
 
 ```sh
-open -n client/target/app/JAdventure.app --args --server=ws://127.0.0.1:8787 --player=Robin
-open -n client/target/app/JAdventure.app --args --server=ws://127.0.0.1:8787 --player=Mira
+./Spielen.command --player=Robin --server=ws://127.0.0.1:8787
+./Spielen.command --player=Mira --server=ws://127.0.0.1:8787
+"./Zu zweit.command" --server=ws://127.0.0.1:8787
 ```
+
+Jeder Name kann auf derselben Wiese nur einmal aktiv sein. Bei einer Doppelanmeldung bleibt die erste Sitzung bestehen. Zuerst beide Sitzungen verlassen und dann den Server in Terminal A mit Strg+C beenden. Bei einem vom Starter betriebenen Server beendet das letzte zum Starter gehörende Fenster auch den Server für später beigetretene Gäste.
 
 | Einstellung | Vorgabe | Geltung |
 | --- | --- | --- |
-| `JADV_PORT` / `-Dquarkus.http.port` | 8787 | Starter / Server. Bei getrenntem Start Client-URL mitändern. |
-| `JADV_SAVE` / `-Djadv.save` | `saves` | Starter / Server. Ein Verzeichnis je Welt. |
+| `-Dquarkus.http.port` | 8787 | Server |
+| `-Djadv.save` | `saves` | Server |
 | `-Djadv.seed` | 1937 | Server. Startwert für die Drachenbewegung. |
 | `-Djadv.spawns` | eingebaut | Server. Lokale JSON-Datei als vollständiger Ersatz der Fundstellen. |
-| `-Djadv.models` | — | Client-JVM. [Lokale Grafikänderung](DEVELOPMENT_de.md#farbe-ohne-neubau-ändern). |
-| `JADV_TEST_PORT` | 18787 | Nur [check-play](../scripts/check-play). |
 
 ## Frische Welt
 
-Für jeden isolierten Versuch Folgendes ausführen. Gedrucktes Verzeichnis für eine Fortsetzung aufheben. Nach dem Beenden in derselben Shell nur die Zeile ab `JADV_SAVE` wiederholen, um fortzusetzen. Für einen Reset ein weiteres Verzeichnis wählen. Den normalen Spielstand aufbewahren.
+**Mit dem Starter.** Pro Test ein eigenes Profil und einen eigenen Spielstand verwenden. Die folgenden Befehle nach dem gemeinsamen Bau einzeln ausführen. Vor dem nächsten Start beide Fenster schließen. Für die Wiederaufnahme den ersten Spielbefehl mit demselben `trial` wiederholen.
 
 ```sh
-world=$(mktemp -d)
-echo "$world"
-JADV_SAVE="$world" JADV_PORT=8877 ./Spielen.command --two
+trial=$(mktemp -d)
+echo "${trial:?}"
+JAVA_TOOL_OPTIONS="-Duser.home=${trial:?}" JADV_SAVE="${trial:?}/save" JADV_PORT=0 "./Zu zweit.command"
+JAVA_TOOL_OPTIONS="-Duser.home=${trial:?}" ./Nachschub.command
+JAVA_TOOL_OPTIONS="-Duser.home=${trial:?}" ./Muehlenweg.command gesperrt
+JAVA_TOOL_OPTIONS="-Duser.home=${trial:?}" ./Muehlenweg.command frei
 ```
 
-**Zwei Schilde ausprobieren.** Nach dem Bau [Nachschub.command](../Nachschub.command) öffnen, um beide Clients mit einer neuen temporären Welt zu starten. Für den manuellen Start im Projektstamm Folgendes ausführen. Pfad aufheben. Robin und Mira wie bei [getrennten Prozessen](#getrennte-prozesse) mit Port 8877 verbinden.
+[Nachschub.command](../Nachschub.command) nutzt standardmäßig Port 8877, [Muehlenweg.command](../Muehlenweg.command) Port 8878 und ohne Argument `gesperrt`. Beide Beispiele öffnen zwei Fenster und verwenden bei jedem Start einen neuen temporären Spielstand. Sie ersetzen geerbte Werte für `JADV_SAVE`, `JADV_SPAWNS`, `JADV_WORLD` und `JADV_LEVEL` durch ihre eigenen Vorgaben. `JADV_PORT` kann den Port ändern. Bei regulärem Ende entfernt der Starter die Beispielspielstände. Die Anordnungen bleiben im angegebenen Benutzerprofil. [Beispiele spielen](USER_GUIDE_de.md#weiterspielen)
+
+**Mit getrenntem Server.** Pro Test ein temporäres Verzeichnis verwenden. In einem zweiten Terminal nach der Startmeldung `trial=$(mktemp -d)` und anschließend `JAVA_TOOL_OPTIONS="-Duser.home=${trial:?}" "./Zu zweit.command" --server=ws://127.0.0.1:8877` ausführen. Für den Mühlenweg Port 8878 verwenden. Zum Beenden beide Fenster schließen und den Server mit Strg+C anhalten. Den ausgegebenen Pfad beim Neustart wiederverwenden.
 
 ```sh
 world=$(mktemp -d)
 echo "$world"
-java "-Djadv.save=$world" "-Djadv.spawns=$PWD/docs/examples/spawns.json" \
+java "-Djadv.save=${world:?}" -Dquarkus.http.port=8877 -jar server/target/quarkus-app/quarkus-run.jar
+```
+
+**Zwei Schilde.** Beispiel auf einem getrennten Server laden.
+
+```sh
+world=$(mktemp -d)
+echo "$world"
+java "-Djadv.save=${world:?}" "-Djadv.spawns=$PWD/docs/examples/spawns.json" \
   -Dquarkus.http.port=8877 -jar server/target/quarkus-app/quarkus-run.jar
 ```
 
-Der [westliche Schild](examples/spawns.json) erscheint nach drei Sekunden wieder. Der östliche bleibt einmalig. Die Datei ersetzt die Vorgaben. Bei jedem Neustart und jeder Wiederherstellung dieselben Definitionen verwenden. Bei Abweichung stoppt der Start. Die Konfiguration mit sichern. Für Änderungen einen frischen Ordner wählen. Ohne die Option gelten für neue Spiele die Vorgaben.
+Mit dem normalen Starter `JADV_SPAWNS` auf den absoluten Dateipfad setzen und einen neuen Ordner in `JADV_SAVE` wählen. Der [westliche Schild](examples/spawns.json) erscheint nach drei Sekunden wieder. Der östliche bleibt einmalig. Die Datei ersetzt die Vorgaben. Bei jedem Neustart und jeder Wiederherstellung dieselben Definitionen verwenden. Bei Abweichung stoppt der Start. Die Konfiguration mit sichern. Für Änderungen einen frischen Ordner wählen. Ohne die Option gelten für neue Spiele die Vorgaben.
 
-**Level auswählen.** [Muehlenweg.command](../Muehlenweg.command) verwendet bei jedem Start einen neuen temporären Ordner. Für eine fortsetzbare Partie einmal bauen und dann im Projektverzeichnis ausführen. Die Weltdatei mit dem Spielstand sichern. Für `frei` den ersten Server beenden und Level sowie Verzeichnis ändern. Beim Kopieren eines Spielstands wird seine Kennung mitkopiert.
+**Level wählen.** `gesperrt` und `frei` in frischen Verzeichnissen vergleichen.
 
 ```sh
-JADV_WORLD="$PWD/docs/examples/muehlenweg.json" JADV_LEVEL=gesperrt \
-  JADV_PORT=8878 JADV_SAVE="$PWD/saves/mill-1" ./Spielen.command --two
+java "-Djadv.save=$(mktemp -d)" "-Djadv.world=$PWD/docs/examples/muehlenweg.json" -Djadv.level=gesperrt -Dquarkus.http.port=8878 -jar server/target/quarkus-app/quarkus-run.jar
+
 ```
 
-Dem Server `-Djadv.world=…` und `-Djadv.level=…` gemeinsam ohne `jadv.spawns` übergeben. Die letzte Option dient eigenen Fundstellen auf der Drachenwiese. Ohne Auswahl startet die Drachenwiese. Bei geänderter aufgelöster Definition einschließlich Titel oder verborgener Sperren verweigert der Server die Wiederaufnahme. Original wiederherstellen oder in einem leeren Verzeichnis beginnen.
+Mit dem normalen Starter `JADV_WORLD` und `JADV_LEVEL` zusammen mit einem neuen `JADV_SAVE` setzen und `JADV_SPAWNS` weglassen. Dem Server `-Djadv.world=…` und `-Djadv.level=…` gemeinsam ohne `jadv.spawns` übergeben. Die letzte Option dient eigenen Fundstellen auf der Drachenwiese. Ohne Auswahl startet die Drachenwiese. Bei geänderter aufgelöster Definition einschließlich Titel oder verborgener Sperren verweigert der Server die Wiederaufnahme. Original wiederherstellen oder in einem leeren Verzeichnis beginnen.
+
+**Questphase lokal erproben.** `JADV_WORLD`, `JADV_LEVEL` und einen frischen `JADV_SAVE` wie oben setzen. `JADV_QUEST_PREVIEW=Robin=blumenweg:sammeln` ergänzen. Kommagetrennte Einträge können Robin und Mira vorbereiten. Ein Profil ohne passende Phase sieht keine Blume. Ein Neustart der Vorschau setzt ihren Fortschritt zurück.
+
+**Hofprobe vorbereiten.** [hofanlage.json](examples/hofanlage.json) enthält `hof` und `verlies`. Das Level `hof` als öffentliche Map `hof` mit Ursprung `drachenwiese` bei 17,5 / 20 freigeben. Das Level `verlies` als private Map `hof-verlies` mit dem öffentlichen Ursprung `hof` bei 9,5 / 11,5 freigeben. Die stabile Kante `verliestuer` benutzt den einmalig verbrauchten verzierten Schlüssel. Je einen Spieler als Mensch und Ork mit zwei verschiedenen Klassen anlegen. Die Quest **Blumenweg** lässt jeden Teilnehmer an denselben beiden Stellen eigene Blumen sammeln.
 
 ## Funktionsprüfung
 
-Bei zwei offenen Testfenstern in einem weiteren Terminal Folgendes ausführen. Im Normalbetrieb 8787 einsetzen. Es gibt keinen gesonderten Health-Endpunkt. Ein offener Port allein belegt keine funktionierende Simulation.
+Für die [gemeinsame Spielwelt](SPECIFICATION_de.md#gemeinsame-spielwelt) mit frischem Spielstand den Port in einem zweiten Terminal prüfen.
 
 ```sh
 lsof -nP -iTCP:8877
 ```
 
-- [ ] Ein lokaler Listener und zwei verbundene Paare. Vier Zeilen mit `ESTABLISHED` sind normal, weil beide Enden lokal sind.
-- [ ] In beiden Fenstern **Charakter** öffnen. „2 von 2 online“, unterschiedliche Profilnamen und einen bewegten Drachen erwarten. In der frischen Welt liegen fünf Stücke. Zum Teich gehen und das andere Fenster beobachten.
-- [ ] Schild holen, anlegen, Fenster schließen und mit demselben Verzeichnis neu starten. Der Schild muss angelegt bleiben und am Boden fehlen. Nach Abschaltung darf kein Listener verbleiben. Vollständige Prüfung unter [P1–P11](ACCEPTANCE_de.md).
+- [ ] Auf dem getrennt gestarteten Server einen lokalen Listener erwarten. Das Hauptmenü allein verbindet sich nicht. Beide Profile verbinden und **2 von 2 online** prüfen. Robin verlässt die Welt. Mira bleibt online. Robin tritt wieder bei. Beide Fenster schließen, Server mit Strg+C stoppen und freien Port prüfen.
+
+**Automatische Spielprobe.** Nach dem gemeinsamen Bau im Projektstamm jede Variante einzeln in einer grafischen Sitzung ausführen. Eine saubere Umgebung ohne `JADV_MODE`, Kontoeinstellungen und andere `JADV_TEST_*` verwenden. Der Portwert 0 fordert einen freien Port an.
+
+```sh
+JADV_TEST_PORT=0 scripts/check-play
+JADV_TEST_PORT=0 JADV_TEST_RESPAWN=1 scripts/check-play
+JADV_TEST_PORT=0 JADV_TEST_LEVEL=gesperrt scripts/check-play
+JADV_TEST_PORT=0 JADV_TEST_LEVEL=frei scripts/check-play
+```
+
+Jeweils Status 0 erwarten. Bei Fehlern Terminalausgabe prüfen und den betroffenen Weg in einer frischen Welt nach [P1 bis P9](ACCEPTANCE_de.md#p1-verbindung) nachvollziehen. Diese Funktionsproben messen keine Grafikleistung.
 
 ## Spielstand und Wiederherstellung
 
@@ -136,7 +220,7 @@ lsof -nP -iTCP:8877
 
 Der Anfangsstand wird sofort gespeichert. Änderungen an Stücken, Antworten, fällige Termine, Abmeldung und Stoppen lösen Sicherungen aus. Bei Absturz droht ein Rücksprung seit der letzten Sicherung. Platz für wachsende Antwortdaten überwachen. Vor dem ersten Wechsel Server stoppen und Verzeichnis sichern. Beim Öffnen eines gültigen [Wiesenspielstands](ARCHITECTURE_de.md#speicherformat) mit Standardfunden bei Schema 1 oder passenden Fundstellen bei Schema 2 bewahrt der Server das Original vor dem Wechsel zu Schema 3 als `drachenwiese.schema1.json` oder `drachenwiese.schema2.json` auf. Eine abweichende Sicherung stoppt die Umstellung. Zur Rückkehr das Original als `drachenwiese.json` in einen frischen Ordner kopieren und den alten Bau verwenden. Spätere Änderungen fehlen dann.
 
-Zuerst Server anhalten. `src` auf das tatsächliche Spielstandverzeichnis setzen. Folgende Befehle erhalten das Original und starten eine Kopie. Die Sicherung bei Bedarf auf einen dauerhaften Datenträger übertragen. Das Wiederherstellungsverzeichnis ist temporär.
+Zuerst alle Fenster des Starters schließen oder den getrennten Server anhalten. `src` auf das tatsächliche Spielstandverzeichnis setzen. Folgende Befehle erhalten das Original und starten eine Kopie. Die Sicherung bei Bedarf auf einen dauerhaften Datenträger übertragen. Das Wiederherstellungsverzeichnis ist temporär.
 
 ```sh
 (
@@ -151,7 +235,7 @@ Zuerst Server anhalten. `src` auf das tatsächliche Spielstandverzeichnis setzen
   cmp "$src/drachenwiese.json" "$restored/drachenwiese.json"
   echo "$backup"
   echo "$restored"
-  JADV_SAVE="$restored" JADV_PORT=8877 ./Spielen.command --two
+  java "-Djadv.save=$restored" -Dquarkus.http.port=8877 -jar server/target/quarkus-app/quarkus-run.jar
 )
 ```
 
@@ -164,15 +248,22 @@ Beide Profile, Ausrüstung, Inventare und verbliebene Bodenstücke vergleichen. 
 | Kein Start oder kein 3D | Beide Versionsbefehle, Rechte, grafische Sitzung und Starterausgabe prüfen. Unvollständige Pakete neu bauen. |
 | Adresse belegt / Spielstand in Benutzung | Mit `lsof` laufenden Prozess ermitteln. Ihm beitreten oder anderen Port **und** anderes Verzeichnis wählen. |
 | Verbindung verweigert / Profil belegt | Basis-URI, Port und Server prüfen. Andere Sitzung abmelden oder zweiten Namen wählen. |
+| Lokaler Serverstart fehlgeschlagen | Meldung im Terminal lesen. Spielstand, Level und Port prüfen. Alle Fenster dieses Starts schließen und mit bereinigten Einstellungen neu starten. |
 | Versionskonflikt | Beide Seiten aus demselben Stand bauen. Inhalt, Karte und Katalog vergleichen. Alten Spielstand aufbewahren. |
 | Gegenstand fehlt | Anderes Profil auch bei Abwesenheit prüfen. Ablegen gibt das Stück dorthin zurück. Mit frischer Welt vergleichen. |
 | Speicherfehler / unlesbare Datei | Platz, Rechte, Schema, Inhalt und Serverausgabe prüfen. Anhalten, Ordner erhalten und kompatible Kopie in neuem Verzeichnis wiederherstellen. |
 
 ## Datenbankprofile
 
+**Privaten Durchlauf neu aufbauen.** Vor einer neuen Freigabe jede Kennung beibehalten oder zuordnen, die ein gültiger Durchlauf erreichen kann. Das gilt auch für noch geladene ältere Fassungen. Für jeden notwendigen Weg mit verbrauchtem Schlüssel eine Etappe prüfen, die beim Wiederaufbau seine Tür öffnet. Zuordnungen und gemeinsamen Etappenstand zusammen mit Bindungen und Reisebelegen in dieselbe Datenbanksicherung aufnehmen.
+
+**Map-Freigabe.** Auf einem Kontoeinzelserver der zuständigen Person Magierrechte geben. Der Browser akzeptiert bis zu 48.000 Byte Offline-JSON, mit getrennter Prüfung und ausdrücklicher Freigabe. Mit dem bestehenden Sicherungsverfahren `game_world.map_release` und `game_world.map_stock` zusammen mit dem Bestand sichern. Eine neue Fassung zuerst mit lokalem Spielstand prüfen. Eine öffentliche Aktivierung behält ihre geladene Version, bis der Server sie neu lädt. Eine abgewiesene Prüfung oder Freigabe lässt die aktive Fassung bestehen. [Welteditor und Freigabe](USER_GUIDE_de.md#welteditor)
+
 **JADV-72 · Besitzbelege.** Inventaraufträge und Speicherrückstand ms beobachten. Bei 32 Aufträgen werden weitere Übertragungen abgelehnt. Eine Speicherstörung sperrt Anmeldungen und neue Übertragungen. Eine fehlgeschlagene asynchrone Sicherung, eine volle Schreibwarteschlange oder verlorenes Schreibrecht pausieren das Spiel sofort. Bleibt die periodische Sicherung aus, pausiert es bei 30 Sekunden ungesichertem Stand. Nach einer Sekunde mit den weiterhin offenen Seiten erneut sichern. Bei anderen synchronen Speicherfehlern gelten bis zu 30 Sekunden bis zur Pause. Datenbankzugriff wiederherstellen und nach erfolgreicher Sicherung Rückstand null prüfen. Unklare Ausgänge nie mit neuem Schlüssel wiederholen. Bei JA006 stoppen und Beleg samt Figur mit einer konsistenten Sicherung vergleichen. Für den Rückbau Datenbank und Programm gemeinsam wiederherstellen.
 
-**JADV-71 · Bestandsmigration.** Vor der Installation an einer isolierten Kopie Schreibzugriffe stoppen und die gesamte Datenbank sichern. Schema 13 führte die Bestandstabelle ein. Als Endstand Schema 41 und eine Zeile für `SELECT version FROM game_world.item_state` erwarten. Direkt nach dem Import `SELECT id,owner_id,equipped FROM game_world.item_location` mit den ursprünglichen UUIDs abgleichen. Nur ein neues Schema ohne Bestandszeile legt frische Stücke an. JA005 meldet widersprüchlichen Bestand. Anhalten, Fehlerkopie aufbewahren und altes Programm samt Sicherung wiederherstellen. Für einen Neuanfang eine eindeutig benannte eigene leere Testdatenbank verwenden. Niemals Historienzeilen bearbeiten oder aus der veralteten Bestandszeile wiederherstellen.
+**Migration der Körperform · JADV-166.** Vor dem Upgrade alle schreibenden Prozesse beenden und die gesamte Datenbank sichern. Bestehende Figuren erhalten die bisherige Menschengestalt `human-male`. Der Rassenkatalog ergänzt Ork mit den vorhandenen Spielwerten der Menschen. Nach dem Neustart die zuvor gewählte Figur und die vier Optionen unter **Gestalt** prüfen. Scheitert die Migration, das vorige Paket mit seiner passenden vollständigen Sicherung in einer separaten Datenbank wiederherstellen.
+
+**JADV-71 · Bestandsmigration.** Vor der Installation an einer isolierten Kopie Schreibzugriffe stoppen und die gesamte Datenbank sichern. Schema 13 führte die Bestandstabelle ein. Den aktuellen Schemastand aus der Migrationsvorprüfung und eine Zeile für `SELECT version FROM game_world.item_state` erwarten. Direkt nach dem Import `SELECT id,owner_id,equipped FROM game_world.item_location` mit den ursprünglichen UUIDs abgleichen. Nur ein neues Schema ohne Bestandszeile legt frische Stücke an. JA005 meldet widersprüchlichen Bestand. Anhalten, Fehlerkopie aufbewahren und altes Programm samt Sicherung wiederherstellen. Für einen Neuanfang eine eindeutig benannte eigene leere Testdatenbank verwenden. Niemals Historienzeilen bearbeiten oder aus der veralteten Bestandszeile wiederherstellen.
 
 **JADV-70 · Eigenschaftsversionen.** Vor dem Upgrade anhalten und die gesamte Datenbank sichern. Beim ersten Start übernimmt der Server Gegenstandsnamen aus dem mitgelieferten Katalog. Für `SELECT edition FROM game_world.catalog_head` genau eine Zeile erwarten. Bei JA003 Katalog und Eigenschaftszeilen an einer wiederhergestellten Kopie prüfen. JA004 meldet eine veraltete Revision. Vor erneuter Änderung neu laden. Zum Rückbau vorherige Datenbank und Programm gemeinsam wiederherstellen. Referenzierte Versionen nie entfernen.
 
@@ -293,7 +384,7 @@ java -jar "$jar" --approve="$setdir"
 
 Nach Erfolg die JADV_RECOVERY_* Variablen entfernen und `java -jar "$jar" --check-ready` je regulärem Dienstprofil ausführen. Im Verbund SIMULATION und bei automatischer öffentlicher Route auch LOGIN verwenden. REGISTRY allein genügt nur für den Offline-Befehl. Erst bei erfolgreicher Prüfung starten. Neue Anmeldungen, Besitznummern, Positionen und Belege prüfen. accounts.restore_record enthält Sicherungszeit, Prüfzeit und Freigabe in UTC-Millisekunden. Die Differenz von approved und captured ist die obere Grenze des möglichen Verlustzeitraums bis zur Zustimmung. Für den Rückweg zur unveränderten Quelle zuerst die Kopie sperren, Zuordnungen, Rechte und alle zwischenzeitlichen Schreibvorgänge prüfen. In der ursprünglichen Umgebung mit Prüfvermerk und der bestätigten Auftrags-UUID in `plan` ausschließlich `java -jar "$jar" --reopen="$plan"` ausführen. Dasselbe Verfahren beendet eine Teilwartung. accounts.reopen_record dokumentiert die Entscheidung. Keine manuelle Tabellenänderung. Bei einem gewöhnlichen Prozessausfall mit aktuellem Bestand stattdessen JADV-154 anwenden.
 
-**JADV-155 · Verbund prüfen.** Vor dem Wechsel alle Schreiber stoppen, eine zusammengehörige Sicherung erstellen und Schema 41 auf db1 einrichten. Die Rolle PLAYERS stellt die Webverwaltung bereit. Als aktiver Administrator nach Passwortwechsel **Benutzerverwaltung → Verbund, Warnungen und Eingriffe** öffnen. Das Magierflag erlaubt keine Betriebsänderung. Das Adminflag erlaubt keine Weltänderung.
+**JADV-155 · Verbund prüfen.** Vor dem Wechsel alle Schreiber stoppen, eine zusammengehörige Sicherung erstellen und db1 auf den Schemastand des eingesetzten Pakets migrieren. Das Verfahren wurde mit Schema 41 eingeführt. Die Rolle PLAYERS stellt die Webverwaltung bereit. Als aktiver Administrator nach Passwortwechsel **Benutzerverwaltung → Verbund, Warnungen und Eingriffe** öffnen. Das Magierflag erlaubt keine Betriebsänderung. Das Adminflag erlaubt keine Weltänderung.
 
 1. Übersicht aktualisieren. Server, Start, Rolle, freie und reservierte Plätze sowie Instanzschlüssel vergleichen. Eine Probe ist nach 15 Sekunden unbekannt. Fehlt eine Meldung, die lokale Prozessabfrage und die Registry getrennt prüfen. Aus der Anzeige allein nie Besitz ableiten.
 2. Anlass ohne persönliche Daten angeben. **Messwerte und Verlauf** zeigt die letzte Probe und bis zu 180 Einträge in 15 Minuten. Für die vollständigen Messwerte eines früheren Zeitpunkts die Probennummer aus dem Verlauf mit dem Anlass eingeben. Abgelaufene Nummern werden abgewiesen. Messungen je Aktivierung lesen. Für p95 und p99 die jeweilige Stichprobe verwenden. Perzentile nie mitteln. Bei unbekannten Werten auf die nächste Probe warten. CPU als Anteil lesen, GC als kumulierte Millisekunden. Schrittdauer, Taktabstand, Phasen, Sicht und Wegsuche mit Netzalter und Poolwartezeit vergleichen. Ein langsamer Empfänger verursacht keine allgemeine Pause.
@@ -335,7 +426,9 @@ Nach einem unterbrochenen Befehl die Wartungszeile lesen. Bei gesetzter Sperre o
 
 **JADV-139 · Blockierte Reisen klären.** zone_store auf db1 offline auf Version 2 migrieren. zone_registry 3 und zone_data 1 voraussetzen. Beide HTTPS-Wege und öffentliche Spieladressen prüfen. Je Übergang wird ein Kupfer fällig. In der Betriebsansicht der Quelle offene Reisen und höchstes Alter in Sekunden prüfen. Streitfälle auf db1 nur lesend nachschlagen.
 
-Bei „Zuständigkeit verloren. Handelsbeleg nach Wiederanlauf prüfen.“ den Einlass gesperrt lassen und alle Ausführungsrechte ablaufen lassen. Keine Besitzzeile entfernen und den Kauf nicht erneut auslösen. Zugeordneten Dienst neu starten und aktuelle Besitznummer prüfen. Der Desktop kann den offenen Warenkorb nur während der bisherigen Anmeldung prüfen. Eine neue Anmeldung verwirft die Kennung.
+Bei **Reise unbestätigt** an der Quelle die ursprüngliche Buchung prüfen. Bei **Ankunft unbestätigt** schlägt der Client die freigegebene Zieladresse vor. Nach Wiederherstellung des Diensts die Anmeldung mit demselben Konto ermöglichen. Bestätigtes Gebiet und ursprüngliche Buchung vor Eingriffen vergleichen. Abbrechen nach der Bestätigung beendet das Warten. Belastung, Ankunft oder Erstattung folgen weiterhin der ursprünglichen Buchung. Eingerichtete Adressen und Revisionen beider Dienste zur Diagnose festhalten, ohne Zugangsdaten oder Ankunftsnachweise in Protokolle aufzunehmen.
+
+Bei „Zuständigkeit verloren. Handelsbeleg nach Wiederanlauf prüfen.“ den Einlass gesperrt lassen und alle Ausführungsrechte ablaufen lassen. Keine Besitzzeile entfernen und den Kauf nicht erneut auslösen. Zugeordneten Dienst neu starten und aktuelle Besitznummer prüfen. Im geöffnet gebliebenen Client am selben Server mit dem ursprünglichen Konto anmelden und mit derselben Figur eintreten, um die Belegabfrage wieder zu öffnen. Ein Neustart löscht die Kennung aus dem Speicher. Ist sie nicht verfügbar, die folgenden privaten Prüfungen zu Besitzer und Auftrag nutzen.
 
 Ab Schema 38 erfasst die Zuteilungsabfrage Warenkörbe mit gemeinsamer Ware oder Auffüllplätzen. Ältere Zuteilungen haben keine hinterlegten Bedingungen. Bei rein persönlichen Warenkörben game_world.item_receipt nach hero_id und der aus cart- und ursprünglicher UUID gebildeten request_id prüfen. Für einen berechtigten Lesezugriff auf db1 psql in einem geschützten Terminal verwenden. Mit `\set character Hedda` den tatsächlichen Figurennamen einsetzen. Die folgende Transaktion starten und die erste Abfrage ausführen. Figur prüfen, ihre UUID mit `\set hero '…'` und die ursprüngliche Warenkorb-UUID ohne das Präfix cart- mit `\set cart '…'` setzen. Fehlt die Kennung, mit `\set cart ''` die möglichen Aufträge dieser Figur anzeigen. Die übrigen Anweisungen in derselben Transaktion ausführen.
 
@@ -401,7 +494,7 @@ JADV_DB_PROFILE=postgresql JADV_DB_USER=jadv \
 
 `user`, `password` und `connectTimeout` aus der JDBC-Adresse heraushalten. Die getrennten Anmeldedaten verwenden. Die Verbindungsfrist beträgt fünf Sekunden. Parameternamen für TLS unkodiert angeben.
 
-Erwartet werden `JAdventure DB · Schema 41` und dann `Listening on:`. Die Historienabfrage muss die Versionen 1 bis 41 jeweils genau einmal liefern. Bei Fehlern Variablennamen, Dateirechte, Erreichbarkeit und Rolle prüfen. SQLState `JA001` meldet eine inkompatible Historie. Niemals Versionszeilen für einen erneuten Versuch löschen. Nur für die lokale Wiese die Datenbankvariablen entfernen. Version 4 ergänzt game_world.location. Vor dem Stoppen über das Spielmenü zurückkehren. Bei Absturz können Bewegungen seit der letzten bestätigten Sicherung fehlen. Beide Schemata zusammen wiederherstellen. Bei langsamer Protokollsuche zuerst in Schema 41 den Index chat_record_sent_id auf accounts.chat_record(sent,id) prüfen.
+Erwartet wird `JAdventure DB · Schema` mit der installierten Version vor `Listening on:`. Die Historienabfrage muss die Versionen von 1 bis zu diesem Stand jeweils genau einmal liefern. Bei Fehlern Variablennamen, Dateirechte, Erreichbarkeit und Rolle prüfen. SQLState `JA001` meldet eine inkompatible Historie. Niemals Versionszeilen für einen erneuten Versuch löschen. Nur für die lokale Wiese die Datenbankvariablen entfernen. Version 4 ergänzt game_world.location. Vor dem Stoppen über das Spielmenü zurückkehren. Bei Absturz können Bewegungen seit der letzten bestätigten Sicherung fehlen. Beide Schemata zusammen wiederherstellen. Bei langsamer Protokollsuche zuerst in Schema 41 den Index chat_record_sent_id auf accounts.chat_record(sent,id) prüfen.
 
 Für einen eigenen Referenzserver JADV_ACCOUNT_LEVEL=grenzland vor den jeweiligen Datenbankbefehl setzen und einen neuen H2-Pfad oder eine leere PostgreSQL-Datenbank wählen. Standard ist drachenwiese. Version 6 hält die Auswahl in game_world.realm fest. Ältere Datenbanken mit Bestand oder Positionen gehören zur Wiese. SQLState JA002 zeigt einen Widerspruch an. Ursprüngliche Auswahl wiederherstellen oder eine andere Datenbank verwenden. Die Zeile niemals für eine Konvertierung überschreiben. Vor Rückkehr zum älteren Server die Sicherung vor der Migration einspielen.
 
@@ -433,13 +526,7 @@ SELECT version FROM accounts.schema_history ORDER BY version;
 
 **Spielverbindung.** Standardadresse für Konten ist `ws://127.0.0.1:8787`. Unverschlüsseltes `ws://` nur auf der lokalen Loopback-Adresse verwenden. Vor einer Kontoanmeldung von einem anderen Rechner `wss://` mit vertrauenswürdigem, zum Servernamen passendem Zertifikat verlangen. Für private TLS-Tests `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE`, `QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD`, `QUARKUS_HTTP_SSL_PORT` und `QUARKUS_HTTP_INSECURE_REQUESTS=disabled` setzen. Vertrauenswürdiges Zertifikat passend zum Host und `wss://` verwenden. Der Webport bleibt getrennt. Lokale Wiese nie extern freigeben.
 
-Eine beendete Spielsitzung verschwindet sofort aus der Verwaltung. Ein ruhender Client zeigt normalerweise nach der nächsten Prüfung die Anmeldung. Bei Netzausfall stoppt die Steuerung, sobald der Server die Trennung erkannt hat. Die 30 Sekunden des Servers können vor der lokalen Wartezeit ablaufen. Nach Serverneustart erneut anmelden.
-
-Der erste Clientbau lädt NeitzelLib fx aus der im Client-POM angegebenen Gitea-Registry. Beide Docking-Abhängigkeiten bei der App belassen. Die Warnung über einen fehlenden SLF4J-Provider bedeutet, dass die Bibliothek keine Protokollausgabe hat. Fensterbewegungen gesondert prüfen.
-
-Die lokale Datei `~/.jadventure/layout-game.json` gilt für lokale Testspiele desselben Betriebssystembenutzers. Kontospiele verwenden layout-game-UUID.json je Figur. Das zuletzt regulär geschlossene Fenster bestimmt den Stand. Bei geschlossenen Clients sichern, für einen Neustart beiseitelegen oder eine passende Sicherung zurückspielen. Bei beschädigter Datei erscheint die Vorgabe. Bei Schreibfehlern Verzeichnisrechte, freien Platz und atomare Umbenennung prüfen. Das Magierfenster verwendet unabhängig davon `layout-wizard.json` im selben Verzeichnis. Die Wiederherstellung erfolgt auf dieselbe Weise.
-
-Bei einem verschwundenen Werkzeug zuerst **Ansicht → Standardlayout** versuchen. Nach einem Monitorwechsel die Erreichbarkeit mit [P24](ACCEPTANCE_de.md#p24-bildschirme) prüfen. Der Server besitzt keine Kopie der lokalen Fensterpositionen.
+Eine entzogene Sitzung verschwindet aus der Verwaltung. Das Menü kann sie nicht fortsetzen. Alle bisherigen Nutzereinstellungen einschließlich der Dateien in `~/.jadventure/` behalten. Nur die [ausdrückliche Bestätigung beim Start oder bei der manuellen Prüfung](USER_GUIDE_de.md#einsteigen) erlaubt das Entfernen alter Anordnungen.
 
 Häufige vollständige Spielstände während eines Besuchs weisen auf fehlende Bestätigungen oder Neuverbindungen hin. Folge und Basis je Verbindung vergleichen. Keine Nachrichteninhalte protokollieren. Kontoclient und Server gemeinsam aktualisieren.
 
@@ -473,7 +560,7 @@ Passende Server- und Clientstände zusammen einsetzen. Grenzland nur im vertraut
 
 Im CLUSTER automatische Neustarts sperren, alle Knoten stoppen und Registry, db1, db2 und passende Inhalte gemeinsam sichern. In der Registry `SELECT zone, instance, revision, target, phase, protocol FROM zone_registry.zone ORDER BY zone` ausführen. Für alle Zeilen STOPPED und einheitlich das bisherige Protokoll 2 erwarten. Zuordnungen unverändert lassen. Am REGISTRY-Knoten `java -jar "$jar" --migrate` ausführen. Dieselbe Abfrage muss jetzt Protokoll 3 bei gleichen Instanzen, Revisionen und Zielen zeigen. Auf jedem Knoten `java -jar "$jar" --check-ready` ausführen. Bei Abweichung Zugang geschlossen lassen. Für den Rückweg vor der Wiederöffnung die gemeinsame Sicherung und die passenden früheren Client- und Serverstände wiederherstellen. Versionsstände niemals von Hand bearbeiten.
 
-**JADV-147 · Dunkle Karte.** Das nächste freigegebene Fenster abwarten und die Kamera zur Figur zurückholen. Bleiben beide Ansichten nach erneuter Verbindung leer, Server, Figur und Instanz prüfen. Den Erkundungsspeicher erhalten. Vor erneuter Öffnung eines Levels mit widersprüchlichen Ansichten P143 wiederholen.
+**JADV-147 · Dunkle Karte.** Das nächste freigegebene Fenster abwarten und die Kamera zur Figur zurückholen. Bleiben beide Ansichten nach erneuter Verbindung leer, Server, Figur und Instanz prüfen. Den Erkundungsspeicher erhalten. Vor erneuter Öffnung eines Levels mit widersprüchlichen Ansichten P143 wiederholen. Nach vollständigem Bau `python3 -B scripts/check-accounts.py --frontier` prüfen. Bleiben nur eigene Geländetypen dunkel, den Aufenthalt und die Freigabe für die passende Version prüfen. Fehlende Freigaben nie durch Editorinhalte ersetzen.
 
 **Nach einem fehlenden Bild.** In den flow-Zeilen aus [P128](ACCEPTANCE_de.md#p128-lastmessung-im-rollenspiel) je Treiber die übernommenen Bilder (applied), Lückenmeldungen (rebuilds) und Freigabewechsel (withdrawals) über Wiederverbindungen hinweg vergleichen. Eine Lücke erfordert einen neuen gefilterten Anfangsstand. Bei fremden privaten Daten die Zustellung anhalten, nur technische Zähler festhalten und vor Wiederaufnahme beide Profile erneut prüfen.
 
@@ -505,17 +592,23 @@ Nach drei Fehlern oder einem Aufruf über 50 ms verliert die Zuordnung ihre Weck
 
 **JADV-82 · Boden und Lager.** Vor der Migration die gesamte Datenbank sichern. Uhr, Levelkennung und beide Termine auf einer wiederhergestellten Kopie prüfen. Ein öffentliches Stück bleibt einzigartig. Weder am Erzeugungspunkt ersetzen noch den Ablauf beim Neustart verschieben. Bei fehlendem Gewicht oder fehlender Wirkung zuerst den Lagerort prüfen.
 
-**JADV-83 · Persönliche Werkzeuge.** Bei abgewiesener Bewegung Werkzeug neu öffnen, Gewicht, Platz, Kontakt und letzte Bestätigung vor dem nächsten Versuch prüfen. Lokale Belegungen liegen als shortcuts-UUID.properties im Benutzerordner .jadventure. Nur die betroffene Figurendatei abgemeldet wiederherstellen. Zurücksetzen der Fenster erhält die Belegung. Lokale Verweise verleihen keine Berechtigung.
+**JADV-83 · Persönliche Werkzeuge.** Bei abgewiesener Bewegung Werkzeug neu öffnen, Gewicht, Platz, Kontakt und letzte Bestätigung vor dem nächsten Versuch prüfen. Lokale Belegungen liegen als shortcuts-UUID.properties im Benutzerordner .jadventure. Nur die betroffene Figurendatei abgemeldet wiederherstellen. Zurücksetzen der Fenster erhält die Belegung. Lokale Verweise verleihen keine Berechtigung. Unter `~/.jadventure/` schaltet nur eine leere Datei `attack-friendly-<UUID>.enabled` den Schutz ab. Nach einem Schreibfehler bleibt der aktuelle Aufenthalt geschützt. Beim Wiedereintritt die gespeicherte Wahl prüfen. Vor Wiederherstellung eines Backups andere Sitzungen schließen. Konflikte in `.character-*/previous` vor dem Wiederherstellen vertraulich prüfen. Schreiben erfordert Hardlinks. Zuerst Verzeichnisrechte und Dateisystem prüfen.
 
 ### Gruppen und Bewegung
+
+**Fristen privater Durchläufe.** Die Veröffentlichung übernimmt Leerlauf, Ausstieg und optionales Zeitlimit in Minuten. Lässt du die Felder frei, gelten eine Stunde Leerlauf und 15 Minuten Ausstieg ohne Zeitlimit. Neue Werte gelten für danach eröffnete Durchläufe. Leerlauf beginnt, wenn der letzte aktive oder zur Wiederverbindung reservierte Platz frei ist. Diese Fristen laufen in Echtzeit weiter, auch wenn der Dienst nicht erreichbar ist.
+
+**Private Map freigeben.** Unter **Offline-Map freigeben** die Zugangsart **Private Durchläufe** wählen. Das freie Platzfeld verwendet die konfigurierte volle Gruppengröße. Eine eingetragene positive Anzahl gilt für neu eröffnete Durchläufe. Öffentliche und private Zugänge benötigen getrennte stabile Map-Kennungen. Die Prüfung vor Freigabe zeigt Zugangsart und Kapazität. [MapReleases](../server/src/main/java/org/jadv/server/MapReleases.java).
 
 **JADV-84 · Abenteuergruppen.** JADV_GROUP_SIZE vor dem Serverstart setzen. Werte außerhalb von 2 bis 6 verhindern den Start. Bei abgewiesenem Beitritt Sitzungszeit, Leitung, laufende Angebote, aktiven Austritt und alte Kampfsperren prüfen. Im Einzelbetrieb verwirft ein Neustart alle Gruppen. In CLUSTER entfallen beim Abgleich die Mitglieder abgelaufener Aktivierungen. Gruppen überlebender Server mit mindestens zwei Mitgliedern bleiben bestehen. Nach vollständigem Ausfall keine Gruppen wiederherstellen. JADV_GROUP_SIZE auf allen Prozessen gleich setzen. Vor Änderung alle Spieler abmelden, alle Schreiber beenden und deren Fristen abwarten. Sobald keine der alten Aktivierungen mehr gilt, darf die neue Größe den leeren Stand ersetzen.
 
 **JADV-85 · Gruppensicht.** Beim Start den eingestellten Abstand prüfen. Endet das Folgen, Gruppe, Verbindung, Erkennung und laufende Effekte prüfen. Hinweise benötigen keine dauerhafte Bereinigung. Fehlende Rechte niemals durch Kopieren einer fremden Karte ersetzen.
 
-**JADV-86 · Livechat.** Vor der Migration die gesamte Datenbank sichern. JADV_CHAT_GROUP, JADV_CHAT_SYSTEM, JADV_CHAT_SAY und JADV_CHAT_WHISPER vor dem Start unabhängig auf OFF, META oder CONTENT setzen. Vorgabe OFF. JADV_CHAT_CONTENT_DAYS beginnt bei 7, JADV_CHAT_META_DAYS bei 14. Jeweils 1 bis 365 Tage einstellen. Sobald ein Kanal CONTENT verwendet, darf die Textfrist höchstens der Metadatenfrist entsprechen. Bei ausschließlich META oder OFF entfällt dieser Vergleich. Hinweis vor der Eingabe. Erste Bereinigung mit der Sitzungsprüfung, dann stündlich. Bei Fehler nach einer Minute erneut versuchen. Abgelaufene Inhalte sofort von der Ausgabe ausschließen. Nach Abschaltung laufen bestehende Einträge weiter ab. Beim ersten Abruf Fortsetzung leer lassen. Nach 100 Zeilen das Paar Zeitstempel/UUID aus Fortsetzung in das Formular kopieren und mit gleichem Zeitraum und Anlass erneut abrufen. Jede Seite erzeugt einen eigenen Zugriffsnachweis. Nach einer vollen letzten Seite kann eine leere folgen.
+**JADV-86 · Livechat.** Vor der Migration die gesamte Datenbank sichern. JADV_CHAT_GROUP, JADV_CHAT_SYSTEM, JADV_CHAT_SAY und JADV_CHAT_WHISPER vor dem Start unabhängig auf OFF, META oder CONTENT setzen. Vorgabe OFF. JADV_CHAT_CONTENT_DAYS beginnt bei 7, JADV_CHAT_META_DAYS bei 14. Jeweils 1 bis 365 Tage einstellen. Sobald ein Kanal CONTENT verwendet, darf die Textfrist höchstens der Metadatenfrist entsprechen. Bei ausschließlich META oder OFF entfällt dieser Vergleich. Hinweis vor der Eingabe. Erste Bereinigung mit der Sitzungsprüfung, dann stündlich. Bei Fehler nach einer Minute erneut versuchen. Abgelaufene Inhalte sofort von der Ausgabe ausschließen. Nach Abschaltung laufen bestehende Einträge weiter ab. Beim ersten Abruf Fortsetzung leer lassen. Nach 100 Zeilen das Paar Zeitstempel/UUID aus Fortsetzung in das Formular kopieren und mit gleichem Zeitraum und Anlass erneut abrufen. Jede Seite erzeugt einen eigenen Zugriffsnachweis. Nach einer vollen letzten Seite kann eine leere folgen. Für eine Liveprüfung mit Tests bauen und `python3 -B scripts/check-accounts.py --social` am lokalen Bildschirm ausführen. Nach dem kontrollierten Fehler zwei erfolgreiche Prozessenden erwarten. Vor dem Einladen den Hinweis mit einem Wegwerfkonto prüfen. Ist die Unterhaltung nach Wiederverbindung leer, eine neue Nachricht testen. Keine Texte, Namen oder Zugangsdaten in Supportprotokolle übernehmen.
 
 **JADV-87 · Lokale Reisen.** Vor der Migration alle Tabellen sichern. JADV_ACCOUNT_LEVEL bestimmt weiterhin die ursprüngliche Serverwelt. JADV_LEVEL_CAPACITY auf eine positive Höchstzahl je Karte setzen. Bei verlorener Bestätigung letzten Beleg und eindeutigen aktuellen Standort vor Eingriffen prüfen. Dauerhafte Magieränderungen sind auf das Startgebiet begrenzt. Das andere Gebiet lässt sich untersuchen. Aktive Sperren verhindern den Eintritt. Ein fehlgeschlagener Sicherungslauf verzögert das Entladen. Bei unklarer Reise warten beide Level. Nach der ersten Rückfrage folgt höchstens ein Versuch je Sekunde. Datenbankzugriff wiederherstellen und den Belegabgleich abwarten, bevor Figuren bewegt werden. Nach der Wiederanschlussfrist von 30 Sekunden neu anmelden. Für waiting und resync Client und Server gemeinsam aktualisieren. Kein Schemawechsel. Konto und aktive Figurenübersicht vor dem Kennungswechsel laden. Ein vorübergehender Lesefehler erhält das Angebot oder die Wiederaufnahme bis zur bisherigen Frist. Bewegung und Angriffe stoppen ohne Warten auf einen Wiederbelebungsbeleg. Nach fehlgeschlagenem Ausbildungsabruf bleiben weder Körper noch Kraftwert zurück. Der Eintritt lässt sich sofort wiederholen.
+
+Im Projektstamm in einer grafischen Sitzung `./mvnw -DskipTests package` und `python3 -B scripts/check-accounts.py --travel` ausführen. Die Probe legt einen temporären H2-Speicher und ein Wegwerfprofil an und schließt den Client nach beiden Übergängen. Erwartet wird `OK: real portal in both directions and private inventory`. Bei Fehlern den laufenden Server und die lokalen Profile erhalten. Mit dem Spielbau desselben Quellstands wiederholen und den ausgegebenen Fehlerschritt prüfen. Bei einem Fehler im laufenden Spiel Quelle, erwartetes Gebiet, Uhrzeit und bestätigten Aufenthalt dokumentieren, ohne den Spielstand zu kopieren.
 
 **JADV-134 · Leere Gebiete (A-105).** In der Konfigurationsdatei der Kontowelt JADV_IDLE_SECONDS=15 setzen und den isolierten Dienst neu starten. Zulässig sind 1 bis 86400 Sekunden. Ein Umgebungswert hat Vorrang. Den Eintrag an beiden Stellen entfernen und für die Vorgabe von 60 Sekunden neu starten. Im Serverbericht Aktivierungen, Aufenthalte, Inventare, Levelversionen, Bereiche, Timer und Abonnements vor und nach der letzten Abreise vergleichen. Vor Eingriffen Reise offen und Belege offen prüfen. Speicherung wiederherstellen und Bestätigung abwarten. Bei Zeitüberschreitung keine Freigabe erzwingen. Vor einem Befund zu gehaltenem Speicher mehrere gleiche Runden gemäß P130 vergleichen. JADV_EXPLORATION_PAGES legt die Zahl gesicherter Seiten je Aufenthalt zwischen 16 und 16384 fest (Vorgabe 128, A-106). Erkundungsseiten ist die Summe über alle Aufenthalte und reservierten Ankünfte. Einzelne Besuche können bis zur erfolgreichen Sicherung über der Grenze liegen. Das Nachladen wartet derzeit auf die Datenbank.
 
@@ -551,7 +644,7 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-137 · Versionswechsel.** Verbindungen auslaufen lassen, offene Belege abgleichen und Desktop und Server gemeinsam umstellen. Neue Sitzungen mit neuer Begrüßung beginnen. Zum Rückwechsel dieselben Schritte mit dem vorherigen Paar wiederholen. Am Proxy 4160 Byte zum Server und 256 KiB zum Client erlauben. Bei wiederholtem Bildverlust Entzüge, Neuaufbauten, Wartezeit am Sender und belegte Bytes mit A-109 vergleichen. Belegkennungen erhalten. Keine Käufe zur Verbindungsprüfung wiederholen.
 
-**JADV-88 · Ziel und Fokus.** Vor dem Verschieben von layout-game-UUID.json aus dem Profilordner den Client schließen. Das Entfernen von attack-friendly-UUID.enabled stellt den Angriffsschutz bei der nächsten Anmeldung wieder her. Fehlt die Datei, ist der Schutz aktiv. Bei Speicherfehlern die Schreibrechte prüfen.
+**JADV-88 · Stopp prüfen.** Im Testkonto W halten, Fenster wechseln und zurückkehren. Standort prüfen und vor einem neuen Auftrag die Bestätigung abwarten. Bei Ablehnung des Stopps schließt die Verbindung. Serversitzung prüfen und vor weiteren Aktionen wiederanschließen. Beim Wiedereintritt den lokalen Schutzschalter dieser Figur prüfen. [Werkzeuganordnungen](#start) separat sichern.
 
 ### Kampf und Gegner
 
@@ -571,9 +664,11 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-96 · Bossversuche.** Vor dem Laden des Grenzlands JADV_FRONTIER_BOSS=true setzen, um alle einzubeziehen. Standardmäßig bleibt die Begegnung offen. Eine gesperrte Instanz verweigert normalen Eintritt, Reise und Verlassen. Nach Ablauf der Wiederaufnahme die authentifizierte Übernahme verwenden. Ein berechtigter Administrator kann im Sitzungsdienst den genauen Versuch abbrechen. Für diesen internen Eingriff gibt es keinen Webknopf. Ein Neustart verwirft unvollendete Versuche.
 
-**JADV-97 · Kampfanzeige.** Bei verschwundenem Ziel zuerst die Sichtbarkeit prüfen. Eine Geste allein bestätigt keinen Schaden. Bei zwei aus der Szene entfernten Werkzeugen ruhen Abfragen. Mit der Spielansicht endet der lokale Verlauf.
+**JADV-97 · Kampfanzeige.** Bei verschwundenem Ziel zuerst die Sichtbarkeit prüfen. Eine Geste allein bestätigt keinen Schaden. Bei zwei geschlossenen Werkzeugen ruhen diese Abfragen, sofern Platz 5 frei ist. Bei gesperrtem Rang die ursprüngliche Quelle, Abklingzeit und Reservierung prüfen. Eine Anwendung nie automatisch wiederholen. Im persönlichen Protokoll öffentliche Gesten von bestätigten Treffern unterscheiden. Mit der Spielansicht endet der lokale Verlauf. Nach Antwortverlust sind je Wiederanschluss bis zu fünf reine Belegabfragen auch bei geschlossenen Reitern möglich. Ein fehlender Beleg lässt den Ausgang offen. Vor einem neuen Versuch Vorräte und persönliche Ereignisse prüfen.
 
 ### Wiederbelebung und Vergütung
+
+**Etappenansprüche nach einem Ausfall.** Stelle die vollständige Spielweltdatenbank wieder her. Sie enthält Etappenbelege, offene Stücke, Abholquittungen und die gespielte Zeit je Figur. Nach dem Neustart kann die berechtigte Figur ihren offenen Anspruch auch außerhalb der Ursprungsinstanz einlösen. Der Server rechnet keine Ausfallzeit hinzu.
 
 **JADV-98 · Tod und Wiederkehr.** Im gesperrten Versuch ist nur interne Kampfrettung verfügbar. Bei Antwortverlust Lebensstand prüfen und dieselbe Wahl wiederholen. Gewöhnliche Rückkehr schützt drei Sekunden bis zur eigenen feindlichen Handlung und senkt ausgehenden Schaden und Heilung 60 Sekunden lang um 20 %. Auch ohne Instanzsperre den Startpunkt erst nach Ende der persönlichen Kampfbindung anbieten.
 
@@ -583,11 +678,11 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-101 · Qualität und Verzicht.** Für jede Klasse positive Abdeckung erhalten. Eine fehlende goldene Magiervariante sperrt die Tabelle. Gewöhnlich gelten 20/30/10/4/0,9/0,1 Prozent. Mit 35 Prozent fällt keine Ausrüstung an. Beim Abschlussboss gelten 0/0/50/35/14/1 Prozent. Nullgewicht erhält keinen Bonus.
 
-**JADV-102 · Sieg und Abholung.** Nach Unterbrechung ursprünglichen Versuch und persönliche Historie prüfen. Nie neu würfeln oder einen fehlenden Hinweis als neue Belohnung buchen. Das Fenster zeigt die letzten 30 Entscheidungen und bis zu 100 offene Positionen. Bei vollem Rucksack bleibt die Auswahl erhalten. Ein fehlender Hinweis rechtfertigt keine manuelle Gutschrift. Vor Eingriffen Beleg und Saldo vergleichen.
+**JADV-102 · Sieg und Abholung.** Nach Unterbrechung ursprünglichen Versuch und persönliche Historie prüfen. Nie neu würfeln oder einen fehlenden Hinweis als neue Belohnung buchen. Das Fenster zeigt die letzten 30 Entscheidungen und bis zu 100 offene Positionen. Bei vollem Rucksack bleibt die Auswahl erhalten. Ein fehlender Hinweis rechtfertigt keine manuelle Gutschrift. Vor Eingriffen Beleg und Saldo vergleichen. Bei unbestätigter Abholung aktuelles Guthaben und ursprünglichen Beleg prüfen. Ein fehlender Beleg lässt den Ausgang offen. Belege nie zwischen Figuren übertragen. Beim Austritt verfällt die lokale Kopie. Die Besitzbuchung bleibt im Bestandsnachweis erhalten.
 
 ### Charakterentwicklung
 
-**JADV-103 · Klassenwahl und Wachstum.** Bei Antwortverlust zuerst Liste, Klasse und persönliche Ansprüche prüfen. Für einen Richtungswechsel keinen Klasseneintrag löschen. Editorrecht separat verwalten.
+**JADV-103 · Klassenwahl und Wachstum.** Bei Antwortverlust zuerst Liste, Klasse und persönliche Ansprüche prüfen. Für einen Richtungswechsel keinen Klasseneintrag löschen. Editorrecht separat verwalten. Fehlt die Bestätigung eines Punkts oder Richtungswechsels, öffne **Entwicklung** erneut und vergleiche aktuellen Wert und Richtung vor weiterer Bestätigung. Der Client sendet jeden Punkt- oder Richtungsauftrag einmal. Eine unlesbare Antwort bestätigt ihn nicht. Bei fehlgeschlagener Vorschau entfallen ihre Bestätigungsaktionen.
 
 **JADV-104 · Krieger im Kampf.** Bei fehlendem Angriff Deckung, Waffe, persönliches Ziel, Schutzbereich und Frist prüfen. Bewachen pausiert außerhalb von zehn Metern. Abfangen bis 15 Meter aktivieren. Während der folgenden acht Sekunden ruht der Schutz außerhalb von zehn Metern. Tod und Austritt lösen temporäre Verbindungen. Jede Waffe mit eigenem Typ und Attributbonus würfeln. Nur den Nebenhandanteil einmal halbieren.
 
@@ -605,15 +700,17 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-110 · Preise und Geldbörse.** 100 Kupfer ergeben ein Silber und 100 Silber ein Gold. Ein unzulässiger Kontostand bricht die Buchung ab. Vor Wiederholung Guthaben neu lesen. Keine Schemaänderung.
 
-**JADV-111 · Warenkorb beim Händler.** Schema 26 ergänzt merchant_stock. Vor Aktualisierung gesamte Datenbank sichern. Ein gemeinsames Schwert und fünf Pfeile werden bis zur Höchstmenge um eins pro Minute ergänzt. Händlergeld ist unbegrenzt. Fehlende Bestätigung mit demselben Schlüssel nachprüfen. Für Rückkehr passende Sicherung einspielen.
+**JADV-111 · Warenkorb beim Händler.** Schema 26 ergänzt merchant_stock. Vor Aktualisierung gesamte Datenbank sichern. Ein gemeinsames Schwert und fünf Pfeile werden bis zur Höchstmenge um eins pro Minute ergänzt. Händlergeld ist unbegrenzt. Fehlende Bestätigung mit demselben Schlüssel nachprüfen. Für Rückkehr passende Sicherung einspielen. Vor einem weiteren Warenkorb bei der ursprünglichen Figur **Buchung prüfen** verwenden. Vor der Prüfung von Bestand oder Guthaben den Abschluss der Buchung abwarten.
 
 **JADV-112 · Persönlicher Rückkauf.** Schema 27 ergänzt buyback. Bestand und Ansprüche gemeinsam sichern. Ein Neustart verlängert die 60 echten Minuten nicht. Bei fehlenden Angeboten dauerhafte Händlerkennung und Verkäufer prüfen.
 
-**JADV-113 · Direkter Spielertausch.** Anschauen verlängert die Inaktivitätsfrist von 60 Sekunden nicht. Trennung, Abgang oder Kampf verwirft den laufenden Vorschlag. Nach Wiederverbindung Spielertausch für den letzten Beleg öffnen.
+**JADV-113 · Direkter Spielertausch.** Anschauen verlängert die Inaktivitätsfrist von 60 Sekunden nicht. Trennung, Abgang oder Kampf verwirft den laufenden Vorschlag. Nach Wiederverbindung Spielertausch für den letzten Beleg öffnen. Hält der Client noch die ursprüngliche Kennung, fragt **Tauschbeleg prüfen** genau diese Vereinbarung ab. Pending bedeutet, dass die Vereinbarung noch läuft. Absent liefert keinen Zahlungsbeleg für diese Kennung. Bei unklarem Ergebnis beide persönlichen Guthaben und Stück-IDs abgleichen.
 
 **JADV-114 · Ausbildung und Sammeln.** Schema 28 ergänzt occupation und veröffentlicht fehlende Kontomaterialien. Vor Migration gesamte Datenbank sichern. Nach Neustart gespeichertes Buch nutzen und abgebrochene Vorbereitung neu beginnen.
 
 **JADV-115 · Arbeit an der Schmiede.** Nach Zeitüberschreitung letzten Beleg an der Schmiede laden. Unbestätigte Reservierungen verfallen nach zwei Sekunden Vorbereitung und dreißig Sekunden Nachfrist oder bei Abgang. Ein bezahlter Beleg gibt auch nach verlorener Commit-Antwort nur die zugehörige Einheit oder Sammelarbeit frei. Ein fehlender Beleg lässt die Vorbereitung bestehen.
+
+In **Ansicht → Werkstatt** zeigt **Abschluss prüfen** auch nach einer automatischen Wiederverbindung den ursprünglichen Auftrag der Figur. Nach abgelehntem Abbruch läuft die angezeigte Vorbereitung weiter. Bei unbestätigtem Ausgang zuerst den Beleg abfragen. Die beiden Listen im Werkstattmenü zeigen zuletzt gebuchte Berufsschritte und Schmiedeeinheiten. Sie liegen im Kontospeicher und bleiben beim Austausch des Clients erhalten.
 
 **JADV-116 · Durchgängigkeit beim Besitzerwechsel.** Salden, gemeinsamen Bestand und persönlichen Rückkauf getrennt abgleichen. Nach Antwortverlust vor neuem Auftrag den ursprünglichen Beleg prüfen. Beide Besitzer und betroffene UUID zur Untersuchung erhalten.
 
@@ -633,17 +730,28 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-123 · Persönliches Questbuch.** Bei Fehler Kontakt, Frist, Herkunft der Stücke und Saldo prüfen. Vor Wiederholung persönliche Kapitel neu laden. Entfernen einer Markierung verändert keinen Durchlauf. Eine Seite der Chronik enthält bis zu 20 abgeschlossene Kapitel. Blättern erhält offene Aufgaben und Belege.
 
+Im Projektstamm in einer grafischen Sitzung `./mvnw -DskipTests package` und danach `python3 -B scripts/check-accounts.py --story` ausführen. Die Probe startet zwei Wegwerfprofile und einen H2-Server. Für die Speicherprüfung `scripts/check-database --stories` mit temporärem PostgreSQL und Wegwerf-H2 verwenden. Bei strittigen Aktionen den Originalbeleg für dieselbe Figur prüfen. Nach Verbindungsverlust auf **Beleg prüfen** warten und den früheren Auftrag zur Klärung nicht erneut absenden. Standort, Gespräche und Ruf anderer Figuren aus Supportaufzeichnungen heraushalten.
+
 **JADV-124 · Erlernen einer Spezialisierung.** Nach Neustart erlernte Richtungen und gespeicherte Sätze getrennt prüfen. Fehlversuch oder fehlendes Stück darf keine Ausbildung entfernen. Außerhalb des Kampfes beim Ausbilder neu beginnen.
 
 ### Inhaltsbearbeitung
 
-**JADV-125 · Definitionen bearbeiten.** Magierflag nur vorgesehenen Autoren geben. Passwort, Adminrolle oder Spielfigur der Klasse Magier allein laden keine privilegierten Daten. Ausschalten verwirft den flüchtigen Entwurf.
+**JADV-125 · Definitionen bearbeiten.** Magierflag nur vorgesehenen Autoren geben. Passwort, Adminrolle oder Spielfigur der Klasse Magier allein laden keine privilegierten Daten. Ausschalten verwirft den flüchtigen Entwurf. Das Magierkonto muss für **Inhalte** im Startgebiet sein. Beim Entzug der Freigabe schließt das Fenster und der Server löscht den vorläufigen Entwurf dieses Autors.
 
-**JADV-126 · Verbundene Regelformulare.** Vor Veröffentlichung alle blockierenden Verweise korrigieren. Balance getrennt von Struktur prüfen. Auch ein gültiger Entwurf braucht eine eigene Freigabe.
+**JADV-126 · Verbundene Regelformulare.** Vor Veröffentlichung alle blockierenden Verweise korrigieren. Balance getrennt von Struktur prüfen. Auch ein gültiger Entwurf braucht eine eigene Freigabe. Wähle nach einer verbundenen Änderung **Verbund prüfen** und kontrolliere die Rückmeldung zum betroffenen Feld.
 
-**JADV-127 · Isolierte Vorschau und Austausch.** Lokale Datei privat halten. Die Quellenangabe bezeichnet ein unterstütztes Format und belegt keine Urheberschaft. Externe Entwürfe und Rechte gesondert prüfen. Vor neuem Export vorhandene Kopien verschieben.
+**JADV-127 · Isolierte Vorschau und Austausch.** Lokale Datei privat halten. Die Quellenangabe bezeichnet ein unterstütztes Format und belegt keine Urheberschaft. Externe Entwürfe und Rechte gesondert prüfen. Vor neuem Export vorhandene Kopien verschieben. Die Austauschdatei im Kontoprofil heißt `jme/spielinhalt.json`. Der Export legt ausschließlich eine neue Datei an. Die Vorschau verwendet künstliche UTC-Millisekunden, einen Seed und drei fiktive Besucher.
 
-**JADV-128 · Gemeinsame Aktivierung und Rücknahme.** release_history mit story und quest sichern. Bei Konflikten lokale Kopie behalten, aktuellen Stand laden und erneut prüfen. Revision 0 bezeichnet das eingebaute Szenario.
+**JADV-128 · Gemeinsame Aktivierung und Rücknahme.** release_history mit story und quest sichern. Bei Konflikten lokale Kopie behalten, aktuellen Stand laden und erneut prüfen. Revision 0 bezeichnet das eingebaute Szenario. Wähle **Revision als Entwurf laden**, prüfe das Ergebnis und bestätige **Aktivieren** für die angezeigte Basis. Kontrolliere die bestätigte Revision vor weiteren Änderungen.
+
+### Vorhandene Präsentationsdaten auswerten
+
+Für den später gesondert freizugebenden Gerätevergleich pro Rechner, Figurenzahl, Modus und Wiederholung einen eigenen Mitschnitt und ein eigenes Geräteprotokoll führen. Nutze dieselbe Ausgangsszene und dieselbe Kamerafahrt. Erfasse nach 30 Sekunden Aufwärmen drei Durchgänge zu 120 Sekunden mit festen ausgewogenen Profilen und drei mit Automatik und denselben Obergrenzen. Auflösung in physischen Pixeln 1920 × 1080, mindestens 60 Hz tatsächliche Bildwiederholung und 60 FPS Begrenzung einstellen. Abweichende Aufbauten gesondert ausweisen. Trenne Referenzzustände und den späteren Vergleich mit einem echten Server.
+
+1. Fülle die [Gerätevorlage](examples/presentation-device-template.json) mit Betriebssystem, CPU, GPU, RAM, Treiber, Grafikpfad, Version, Build, Profilgrenzen, Monitor, tatsächlicher Frequenz und VSync aus. Ergänze Mitschnittwerkzeug, Quelle der Präsentationsuhr, Revision der Referenzszene und die Durchgangsnummer 1–3. Verwende den Modus `fixed-balanced` oder `automatic-balanced`. Bei `live-server` ergänze `server_location`, `server_revision` und `network_conditions`. Setze `complete_capture` nur nach Prüfung aller Präsentationsereignisse auf `true`.
+2. Weise jeden Zeitpunkt in der CSV der realen Bildschirmausgabe zu, sofern das Werkzeug sie belegen kann. Zeitstempel sind ganze Nanosekunden relativ zum Szenenstart nach dem Aufwärmen. Verwende die Spalten `timestamp_ns,source,event,focused,visible,uncovered,change`. `source` bleibt pro Datei gleich. `presentation` mit `presented` bedeutet nachgewiesene Ausgabe. `render-callback` mit `callback` hält nur einen Render-Rückruf fest. `synthetic` kennzeichnet alle Testdaten. Verwende `missing` für eine bekannte Datenlücke und `window` für eine Fensterbeobachtung. Die drei Zustände enthalten `yes`, `no` oder `unknown`. `change` kann den Grund eines Stufenwechsels festhalten.
+3. Führe für bereits vorhandene Daten vom Projektstamm `python3 -B scripts/presentation_review.py capture.csv --device device.json` aus. Ein leeres oder unvollständiges Intervall bleibt unbekannt. Die Auswertung weist ungeeignete und lückenhafte Mitschnitte aus. Sie überbrückt weder Fokusverlust noch Verdeckung noch eine bekannte Lücke zwischen Präsentationen. Abschnittswerte umfassen nur vollständige Intervalle innerhalb von 0–40, 40–80 und 80–120 Sekunden.
+4. Vergleiche je Durchgang arithmetisch nachvollziehbare mittlere FPS aus Intervallzahl und Dauer, minimale und maximale FPS mit den zugehörigen Intervallen, p95, Abschnitte unter 60 FPS und den Anteil über 33,3 ms. Der Bericht hält die Intervalle genau bei 33,3 ms getrennt. Ordne Auffälligkeiten und Wechsel den Abschnitten zu. Vergleiche feste und automatische Durchgänge nur bei übereinstimmenden Geräte- und Szenendaten. Bei 10 und 50 Figuren sind 60 FPS und höchstens 1 % lange Intervalle Wunschwerte. 100 Figuren dienen der Diagnose.
 
 ### Referenzspiel und Prüfungen
 
@@ -653,21 +761,17 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-131 · Kontrollierter Stopp und Wiederanlauf.** Ab Schema 41 den gemeinsamen Satz gemäß JADV-156 erstellen und prüfen. Bei Fehler Dienst abschirmen und die Ursache beheben. Passenden Server, freigegebene Ressourcen und Originalnachweise erhalten. An getrenntem Ort wiederherstellen, Versionen, Guthaben, offene Stücke, Positionen und Restfristen prüfen. Fehlerhafte Migrationskopie zur Diagnose erhalten. Beim Start niemals Original ersetzen.
 
-**JADV-132 · Lastmessung im Rollenspiel.** Nach dem Paketbau python3 -B scripts/check-accounts.py --rpg-load und scripts/check-database --rpg-load getrennt in sichtbarer Desktopsitzung starten. Client sichtbar halten. Einrichtung, Passwortprüfungen und Stopp liegen außerhalb des 15-Sekunden-Fensters. Testkopie getrennt von echten Spielerdaten halten. Jede Treiberzeile prüfen. Schon eine Wiederverbindung kann einen Termin kosten. Bei `workload=REDUCED` vor der Auswertung der Antwortzeiten die tatsächlichen `polls/s` und `reducedDevices` vergleichen. Im Abrufvergleich erreicht nur `FULL` alle 20 Antworten je Sekunde auf jeder simulierten Verbindung. Den sichtbaren Client getrennt messen.
+**JADV-132 · Lasttests ausgesetzt.** Frühere Ergebnisse getrennt erhalten. Der frühere grafische Treiber fehlt. Folgende Parameter nur zur Wiederherstellung der Szenarien nutzen.
 
-Für den Regelbetrieb `--players 10` und für den erhöhten Betrieb `--players 50` wählen. Für beide gelten dieselben Servergrenzen. `--players 100` prüft wie in den folgenden Belastungsbeispielen Stabilität und Datenintegrität. Auch bei guten Zeiten Abbrüche festhalten und bestätigte Aktionen nach erneutem Eintritt prüfen. Die unabhängige Prüfung auf 60 FPS im Vordergrund nach [P128](ACCEPTANCE_de.md#p128-lastmessung-im-rollenspiel) ausweisen.
+Für den Regelbetrieb `--players 10` und für den erhöhten Betrieb `--players 50` wählen. Für beide gelten dieselben Servergrenzen. `--players 100` prüft wie in den folgenden Belastungsbeispielen Stabilität und Datenintegrität. Auch bei guten Zeiten Abbrüche festhalten und bestätigte Aktionen nach erneutem Eintritt prüfen. Die unabhängige Vordergrundmessung mit ihren Grafikzielwerten nach [P128](ACCEPTANCE_de.md#p128-lastmessung-im-rollenspiel) ausweisen.
 
 Für den Abrufvergleich `--pull` ergänzen. Ohne diese Option verwendet `--rpg-load` den selbstständigen Versand. Dann beziehen sich `checks/s` und `observations` auf lokale Prüfungen der verfügbaren Ansicht. Auch ein vollständiges Raster bedeutet keine zwanzig Lieferungen je Sekunde. Unter `flow` tatsächliche Anfragen, übernommene Ansichten, Bytes, Aktionsdauer ab Versand und Solltermin und Alter seit lokalem Aufbau prüfen. Beide Verfahren erfassen das Alter vor jeder Beobachtung. Es kann auch bei unveränderter Welt steigen. `--delay` getrennt ausführen. Den letzten Treiber um 350 ms verzögern und im Sendebetrieb zusätzlich seinen ersten Empfang einer Änderung 350 ms anhalten. readerNs mit credits und unacknowledged in Byte vergleichen. visibleMoveNs misst zwei Eingaben vor dem Lastfenster vom Absenden bis zum ersten sichtbaren Zeichendurchlauf nach passender Bestätigung. Desktopmessung getrennt von simulierten Clients auswerten.
 
 Für eine kurze Gegenprobe an einen der beiden Aufrufe `--smoke --seconds 30 --delay` anhängen. Zehn Teilnehmer und Minderlast bei Guest9 erwarten. Ohne `--delay`, dann mit `--stagger` wiederholen. Für fünf Minuten `--seconds 300` verwenden. Die längeren Proben verlängern Bewegung, periodische Effekte, Magier- und Gruppenabfragen. Kauf, Konkurrenz, Questfolge und Wiederaufnahme bleiben einmalig. Die Ergebnisse für 15 Sekunden getrennt halten. Bei Treiberfehlern das Fenster verwerfen und mit frischem Profil neu starten. Mit PostgreSQL-17-Werkzeugen im PATH separat `scripts/check-database --roles` ausführen. Jede Anmeldung muss die eigene Datenbank erreichen und an der anderen scheitern. Die Probe prüft nur Datenbankrechte.
 
-Für die Grundlast im Projektstamm `python3 -B scripts/check-accounts.py --rpg-load --players 100 --workload idle --seconds 300` verwenden. Bei PostgreSQL mit `scripts/check-database --rpg-load --players 100 --workload idle --seconds 300` beginnen. `move` bewegt alle Figuren, `roleplay` ist der Standard, `overload` lässt zusätzlich zur Bewegung vier weitere Gäste Einlass verlangen. `--layout single` belässt alle auf einer Karte, `--layout local` verteilt sie auf zwei Karten derselben JVM. Nur mit PostgreSQL verwenden `shared` und `split` zwei JVMs mit einer bzw. zwei Datenbanken. Bei zehn Spielern bleiben zunächst alle im Grenzland, bei 50 oder 100 wechselt die Hälfte vorab. Das Profil mit Druck und Reisen lässt auf der zweiten Karte zusätzlich einen Platz frei. Jede Server-JVM erhält 2 GiB Heap.
-
 Die Einrichtungsrolle richtet die leeren Testziele ein. Der Spielbetrieb verwendet je Datenbank eine eingeschränkte Rolle. Bei split zusätzlich zwei ausdrücklich verweigerte Fremdzugriffe unter `roles` erwarten. Die Anfangs- und Schlusszähler je Dienst anhand von `counter interval seconds` vergleichen. Der Gesamtdurchsatz je Spieler addiert die Raten beider Dienste und teilt die Summe durch alle Teilnehmer. Lokale Level tragen getrennte Kandidatenzahlen bei. Die JVM zählt Sichtstrahlen gemeinsam. Beim Abbau `teardown` nach dem Verbindungsende prüfen, bevor die Server stoppen.
 
-`python3 -B scripts/check-accounts.py --rpg-load --players 100 --layout local --seconds 3600` prüft eine Stunde mit Reisen. Für PostgreSQL den Aufruf ab `--rpg-load` an `scripts/check-database` übergeben. Im Verbund `--layout split` verwenden. Ein Stundenlauf und `--seconds 28800` aktivieren `--exercise` automatisch. Ab 30 Sekunden erlaubt diese Option beim Rollenspiel die zweite Gruppe, Kampf, wiederholte Reisen, zusätzliche Käufe und Belegabfragen. `--pressure` ergänzt die Überlastphasen, bei acht Stunden automatisch. `pressure` enthält Anfang und Ende relativ zum Messbeginn in ns. Auf Ablehnungen, normale Aktionen nach jeder Welle und `recovery admitted=1` nach Freigabe eines Platzes achten. `readBack` bestätigt Schwertbesitz und beide Belege nach Abmeldung. Bei unklarem Besitz abbrechen und die Ursache im isolierten Profil prüfen. Keine echten Spielerdaten einspielen.
-
-**JADV-133 · Lokale Gesamtabnahme.** Getrennte Testordner, lokale Zugänge und pro Durchgang eine neue Datenbank verwenden. Zweitmonitorprüfung, Plattformabnahmen und Veröffentlichung gesondert beurteilen. Kapazität vor Festlegung einer Betriebsgrenze auf der Zielhardware messen. scripts/check-play in einer Shell ohne JADV_DB_*, JADV_ACCOUNT_LEVEL, JADV_MODE und JADV_CONFIG starten. Exit 2 schützt Kontodaten. Für PostgreSQL mit scripts/check-database einen frischen Cluster anlegen. Zugangsdaten eines fehlgeschlagenen Laufs nicht wiederverwenden. Bei unbestätigtem Prozessende den Zugriff auf das erhaltene Testprofil beschränken. Bei unbestätigtem Ende steht der Pfad des erhaltenen Testprofils im Fehlerkanal. Erst alle Testprozesse prüfen und nach deren Ende ausschließlich diesen Testordner entfernen. Jeden für die Layoutprüfung gestarteten Prozess von außen auf 60 Sekunden begrenzen und beide Terminaldeskriptoren auch bei fehlgeschlagenem Start schließen.
+**JADV-133 · Lokale Gesamtabnahme offen.** Temporäre Speicher und Profile verwenden. Lokales Spiel, Kontoabenteuer, Server, Web und Offline-Editor getrennt prüfen.
 
 ### Server betreiben
 

@@ -2,12 +2,37 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import unittest
 from unittest.mock import Mock
 from test_processes import stop_all, disposable_profile, require_fresh_cluster, ShutdownError
 
 
 class Isolation(unittest.TestCase):
+    def test_pair_shutdown_failure(self):
+        """Keep both work directories if one game process cannot be reaped."""
+        from unittest.mock import patch
+        from runpy import run_path
+        launcher = run_path(str(Path(__file__).with_name('start-game.py')))['launch']
+        first, second = Mock(), Mock()
+        first.communicate.side_effect = subprocess.TimeoutExpired('start', 40)
+        first.poll.return_value = second.poll.return_value = None
+        first.wait.side_effect = subprocess.TimeoutExpired('stop', 5)
+        with patch.dict(launcher.__globals__, prepare=lambda: 'isolated'), \
+                patch('subprocess.Popen', side_effect=[first, second]) as start:
+            with self.assertRaises(ShutdownError):
+                launcher(['--two', '--check-start'])
+        second.wait.assert_called_once_with(timeout=10)
+        first.kill.assert_called_once()
+        first.wait.assert_called_with(timeout=5)
+        a, b = [Path(call.kwargs['cwd']) for call in start.call_args_list]
+        self.assertNotEqual(a, b)
+        self.assertEqual(a.parent, b.parent)
+        self.assertTrue(a.is_dir() and b.is_dir())
+        a.rmdir()
+        b.rmdir()
+        a.parent.rmdir()
+
     def test_terminal_failure(self):
         from test_processes import terminal_process, drain_terminal
         from unittest.mock import patch
@@ -92,7 +117,7 @@ class Isolation(unittest.TestCase):
                 Operator(1, 'user', 'test')
             browser.open.assert_called_once_with('http://127.0.0.1:1/', data=None, timeout=15)
 
-    def test_layout_deadline(self):
+    def test_process_deadline(self):
         from test_processes import bounded
         with unittest.mock.patch('subprocess.Popen') as start:
             child = start.return_value
@@ -106,12 +131,12 @@ class Isolation(unittest.TestCase):
             self.assertEqual([unittest.mock.call(timeout=t) for t in (60, 10, 5)], child.wait.call_args_list)
 
 
-    def test_demo_refuses_account_settings(self):
-        for key in ('JADV_DB_PATH', 'JADV_DB_PROFILE', 'JADV_ACCOUNT_LEVEL', 'JADV_DB_OTHER', 'JADV_MODE', 'JADV_CONFIG'):
-            result = subprocess.run(['/bin/bash', Path(__file__).with_name('check-play')],
-                                    env={'PATH': '/usr/bin:/bin', key: ''}, timeout=5, capture_output=True)
+    def test_retired_desktop_options(self):
+        for command in (['/bin/bash', 'check-database', '--accounts'],
+                        [sys.executable, '-B', 'check-accounts.py', '--frontier', '--sessions']):
+            result = subprocess.run(command, cwd=Path(__file__).parent, timeout=5, capture_output=True)
             self.assertEqual(2, result.returncode)
-            self.assertIn(b'JADV_DB_', result.stderr)
+            self.assertIn(command[-1].encode(), result.stderr)
 
     def test_preserve_only_if_exit_unknown(self):
         with disposable_profile() as ordinary:

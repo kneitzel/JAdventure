@@ -8,8 +8,19 @@ import java.util.UUID;
  * @param name public display name
  * @param race catalogue identifier
  * @param vocation permanent class or empty before selection
+ * @param form permanent cosmetic body choice
  */
-public record Hero(UUID id, String name, String race,String vocation) {
+public record Hero(UUID id, String name, String race,String vocation, BodyForm form) {
+    /**
+     * @param id verified id
+     * @param name display name
+     * @param race catalogue entry
+     * @param vocation permanent class
+     */
+    public Hero(UUID id, String name, String race, String vocation) {
+        this(id, name, race, vocation, BodyForm.defaultFor(race));
+    }
+
     /** @param id verified id
      * @param name display name
      * @param race catalogue entry */

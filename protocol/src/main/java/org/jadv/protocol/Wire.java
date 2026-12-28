@@ -74,7 +74,8 @@ public record Wire(Kind kind,long visit,long release,long value,int number,ByteS
         /** Terminal session loss. */ SESSION(2),
         /** Revoked or closed editor. */ EDITOR(3),
         /** Previous group membership has ended. */ GROUP(4),
-        /** Concurrent editor and group revocation. */ BOTH(5);
+        /** Concurrent editor and group revocation. */ BOTH(5),
+        /** Automatic new visit with an independent roster response. */ RELOCATION(6);
 
         /** Stable value in the withdrawal field. */
         public final long code;
@@ -87,6 +88,9 @@ public record Wire(Kind kind,long visit,long release,long value,int number,ByteS
             for (var loss:values()) if (loss.code==code) return loss;
             throw invalid();
         }
+
+        /** @return whether the old visit is no longer controlling */
+        public boolean travel() { return this==VISIT || this==RELOCATION; }
 
         /** Check whether the withdrawal applies to editor data.
          * @return true on editor closure, loss or travel */

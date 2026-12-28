@@ -12,7 +12,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Per-recipient change stream, including missed and repeated packets. */
 @Tag("JADV-51")
 final class UpdatesTest {
-    /** @throws IOException if a retired target cannot be represented */
+    /** Resolve a receipt after merging inventory entries.
+     * @throws IOException if a retired target cannot be represented */
     @Test @Tag("JADV-77")
     void mergedReceipt() throws IOException {
         var old=java.util.UUID.randomUUID().toString();
@@ -33,6 +34,7 @@ final class UpdatesTest {
     UpdatesTest() {}
 
     /**
+     * Make a snapshot with an optional sword.
      * @param tick animation time
      * @param carrying whether the bag holds the single sword
      * @return projected fixture
@@ -57,7 +59,8 @@ final class UpdatesTest {
         assertNotNull(receiver.apply(sender.send(sample(5,false),5,0,window)));
     }
 
-    /** @throws IOException if a valid update cannot be decoded */
+    /** Reject a gap and accept a fresh baseline.
+     * @throws IOException if a valid update cannot be decoded */
     @Test
     void gap() throws IOException {
         var sender=new Updates();
@@ -96,7 +99,68 @@ final class UpdatesTest {
         assertEquals(sample(11,false),receiver.apply(Play.decode(empty.encode(),true)));
     }
 
-    /** @throws IOException if a compatible optional inventory extension fails */
+    /** Reconstruct an identified grade, an older row without the field, and a withdrawal.
+     * @throws IOException if a valid packet cannot be decoded */
+    @Test @Tag("JADV-169")
+    void groundGrade() throws IOException {
+        var sender=new Updates();
+        var receiver=new Updates();
+        String id=java.util.UUID.randomUUID().toString();
+        String alias="view-17-APPEARANCE";
+        var ground=Map.of(id,new Point(17.5,15.5));
+        var types=Map.of(id,"sword");
+        var released=new Frame(3,List.of(),ground,types,Set.of(),"walk","","",Map.of(),
+                Map.of(id,ItemGrade.RARE));
+        var legacy=new Frame(4,List.of(),ground,types,Set.of(),"walk","","");
+        var shadow=new Frame(7,List.of(),Map.of(alias,ground.get(id)),Map.of(alias,"sword"),Set.of(),"walk","","");
+        var full=sender.send(released,3,0);
+        assertEquals(released,receiver.apply(Play.decode(full.encode(),true)));
+        var without=sender.send(legacy,4,receiver.sequence());
+        assertTrue(without.items());
+        assertEquals(legacy,receiver.apply(Play.decode(without.encode(),true)));
+        var restored=sender.send(new Frame(6,List.of(),ground,types,Set.of(),"walk","","",Map.of(),
+                Map.of(id,ItemGrade.RARE)),6,receiver.sequence());
+        assertEquals(ItemGrade.RARE,receiver.apply(Play.decode(restored.encode(),true)).groundGrades().get(id));
+        var hidden=sender.send(shadow,7,receiver.sequence());
+        var revoked=receiver.apply(Play.decode(hidden.encode(),true));
+        assertEquals(shadow.ground(),revoked.ground());
+        assertTrue(revoked.groundGrades().isEmpty());
+        assertThrows(IllegalArgumentException.class,()->new Frame(3,List.of(),shadow.ground(),shadow.types(),
+                Set.of(),"walk","","",Map.of(),Map.of(alias,ItemGrade.RARE)));
+    }
+
+    /** VisibleItem field 6 accepts exactly one supported grade on an identified ground row.
+     * @throws IOException if a valid fixture cannot be decoded */
+    @Test @Tag("JADV-169")
+    void invalidGroundGrade() throws IOException {
+        String id=java.util.UUID.randomUUID().toString();
+        assertEquals(ItemGrade.POOR,Play.decode(groundGradeRow(id,true,1),true).frame().groundGrades().get(id));
+        assertThrows(IOException.class,()->Play.decode(groundGradeRow(id,true,0),true));
+        assertThrows(IOException.class,()->Play.decode(groundGradeRow(id,true,7),true));
+        assertThrows(IOException.class,()->Play.decode(groundGradeRow(id,true,0x100000001L),true));
+        assertThrows(IOException.class,()->Play.decode(groundGradeRow(id,true,1,1),true));
+        assertThrows(IOException.class,()->Play.decode(groundGradeRow(id,false,1),true));
+        assertThrows(IOException.class,()->Play.decode(groundGradeRow("view-17-APPEARANCE",true,1),true));
+    }
+
+    /** @param id transmitted observation key
+     * @param loose transmit both ground coordinates
+     * @param grades field 6 inputs
+     * @return encoded item nested in Play */
+    private static byte[] groundGradeRow(String id,boolean loose,long... grades) {
+        return Protobuf.encode(out->out.nested(11,item->{
+            item.writeString(1,id);
+            item.writeString(2,"sword");
+            if (loose) {
+                item.writeDouble(3,17.5);
+                item.writeDouble(4,15.5);
+            }
+            for (long grade:grades) item.writeUInt64(6,grade);
+        }));
+    }
+
+    /** Check the optional inventory result on both wire paths.
+     * @throws IOException if a compatible optional inventory extension fails */
     @Test @Tag("JADV-73")
     void inventoryWire() throws IOException {
         String id = java.util.UUID.randomUUID().toString();
@@ -171,7 +235,7 @@ final class UpdatesTest {
         var visitor=new ViewFeed();
         var request=AccountPacket.command(1,"frame","","","","");
         var first=new Patch(0,0,"w"+"?".repeat(9215));
-        var away=new Patch(496,0,"?".repeat(9216));
+        var away=new Patch(504,8,"?".repeat(9216));
         var eye=new Point(.5,.5);
         var here=new TerrainSurvey(eye,0,first,first,first);
         var there=new TerrainSurvey(eye,0,first,first,away);
@@ -191,11 +255,15 @@ final class UpdatesTest {
         assertEquals(1,next.base());
         assertEquals(0,next.terrain().count());
         assertEquals(away,accepted.patch());
+        assertSame(accepted,visitor.display().packet().play());
+        assertEquals(first,visitor.display().map().window(eye));
+        assertEquals(away,visitor.display().map().window(query.play().camera()));
         assertEquals(receipt,accepted.result());
         assertEquals(sample(11,true),accepted.frame());
         var stale=sender.project(sample(9,false),12,0,here,null).inventory(5L,null,null);
         assertNull(visitor.apply(request.withPlay(stale)));
         assertNull(visitor.latest());
+        assertNull(visitor.display());
         assertThrows(IOException.class,()->visitor.apply(initial));
         var replacement=sender.project(sample(12,true),13,0,here,null).inventory(5L,null,receipt);
         visitor.apply(request.withPlay(replacement));
@@ -207,6 +275,7 @@ final class UpdatesTest {
             visitor.clear(true,true);
             sender.clear();
             assertNull(visitor.latest());
+            assertNull(visitor.display());
             assertNull(visitor.missing());
             assertNull(sender.terrain());
             var destination=new Patch(0,0,"?".repeat(9216),com.google.protobuf.ByteString.EMPTY,128,128);
@@ -215,6 +284,7 @@ final class UpdatesTest {
             assertEquals(0,arrival.base());
             var received=visitor.apply(AccountPacket.decode(request.withPlay(arrival).encode(),true));
             assertEquals(destination,received.play().patch());
+            assertEquals(destination,visitor.display().map().window(eye));
             assertNull(received.play().result());
             assertTrue(received.play().frame().inventory().isEmpty());
             if (visit==0) {

@@ -35,6 +35,7 @@ final class ExchangeProbe {
         var user=accounts.create("exchange","exchange-test-only",false,false,false);
         var a=accounts.heroes.create(user.id(),"Anton","human").id();
         var b=accounts.heroes.create(user.id(),"Berta","human").id();
+        var witness=accounts.heroes.create(user.id(),"Carla","human").id();
         String[] keys=db.transaction(c->{
             var old=ItemLedger.load(c);
             var stock=old.stock();
@@ -61,8 +62,15 @@ final class ExchangeProbe {
         var first=send(x,a,b,"invite",null,0,null,0);
         var offered=send(x,a,null,"edit",first,10,keys[0],4);
         send(x,a,null,"sign",offered,0,null,0);
+        var awaiting=send(x,b,null,"receipt",offered,0,null,0);
+        assertEquals("unsigned",text(awaiting,"result"));
+        assertEquals("pending",text(send(x,a,null,"receipt",offered,0,null,0),"result"));
+        assertEquals(index(offered,"revision"),index(awaiting,"receiptRevision"));
+        assertEquals(text(offered,"key"),text(awaiting,"receipt"));
+        assertTrue(text(send(x,a,null,"view",null,0,null,0),"message").contains("✓"));
         var edited=send(x,b,null,"edit",offered,20,keys[1],4);
         assertThrows(IllegalArgumentException.class,()->send(x,a,null,"sign",offered,0,null,0));
+        assertEquals("revised",text(send(x,a,null,"receipt",offered,0,null,0),"result"));
         var one=send(x,b,null,"sign",edited,0,null,0);
         assertEquals(3,index(one,"revision"));
         assertTrue(accounts.possessions.events.reserved.contains(keys[0]));
@@ -77,6 +85,12 @@ final class ExchangeProbe {
         var both=send(x,a,null,"sign",one,0,null,0);
         assertTrue(text(both,"message").contains("Tausch gebucht"));
         assertEquals(both,send(x,a,null,"sign",one,0,null,0));
+        assertEquals(both,send(new Accounts(db).exchange,a,null,"receipt",one,0,null,0));
+        assertEquals("paid",text(send(x,b,null,"receipt",one,0,null,0),"result"));
+        assertEquals("absent",text(send(x,witness,null,"receipt",one,0,null,0),"result"));
+        var absent=send(x,a,null,"receipt",one.toBuilder()
+                .putAllFields(data("key",UUID.randomUUID().toString()).getFieldsMap()).build(),0,null,0);
+        assertEquals("absent",text(absent,"result"));
         var history=send(new Accounts(db).exchange,a,null,"view",null,0,null,0);
         assertEquals("Letzter abgeschlossener Tausch · "+text(both,"message"),text(history,"message"));
         var nextOffer=send(x,a,b,"invite",null,0,null,0);

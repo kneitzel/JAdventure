@@ -164,6 +164,15 @@ public final class Participation {
      * @return whether the character is involved */
     public boolean involved(UUID actor) { return actor!=null && entries.containsKey(actor) && entries.get(actor).first>=0; }
 
+    /** Evaluate eligibility with the same rule used at settlement.
+     * @param actor verified observer
+     * @return whether the observer already earned a share in this attempt
+     */
+    boolean eligible(UUID actor) {
+        var entry=entries.get(actor);
+        return entry!=null && entry.first>=0 && !entry.fled && circle(entry)!=null;
+    }
+
     /** @param enemy placement
      * @return immutable result at victory */
     public Victory finish(String enemy) {

@@ -46,8 +46,16 @@ final class DeliveryProbe {
         respond(a,other,request(late,late,"daily"),DAY-80000);
         assertThrows(IllegalArgumentException.class,()->respond(a,hero,request(UUID.randomUUID(),run,"deliver"),DAY-71000));
         for (int i=0;i<2;i++) respond(a,hero,request(UUID.randomUUID(),run,"gather"),DAY-60000+i);
-        var part=request(UUID.randomUUID(),run,"deliver");
-        assertEquals(respond(a,hero,part,DAY-10000),respond(a,hero,part,DAY-9000));
+        var revision=db.transaction(c->open(c,hero,DAILY)).revision();
+        var part=request(UUID.randomUUID(),run,"deliver").toBuilder().putAllFields(
+                data("revision",Long.toString(revision)).getFieldsMap()).build();
+        var stale=part.toBuilder().putAllFields(data("revision",Long.toString(revision+1)).getFieldsMap()).build();
+        assertThrows(IllegalArgumentException.class,()->respond(a,hero,stale,DAY-10000));
+        var committed=respond(a,hero,part,DAY-10000);
+        assertEquals(committed,respond(a,hero,part,DAY-9000));
+        assertEquals(committed,Delivery.receipt(a,hero,part));
+        assertThrows(IllegalArgumentException.class,()->Delivery.receipt(a,hero,stale));
+        assertEquals("absent",text(Delivery.receipt(a,other,part),"state"));
         assertEquals(2,db.transaction(c->open(c,hero,DAILY)).count("DELIVER:acorn"));
         respond(a,hero,request(UUID.randomUUID(),run,"gather"),DAY-5000);
         respond(a,other,request(UUID.randomUUID(),late,"gather"),DAY-5000);

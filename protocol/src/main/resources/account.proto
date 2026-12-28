@@ -41,12 +41,14 @@ message Roster {
   string vocation = 7;
   // Legacy senders omit the capacity when it is five.
   optional uint32 limit = 8;
+  string form = 9; // optional on creation for old clients
 }
 message Hero {
   string id = 1;
   string name = 2;
   string race = 3;
   string vocation = 4;
+  string form = 5; // absent: default form of the race
 }
 message Race {
   string id = 1;
@@ -88,6 +90,7 @@ message Play {
   InventoryResult receipt = 24; // response only
   TerrainDelta terrain = 25; // response only
   repeated string retired = 27; // remove piece from every location, other entries replace one ID
+  bool return_enabled = 28; // server-authorized voluntary return for this visit
   optional bytes recall = 26; // frame request only, uint16 LE left and top then 1..1152 mask bytes
 }
 message InventoryResult {
@@ -119,6 +122,8 @@ message TerrainDelta {
   bytes departed = 13;
   bytes discovered = 15; // viewport-relative new memories outside the observation
   bytes expired = 14; // <=256 sorted fixed32 absolute positions, discard obsolete personal memory
+  optional bytes edges = 16; // replace current personal field edges; empty withdraws all
+  optional bytes remembered_doors = 17; // viewport positions only; x, y, orientation bytes, empty withdraws all
 }
 // Accounts receive only their own target. An anonymous appearance replaces
 // the previous actor key on detail loss. Equipment keys of others are visual only.
@@ -135,6 +140,18 @@ message VisibleActor {
   uint64 reference = 10;
   sint32 attitude = 11;
   uint64 observation = 12; // display only when different from reference, zero defaults to reference
+  string form = 13; // cosmetic form, identity detail only
+  string vocation = 14; // permanent class, identity detail only
+  repeated EquipmentSlot slots = 15; // keys reference only this actor's released equipment
+  repeated EquipmentGrade gear_grades = 16; // base grade, identity detail only
+}
+message EquipmentGrade {
+  string item = 1;
+  uint32 grade = 2;
+}
+message EquipmentSlot {
+  string slot = 1;
+  string item = 2;
 }
 
 // view- handles are non-interactive. light and outline are display types.
@@ -142,6 +159,7 @@ message VisibleItem {
   string id = 1;
   string type = 2;
   optional uint32 units = 5; // owner's lot only
+  optional uint32 ground_grade = 6; // one through six, identified loose pieces only
   optional double x = 3;
   optional double y = 4;
 }

@@ -7,6 +7,7 @@ import org.jadv.protocol.Game;
 import java.util.Set;
 import org.jadv.protocol.Actor;
 import org.jadv.protocol.Point;
+import org.jadv.protocol.ItemGrade;
 import org.jadv.protocol.Terrain;
 import static de.jadventure.world.Sight.Detail.*;
 
@@ -60,7 +61,7 @@ final class Perception {
      * @param layout current instance
      * @param eye current position
      * @param ground whether to renew ground instead of actor dependencies */
-    void begin(Editions layout,Point eye,boolean ground) {
+    void begin(Terrain layout,Point eye,boolean ground) {
         if (layout!=scene) {
             seen.clear();
             borrowed.clear();
@@ -69,7 +70,7 @@ final class Perception {
         }
         if (!eye.equals(origin)) release();
         origin=eye;
-        (ground?groundLines:lines).scan(layout.regions);
+        if (layout instanceof Editions edition) (ground?groundLines:lines).scan(edition.regions);
     }
 
     /** Record a new, changed or revoked alias.
@@ -222,15 +223,31 @@ final class Perception {
      * @return sanitised actor or null when hidden
      */
     Actor actor(Terrain map,Point eye,Body body,Sight.Target size,long tick,Set<String> worn) {
+        return actor(map, eye, body, size, tick, worn, Map.of(), Map.of());
+    }
+
+    /** @param map authoritative terrain
+     * @param eye player position
+     * @param body other actor
+     * @param size current optical parameters
+     * @param tick simulation step
+     * @param worn equipment handles eligible for identity disclosure
+     * @param slots matching slot bindings eligible for identity disclosure
+     * @param grades matching base grades eligible for identity disclosure
+     * @return sanitised actor or null when hidden */
+    Actor actor(Terrain map, Point eye, Body body, Sight.Target size, long tick, Set<String> worn, Map<String,String> slots,
+                Map<String,ItemGrade> grades) {
         var observation=observe(map,eye,body,body.position,size,tick);
         if (observation==null) return null;
         var raw=body.view(tick,Set.of());
         boolean named=observation.detail==IDENTITY;
         boolean outline=observation.detail==OUTLINE;
-        String label=named?raw.name():(outline?"Gestalt":body instanceof Patrol?"Drache":"Mensch")+" · "+observation.alias;
+        String species = body instanceof Patrol ? "Drache" : raw.form() == null ? "Mensch" : raw.form().species();
+        String label = named ? raw.name() : (outline ? "Gestalt" : species) + " · " + observation.alias;
         return new Actor(label,raw.x(),raw.y(),outline?0:raw.heading(),outline?"idle":raw.action(),
                 outline?0:raw.elapsed(),named?Set.copyOf(worn):Set.of(),null,observation.alias,
-                !named?0:body instanceof Patrol?-1:body instanceof Npc && org.jadv.protocol.Game.SMITH.equals(label)?1:0);
+                !named?0:body instanceof Patrol?-1:body instanceof Npc && org.jadv.protocol.Game.SMITH.equals(label)?1:0,
+                observation.alias, named ? raw.form() : null, named ? raw.vocation() : "", named ? slots : Map.of(), named ? grades : Map.of());
     }
 
     /**
@@ -241,16 +258,18 @@ final class Perception {
      * @param tick simulation step
      * @param ground permitted positions
      * @param types permitted types
+     * @param grades released base grades for identified pieces
      * @return whether the item is visible
      */
     boolean ground(Terrain map,Point eye,ItemInstance item,Point point,long tick,
-                Map<String,Point> ground,Map<String,String> types) {
+                Map<String,Point> ground,Map<String,String> types,Map<String,ItemGrade> grades) {
         var seenItem=observe(map,eye,item==null?BEACON:item.id(),point,
                 item==null?BEACON:ITEMS.getOrDefault(item.typeId(),MATERIAL),tick);
         if (seenItem==null) return false;
         String key=item!=null && seenItem.detail==IDENTITY?item.id():"view-"+seenItem.alias+"-"+seenItem.detail;
         ground.put(key,point);
         types.put(key,seenItem.detail==OUTLINE?"outline":item==null?"light":item.typeId());
+        if (item!=null && seenItem.detail==IDENTITY) grades.put(key,item.grade());
         return true;
     }
 }

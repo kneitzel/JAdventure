@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntPredicate;
+import org.jadv.protocol.BuildKit;
 
 /** Sparse edits in local target coordinates. No reference to a live player map. */
 public final class GroundDraft {
@@ -41,8 +42,24 @@ public final class GroundDraft {
         }
     }
 
-    /** Basic brushes shared by the two workbenches. */
+    /** Original basic brush symbols for callers using the four-control palette. */
     public static final String BASIC="gw~=";
+
+    /** Toolkit-independent names and identities for the two workbenches' basic controls. */
+    @lombok.RequiredArgsConstructor
+    public enum Brush {
+        /** Walkable grass. */ GRASS('g', "Gras", "brush-g"),
+        /** Walkable road. */ PATH('w', "Weg", "brush-w"),
+        /** Blocking water. */ WATER('~', "Wasser", "brush-water"),
+        /** Walkable bridge. */ BRIDGE('=', "Brücke", "brush-bridge");
+
+        /** Terrain character used by both authoring paths. */
+        public final char symbol;
+        /** Shared visible brush name. */
+        public final String label;
+        /** Stable control identity for the local editor and its checks. */
+        public final String control;
+    }
     /** Maximum changed cells per publication. */
     public static final int LIMIT=256;
     /** Immutable target including consumers. */
@@ -94,13 +111,13 @@ public final class GroundDraft {
             throw new IllegalArgumentException("1 bis 256 Felder markieren.");
         var result=new java.util.ArrayList<Cell>();
         for (int j=0;j<height;j++) for (int i=0;i<width;i++) result.add(new Cell(x+i,y+j,value));
-        validate(scope,result,c->BASIC.indexOf(c)>=0 || org.jadv.protocol.Surface.dynamic(c));
+        validate(scope,result,c->BuildKit.terrainSymbol(c) || org.jadv.protocol.Surface.dynamic(c));
         return List.copyOf(result);
     }
 
     /** @param stroke a deliberate edit, checked in full before recording */
     public void paint(List<Cell> stroke) {
-        validate(scope,stroke,c->BASIC.indexOf(c)>=0 || org.jadv.protocol.Surface.dynamic(c));
+        validate(scope,stroke,c->BuildKit.terrainSymbol(c) || org.jadv.protocol.Surface.dynamic(c));
         var next=new LinkedHashMap<>(changes);
         for (var c:stroke) next.put(c.key(),c);
         if (next.size()>LIMIT) throw new IllegalArgumentException("Entwurf auf 256 Felder begrenzen.");

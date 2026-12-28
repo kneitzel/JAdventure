@@ -46,6 +46,6 @@ record SightStep(Patch changes,Point eye,int strength,Map<Character,Surface> def
      * @param cells permitted values
      * @return bounded window */
     private Patch patch(char[] cells) {
-        return new Patch(changes.left(),changes.top(),new String(cells),changes.memory(),changes.width(),changes.height());
+        return new Patch(changes.left(),changes.top(),new String(cells),changes.memory(),changes.width(),changes.height(),changes.edges());
     }
 }

@@ -85,6 +85,54 @@ final class PerceptionTest {
         }
     }
 
+    /** Release the actual body only with identity and remove it as the actor moves away.
+     * @throws IOException on invalid full or incremental encoding
+     */
+    @Test @Tag("JADV-166") @Tag("JADV-167") void forms() throws IOException {
+        var observer=enter("Asta",100,start.x());
+        var orc=new Hero(UUID.randomUUID(),"Mira","orc","mage",BodyForm.ORC_FEMALE);
+        var race=new Race("orc","Ork","",180,43,100,100,"orc",true);
+        party.enter(orc,race,new Party.Location("grenzland",new Point(24.5,15.5)));
+        var view=new Stream();
+        var seen=view.read(observer,true).actors().stream().filter(a->a.name().equals("Mira")).findFirst().orElseThrow();
+        assertSame(BodyForm.ORC_FEMALE,seen.form());
+        assertEquals("mage",seen.vocation());
+        party.command(orc.id(),new Command("move","approach-limit","",31.5,15.5));
+        for (int step=0;step<140;step++) party.tick();
+        var own=new Stream().read(orc,true).actors().stream().filter(a->a.observation()==0).findFirst().orElseThrow();
+        assertSame(BodyForm.ORC_FEMALE,own.form());
+        assertEquals("mage",own.vocation());
+        var distant=view.read(observer,false).actors();
+        assertTrue(distant.stream().anyMatch(a->a.name().startsWith("Ork · ") && a.form()==null && a.vocation().isEmpty()));
+        assertTrue(distant.stream().noneMatch(a->a.form()==BodyForm.ORC_FEMALE));
+        party.command(orc.id(),new Command("move","outline-limit","",37.5,15.5));
+        for (int step=0;step<140;step++) party.tick();
+        assertTrue(view.read(observer,false).actors().stream().anyMatch(a->a.x()==37.5
+                && a.name().startsWith("Gestalt · ") && a.form()==null && a.vocation().isEmpty()));
+        party.command(orc.id(),new Command("move","out-of-range","",60.5,15.5));
+        for (int step=0;step<240;step++) party.tick();
+        assertTrue(view.read(observer,false).actors().stream().noneMatch(a->a.x()>31.5 && a.x()<65));
+    }
+
+    /** Colour and relief are based only on the confirmed grade that identity sight permits. */
+    @Test @Tag("JADV-170") void equipmentGrades() {
+        var eyes=new Perception(100);
+        var blade="worn-dagger-main";
+        var worn=java.util.Set.of(blade);
+        var slots=Map.of("main",blade);
+        var grades=Map.of(blade,ItemGrade.EPIC);
+        var resource=new Sight.Target(1800,100);
+        var body=new Body(map,"Mira",new Point(24.5,15.5),.43);
+        var near=eyes.actor(map,start,body,resource,0,worn,slots,grades);
+        assertEquals(grades,near.gearGrades());
+        assertEquals(slots,near.slots());
+        body.position=new Point(31.5,15.5);
+        var distant=eyes.actor(map,start,body,resource,2,worn,slots,grades);
+        assertTrue(distant.gearGrades().isEmpty());
+        assertTrue(distant.slots().isEmpty());
+        assertTrue(distant.equipped().isEmpty());
+    }
+
     /** At appearance distance a light can be distinguished from an outline. */
     @Test void beaconAppearance() {
         var observer=enter("Asta",100,110.5);
@@ -246,6 +294,45 @@ final class PerceptionTest {
         party.tick();
         assertTrue(party.abilities(eye.id()).amount("Leben")<150000);
         assertEquals(eye.id(),party.credits.getFirst().target().hero);
+    }
+
+    /** Only the personally identified boss has a phase. Never expose the attempt or a member key. */
+    @Test @Tag("JADV-96") @Tag("JADV-97") void battlePhase() {
+        party.boss(true);
+        party.rolls=new java.util.Random(23);
+        var id=enter("Asta",100,84).id();
+        var dragon=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        String key=Long.toString(dragon.reference());
+        party.command(id,new Command("once","start",key,0,0));
+        var before=party.battle(id,key);
+        assertTrue(before.status().contains("Ausholen"));
+        assertFalse(before.target().contains("Versuch"));
+        for (int i=0;i<8;i++) party.tick();
+        var active=party.battle(id,key);
+        assertTrue(active.status().contains("Erholung"));
+        assertTrue(active.target().contains("Versuch aktiv · Phase 1"));
+        assertFalse(active.target().contains(party.attempt().toString()));
+        assertFalse(active.target().contains(id.toString()));
+        var health=party.credits.getFirst().target().book;
+        health.adjust("Leben",100000-health.amount("Leben"),0);
+        party.tick();
+        assertTrue(party.battle(id,key).target().contains("Phase 2"));
+        health.adjust("Leben",50000,0);
+        party.tick();
+        assertTrue(party.battle(id,key).target().contains("Phase 2"));
+        wall=85;
+        map.invalidate();
+        var hidden=party.battle(id,key);
+        assertEquals("",hidden.reference());
+        assertEquals("",hidden.target());
+        wall=-1;
+        map.invalidate();
+        assertEquals("",party.battle(id,key).target());
+        var next=party.view(id).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        var fresh=Long.toString(next.reference());
+        assertTrue(party.battle(id,fresh).target().contains("Phase 2"));
+        party.abortEncounter();
+        assertFalse(party.battle(id,fresh).target().contains("Versuch"));
     }
 
     /** Dropping the observation revokes even a previously accepted key.

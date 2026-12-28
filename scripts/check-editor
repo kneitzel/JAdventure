@@ -1,12 +1,22 @@
 #!/bin/bash
-# Run after packaging. Never edit the checked-in template.
+# Inject the UI driver into a disposable copy. Use only its runtime and packaged sources.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-. .mvn/temurin.sh
-out=$(mktemp -d "$PWD/client/target/editor-XXXXXX")
+out=$(mktemp -d "$PWD/editor/target/editor-XXXXXX")
 echo "Nachweise in $out"
-docking=(client/target/image-input/fx-*.jar)
-[[ ${#docking[@]} == 1 && -f "${docking[0]}" ]] || exit 1
-java --module-path "client/target/fx-modules:${docking[0]}" --add-modules javafx.controls,javafx.swing,fx --enable-native-access=javafx.graphics,fx \
-    -cp 'client/target/test-classes:client/target/classes:world/target/classes:client/target/image-input/*' \
-    org.jadv.client.editor.EditorCheck "$out"
+app="$out/Editor under test.app"
+ditto editor/target/app/JAdventureEditor.app "$app"
+input="$app/Contents/app"
+cmp docs/examples/muehlenweg.json "$input/muehlenweg.json"
+. scripts/editor-driver.sh
+prepare_editor_driver "$input"
+fixture="$PWD/docs/examples/hofanlage.json"
+cd "$out"
+launcher="$app/Contents/MacOS/JAdventureEditor"
+"$launcher" "$out" template
+"$launcher" "$out"
+"$launcher" "$out" reopen
+cmp "$input/muehlenweg.json" ../app/JAdventureEditor.app/Contents/app/muehlenweg.json
+
+mkdir "$out/courtyard"
+"$launcher" "$out/courtyard" courtyard "$fixture"

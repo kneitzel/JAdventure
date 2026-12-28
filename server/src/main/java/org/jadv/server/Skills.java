@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jadv.protocol.Game;
+import org.jadv.protocol.ItemOrder;
 
 import static org.jadv.protocol.Wizard.*;
 
@@ -96,21 +97,63 @@ final class Skills {
     /** @param id verified hero
      * @param request original intention
      * @param selection exact rank and source
-     * @return whether the same intention already committed */
+     * @return whether the same intention already committed
+     * @throws IllegalArgumentException if this key already identifies another selection
+     * @throws IllegalStateException if storage cannot answer
+     */
     boolean prior(UUID id,UUID request,String selection) {
+        String stored=committed(id,request);
+        if (stored==null) return false;
+        if (!stored.equals(selection)) throw new IllegalArgumentException("Abweichende Fähigkeit");
+        return true;
+    }
+
+    /** Read a durable release independently of the grants still worn or learned.
+     * @param id verified hero
+     * @param request original invocation
+     * @return exact committed selection, or null without a receipt
+     * @throws IllegalStateException if storage cannot answer
+     */
+    private String committed(UUID id,UUID request) {
         try {
             return db.transaction(c->{
                 try (var sql=c.prepareStatement("SELECT selection FROM game_world.skill_use WHERE hero_id=? AND request_id=?")) {
                     sql.setObject(1,id);
                     sql.setObject(2,request);
                     try (var row=sql.executeQuery()) {
-                        if (!row.next()) return false;
-                        if (!row.getString(1).equals(selection)) throw new IllegalArgumentException("Abweichende Fähigkeit");
-                        return true;
+                        return row.next()?row.getString(1):null;
                     }
                 }
             });
         } catch (SQLException failure) { throw new IllegalStateException("Beleg fehlt",failure); }
+    }
+
+    /** Read only the original owner's receipt. Never refresh equipment, reserve costs or repeat a cast.
+     * @param world current map of the authenticated visitor
+     * @param id verified hero
+     * @param input original request UUID and exact selection
+     * @return the supplied identity with a technique acceptance, rank release, pending reservation or unknown result
+     * @throws IllegalArgumentException if the identity is missing or malformed
+     * @throws IllegalStateException if storage cannot answer
+     */
+    Struct receipt(Party world,UUID id,Struct input) {
+        String key=text(input,"request");
+        String selection=text(input,"selection");
+        if (!ItemOrder.canonical(key) || selection.isBlank() || selection.length()>180)
+            throw new IllegalArgumentException("Ungültiger Fähigkeitsbeleg");
+        UUID request=UUID.fromString(key);
+        String result="unknown";
+        if (selection.startsWith("Technik/")) {
+            if (world.acceptedTechnique(id,request,selection.substring(8))) result="confirmed";
+        } else if (selection.equals(committed(id,request))) {
+            result="confirmed";
+        } else {
+            var book=world.abilities(id);
+            var cast=book.pending();
+            if (cast!=null && request.equals(cast.request()) && selection.equals(cast.grant().key())
+                    && book.grants().contains(cast.grant())) result="pending";
+        }
+        return data("request",key,"selection",selection,"result",result);
     }
 
     /** @param party current map

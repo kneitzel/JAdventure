@@ -26,6 +26,23 @@ final class Motion {
         return prior.elapsed()+(current.elapsed()-prior.elapsed())*Math.clamp(progress,0,1);
     }
 
+    /**
+     * Follow the shortest turn between two confirmed poses. Only the position,
+     * heading and continuous animation phase can come from the earlier release.
+     * @param prior pose from the preceding release of this observation
+     * @param current current approved observation
+     * @param progress fraction of the interval already displayed
+     * @return display pose with the current permissions, action and destination
+     */
+    static Actor between(Actor prior, Actor current, double progress) {
+        if (progress >= 1 || prior == current) return current;
+        double turn = Math.IEEEremainder(current.heading() - prior.heading(), 360);
+        return new Actor(current.name(), prior.x() + (current.x() - prior.x()) * progress,
+                prior.y() + (current.y() - prior.y()) * progress, prior.heading() + turn * progress,
+                current.action(), phase(prior, current, progress), current.equipped(), current.target(),
+                current.reference(), current.attitude(), current.observation(), current.form(), current.vocation(), current.slots(), current.gearGrades());
+    }
+
     /** Detect a position correction too large to interpolate.
      * @param prior previously released position
      * @param current new observation

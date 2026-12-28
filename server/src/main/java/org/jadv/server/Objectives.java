@@ -120,7 +120,7 @@ final class Objectives {
      * @param run original active section
      * @param event evidence
      * @throws SQLException on write failure */
-    private static void advance(Connection c,Quests.Run run,Event event) throws SQLException {
+    static void advance(Connection c,Quests.Run run,Event event) throws SQLException {
         if (run.deadline()>0 && event.at>=run.deadline()) return;
         String task=event.kind.name()+":"+event.target;
         var counts=new HashMap<>(run.counts());

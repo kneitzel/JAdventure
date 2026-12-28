@@ -2,14 +2,18 @@ package org.jadv.server;
 
 import com.google.protobuf.Struct;
 import de.jadventure.world.Gear;
+import de.jadventure.world.ItemStock;
 import de.jadventure.world.Party;
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jadv.protocol.ItemOrder;
 import org.jadv.protocol.Vocation;
 import static org.jadv.protocol.Wizard.*;
 
@@ -128,15 +132,97 @@ final class Academy {
     final Map<UUID,Trial> trials=new HashMap<>();
     /** Shared inventory and training store. */
     private final Accounts accounts;
+
+    /** Preserve each chosen slot and exact instance, independently of other owners.
+     * @param hero authenticated owner
+     * @param stock confirmed inventory
+     * @return the currently worn pieces, possibly empty */
+    private static List<Gear.Selection> worn(UUID hero,ItemStock stock) {
+        return stock.loadout(hero.toString()).worn().stream()
+                .map(p->new Gear.Selection(p.id(),p.place()==null?"":p.place())).toList();
+    }
+
+    /** Read only the caller's eligible names at the trainer. Compare slots irrespective of row order.
+     * @param hero authenticated visitor in reach outside combat
+     * @param vocation fixed class
+     * @param stock same holdings as the private view
+     * @return names available for saving and names for which all requested pieces occupy their slots
+     * @throws IllegalArgumentException on an unknown class
+     * @throws IllegalStateException on storage failure */
+    Struct outfits(UUID hero,String vocation,ItemStock stock) {
+        var definition=Vocation.require(vocation);
+        try {
+            return accounts.database.transaction(c->{
+                var growth=Progress.read(c,hero);
+                if (growth==null || growth.level()<10 || !growth.job().name().equals(definition.family()))
+                    return data("sets","","saved","");
+                var learned=Classes.path(c,hero).learned();
+                var sets=definition.paths().stream().filter(learned::contains).toList();
+                var saved=new ArrayList<String>();
+                var current=Set.copyOf(worn(hero,stock));
+                for (String name:sets) {
+                    var preset=Equipment.find(c,hero,name);
+                    if (preset!=null && current.containsAll(preset.choices())) saved.add(name);
+                }
+                return data("sets",String.join("\n",sets),"saved",String.join("\n",saved));
+            });
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Sätze nicht verfügbar",failure);
+        }
+    }
+
+    /** Serialize the revision check and the complete read or write under the same ledger lock.
+     * @param c current transaction
+     * @param hero authenticated visitor
+     * @param path learned specialisation
+     * @param request original save or apply request
+     * @param capacity personal clocks and strength captured before locking
+     * @param now UTC milliseconds
+     * @return acknowledgement of the preset or of its original application
+     * @throws SQLException on storage failure
+     * @throws IllegalArgumentException on stale revision, conflicting replay or invalid equipment */
+    private Struct outfit(Connection c,UUID hero,String path,Struct request,Possessions.Capacity capacity,long now) throws SQLException {
+        boolean apply=text(request,"action").equals("gearApply");
+        boolean versioned=request.containsFields("version");
+        long version=versioned?Long.parseLong(text(request,"version")):-1;
+        if (versioned && version<0) throw new IllegalArgumentException("Ungültiger Auftrag");
+        ItemActions.lock(c,hero);
+        Party.Order order=null;
+        if (apply) {
+            String key=text(request,"key");
+            if (versioned && !ItemOrder.canonical(key)) throw new IllegalArgumentException("Ungültiger Auftrag");
+            order=new Party.Order(hero,versioned?key:"outfit-"+UUID.fromString(key),
+                    "manage",versioned?"gearApply/"+path:path,version);
+            var prior=ItemActions.find(c,hero,order.request());
+            if (prior!=null) return data("message",prior.match(order).message());
+        }
+        if (versioned && ItemActions.revision(c,hero)!=version)
+            throw new IllegalArgumentException("Inventar veraltet. Neu laden.");
+        var old=ItemLedger.load(c);
+        if (!apply) {
+            Equipment.save(c,hero,path,new Equipment.Preset(worn(hero,old.stock())),old.stock());
+            return data("message","Satz gespeichert");
+        }
+        var preset=Equipment.load(c,hero,path);
+        var limits=capacity.limits(old.stock());
+        var next=Gear.equip(old.stock(),hero.toString(),preset.choices(),limits,Map.of(),false);
+        ItemActions.applyLocked(c,old,next,order,now,"Satz angelegt",accounts.possessions.dispatcher(hero),
+                capacity.limits(next));
+        return data("message","Satz angelegt");
+    }
+
     /** @param hero visitor
      * @param vocation fixed class
      * @param request accepted practice move
      * @param now UTC milliseconds
-     * @return progress and eligible local moves */
+     * @return progress and eligible local moves or the equipment acknowledgement
+     * @throws IllegalArgumentException on invalid training or equipment actions
+     * @throws IllegalStateException on storage failure */
     Struct respond(UUID hero,String vocation,Struct request,long now) {
         var path=text(request,"path");
         var mode=text(request,"action");
         if (!Vocation.require(vocation).paths().contains(path)) throw new IllegalArgumentException("Ausbildung");
+        var capacity=mode.equals("gearApply")?accounts.possessions.capacity(hero,now):null;
         try {
             return accounts.talks.db.transaction(c->{
                 var growth=Progress.read(c,hero);
@@ -145,19 +231,7 @@ final class Academy {
                 var learned=Classes.path(c,hero);
                 if (mode.equals("gearSave") || mode.equals("gearApply")) {
                     if (!learned.learned().contains(path)) throw new IllegalArgumentException("Prüfung fehlt");
-                    var old=ItemLedger.load(c);
-                    if (mode.equals("gearSave")) {
-                        var worn=old.stock().pieces().values().stream().filter(p->hero.toString().equals(p.owner()) && p.equipped())
-                                .map(p->new Gear.Selection(p.id(),p.place()==null?"":p.place())).toList();
-                        Equipment.save(c,hero,path,new Equipment.Preset(worn),old.stock());
-                    } else {
-                        var preset=Equipment.load(c,hero,path);
-                        var limits=accounts.possessions.limits(old.stock(),hero.toString());
-                        var next=Gear.equip(old.stock(),hero.toString(),preset.choices(),limits,Map.of(),false);
-                        ItemActions.apply(c,old,next,new Party.Order(hero,"outfit-"+UUID.fromString(text(request,"key")),
-                                "manage",path,-1),now,"Satz angelegt",accounts.possessions.events,limits);
-                    }
-                    return data("message",mode.equals("gearSave")?"Satz gespeichert":"Satz angelegt");
+                    return outfit(c,hero,path,request,capacity,now);
                 }
                 if (learned.learned().contains(path)) return data("message","Bereits erlernt");
                 var attempt=trials.get(hero);

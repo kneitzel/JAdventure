@@ -133,6 +133,31 @@ final class ExplorationTest {
         assertTrue(at(world).x()>START.x());
     }
 
+    /** A release ends a walk even during a repeated attack. A combat-only cancellation preserves the walk. */
+    @Test @Tag("JADV-88") void release() {
+        var world=world(new ChunkMap(128,8,(x,y)->'g'));
+        world.intervene("relocate","dragon",new Point(10.5,17),"",ignored->{});
+        var dragon=world.view(hero.id()).actors().stream().filter(a->a.attitude()<0).findFirst().orElseThrow();
+        order(world,18);
+        world.command(hero.id(),new Command("cancel","combat","",0,0));
+        world.tick();
+        var position=at(world);
+        assertTrue(position.x()>START.x());
+        world.command(hero.id(),new Command("attack","held",Long.toString(dragon.reference()),0,0));
+        assertEquals("",world.view(hero.id()).notice());
+        world.command(hero.id(),new Command("stop","released","",0,0));
+        for (int step=0;step<40;step++) {
+            world.tick();
+            var view=world.view(hero.id());
+            assertEquals("released",view.replyId());
+            assertEquals("",view.notice());
+            assertEquals(position,at(world));
+            var self=view.actors().stream().filter(a->a.observation()==0).findFirst().orElseThrow();
+            assertNull(self.target());
+            assertNotEquals("attack",self.action());
+        }
+    }
+
     /** Reversing the leader after the first failed detour releases the previous direction. */
     @Test void reverse() {
         var world=world(new ChunkMap(128,8,(x,y)->y>=14 && y<=16?'g':'~'));

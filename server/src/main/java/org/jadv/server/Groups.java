@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jadv.protocol.BodyForm;
 import org.jadv.protocol.Hero;
 import static org.jadv.protocol.Wizard.*;
 
@@ -718,7 +719,7 @@ final class Groups {
             for (var id:new java.util.TreeSet<>(board.actors.keySet())) {
                 var actor=board.actors.get(id);
                 visitors.add(data("id",id.toString(),"owner",board.owners.get(id).toString(),"name",actor.name(),"race",actor.race(),
-                        "vocation",actor.vocation(),"until",board.absent.getOrDefault(id,0L),"held",board.reservations.contains(id)?1:0,
+                        "vocation",actor.vocation(),"form",actor.form().key(),"until",board.absent.getOrDefault(id,0L),"held",board.reservations.contains(id)?1:0,
                         "blocked",board.blocked.contains(id)?1:0,"fight",Objects.toString(board.fighting.get(id),"")));
             }
             var parties=new java.util.TreeMap<UUID,Team>();
@@ -777,7 +778,10 @@ final class Groups {
                 if (index(record,"capacity")!=limit) throw Registry.stale();
                 for (var row:rows(record,"visitors")) {
                     var id=key(row,"id");
-                    board.actors.put(id,new Hero(id,text(row,"name"),text(row,"race"),text(row,"vocation")));
+                    String race = text(row, "race");
+                    var form = row.containsFields("form") ? BodyForm.require(text(row, "form")) : BodyForm.defaultFor(race);
+                    if (!form.race().equals(race)) throw Registry.stale();
+                    board.actors.put(id,new Hero(id,text(row,"name"),race,text(row,"vocation"),form));
                     board.owners.put(id,key(row,"owner"));
                     if (number(row,"until")!=0) board.absent.put(id,(long)number(row,"until"));
                     if (index(row,"held")==1) board.reservations.add(id);

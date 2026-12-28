@@ -31,7 +31,7 @@ final class ZoneTest {
     private void identify(Frame frame) {
         var ids = new java.util.HashMap<String,String>();
         frame.types().forEach((id, type) -> assertNull(ids.put(type, id)));
-        assertEquals(Game.ITEM_TYPES.keySet(), ids.keySet());
+        assertEquals(Set.of("chest","legs","sword","greatsword","shield"), ids.keySet());
         chest = ids.get("chest");
         legs = ids.get("legs");
         shield = ids.get("shield");
@@ -236,6 +236,7 @@ final class ZoneTest {
             var previous = zone.view("Robin").actors();
             var names = List.of("Robin", "Mira");
             int closeApproaches = 0;
+            int landed = -1;
             for (int i = 0; i < 1600; i++) {
                 if (i % 40 == 0) {
                     var dragon = previous.getLast();
@@ -248,6 +249,13 @@ final class ZoneTest {
                 var dragon = current.getLast();
                 phases.add(dragon.action());
                 directions.add((int) dragon.heading());
+                if (previous.getLast().action().equals("fly") && !dragon.action().equals("fly")) landed = i;
+                if (landed >= 0) {
+                    int age = i - landed;
+                    assertEquals(age < 8 ? "land" : "walk", dragon.action());
+                    assertEquals(age < 8 ? age / 20.0 : 0, dragon.elapsed());
+                    if (age == 8) landed = -1;
+                }
                 if (dragon.action().equals("fire")) {
                     assertNull(dragon.target());
                     assertEquals(at(previous.getLast()), at(dragon));
@@ -267,7 +275,7 @@ final class ZoneTest {
                 }
                 previous = current;
             }
-            assertEquals(Set.of("walk", "run", "fly", "fire"), phases);
+            assertEquals(Set.of("walk", "run", "fly", "land", "fire"), phases);
             assertTrue(directions.size() >= 10);
             assertTrue(closeApproaches > 0);
         }

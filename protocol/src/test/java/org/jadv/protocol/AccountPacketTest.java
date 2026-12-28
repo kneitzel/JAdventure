@@ -46,6 +46,51 @@ final class AccountPacketTest {
         assertFalse(AccountPacket.command(1,"login","name","secret","","").toString().contains("secret"));
     }
 
+    /** Reconstruct the two explicitly distinguished hand items on one identified actor.
+     * @throws IOException on invalid response encoding
+     */
+    @Test @Tag("JADV-168") void equipmentSlots() throws IOException {
+        var binds = java.util.Map.of("main", "worn-dagger-main", "off", "worn-dagger-off");
+        var actor = new Actor("Mira", 1, 1, 0, "idle", 0, java.util.Set.copyOf(binds.values()), null,
+                1, 0, 1, BodyForm.HUMAN_FEMALE, "rogue", binds);
+        var frame = new Frame(1, java.util.List.of(actor), java.util.Map.of(), java.util.Map.of(),
+                java.util.Set.of(), "walk", "", "");
+        var release = new Updates().send(frame, 1, 0);
+        assertEquals(binds, Play.decode(release.encode(), true).frame().actors().getFirst().slots());
+        assertThrows(IllegalArgumentException.class, () -> new Actor("Mira", 1, 1, 0, "idle", 0,
+                java.util.Set.of(), null, 1, 0, 1, BodyForm.HUMAN_FEMALE, "rogue", binds));
+    }
+
+    /** Keep distinct item grades with the already authorised pair, including unchanged deltas.
+     * @throws IOException if a confirmed response is invalid
+     */
+    @Test @Tag("JADV-170") void equipmentGrades() throws IOException {
+        var slots = java.util.Map.of("main", "dagger-a", "off", "dagger-b");
+        var grades = java.util.Map.of("dagger-a", ItemGrade.EPIC, "dagger-b", ItemGrade.POOR);
+        var actor = new Actor("Mira", 1, 1, 0, "idle", 0, java.util.Set.copyOf(slots.values()), null,
+                1, 0, 1, BodyForm.HUMAN_FEMALE, "rogue", slots, grades);
+        var types = java.util.Map.of("dagger-a", "dagger", "dagger-b", "dagger");
+        var frame = new Frame(1, java.util.List.of(actor), java.util.Map.of(), types,
+                java.util.Set.of(), "walk", "", "");
+        var tx = new Updates();
+        var rx = new Updates();
+        assertEquals(grades, rx.apply(Play.decode(tx.send(frame, 1, 0).encode(), true)).actors().getFirst().gearGrades());
+        assertEquals(grades, rx.apply(Play.decode(tx.send(frame, 2, rx.sequence()).encode(), true)).actors().getFirst().gearGrades());
+    }
+
+    /** Optional body forms round-trip without changing legacy creation bytes.
+     * @throws IOException if a valid fixture cannot be read
+     */
+    @Test @Tag("JADV-166") void forms() throws IOException {
+        var explicit = Roster.command("Mira", "orc", null).choose("mage").withForm(BodyForm.ORC_FEMALE);
+        assertEquals(explicit, Roster.decode(explicit.encode()));
+        var badKey = new byte[] {74, 3, 'b', 'a', 'd'};
+        assertThrows(IOException.class, () -> Roster.decode(badKey));
+        var mismatch = new Hero(java.util.UUID.randomUUID(), "Mira", "human", "mage", BodyForm.ORC_FEMALE);
+        var roster = new Roster("", "", null, java.util.List.of(mismatch), java.util.List.of(), "");
+        assertThrows(IOException.class, () -> Roster.decode(roster.encode()));
+    }
+
     /**
      * Checks a protoc fixture and duplicate character fields.
      * @throws IOException if a valid fixture cannot be read

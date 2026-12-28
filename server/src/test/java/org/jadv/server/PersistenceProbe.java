@@ -175,6 +175,8 @@ final class PersistenceProbe {
         assertThrows(IllegalStateException.class,()->sessions.roster(buyer,"leave",Roster.EMPTY));
         assertThrows(IllegalStateException.class,()->sessions.belongings(buyer,sword));
         assertThrows(IllegalStateException.class,()->sessions.belongings(buyer,data("action","read")));
+        var rewardReceipt=data("action","claimReceipt","request",UUID.randomUUID().toString(),"item","all");
+        assertThrows(IllegalStateException.class,()->sessions.belongings(buyer,rewardReceipt));
         var pending=sessions.play(buyer,frame,new Updates());
         assertEquals(last.inventoryRevision(),pending.inventoryRevision());
         assertEquals(last.frame().inventory(),pending.frame().inventory());

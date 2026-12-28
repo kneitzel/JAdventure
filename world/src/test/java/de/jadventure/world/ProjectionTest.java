@@ -68,6 +68,89 @@ final class ProjectionTest {
         return delta;
     }
 
+    /** Sample the dragon after a gap in publication, with the simulation still running.
+     * @param tick requested simulation step
+     * @return changed dragon row on the wire
+     * @throws IOException on invalid encoding */
+    private Actor dragonAt(int tick) throws IOException {
+        while (actual.step()<tick) {
+            actual.tick();
+            expected.tick();
+        }
+        return dragon(compare().frame());
+    }
+
+    /** Select the named patrol regardless of other visible actors.
+     * @param frame personal release or decoded change
+     * @return the expected dragon
+     * @throws java.util.NoSuchElementException if the dragon was absent */
+    private static Actor dragon(Frame frame) {
+        return frame.actors().stream()
+                .filter(a->a.name().equals(Game.ACCOUNT_DRAGON)).findFirst().orElseThrow();
+    }
+
+    /** A delayed delta and a new arrival both start midway through the confirmed landing.
+     * @throws IOException on invalid encoding */
+    @Test @Tag("JADV-49") void landing() throws IOException {
+        enter(observer,"Ada",76);
+        assertEquals("fly",dragonAt(180).action());
+        var landing=dragonAt(185);
+        assertEquals("land",landing.action());
+        assertEquals(.2,landing.elapsed());
+        var late=UUID.randomUUID();
+        enter(late,"Bert",77);
+        var other=dragon(actual.view(late));
+        assertEquals(landing.action(),other.action());
+        assertEquals(landing.elapsed(),other.elapsed());
+        for (var world:List.of(actual,expected)) world.leave(late);
+        var walk=dragonAt(189);
+        assertEquals("walk",walk.action());
+        assertEquals(0,walk.elapsed());
+    }
+
+    /** With movement suspended the pose still expires on the confirmed clock.
+     * @throws IOException on invalid encoding */
+    @Test @Tag("JADV-49") void suspendedLanding() throws IOException {
+        enter(observer,"Ada",76);
+        var landing=dragonAt(185);
+        assertEquals("land",landing.action());
+        for (var world:List.of(actual,expected)) {
+            world.leave(observer);
+            while (world.step()<194) world.tick();
+        }
+        var late=UUID.randomUUID();
+        enter(late,"Bert",77);
+        var dragon=dragon(actual.view(late));
+        assertEquals(landing.x(),dragon.x());
+        assertEquals("walk",dragon.action());
+        assertEquals(.25,dragon.elapsed());
+    }
+
+    /** Closing the sight line revokes fire. A fresh observation uses the current pose.
+     * @throws IOException on invalid encoding */
+    @Test @Tag("JADV-97") void hiddenFire() throws IOException {
+        enter(observer,"Ada",76);
+        var fire=dragonAt(251);
+        assertEquals("fire",fire.action());
+        assertEquals(.5,fire.elapsed());
+        var wall=registerDoor();
+        for (var world:List.of(actual,expected)) ChunkMapTest.paint(world.terrain(),82,15,wall.symbol());
+        assertEquals(List.of(fire.key()),compare().removed());
+        for (var world:List.of(actual,expected)) ChunkMapTest.paint(world.terrain(),82,15,'g');
+        var again=dragonAt(271);
+        assertNotEquals(fire.reference(),again.reference());
+        assertEquals("fire",again.action());
+        assertEquals(1.5,again.elapsed());
+    }
+
+    /** Prepare the same opaque door for both simulations.
+     * @return the terrain surface to insert on the sight line */
+    private Surface registerDoor() {
+        var wall=new Surface((char)Surface.FIRST,"door",1,"Tür","Zu","#112233","",false,100,0,300);
+        for (var world:List.of(actual,expected)) world.terrain().register(wall);
+        return wall;
+    }
+
     /** A distant door is not a terrain grant. Its ray still matters for a stationary recipient.
      * @throws IOException on encoding failure */
     @Test void door() throws IOException {
@@ -75,8 +158,7 @@ final class ProjectionTest {
         assertEquals(1,compare().frame().actors().size());
         assertNull(compare().terrain());
         assertTrue(reused);
-        var wall=new Surface((char)Surface.FIRST,"door",1,"Tür","Zu","#112233","",false,100,0,300);
-        for (var world:List.of(actual,expected)) world.terrain().register(wall);
+        var wall=registerDoor();
         for (char symbol:new char[]{'g',wall.symbol()}) {
             for (var world:List.of(actual,expected)) world.edit(GroundDraft.Target.INSTANCE,world.terrain().version(),
                     List.of(new GroundDraft.Cell(65,15,symbol)),0,observer,"Sicht",ignored->{});

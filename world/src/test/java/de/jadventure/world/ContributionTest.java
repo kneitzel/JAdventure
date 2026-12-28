@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jadv.protocol.Actor;
 import org.jadv.protocol.Game;
 import org.jadv.protocol.Hero;
 import org.jadv.protocol.Point;
@@ -82,6 +83,14 @@ final class ContributionTest {
             world.technique(id,key,action,ref,"",false);
             assertNotNull(world.attempt());
         }
+        var witness=enter(true);
+        assertTrue(world.rewardAttempts(witness).isEmpty());
+        for (var id:List.of(warrior,paladin)) {
+            var attempts=world.rewardAttempts(id);
+            assertEquals(1,attempts.size());
+            assertEquals("Jungdrache",attempts.getFirst().enemy());
+            assertTrue(attempts.getFirst().eligible());
+        }
         var body=(Body)((Map<?,?>)fixture("walkers")).get(warrior);
         hit(body,(Body)fixture("patrol"),100000);
         world.tick();
@@ -92,6 +101,64 @@ final class ContributionTest {
             assertTrue(result.get(id).eligible());
         }
     }
+
+    /** Read the currently identified dragon.
+     * @param viewer active observer
+     * @return the released patrol
+     * @throws java.util.NoSuchElementException if the dragon is missing */
+    private Actor dragon(UUID viewer) {
+        return world.view(viewer).actors().stream().filter(a->a.name().equals(Game.ACCOUNT_DRAGON))
+                .findFirst().orElseThrow();
+    }
+
+    /** Follow a real taunt, pursuit and return past the scheduled touchdown.
+     * @param blocked keep a second visitor under the returning patrol */
+    private void airborneReturn(boolean blocked) {
+        var warrior=enter(false);
+        var witness=enter(true);
+        while (world.step()<121) world.tick();
+        world.land(warrior,new Point(11,15));
+        if (blocked) world.land(witness,new Point(22,15));
+        var flight=dragon(warrior);
+        assertEquals("fly",flight.action());
+        world.technique(warrior,UUID.randomUUID(),"Provokation",Long.toString(flight.reference()),"",false);
+        assertNotNull(world.attempt());
+        while (world.step()<185) {
+            world.tick();
+            var pose=dragon(witness);
+            assertEquals("fly",pose.action());
+            assertEquals((world.step()-121)/20.0,pose.elapsed());
+        }
+        assertTrue(dragon(witness).x()<18);
+        long prior=dragon(witness).reference();
+        world.leave(warrior);
+        int deadline=blocked?486:260;
+        while (world.step()<deadline) {
+            world.tick();
+            var pose=dragon(witness);
+            if (!blocked && pose.action().equals("land")) break;
+            assertEquals("fly",pose.action(),"step "+world.step());
+            assertEquals((world.step()-121)/20.0,pose.elapsed());
+            if (world.step()==260) assertEquals(22,pose.x(),1e-9);
+        }
+        if (blocked) {
+            assertNotEquals(prior,dragon(witness).reference());
+            assertEquals(22,dragon(witness).x(),1e-9);
+            assertEquals(new Point(22,15),world.point(witness));
+            world.land(witness,new Point(16,15));
+            world.tick();
+        }
+        assertEquals("land",dragon(witness).action());
+        assertEquals(0,dragon(witness).elapsed());
+    }
+
+    /** The flight clock survives the 300-step encounter reset until the visitor leaves. */
+    @Test @Tag("JADV-49") @Tag("JADV-96") @Tag("JADV-97")
+    void provokedFlight() { airborneReturn(true); }
+
+    /** Combat cleanup on the first free return step cannot replace the confirmed landing. */
+    @Test @Tag("JADV-49") @Tag("JADV-97")
+    void freeReturn() { airborneReturn(false); }
 
     /** A successful challenge is an attack even before any injury.
      * @throws ReflectiveOperationException if the fixture changes */

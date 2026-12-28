@@ -130,9 +130,19 @@ final class RewardsProbe {
             rewards.respond(stranger,data("action","collect","item",key),9100);
             assertEquals(before,accounts.possessions.load());
             assertEquals(claims,rows(rewards.respond(id,read,9100),"items"));
-            var one=data("action","collect","item",key);
+            String request=UUID.randomUUID().toString();
+            var one=data("action","collect","item",key,"request",request);
+            var lookup=data("action","claimReceipt","item",key,"request",request);
+            assertFalse(rewards.respond(id,lookup,9199).getFieldsOrThrow("confirmed").getBoolValue());
             rewards.respond(id,one,9200);
             var current=accounts.possessions.revision(id);
+            var reloaded=new Accounts(db).rewards;
+            assertTrue(reloaded.respond(id,lookup,9220).getFieldsOrThrow("confirmed").getBoolValue());
+            assertFalse(reloaded.respond(stranger,lookup,9220).getFieldsOrThrow("confirmed").getBoolValue());
+            assertFalse(reloaded.respond(id,data("action","claimReceipt","item","all","request",request),9220)
+                    .getFieldsOrThrow("confirmed").getBoolValue());
+            assertThrows(IllegalArgumentException.class,()->rewards.respond(id,
+                    data("action","collect","item","all","request",request),9230));
             rewards.respond(id,one,9300);
             assertEquals(current,accounts.possessions.revision(id));
             assertEquals(0,rows(rewards.respond(id,take,9400),"items").size());

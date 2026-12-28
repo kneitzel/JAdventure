@@ -240,7 +240,8 @@ final class Classes {
                         "preview",(selected.isEmpty()?"Grundklasse":selected)+" · Ausrüstung bleibt angelegt · "+
                                 (fighting?"Im Kampf gesperrt":ready?"Wechsel möglich":"Ab Stufe 10 mit Ausbildung"),
                         "lesson",selected.isEmpty()?"":Academy.LESSONS.get(selected).title(),
-                        "learned",state.learned.contains(selected)?1:0,"ready",!fighting && ready?1:0);
+                        "learned",state.learned.contains(selected)?1:0,"ready",!fighting && ready?1:0,
+                        "training",!fighting && growth.level()>=10?1:0);
             });
         } catch (SQLException failure) { throw new IllegalStateException("Ausbildung nicht verfügbar",failure); }
     }

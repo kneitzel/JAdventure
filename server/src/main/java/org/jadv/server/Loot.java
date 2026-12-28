@@ -4,11 +4,13 @@ import de.jadventure.world.Craft;
 import de.jadventure.world.Craft.Quality;
 import de.jadventure.world.Gear;
 import de.jadventure.world.Gear.Profession;
+import de.jadventure.world.Packing;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
+import org.jadv.protocol.Game;
 
 /** Each independent source owns its quality budget. The private filter is never part of a drop. */
 final class Loot {
@@ -26,7 +28,8 @@ final class Loot {
         Option {
             variants=Map.copyOf(variants);
             boolean armour=(type.equals("chest") || type.equals("legs"))
-                    && List.of("cloth","leather","mail","plate").contains(category);
+                    && List.of("cloth","leather","mail","plate").contains(category)
+                    || List.of("robe","travel-coat","boots").contains(type) && category.equals("cloth");
             if (!armour && !type.equals(category) || weight<=0 || !org.jadv.protocol.Game.ACCOUNT_TYPES.containsKey(type)
                     || variants.values().stream().anyMatch(String::isBlank)) throw new IllegalArgumentException("Beutevariante");
         }
@@ -112,12 +115,23 @@ final class Loot {
          * @param rng server random stream
          * @return one compatible item or null after an empty roll */
         Drop roll(UUID hero,Profession job,Map<UUID,Integer> circle,RandomGenerator rng) {
+            return roll(hero,job,circle,rng,options);
+        }
+
+        /** @param hero beneficiary
+         * @param job permanent class
+         * @param circle private preferences of eligible peers
+         * @param rng server random stream
+         * @param choices variants permitted by this source
+         * @return one compatible item or null after an empty roll or an incompatible tier */
+        Drop roll(UUID hero,Profession job,Map<UUID,Integer> circle,RandomGenerator rng,List<Option> choices) {
             int[] weights=distribution(hero,circle);
             int choice=rng.nextInt(ALL);
             for (var q:Quality.values()) {
                 choice-=weights[q.ordinal()];
                 if (choice>=0) continue;
-                var available=options.stream().filter(o->o.matches(job,q)).toList();
+                var available=choices.stream().filter(o->o.matches(job,q)).toList();
+                if (available.isEmpty()) return null;
                 long ticket=rng.nextLong(available.stream().mapToLong(Option::weight).sum());
                 for (var option:available) {
                     ticket-=option.weight;
@@ -138,6 +152,19 @@ final class Loot {
         var variants=new java.util.EnumMap<Quality,String>(Quality.class);
         for (var q:Quality.values()) variants.put(q,label+" · "+q.label);
         return new Option(category,type,variants,1);
+    }
+
+    /** @param type authorised stage reward
+     * @return the type's class-compatible equipment series, or null for a fixed catalogue piece */
+    static Option milestone(String type) {
+        var template=Game.ACCOUNT_TYPES.get(type);
+        if (template.slots().isEmpty() || Packing.stackable(type)) return null;
+        String category=switch (type) {
+            case "chest", "legs", "robe", "travel-coat", "boots" -> "cloth";
+            default -> type;
+        };
+        return Arrays.stream(Profession.values()).anyMatch(job->Gear.permits(job,category))
+                ?series(category,type,template.name()):null;
     }
 
     /** Release families. Cloth is suitable for every class. */

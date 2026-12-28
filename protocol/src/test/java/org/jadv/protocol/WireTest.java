@@ -44,6 +44,21 @@ final class WireTest {
         assertThrows(IllegalArgumentException.class,()->new Wire(BLOCK,1,1,0,0,large).encode());
     }
 
+    /** Return permission is a server response and relocation advances the controlling visit.
+     * @throws IOException on invalid encoding */
+    @Test @Tag("JADV-158") void privateReturn() throws IOException {
+        var frame=new Frame(1,List.of(),Map.of(),Map.of(),Set.of(),"walk","","");
+        var view=new Updates().send(frame,1,0).returnEnabled(true);
+        assertTrue(Play.decode(view.encode(),true).returnEnabled());
+        assertFalse(Play.decode(view.returnEnabled(false).encode(),true).returnEnabled());
+        assertThrows(IOException.class,()->Play.decode(Protobuf.encode(out->out.writeBool(28,true)),false));
+        var old=new Wire.Scope(3,5);
+        var successor=old.next(Wire.Loss.RELOCATION.travel());
+        var reset=Wire.decode(successor.control(WITHDRAW,Wire.Loss.RELOCATION.code).encode());
+        assertEquals(new Wire.Scope(4,1),reset.scope());
+        assertEquals(Wire.Loss.RELOCATION,Wire.Loss.from(reset.value()));
+    }
+
     /** Round-trip a transfer message through its binary form.
      * @param kind start or data
      * @param number declared length or block number

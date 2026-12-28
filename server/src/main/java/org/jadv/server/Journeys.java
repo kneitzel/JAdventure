@@ -27,6 +27,11 @@ final class Journeys {
      * @param fare amount charged
      * @param time original UTC confirmation */
     record Result(String from,Location to,long fare,long time) {}
+    /** @param target staged private admission or null for a public destination
+     * @param edition selected private map data, used when constructing a new run
+     * @param entry exact source position
+     * @param sourceRun current private activation or null */
+    record PrivateTravel(PrivateRuns.Plan target,MapReleases.Edition edition,Location entry,UUID sourceRun) {}
     /** The transaction ended without a usable reply and the immediate lookup failed too. */
     static final class Unconfirmed extends IllegalStateException {
         /** Represent a delayed lookup or an unavailable receipt.
@@ -143,7 +148,23 @@ final class Journeys {
      * @throws Unconfirmed if the outcome cannot be established
      */
     Result book(UUID id,UUID key,String source,Location arrival,long fare,long now,UUID previous,UUID next) {
-        return book(id,key,source,arrival,fare,now,previous,next,null);
+        return book(id,key,source,arrival,fare,now,previous,next,null,null);
+    }
+
+    /** Book a local journey and its private binding or seat change together.
+     * @param id verified traveller
+     * @param key travel request
+     * @param source validated origin map
+     * @param arrival prepared destination
+     * @param fare authorized price
+     * @param now UTC confirmation time
+     * @param previous controlling source visit
+     * @param next staged destination visit
+     * @param privateTravel private admission or departure
+     * @return committed travel receipt */
+    Result book(UUID id,UUID key,String source,Location arrival,long fare,long now,UUID previous,UUID next,
+                PrivateTravel privateTravel) {
+        return book(id,key,source,arrival,fare,now,previous,next,null,privateTravel);
     }
 
     /** Derive the paid booking entirely from trusted ticket data.
@@ -156,7 +177,7 @@ final class Journeys {
     void depart(Passages.Departure trip,Point portal,long now,UUID previous) {
         var ticket=trip.ticket();
         book(ticket.hero(),ticket.request(),db.fence.zone,new Location(ticket.destination(),portal),
-                Passages.FARE,now,previous,UUID.randomUUID(),trip);
+                Passages.FARE,now,previous,UUID.randomUUID(),trip,null);
     }
 
     /** Bind the travel evidence and in-transit visit to the immutable fare receipt.
@@ -169,14 +190,17 @@ final class Journeys {
      * @param previous source visit
      * @param next in-transit visit
      * @param trip confirmed destination or null for local travel
+     * @param privateTravel optional bound local admission or departure
      * @return committed receipt
      * @throws IllegalArgumentException on a duplicate transfer, stale origin or insufficient credit
      * @throws IllegalStateException on a refused booking without a matching receipt
      * @throws Unconfirmed if the commit status cannot be established */
-    private Result book(UUID id,UUID key,String source,Location arrival,long fare,long now,UUID previous,UUID next,Passages.Departure trip) {
+    private Result book(UUID id,UUID key,String source,Location arrival,long fare,long now,UUID previous,UUID next,
+                        Passages.Departure trip,PrivateTravel privateTravel) {
         if (fare<0 || source.equals(arrival.level())) throw new IllegalArgumentException("Ungültige Reise");
         try {
             return db.transaction(c->{
+                if (privateTravel!=null) PrivateRuns.lock(c);
                 if (trip!=null && db.fence.account(c,trip.user(),true)!=null)
                     throw new IllegalArgumentException("Reise bereits offen.");
                 lock(c,id);
@@ -217,6 +241,22 @@ final class Journeys {
                     receipt.setLong(7,fare);
                     receipt.setLong(8,now);
                     receipt.executeUpdate();
+                }
+                if (privateTravel!=null) {
+                    if (privateTravel.sourceRun()!=null) {
+                        PrivateRuns.release(c,id,previous,now);
+                        RunLifetime.clearReturn(c,id,privateTravel.sourceRun());
+                    }
+                    var plan=privateTravel.target();
+                    if (plan!=null) {
+                        if (plan.fresh() && !MapReleases.current(c,privateTravel.edition())) throw new PrivateRuns.Changed();
+                        PrivateRuns.enter(c,id,plan,privateTravel.entry(),privateTravel.sourceRun(),next,now);
+                        if (plan.fresh()) {
+                            RunLifetime.configure(c,plan.run().id(),privateTravel.edition().lifetime());
+                            MapReleases.preparePrivateStock(c,privateTravel.edition(),plan.run().id());
+                        }
+                    }
+                    if (privateTravel.sourceRun()!=null) RunLifetime.sweep(c,now);
                 }
                 if (trip!=null) new Passages(db).stage(c,trip,source,next,now);
                 return new Result(source,arrival,fare,now);

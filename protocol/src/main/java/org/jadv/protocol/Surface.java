@@ -15,7 +15,7 @@ import static org.jadv.protocol.Wizard.*;
  * @param walkable allows travel
  * @param speed percentage of the normal stride
  * @param light full transmission or full occlusion
- * @param height centimetres, reserved metadata
+ * @param height centimetres of visual relief without simulation effects
  */
 public record Surface(char symbol,String id,int version,String name,String description,String colour,String texture,
                       boolean walkable,int speed,int light,int height) {
@@ -30,19 +30,20 @@ public record Surface(char symbol,String id,int version,String name,String descr
             throw new IllegalArgumentException("Ungültige Geländeangaben.");
     }
 
-    /**
+    /** Check for a versioned surface code.
      * @param symbol terrain identifier
      * @return whether a server-defined symbol is required
      */
     public static boolean dynamic(int symbol) { return symbol>=FIRST && symbol<=0xf8ff; }
 
-    /** @return public description with an immutable texture reference */
+    /** Encode the public version metadata.
+     * @return public description with an immutable texture reference */
     public Struct wire() {
         return data("symbol",(int)symbol,"id",id,"version",version,"name",name,"description",description,
                 "colour",colour,"texture",texture,"walkable",walkable,"speed",speed,"light",light,"height",height);
     }
 
-    /**
+    /** Validate one assigned terrain definition.
      * @param body author input or server reply
      * @param code assigned symbol
      * @param version assigned family version

@@ -19,9 +19,24 @@ import java.util.UUID;
  * @param positions last known player locations, including disconnected players
  * @param stock pieces, ownership and timers in this run
  * @param replies completed requests scoped to this run
+ * @param openDoors confirmed door keys by demo profile or the shared scope
  */
 record LevelInstance(int schema, String content, UUID id, LevelDefinition level, long revision,
-                     Map<String,Point> positions, ItemStock stock, Map<String,String> replies) {
+                     Map<String,Point> positions, ItemStock stock, Map<String,String> replies,
+                     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                     Map<String,Set<String>> openDoors) {
+    /** @param schema save format
+     * @param content shared game content
+     * @param id durable playthrough
+     * @param level fixed authored definition
+     * @param revision last published revision
+     * @param positions saved profiles
+     * @param stock physical pieces
+     * @param replies replayable local replies */
+    LevelInstance(int schema,String content,UUID id,LevelDefinition level,long revision,Map<String,Point> positions,
+                  ItemStock stock,Map<String,String> replies) {
+        this(schema,content,id,level,revision,positions,stock,replies,Map.of());
+    }
     /** Reject invalid persistent or proposed state before publishing any part of it. */
     LevelInstance {
         Objects.requireNonNull(id);
@@ -34,13 +49,20 @@ record LevelInstance(int schema, String content, UUID id, LevelDefinition level,
         }
         positions = Map.copyOf(positions);
         replies = Map.copyOf(replies);
+        openDoors=doors(level,openDoors);
         var map = level.collisionMap();
-        var players = new Navigation(map, Game.PLAYER_RADIUS, List.of());
-        if (!positions.keySet().equals(Set.of("Robin","Mira"))
-                || positions.values().stream().anyMatch(p -> !players.canMove(p,p))) {
+        var shared=new DoorTerrain(map);
+        openDoors.getOrDefault("*",Set.of()).forEach(shared::openDoor);
+        if (!positions.keySet().equals(Set.of("Robin","Mira"))) {
             throw new IllegalArgumentException("Ungültige Figurenposition");
         }
-        var ground = new Navigation(map, 0, List.of());
+        for (var entry:positions.entrySet()) {
+            var view=new DoorTerrain(shared);
+            openDoors.getOrDefault(entry.getKey(),Set.of()).forEach(view::openDoor);
+            var player=new Navigation(view,Game.PLAYER_RADIUS,List.of());
+            if (!player.canMove(entry.getValue(),entry.getValue())) throw new IllegalArgumentException("Ungültige Figurenposition");
+        }
+        var ground = new Navigation(shared, 0, List.of());
         for (var item : stock.pieces().values()) {
             if (item.owner() != null && !positions.containsKey(item.owner())) {
                 throw new IllegalArgumentException("Unbekannter Besitzer");
@@ -50,4 +72,23 @@ record LevelInstance(int schema, String content, UUID id, LevelDefinition level,
             }
         }
     }
+
+    /** @param level fixed authored level
+     * @param source optional persisted openings
+     * @return validated immutable scopes */
+    private static Map<String,Set<String>> doors(LevelDefinition level,Map<String,Set<String>> source) {
+        if (source==null) return Map.of();
+        var validated=new java.util.HashMap<String,Set<String>>();
+        for (var scope:source.entrySet()) {
+            if (!Set.of("*","Robin","Mira").contains(scope.getKey())) throw new IllegalArgumentException("Unbekannter Türzustand");
+            for (String id:scope.getValue()) {
+                var rule=level.doors().getOrDefault(id,DoorRule.DEFAULT);
+                if (level.map().edges().stream().noneMatch(edge->edge.id().equals(id) && DoorTerrain.door(edge))
+                        || rule.shared(false)!=scope.getKey().equals("*")) throw new IllegalArgumentException("Ungültiger Türzustand");
+            }
+            validated.put(scope.getKey(),Set.copyOf(scope.getValue()));
+        }
+        return Map.copyOf(validated);
+    }
+
 }

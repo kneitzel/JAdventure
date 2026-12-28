@@ -2,11 +2,11 @@
 
 # Test the shared world
 
-Use two game windows to check that both players see the same world, each item has one owner or ground location, and progress survives a restart. Use the boxes to record your own observations.
+**27 December 2026.** Start with P18 and P21–P23. Use the current verification record for which actions have passed on the desktop. Continue checking server, web, editor and isolated probes independently. Load and endurance runs remain suspended.
 
 ## Preparation
 
-Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 in B, P5–P7 in C. Stop each world before using the same port again. Keep C for the restart. [Automated evidence](VERIFICATION.md) names the matching methods. The shell checks use port 8877. Unless specified otherwise, keep both profiles connected during each observation.
+Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 in B, P5–P7 in C. Stop each world before using the same port again. Keep C for the restart. [Automated evidence](VERIFICATION.md) names the matching methods. The manual server example uses port 8877. The automated checks below select a free port. Unless specified otherwise, keep both profiles connected during each observation.
 
 ## Test cases
 
@@ -27,7 +27,7 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 15. [P15 Browser](#p15-browser)
 16. [P16 Administration](#p16-administration)
 17. [P17 Protobuf](#p17-protobuf)
-18. [P18 JavaFX](#p18-javafx)
+18. [P18 jME](#p18-jme)
 19. [P19 Sessions](#p19-sessions)
 20. [P20 H2 PostgreSQL](#p20-h2-postgresql)
 21. [P21 Docking](#p21-docking)
@@ -163,16 +163,33 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 151. [P151 Test allocation and recovery](#p151-test-allocation-and-recovery)
 152. [P152 Check operational changes](#p152-check-operational-changes)
 153. [P153 Maintenance and restore](#p153-maintenance-and-restore)
+154. [P154 Check private entry and occupancy](#p154-check-private-entry-and-occupancy)
+155. [P155 Check instance ending and return](#p155-check-instance-ending-and-return)
+156. [P156 Check milestones and reconstruction](#p156-check-milestones-and-reconstruction)
+157. [P157 Check loot claims and personal play time](#p157-check-loot-claims-and-personal-play-time)
+158. [P158 Check personal quest sites](#p158-check-personal-quest-sites)
+159. [P159 Check courtyard wall edges and keys](#p159-check-courtyard-wall-edges-and-keys)
+160. [P160 Check four bodies and five class features](#p160-check-four-bodies-and-five-class-features)
+161. [P161 Check equipment models and item grades](#p161-check-equipment-models-and-item-grades)
+162. [P162 Rehearse the combined courtyard scenario](#p162-rehearse-the-combined-courtyard-scenario)
 
 ### P1 Connection
 
-- [ ] **JADV-06, 07, 20 · A-01, 02, 08.** Start both profiles. See each other and “2 von 2 online”. Check `lsof -nP -iTCP:8877` per [health check](OPERATIONS.md#health-check). Open a third client using [separate processes](OPERATIONS.md#separate-processes) on the same address and choose Robin. Expect rejection with both original sessions intact. Close the third window.
+**A-147.** After a joint build run the [local game checks](DEVELOPMENT.md#checks). Require PLAY_OK for solo-Robin, solo-Mira, meadow, restart and race. Repeat with respawn and both mill road levels. Compare the two windows. The pair shares a world, each profile has its own tools. Verify one legacy layout question with P23.
+
+- [ ] **JADV-06, 07, 20 · A-01, 02, 08.** Start both profiles. See each other and “2 von 2 online”. Check `lsof -nP -iTCP:8877` per [health check](OPERATIONS.md#health-check). Open a third client using [separate processes](OPERATIONS.md#separate-processes) on the same address and choose Robin. Expect rejection with both original sessions intact. Close the third window. Use a new temporary home for the third client too. Supply `--server` with the running demo address.
 
 ### P2 Travel
 
+**Account game.** Click the map at 20 / 15. Switch to 2, redirect to 17 / 17 and press X. Check that the ring changes before the first step and that no hidden path appears. Repeat with a dark cell. Compare H2 with `python3 -B scripts/check-accounts.py --visits`.
+
 - [ ] **JADV-08–10 · A-03.** Click past the rocks, switch to **Laufen** en route and change direction. Both windows should agree on the endpoint. Click in the middle of the pond. Expect “Ziel nicht erreichbar” and no entry into the water.
 
+**Pose profiles · A-155.** Run `./mvnw -B -ntp -pl client -am -Dtest=AnimationQualityTest,MotionTest,DragonTest,ModelQualityTest,DeskTest -Dsurefire.failIfNoSpecifiedTests=false test`. In AnimationQualityTest require 60, 30 and 15 intervals per artificial second. Compare positions and action changes frame by frame across profiles. For six frames with a stationary player and one moving actor, compare five, four and three evaluated poses. Pan away and back. Expect zero samples while the actor is outside the frustum and the current phase on return. Repeat with a fully culled scene node. Withdraw the observation and reuse the name with a new number. Check flight, fire, bite and landing in Einfach and verify that a model switch preserves the grip and phase. Check mouse and keyboard selection in DeskTest.animationQuality. The probe does not measure graphics performance.
+
 ### P3 Dragon
+
+**Model · A-145.** Run the [hatchling checks](DEVELOPMENT.md#animations) and `./mvnw -pl client -am -Dtest=DragonTest,ZoneTest,PatrolTest,ProjectionTest -Dsurefire.failIfNoSpecifiedTests=false package`. On macOS run the P27 graphics command with `DragonCheck` instead of `HumanPreviewCheck`. Expect `DRAGON_OK` and `mismatch=0` in both returning views. Check `shaderSkinning` on each visible sample. False means software skinning. Compare both views for walk, run, flight, landing and fire. Hiding must leave zero visible pixels. Re-entry at 1.5 s must restore the same sparks. Compare the separate local meadow exercise below.
 
 - [ ] **JADV-11, 12 · A-03, 04.** Observe at least one full cycle, about 22 seconds with the zone occupied. Cross its path with both actors, including during flight. Expect a detour, wait or cancellation. Fire causes no damage. Visual wing overlap is allowed. Use [ZoneTest](../world/src/test/java/de/jadventure/world/ZoneTest.java) for exact separation between ticks.
 
@@ -189,15 +206,24 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 | Enter the world | 5 | 0 | 0 |
 | Collect all five without equipping | 0 | 5 | 0 |
 | Equip both armour parts, sword and shield | 0 | 1 | 4 |
-| Equip the greatsword | 0 | 2 | 3 |
+| Equip the greatsword and check the same number in both hand rows of **Ausrüstung** | 0 | 2 | 3 |
 | Unequip via **Nebenhand** | 0 | 3 | 2 |
 | Sign out and re-enter | 0 | 3 | 2 |
 
-- [ ] Compare [the two-handed view](images/zweihand.png). Both slots show one sword. When Robin signs out the actor disappears for Mira. Rejoining restores possessions with no pending journey.
+- [ ] When Robin signs out the actor disappears for Mira. Rejoining restores possessions with no pending journey.
 
 ### P6 Appearance
 
-- [ ] **JADV-13, 18, 19 · A-04, 07.** Attack and block with empty hands, shield, sword, sword plus shield and greatsword. Observe the hands in both windows. The dragon keeps its routine. For the [colour experiment](DEVELOPMENT.md#edit-a-colour-without-rebuilding), free Robin first, keep the same save and use the matching port. Only the modified installation should show the blue top when armour is off.
+**Geometry levels · A-152.** Run `python3 -B jme-probe/detail.py` from the project root. Compare both triangle totals and material counts with the [export steps](DEVELOPMENT.md#animations). Confirm unchanged joint order, inverse bind matrices, anchors, sampled clips and colours. ModelQualityTest.independentFallback uses a local full model and a mismatched simpler file. It checks the fallback for the simple stage while retaining the local full one. ModelQualityTest.matchingAppearance checks that a valid local simple mesh also retains the full colour and texture, including UVs for the simpler geometry. A texture assigned to the simpler export triggers fallback for that export.
+
+**Private variant · A-146.** Follow the [colour experiment](DEVELOPMENT.md#edit-a-colour-without-rebuilding). Start another client without the option and compare the previews. Only the first tunic changes. Put a damaged copy of hatchling.glb in the chosen folder. F8 must report hatchling, Paket and the reason while wardrobe stays local. During the walking preview, switch to the unchanged ranger tunic. F7 and F8 must leave its colour and stride unchanged. In play click open ground after each reload and check that the server confirms the move. Check the inventory with ModelsTest.inventory in P55. Remove the test files and reset. Run P55 below.
+
+**JADV-13, 16, 18, 19, 25, 78 · A-144.** From the project root run the [export checks](DEVELOPMENT.md#animations) and `./mvnw -pl client -am -Dtest=WardrobeTest,GripTest,CharacterPickerTest -Dsurefire.failIfNoSpecifiedTests=false test`. Compare the five loose handles with the equipped versions. The switch to a greatsword must remove both previous hand pieces. The other actor keeps its shield. Require the two moving grips within 0.00001 m during each clip. In P27 try all three suits, change only **Teil → Kopf** with **Stil**, then dye the tunic. Expect unchanged sleeves and no change of ownership. P4, P5 and P74 check the server separately. Compare the following combinations in two windows.
+
+- [ ] **JADV-13, 18, 19 · A-04, 07.** Attack and block with empty hands, shield, sword, sword plus shield and greatsword. Observe the hands in both windows. The dragon keeps its routine.
+
+- [ ] **Separate GLB probe · A-129.** Run the [animation test](DEVELOPMENT.md#animations). Expect `NATIVE_ERROR` for absent SDL, then `MODEL_ERROR` for GLB version 99. The third start must show a green strip bending right and resize from 480 × 360 to 600 × 400 window units. The scanline centres must separate by at least another 10% of the framebuffer width at both sizes. Require `PROBE_OK`, `PROBE_CLOSED` and exit zero. Record video driver, renderer, actual pixel sizes and shader skinning. For `DISPLAY_ERROR`, verify the display and OpenGL support. This test leaves P21 and the game checks above separate.
+- [ ] **Human · A-132.** Run the [export check](DEVELOPMENT.md#animations) again after re-export. Require passing positive and negative model tests. In `jme-probe/target` compare `rover-6.png`, `rover-56.png` and `rover-83.png`. Expect two differently coloured tunics and movement only on the left, then only on the right. At least 1% of all pixels must change per step and none on the held side. Record `shaderSkinning` for both sides (`false` means software) and require `HUMAN_OK`.
 
 ### P7 Restart
 
@@ -206,30 +232,20 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 ### P8 Respawn
 
 - [ ] **JADV-25–27 · A-06, A-09, A-10.** Start the [two-shield example](OPERATIONS.md#fresh-world) with an empty directory. Collect the western shield twice, waiting three seconds. Compare the two inventory rows and their IDs. Equip each in turn. The other returns to inventory. Mira sees one equipped shield and no private inventory. The eastern offer stays empty once taken.
-- [ ] Use [ItemTest](../world/src/test/java/de/jadventure/world/ItemTest.java) for loose-item CRUD, failed writes, migration and restart. For the automated two-window check after building, run this from the project root.
-
-```sh
-JADV_TEST_PORT=21786 JADV_TEST_RESPAWN=1 scripts/check-play
-```
+- [ ] Use [ItemTest](../world/src/test/java/de/jadventure/world/ItemTest.java) for loose-item CRUD, failed writes, migration and restart.
 
 ### P9 Mill road
 
-- [ ] **JADV-28–30 · A-11, A-12.** Open [Muehlenweg.command](../Muehlenweg.command) on port 8878. Zoom out. Click the middle of the trail between Robin and the sign at (12.5, 12.5). Expect “Ziel nicht erreichbar” with no visible obstacle. Click just before the bridge at (15, 12.5). Watch the detour in both windows. Take the shield across the river. Expect another after five seconds.
-- [ ] Close both windows, run `./Muehlenweg.command frei` and repeat. Robin can stop at the middle and walk straight ahead. Check independent saves and resumption with [LevelTest](../world/src/test/java/de/jadventure/world/LevelTest.java). Run both graphical checks after building.
-
-```sh
-JADV_TEST_PORT=21785 JADV_TEST_LEVEL=gesperrt scripts/check-play
-JADV_TEST_PORT=21784 JADV_TEST_LEVEL=frei scripts/check-play
-```
+- [ ] **JADV-28–30 · A-11, A-12.** Check [LevelTest](../world/src/test/java/de/jadventure/world/LevelTest.java). In `gesperrt` require a detour to the bridge at (15, 12.5) and the shield after five seconds. In `frei` require direct passage on the same path.
 
 ### P10 World editor
 
 - [ ] **JADV-31–33 · A-13, A-14.** Open [Editor.command](../Editor.command). Replace the lower left forest with grass, undo and redo. Switch levels. Both show the changed map. In `gesperrt` move Robin by one field. The start in `frei` stays in place. Add a timed site and an invisible solid object.
 - [ ] Place a start inside the barrier. Saving must fail and leave the previous file intact. Move it onto dry ground. Save a copy, reopen it and [start the game](OPERATIONS.md#start) with this copy. Check the start, item and invisible detour. In **Neue Karte** set all three starts and confirm that the previous map remains available via the level selector.
-- [ ] After a full build, run both checks below. [EditorCheck](../client/src/test/java/org/jadv/client/editor/EditorCheck.java) works on a temporary copy. Check native file dialogs manually.
+- [ ] After a full build, run both checks below. [EditorCheck](../editor/src/test/java/org/jadv/editor/EditorCheck.java) runs the packaged launcher in a temporary app copy. Require the template title, two placements loaded by the world module and a second start with world.json. Check native file dialogs manually.
 
 ```sh
-./mvnw -pl client -am test -Dgroups=JADV-31,JADV-32,JADV-33
+./mvnw -pl editor -am test -Dgroups=JADV-31,JADV-32,JADV-33
 scripts/check-editor
 ```
 
@@ -237,10 +253,10 @@ scripts/check-editor
 
 - [ ] **JADV-34–36 · A-15, A-16.** Open [Editor.command](../Editor.command). Choose **＋ Neu** under **Bauteile**, name a 5 × 5 part `waldsteg` and paint a stream across grass. Undo and redo the stroke. Put a path and a bridge across the stream. Add a pine, a one-time sword and a shield with a twelve-second delay.
 - [ ] Move the shield into the water. Confirm the warning and move it back onto the path. Apply and place the part twice, clear of the starts. Save a copy and reopen it. Check the two swords and shields. Change the part under its own ID, undo once and check both uses. Repeat under a new ID and verify the original stays intact. Cancel another change.
-- [ ] Run both checks after building. [PartDraftTest](../client/src/test/java/org/jadv/client/editor/PartDraftTest.java) checks pickup, independent restocking across a restart and preservation of the file when a neighbouring part blocks a site.
+- [ ] Run both checks after building. [PartDraftTest](../editor/src/test/java/org/jadv/editor/PartDraftTest.java) checks pickup, independent restocking across a restart and preservation of the file when a neighbouring part blocks a site.
 
 ```sh
-./mvnw -pl client -am test -Dgroups=JADV-34,JADV-35,JADV-36
+./mvnw -pl editor -am test -Dgroups=JADV-34,JADV-35,JADV-36
 scripts/check-editor
 ```
 
@@ -248,7 +264,7 @@ scripts/check-editor
 
 JADV-38, JADV-41, A-104. After packaging run `scripts/check-database --service` with PostgreSQL 17 tools on PATH. Require success on H2 and PostgreSQL. Inspect ServerSettingsTest and the command probe. Expect 12 from the environment, no creation by inspection, identical H2 bytes after readiness, one terminal password across competing PostgreSQL processes, refusal of missing roles and no silent migration, listener or password on a failed service start. P13 covers the mandatory change. Cluster admission is outside this check.
 
-JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect seven DatabaseIT cases, none skipped. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account. Check the two columns sent and id in that order after restarting at schema 41. Reject URL overrides of credentials and connectTimeout. Check that the empty-cluster test also detects a PostgreSQL large object.
+JADV-41, JADV-43, A-17. Run the [two-profile check](DEVELOPMENT.md#schema-migrations) with disposable data. Expect all DatabaseIT cases to pass without skips. Check each schema version once and the committed test row after restart, no rows from the failed write, and identical meadow bytes. A future version and a closed PostgreSQL port must prevent startup. [Repeat the operator steps](OPERATIONS.md#database-profiles). Verify the protocol login with the test account. Check the two columns sent and id in that order after restarting at schema 41. Reject URL overrides of credentials and connectTimeout. Check that the empty-cluster test also detects a PostgreSQL large object.
 
 ### P13 Accounts
 
@@ -270,13 +286,15 @@ JADV-38 and JADV-39. Use two browser sessions. Test all four flag combinations. 
 
 JADV-42. Run P12. Connect two clients, reject commands before hello, take control, verify the old binding is invalid, disconnect, resume and reject token replay. Check WSS separately with a trusted test certificate.
 
-### P18 JavaFX
+### P18 jME
 
-JADV-37, JADV-38, JADV-42. Run the desktop account check. Expect a first password change, two registrations, invalid address and password feedback, logout and three returning accounts after server restart. Verify the last server and absence of credentials in the address file.
+**Current · JADV-44, A-133.** In a graphical session build the [game](DEVELOPMENT.md#build) and run `./Spielen.command --check-start` then `"./Zu zweit.command" --check-start`. Require `START_OK`, then `START_CLOSED` per process and exit zero. Reject `--player=Falk` before opening a window. Repeat in the [isolated P21 profile](#p21-docking) without the check flag, use [both paths](USER_GUIDE.md#enter) by keyboard and mouse, return with Escape, then close each window independently. The menu and `--check-start` require no server. When playing, choose **Welt verlassen**. Only the test server and temporary save from P21 may be used for the meadow.
+
+**Account form · JADV-37, JADV-38, JADV-42, A-137.** Expect `ACCOUNT_INPUT_OK` in the single default window. Run the [H2 session check](DEVELOPMENT.md#checks). Expect a first password change, two registrations, invalid address and password feedback, logout and three returning accounts after server restart. Verify the last server and absence of credentials in the address file.
 
 ### P19 Sessions
 
-JADV-39, JADV-40, JADV-42, A-19. Run the extended desktop check. Cut the stream once briefly and once for over 30 seconds. Expect recovery after the short interruption and a new login after expiry. Manually check the progress message during recovery and the outcome in the active view. On success check the account status or the in-game notification, depending on the restored session. Cancel takeover and confirm on a second attempt. Only the second window should stay active. End that session in Chromium, verify a wizard receives HTTP 403 for administration, disable registration and suspend the active user. Expect both new clients to refuse registration and login. Check the exact time boundary separately in P14. Keep eleven takeover offers pending and check that a twelfth is refused. Cancel one and verify the original session still works.
+JADV-39, JADV-40, JADV-42, A-19. Run P18 with `--sessions` for real socket loss, a 32-second interruption, two competing offers and independent HTTP access. For the manual checks use two game windows and a separate browser. Cut the stream once briefly and once for over 30 seconds. Expect recovery after the short interruption and a new login after expiry. Manually check the progress message during recovery and the outcome in the active view. On success check the account status or the in-game notification, depending on the restored session. Cancel takeover and confirm on a second attempt. Only the second window should stay active. End that session in Chromium, verify a wizard receives HTTP 403 for administration, disable registration and suspend the active user. Expect both new clients to refuse registration and login. Check the exact time boundary separately in P14. Keep eleven takeover offers pending and check that a twelfth is refused. Cancel one and verify the original session still works.
 
 ### P20 H2 PostgreSQL
 
@@ -284,27 +302,44 @@ JADV-37 to JADV-43, A-17 to A-19. Use the combined check at the end of the devel
 
 ### P21 Docking
 
-JADV-44. Run `scripts/check-play` after packaging. Check the game menu and all three permitted edges. Reject floating the map, docking above it or placing a tool in its centre. Leave and rejoin to verify a new manager can attach. Check that the map rejects each edge. At the end of the game assertions the first player signals the second before either process exits. Both must return to profile selection and hide their windows. Compare monotonic times in robin.log and mira.log. The runner requests thread dumps from surviving clients at timeout. Repeat with JADV_TEST_NO_SIGNAL=1 and expect failure and port release. Keep this single-screen probe separate from P24.
+For P21–23 create a separate directory from the project root and stay in the same shell. Selecting Robin or Mira alone does not isolate your settings. Repeat the second line for each single launch. For paired starts replace only the command after the variable assignment with `"./Zu zweit.command"`.
 
-Require a successful command exit and `OK: second client closed normally`. Inspect `mira.log` and `robin.log` in the printed directory if either client fails.
+```sh
+layout_home=$(mktemp -d /tmp/jadv-layout.XXXXXXXX)
+JADV_SAVE="${layout_home:?}/save" JADV_PORT=0 JAVA_TOOL_OPTIONS="-Duser.home=${layout_home:?}" ./Spielen.command --meadow
+```
+
+JADV-44, A-134. After P18 run `scripts/check-layout` in a fresh test profile. Require exit zero. Also [arrange the tools](USER_GUIDE.md#arrange-tools) manually. Expect borderless full screen on the first single start. Press Alt+Enter, narrow the window and widen it again. As Robin dock inventory on the left, right and bottom in turn. The play area shrinks and the top bar stays accessible. Floating inventory overlays the area. Test 75% through 200% under **Oberfläche**. Camera settings and target stay fixed. Check pointer hits at high pixel density too.
 
 ### P22 Tools
 
-JADV-44, JADV-45, A-20. Run P21. Open surroundings and events, verify Mira is present, float the inventory, group it with gear, split the group, close and reopen inventory, then reset. Confirm all five pickups and gear actions still succeed. Check the latest message after a blocked move.
+JADV-44, JADV-45, JADV-83, JADV-88, A-134. After P21 open every **Ansicht** entry. Empty areas explain missing data. Group inventory and equipment, cycle tabs, detach, resize, collapse and expand. Run `./mvnw -pl client -am -Dtest=DeskTest,ToolsTest -Dsurefire.failIfNoSpecifiedTests=false test`. At 30% opacity `priority` checks interception by a floating tool and pass-through at indicators. A visible gameplay response is pending. Cancel a drag with Escape, focus loss or Alt+Enter. Its placement stays intact. With a menu open Escape closes just the menu. Continue with P79 and P84 for pending in-world actions.
 
 ### P23 Layout
 
-JADV-44, A-21. Run `scripts/check-layout` on macOS. Expect four successful launches. A closed tab stays hidden, a grouped tool returns, off-screen inventory comes back, the live handler rescues it again, reset restores defaults and malformed JSON is ignored. The wizard file must remain absent. A physical monitor change is a separate device check. LayoutCheck must reject a title strip visible by only a few pixels. Change the layout before resetting it from the menu.
+JADV-44, JADV-88, A-135. Use Robin and Mira as separate test profiles. Close different tabs, group the others, return to the menu and restart. Verify grouping and visibility per profile. After a paired launch recover the previous single window. After closing the test window run `truncate -s 0 "${layout_home:?}/.jadventure/jme/tools-Robin.bin"` to empty only Robin’s [layout file](OPERATIONS.md#start). Expect defaults only there. Test **Standardlayout**. The P22 test `ToolsTest.profiles` covers two synthetic characters with two views each. Check account character selection separately with P25–P27.
+
+**Former layouts · JADV-44, JADV-83, JADV-88, A-136.** Only test removal on file systems with a Unix link count. Run the [file and dialog checks](DEVELOPMENT.md#docking). Use only this synthetic profile for manual testing, starting at the project root.
+
+```sh
+prompt_home=$(mktemp -d /tmp/jadv-prompt.XXXXXXXX) &&
+mkdir "${prompt_home:?}/.jadventure" &&
+printf '{}\n' > "${prompt_home:?}/.jadventure/layout-game.json" &&
+printf '{}\n' > "${prompt_home:?}/.jadventure/layout-game-bad.json" &&
+JADV_SAVE="${prompt_home:?}/save" JADV_PORT=0 JAVA_TOOL_OPTIONS="-Duser.home=${prompt_home:?}" "./Zu zweit.command"
+```
+
+1. Exactly one window asks about one file. Check that the message covers multiple accounts and the meadow without character identifiers. **Behalten** has focus. Check **Nicht mehr fragen** and cancel with Escape. Close both windows. Repeat only the last command and expect the same question with the box empty.
+2. Try **Behalten** with the box checked. On restart the prompt stays hidden. **Alte Anordnungen → Jetzt prüfen** still shows it. Cancel and open **Alte Anordnungen → Wieder fragen**. Close both windows and start again. Both test files must remain.
+3. Repeat with a fresh synthetic profile for each combination of keep or remove and the box checked or unchecked. Only explicit removal may delete `layout-game.json`. Keep `layout-game-bad.json` intact. In a separate run replace the valid test file while the question is open. It must remain. Check the reported path. At least one further menu action must work.
 
 ### P24 Displays
 
-JADV-44, JADV-45, A-20, A-21. Run P20–P23 first. For the device check use an extended desktop with two independent displays, a fresh OS test profile and the packaged meadow client.
-
-1. Leave the game on the main display. Drag the inventory tab onto the second display and release. Split equipment on the right, show surroundings on the left and group events with another tool below. Confirm the top and the map refuse docking.
-2. Close and reopen inventory, move it back to display two, close normally and restart with both displays. Check position, order and visibility. Equip an item from the floating panel.
-3. Disconnect the second display during play. The title bar must be reachable on the remaining desktop. Repeat the restart with the second display absent. Reset the layout and rejoin. Record version, scaling, display arrangement and the results for each transition. Do not count off-screen injection alone as a device pass.
+JADV-44, JADV-45, A-134, A-135. Device check pending. On two physical displays keep ordinary tools inside the game window. Move the wizard map to display two. Disconnect it and check both windows remain reachable immediately and after restart. Record scaling and arrangement.
 
 ### P25 Characters
+
+The [separate model preview](#p6-appearance) checks colour and pose independently of the account database. See P27 for the game.
 
 JADV-43, JADV-46, JADV-47, A-22. Run `scripts/check-database` as in P12. On both stores upgrade a populated account database. Race two case variants across owners and two inserts at four characters. Exactly one succeeds in each pair. Reject unknown races, a sixth slot and foreign access. Reopen and compare UUID, name, race and owner.
 
@@ -314,9 +349,21 @@ JADV-37, JADV-40, JADV-42, JADV-46, JADV-47. Run P12. Compare the binary creatio
 
 ### P27 Character picker
 
-JADV-39, JADV-46, JADV-47, JADV-48. With the P20 setup run `python3 scripts/check-accounts.py --sessions` and `scripts/check-database --accounts`. Check preview, cancellation, invalid input, five characters for Robin, the name collision for Mira and both lists after restart. P25 tests the server limit. Chromium must show Falk5 and Luna1 on the correct administrator rows. Expect 403 for a wizard without administrator rights.
+JADV-39, JADV-42, JADV-46–48, A-138. Follow the [development checks](DEVELOPMENT.md#checks) for `--characters`. Check the corrected name, five different classes for Robin, a conflict for Mira, the private lists after restart and the administrator rows over HTTP. Check the confirmed UUID after takeover and short reconnection. Expect no visit. Browser permissions and PostgreSQL are separate checks.
+
+On macOS run the following from the built project with a graphical session. Expect changed frames and `PREVIEW_OK`. Then sign into a disposable game account, open **Spielfiguren → Neue Figur** and change all eight preview options. Change class, cancel and expect no new character. Create two, select one and browse to the other. Expect the initial blue tunic, neutral build and idle pose. Return to the first and check **Ausgewählt**.
+
+```sh
+bash -c '. .mvn/temurin.sh; classes="$PWD/client/target"; profile="$(mktemp -d "$classes/preview.XXXXXX")" && cd "$profile" && java -XstartOnFirstThread --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dorg.lwjgl.system.allocator=system -Duser.home="$profile" -Djadventure.check.home="$profile" -Djava.io.tmpdir="$profile" -Dorg.lwjgl.system.SharedLibraryExtractPath="$profile" -cp "$classes/test-classes:$classes/client-0.1-SNAPSHOT.jar:$classes/lib/*" org.jadv.client.HumanPreviewCheck'
+```
+
+For the browser use a separate temporary database server. Set the initial administrator password and register Robin and Mira. In the game create Falk5 under Robin and Luna1 under Mira. Sign out of both accounts. Open **Benutzerverwaltung** as admin and check both names and races against the respective owners. Give Robin wizard rights only. In a separate browser profile sign in as Robin and open `/admin` on the same origin. Expect HTTP 403. Stop the test server afterwards.
 
 ### P28 World entry
+
+AccountSessionTest.worldControls checks Escape and an explicit click on **Welt verlassen**. In refusedDeparture remove a guard before denying the departure. The first resumed frame must already exclude the guard. Reject an admission or departure reply without the associated change of visit in missingVisitBoundary.
+
+A-139. Run `--visits` and the graphics check from [Development](DEVELOPMENT.md#checks). Expect `PERSONAL_SCENE_OK`. With an isolated test account select the character in P27 and choose **Welt betreten**. Open **Ansicht → Charakter**. Verify the name and class, height 180 cm, radius 43 cm, vision 100 and visibility 100%. Press Escape, verify the selected character, enter again and use **Welt verlassen**. SessionsTest.admissionFailure and rejectedLegacyEntry must leave the character available for retry.
 
 JADV-40, JADV-43, JADV-47, JADV-48, A-23. Run P12 and P27. Two sockets move independently from the same spawn. Verify saved, obstructed and unknown-level returns in DatabaseIT.locations. SessionsTest.checkpoint reads before and at ten seconds, after loss, resume and logout. Confirm one stationary actor after transfer and no old control. The desktop must display vision 100 and return to selection.
 
@@ -326,6 +373,8 @@ JADV-43, JADV-48, A-24. Run P12 and P27. DatabaseIT forces a foreign-key failure
 
 ### P30 Deletion
 
+In the P27 test account choose **Figur löschen …** and check the complete name. Escape keeps the character. Reopen, check the name and choose **Endgültig löschen**. Refresh the list. Only this entry may disappear.
+
 JADV-40, JADV-43, JADV-46, JADV-48, A-25. Run P12 and P27. Cancel the deletion of Abschied, verify two entries, confirm and expect just Luna1 after restart. Check the web list. SessionsTest expires a confirmation. DatabaseIT rejects stale IDs, a wrong name and a foreign owner. After forced rollback compare ownership, location and deadlines. After confirmation expect the other character unchanged, a free name and a new UUID.
 
 ### P31 Account world
@@ -334,19 +383,27 @@ JADV-39, JADV-40, JADV-43, JADV-45–48, A-22 to A-25. Run the combined checks o
 
 ### P32 Landing
 
-JADV-49, JADV-48. Run PatrolTest with the world tests. Cross a segment under all four flag combinations. Terrain always stops travel. Activate a blocker mid-route and verify no step through it. Occupy the landing spot at tick 181 and clear it for 182. Expect flight then walking without displacement. Rejoin a vacant world past a refill deadline and count one new offer.
+JADV-49, JADV-48. Run PatrolTest with the world tests. Cross a segment under all four flag combinations. Terrain always stops travel. Activate a blocker mid-route and verify no step through it. Occupy the landing spot at tick 181 and clear it for 182. Expect flight through 181, landing from 182 through 189 and walking from 190 without displacement. With no obstruction check landing at 0.2 s for the delayed observer in ProjectionTest.landing. Rejoin a vacant world past a refill deadline and count one new offer. Run ContributionTest.provokedFlight and freeReturn with PatrolTest.occupiedByGuard. During pursuit and return, keep the flight clock until the space below is clear of players and residents. A waiting guard also delays landing. With a player underneath, expect flight through encounter reset at tick 486. Clear the spot and expect landing at 487.
 
 ### P33 Sequence gaps
+
+For the current game run the following regression. Compare the recipient after a gap, a competing identity and a rollback with the permitted replacement. Check withdrawal under pressure in PeerTest and compare the reconstruction with a fresh personal search in ProjectionTest. Inspect CharacterPickerTest.withdrawal for hidden details.
+
+```sh
+./mvnw -B -ntp -pl client,server -am -Dtest=AccountSessionTest,CharacterPickerTest,RecoveryTest,UpdatesTest,PeerTest,ProjectionTest,WireTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
 
 JADV-40, JADV-48, JADV-51. Run UpdatesTest and P12. Compare a compact update to the original snapshot, including elapsed animation time. Discard a wire response using poll and confirm that the next regular response starts from zero with the same inventory. Observe another client join and leave. Verify a fresh baseline on takeover and resume and refusal of the previous controller. In RecoveryTest cancel a pending connection before opening and during greeting. Both must close and fail the pre-resume check. In UpdatesTest reject an older full revision until the visit is cleared. Keep the old window across re-entry. Reject the image until the next visible frame. Check the original request number after repair and reject an unsolicited receipt in a manual poll.
 
 ### P34 Group selection
 
-JADV-50, JADV-51, A-26. Run python3 -B scripts/check-accounts.py after packaging. Falk2 and Luna1 enter from separate profiles. Both select the other from the shared label. Leave one list open. Click two destinations in the same JavaFX callback and compare the marker with the unchanged starting position. Expect the final position at 20 / 15 and the old list to close when both names separate. Right-click the overlap, choose a figure and check its actions. A departed figure must offer none.
+**Single window.** Run `./mvnw -pl client -am -Dtest=AccountSessionTest,TargetsTest,MotionTest,FacetsTest -Dsurefire.failIfNoSpecifiedTests=false test`. In groundInput compare two requested destinations with the unchanged camera. In splitGroup expect a closed list. Use FacetsTest.distantMarker for a distant ring in darkness and rejectedMarker for a refusal before a gait reply. Reduce the world height by docking below and check the rejection stays visible. Use S and F to check both labels in the game. Check two real windows separately.
+
+JADV-50, JADV-51, A-26. Run P65. In SocialCheck.overlap Falk and Luna select each other from the shared nameplate. Choose the invitation preview from the context menu. After live chat leave one list open and submit two projected destinations in one render callback. Check the immediate marker and unchanged camera for each. Expect 20 / 15 as the final position and the open choices to close as the players separate. Use staleContext for a withdrawn observation.
 
 ### P35 Shared meadow
 
-JADV-40, JADV-41, JADV-43, JADV-48–51. In embeddedLifetime expect a zero write delay and only the committed row after reopening. Run P31–P34, then python3 scripts/check-accounts.py --crowd. Expect 10, 50 and 100 participants to share one start and reach separate points and return. With 98 test characters still present, two desktop windows each select the other from 100 names. After separation both click the same shield. Only one inventory may contain it. After 61 seconds without players expect exactly one new shield, stable on the next poll. Record preparation and travel times separately. Check the returning observer, dragon, smith and farmer at the start. At the shield, both villagers are out of sight. Check the replacement ID twice there.
+**Game check pending.** JADV-40, JADV-41, JADV-43, JADV-48–51. In embeddedLifetime expect a zero write delay and only the committed row after reopening. Expect 10, 50 and 100 participants to share one start and reach separate points and return. With 98 test characters still present, two desktop windows each select the other from 100 names. After separation both click the same shield. Only one inventory may contain it. After 61 seconds without players expect exactly one new shield, stable on the next poll. Record preparation and travel times separately. Check the returning observer, dragon, smith and farmer at the start. At the shield, both villagers are out of sight. Check the replacement ID twice there.
 
 ### P36 Reference grid
 
@@ -358,11 +415,15 @@ JADV-41, JADV-43, JADV-52, JADV-54, A-28. Run TravelTest and P12. Walk into the 
 
 ### P38 Free camera
 
-JADV-51–53, A-29. Run PatchTest and python3 scripts/check-accounts.py with and without --frontier. Check both zoom limits and round-trip projection. Pan to the far corner and return with the button. Confirm the same position, less than one whole window drawn, one bounded initial window, no terrain on an unchanged poll, a fresh copy after a lost response and the same destination during remote viewing.
+JADV-51–53, A-29, A-142. Run PatchTest. Check both zoom limits and round-trip projection. Pan to the far corner and return with the button. Confirm the same position, less than one whole window drawn, one bounded initial window, no terrain on an unchanged poll, a fresh copy after a lost response and the same destination during remote viewing.
+
+After the full package build run `python3 -B scripts/check-accounts.py --frontier`. Compare CameraRigTest, AccountSessionTest.worldControls and CameraCheck. In an isolated account game dock **Ansicht → Karte** on the left. At 48° check 50%, 100% and 150%. The gold ring stays centred between docks. Use Shift+Right to cross a page. Zoom over a visible landmark in **Frei**. It stays under the pointer unless the centre reaches an edge. A wheel event on a tool leaves zoom unchanged. Choose **Zentrieren**, drag with the right button, then right-click the map. Confirm follow mode and the same destination.
+
+A-151. CameraRigTest.worldMagnification measures 50, 100 and 150 percent in a normal and narrow viewport. At the same window size each projected axis spans half the former distance. DeskTest.sideDockSize checks that the left and right docks remain 280 logical units wide and the menu 42 units high at 1200 × 684. Inspect a player, hatchling and ground items in the game. Resize, click a visible ground point and check the destination ring.
 
 ### P39 Village to dragon
 
-JADV-51–54. Run P35–P38. Use python3 scripts/check-accounts.py --frontier for H2 and scripts/check-database --frontier for temporary PostgreSQL. Expect the same nine arrivals in both logs, including the house on the chunk boundary and both river banks. Confirm the last point after restart. TravelTest separately invalidates the crossing after assigning the destination. Keep the group and single shield winner checks on both maps. Run python3 scripts/check-accounts.py --sessions on the meadow for the smith fight and rewards. Check the original two profiles, layout and no-Homebrew launch.
+**Game check pending.** JADV-51–54. Run P35–P38. Expect the same nine arrivals in both logs, including the house on the chunk boundary and both river banks. Confirm the last point after restart. TravelTest separately invalidates the crossing after assigning the destination. Keep the group and single shield winner checks on both maps. Check the original two profiles, layout and no-Homebrew launch.
 
 ### P40 Sight lines
 
@@ -378,7 +439,9 @@ JADV-43 and JADV-57. Run P12, KnowledgeTest, SessionsTest, PatchTest and CameraC
 
 ### P43 Explore from a second profile
 
-JADV-57 and JADV-58. Run the package inspection and P39. Check **Ansicht → Erkunderkarte**, the marker, dark unknown area and grey cave at 81 / 19 from the dragon district. AccountCheck samples a rendered canvas pixel, checks the restored tool and repeats with a fresh user home. Run check-layout and check-play. Only the two local profiles continue to receive a complete meadow at entry.
+JADV-57, JADV-58, JADV-63, JADV-148, A-141, A-142. Check SurfaceReleaseTest.overload and AccountSessionTest.definitionBudget. One definition and three commands fill the queue. Retry an explicit overload only once. Run FacetsTest and the P28 graphics check on a 65 × 33 test level and a 96 × 48 display respectively. Compare released, remembered and unknown pixels. Replace a field without moving the observer. Check late definitions, height markers and full withdrawal. Run P38 from a new home and inspect the road at 17 / 15 after moving to 70.5 / 15.5. Expect a private grey road after recall. In the window check **Ansicht → Karte**, the gold marker and the restored dock after re-entry.
+
+**Game check pending.** JADV-57 and JADV-58. Run the package inspection and P39. Check **Ansicht → Karte**, the marker, dark unknown area and grey cave at 81 / 19 from the dragon district. Sample a rendered pixel, check the restored tool and repeat with a fresh user home. Only the two local profiles continue to receive a complete meadow at entry.
 
 ### P44 Travel into darkness
 
@@ -394,11 +457,19 @@ JADV-39 and JADV-59. Run WizardTest.access for the admin, ordinary account and w
 
 ### P47 Direct interventions
 
-JADV-43, JADV-60 and A-32. Run WizardTest and DatabaseIT with both storage profiles. Reject all seven commands for ordinary and admin accounts and after revocation. Verify interrupted travel, invalid teleport, new patrol centre, type change, removal, manual refill, protected inventory, rollback and exactly seven successful audit entries.
+JADV-43, JADV-60 and A-32. Run WizardTest.access for role checks and WizardAuditTest with both storage profiles for the focused intervention and audit checks. Reject wizard commands for ordinary and admin accounts and after revocation. Verify invalid teleport, new patrol centre, type change, removal, manual refill, protected inventory and exactly seven successful audit entries. The storage integration's DatabaseIT.interventions additionally exercises an interrupted move and forced rollback.
+
+In the wizard window select a player, the dragon, a loose piece and a vacant site. Use **Bereich** when choosing precise destinations. Prepare each of the seven interventions and check the proposal. Require an explicit second action before submission. Try a position outside the instance, select an item that vanishes before confirmation and revoke the wizard role with a reply outstanding. Check that the normal view keeps only its authorised data and that the wizard list refreshes after each receipt. Compare the confirmed changes with the seven audit rows. AccountSessionTest.wizardWrites covers the graphical creation proposal and the correlated commands through a loopback connection. WizardInterventionTest exercises the target and position guards.
 
 ### P48 Wizard window
 
-JADV-59 and JADV-60. Run the wizard scenario with the packaged application. Expect no menu entry before the grant, a successful search for dragon and 256 of 256 regions. Reject negative X, create and remove a sword, close and reopen. Revoke in the browser. Check the empty list, hidden menu, saved wizard layout and unchanged personal patch.
+JADV-44, JADV-59, JADV-137, JADV-147 and A-156. Enter Drachenwiese on a disposable account without wizard rights. Check **Oberfläche** and F10. Grant the role from administration and open the map without signing in again. With one display, check the split and restore the previous game mode after closing. Move and zoom the 2D camera while the normal world remains in motion. Check that the server reports one game session.
+
+Select the dragon by technical key and inspect a hidden object and a vacant site's remaining seconds. Click to centre away from the character, choose **Bereich** and inspect the resulting terrain. Choose **Gesamtsicht** and require 256 of 256 regions in Drachenwiese. Compare the personal map before and after the visit. Close and reopen with the same character and with another character. Check that each gets its own camera and placement. Leave the world and sign out. Revoke the grant while a request is outstanding and verify immediate window withdrawal, a hidden menu after the replacement frame and fresh data after a later explicit reopen. Use [P47](#p47-direct-interventions) for the intervention cases.
+
+On an unlocked desktop, run `python3 scripts/check-accounts.py --wizard-window` after packaging the client and server. The disposable H2 scenario checks the window pixels, focus, continued main scene rendering, temporary mode change, one game connection, grant, closure, reopen, late window events and revocation. A physical display change remains part of [P24](#p24-displays).
+
+- [ ] **Separate window test · JADV-44, JADV-59, A-130.** Run the [two-window probe](DEVELOPMENT.md#wizard-commands). With the map focused for 36 frames, the green strip must move right by over 10% of the game width. The bright map tile moves left one column. Both windows move and resize to 450 × 340 and 360 × 260 respectively. The game must respond after the map closes. Reopening must reset the map camera and ignore late events. Require `WINDOWS_OK moves=2 pans=2 rejected=2 held=0`, `WINDOWS_CLOSED` and exit zero. The test injects F13 and close requests into SDL. Keep the two-display check in P24 separate.
 
 ### P49 Wizard regression
 
@@ -414,7 +485,9 @@ JADV-43, JADV-54, JADV-57, JADV-61 and JADV-62. Run EditorTest, FrontierTest, Wi
 
 ### P52 Online editing
 
-JADV-57, JADV-61 and JADV-62. On a fresh database repeat P48. Paint water at 64 / 15 in the live instance. Undo, redo, check, apply version 1 and compare it. Verify the change from bridge to water. Reverse as version 2. Confirm the original personal patch and a successful journey after leaving wizard mode.
+JADV-57, JADV-61 and JADV-62. On a fresh Grenzland database open **Gelände** in the wizard window. Check the bridge part's two uses and its 4 × 3 local area. Select **Laufende Instanz**, pan to 64 / 15 and paint water. Undo, redo and check the draft and confirm that the world still shows the bridge. Add a description, apply version 1 and compare its stored author, time and previous and new values. Stage a restoration, check and apply version 2. Confirm the original bridge and a successful journey after leaving wizard mode.
+
+Try a disjoint edit from the previous base, an overlapping edit and a player moving onto a field after preflight. Check the two requests for history versions in quick succession. Only the newest valid selection takes effect. Close a modified draft and choose **Weiterarbeiten**, then close and choose **Verwerfen**. Repeat while revoking the role at the prompt. The draft and comparison disappear without publication. TerrainWorkbenchTest and AccountSessionTest.wizardTerrain verify the client model. EditorTest covers the durable H2 comparison and live scope constraints. The native P48 driver also exercises the close prompt and authority loss.
 
 ### P53 Editor regression
 
@@ -422,15 +495,17 @@ JADV-57, JADV-61 and JADV-62. Repeat P49–P52, scripts/check-editor and the dat
 
 ### P54 Terrain versions
 
-JADV-62, JADV-63 and A-34. Run SurfaceTest, WizardTest and DatabaseIT. Expect 4 m on grass and 2 m on the swamp after one second. Test independent travel and visibility, bad inputs, separate placements, stale and renewed observations, privilege and two versions after restart.
+JADV-62, JADV-63 and A-34. Run SurfaceTest, WizardTest and TerrainMaterialsTest. Use the existing DatabaseIT reload check for persistence across a restart. Expect 4 m on grass and 2 m on the swamp after one second. Test independent travel and visibility, bad inputs, separate placements, stale and renewed observations, privilege and two versions after restart.
 
 ### P55 Texture checks
 
-JADV-64 and A-35. Generate a private RGB pattern. Reject wrong size, damaged or oversized data, missing permission and uploads after revocation. Check the stored bytes, no access before observation and successful access afterwards. Expect one download over two cache opens and another after corruption. Supply an image with the wrong digest. Expect the base colour and a working connection. A transport failure must still trigger recovery. Repeat an identical tile 64 times. Check that the atlas reuses one slot and separates different backgrounds and shading.
+**Private model · JADV-18, A-146.** From the project root run `./mvnw -o -B -ntp -pl client -am "-Dtest=HumanPreviewTest,ModelsTest,LocalGlbTest,ModelPaintTest,AccountSessionTest#privateModels" -Dsurefire.failIfNoSpecifiedTests=false test` after the first build. Expect independent catalogues and a move as the first command after reset. Check rejection of broken textures, paths, external references, oversized files and rig or anchor mismatches. The server terrain checks below are separate.
+
+JADV-64 and A-35. Generate a private RGB pattern. Reject wrong size, damaged or oversized data, missing permission and uploads after revocation. Check the stored bytes, no access before observation and successful access afterwards. Expect one download over two cache opens and another after corruption. Supply an image with the wrong digest. Expect the base colour and a working connection. A transport failure must still trigger recovery. Refuse one image request explicitly due to overload. Expect one retry only if the original grant still holds. Open a privileged preview and check that the ordinary profile cache stays empty. Repeat an identical tile 64 times. Check one shared material for the same image and base colour and separate materials for different base colours.
 
 ### P56 Terrain palette
 
-JADV-62, JADV-63 and JADV-64. After P52 preview a solid colour and an image. Reject missing permission, publish the declared pattern at 50 percent speed, paint 20 / 15 and compare the ordinary window, base colour and cached PNG. Reverse to the road.
+JADV-62, JADV-63 and JADV-64. Open **Gelände → Palette**. Preview a solid colour and an original PNG. Edit a field before previewing. Use both the return button and **Als Pinsel** to check that **Weiterarbeiten** preserves the form and **Verwerfen** leaves the separate placement draft intact. Submit once without author attribution and require rejection. Add the origin and image rights, preview, publish and use the confirmed version as a brush. Apply only the marked fields and compare the ordinary game, base-colour map and verified PNG cache. Publish a second version with the same ID. Paint one separate use, compare the first and second placements and restore only the new one. Check a nearby and a distant observer, then let the latter approach and verify the image becomes available.
 
 ### P57 Material regression
 
@@ -452,6 +527,18 @@ JADV-43 and JADV-66. Force exit after a confirmed pickup and teleport. Check the
 
 JADV-43, JADV-65 and JADV-66, A-36. Use a clean verify build and the separate PostgreSQL run. Check P23 locally and keep P24 separate until two real displays are available. Repeat P31, P35, P39, P45, P49, P53 and P57 on the affected profiles. Compare P58 counters against P59 devices and verify P60 with a separate restored database. Report response times, missed budgets, recovery and remaining equipment checks individually. Recheck package contents and distribution limits.
 
+For the standalone image also check JADV-20, JADV-37, JADV-44 and JADV-133. Build the matching target as described in [Build](DEVELOPMENT.md#build). Extract the archive into a fresh path with spaces. Before opening it, compare the actual inventory and archive hash with `python3 -B scripts/package-game.py --verify-image <extracted image> --report <JSON inventory> --archive <archive>`. Use Python on the test machine for the comparison. Run the native launcher itself from the extracted directory with no external Java, Python, Maven, Blender or source checkout available to the process.
+
+Run the launcher with `--check-package --check-output=<new result file>`. Require exit 0 and `PACKAGE_OK` for the expected target. In a separate graphical run use `--check-start` to require `ACCOUNT_INPUT_OK`, `START_OK` and `START_CLOSED`. For the local Wiese run `--two --check-start`. Require one `PACKAGE_DEMO_READY` and two each of `PACKAGE_MEADOW_OK`, `START_OK` and `START_CLOSED`. Add a separate, new `--check-output` filename on each run and wait for exit before reading it. These probes isolate player files, local saves and native extraction. Check normal desktop launch, account play against an independently started server, game assets and leaving in P129.
+
+On Apple Silicon, open the extracted app in Finder. On a HiDPI display switch to windowed mode with Option+Return. Open the account form, focus the username and paste a synthetic accented name from the system clipboard. Verify the text in the window and exit through the menu. Start the same app again from Finder and verify the restored window mode. With an isolated account server, check the second wizard window and orderly closure using the bundled runtime and game JARs.
+
+Copy the extracted image into a disposable directory and remove a single approved native JAR. Require a nonzero result and a named missing library from `--check-package`. Declare a different target in the disposable copy and require the expected target mismatch. The list and the native application also detect mismatched host architecture when their code can execute. A wrong binary may be refused directly by the OS. Record target, artifact hash, native libraries and checks with the result.
+
+On Windows compare the archive hash and the extracted paths, types and bytes. Use the actual x64 EXE to check launchability. Read the named diagnostic report as UTF-8, including messages from the game process. The mode bits in the ZIP and JSON record the build host's file attributes. Windows extraction may assign different file attributes. On macOS and Linux also require the extracted file modes to match the inventory.
+
+**Linux missing display.** From an unrelated working directory run the extracted `bin/JAdventure` in a disposable profile with no X11 or Wayland session. Expect exit 4 and `Keine grafische Sitzung erreichbar` in `~/.jadventure/package-start.txt`. Repeat with `--check-start --check-output=<new file>` and require the same message in the result. Run the normal launcher with an active X11 or Wayland endpoint to check window creation. On a Wayland desktop repeat with an unusable `DISPLAY` and the compositor’s default socket, without `SDL_VIDEO_DRIVER` or `WAYLAND_DISPLAY`. The window must open. Record Xvfb separately from a native desktop. JADV-133, A-159.
+
 ### P62 Connection pool
 
 JADV-41, JADV-43, JADV-65, JADV-67, A-17 and A-37. Run the database checks on H2 and PostgreSQL. Reuse an idle session. Hold two transactions at once and verify distinct IDs. A third borrower must time out, then a later query must succeed. Reject invalid limits. Verify rollback, isolation reset and file release. In the admin page check the working limit after restart. Fail connection close after a confirmed write. Expect the committed result.
@@ -462,11 +549,11 @@ JADV-37, JADV-40, JADV-42, JADV-65, JADV-68 and A-38. Run LoginTest. Hold four s
 
 ### P64 Login errors
 
-JADV-37, JADV-42 and JADV-69. Run the login error check in a new profile. Expect two address warnings and one connection failure. Each must clear the password and finish without writing the history. Check P18 with the correct server and an incorrect password.
+JADV-37, JADV-42 and JADV-69. Run P18 and AccountViewTest in disposable profiles. Expect two address warnings and one connection failure. Each must clear the password and finish without writing the history. Check P18 with the correct server and an incorrect password.
 
 ### P65 Group failure
 
-JADV-50. Withhold the second player as described in the development guide. Require the exact group assertion, a completed JavaFX shutdown and a failing child exit without a native crash. Repeat P34 with both players and require normal exits from both. Run `python3 -B scripts/check-accounts.py --group-failure` for the missing peer case.
+JADV-50. With a local desktop and a complete build run `python3 -B scripts/check-accounts.py --social`. The first H2 store has only one visitor. Require `WINDOW_FAILURE group size`, `WINDOW_CLOSED` and exit 1 without a native crash. With a fresh store check two normal exits, P34, P80, P81 and P82. Messages and credentials must stay out of diagnostics.
 
 ### P66 Property editions
 
@@ -478,11 +565,17 @@ JADV-71, A-41. Run `scripts/check-database` as in P12. On H2 and PostgreSQL Migr
 
 ### P68 Inventory receipts
 
+A-148. From the project root with the project JDK and PostgreSQL tools run `scripts/check-database --belongings`. Require BelongingsTest passed on h2 and postgresql. ActionProbe checks concurrent pickup and restart. In BelongingsTest.privateRecovery check store, fetch, drop and destroy at revisions 1–4, lock and unlock at 5 and 6, move, split and two merges through 11. Save the worn set, unequip at 12 and recover the lost application at 13. Apply the same set again at 14 and check the legacy operation at 15. Reject a conflicting key or stale proposal. No other character may receive these receipts.
+
 JADV-72, A-42. Run `scripts/check-database` as in P12. On H2 and PostgreSQL race two copies of one pickup. Expect one application. Equip the piece, restart and repeat the pickup. Compare the original UUID, time, flags and revision 1 while the live revision remains 2. Reject a different target and stale revision. SessionsTest holds 32 callers, rejects the next and verifies full capacity recovery. On disposable H2 reject checkpoints, compare 29999 and 30000 ms and restore writes. Recheck P67 after the next schema change.
 
 ### P69 Private resync
 
-JADV-73, A-43. From the project root run the clean verify build, `scripts/check-database` as in P12 and `python3 -B scripts/check-accounts.py` in the packaged environment. In UpdatesTest drop one update, reject forged receipts and read older frames. In DatabaseIT verify a current full inventory, the original pickup receipt after equipping, no receipt for the other player and rejection after takeover. SlowProbe leaves a socket unread after a version error while another character receives advancing ticks. In the app check the sword before and after restart with separate profiles. The controlled gap runs at protocol level. In UpdatesTest accept direct take, equip and unequip receipts. Change one of key, operation or item and expect rejection. Drop the receipt on a replacement frame and expect the original result. Reject an inconsistent second result.
+A-140. Use the P33 command. In busyLookup keep the view active while the first lookup fails and check one delayed read. In interruptedLookup deny a lookup during a withdrawal. After a new authorised view expect a read with the same key. In earlyEmptyReceipt delay the booking through the first empty reply during pickup and equipment change. Expect the original receipt and no duplicate write. In busyLookup refuse the second read too. After a manual retry expect only a receipt request with the original key.
+
+For the account session use P28 and P33. AccountSessionTest.recoveredInventory must preserve the newer inventory revision while correlating the earlier receipt. Verify the actual equipment after a disconnect in ClientStateCheck. Run AccountSessionTest.itemAdmission, privateItems, managedItems, inventoryRefusals and recoveredManagement. A tick alone must allow a read. A changed position must revoke the earlier storage view. Recover the original key without repeating the write. A receipt ahead of the visible revision must trigger a separate read.
+
+**Game check pending.** JADV-73, A-43. From the project root run the clean verify build, `scripts/check-database` as in P12. In UpdatesTest drop one update, reject forged receipts and read older frames. In DatabaseIT verify a current full inventory, the original pickup receipt after equipping, no receipt for the other player and rejection after takeover. SlowProbe leaves a socket unread after a version error while another character receives advancing ticks. In the app check the sword before and after restart with separate profiles. The controlled gap runs at protocol level. In UpdatesTest accept direct take, equip and unequip receipts. Change one of key, operation or item and expect rejection. Drop the receipt on a replacement frame and expect the original result. Reject an inconsistent second result.
 
 ### P70 Server events
 
@@ -494,7 +587,9 @@ JADV-75, A-45. Run `./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server 
 
 ### P72 Village smith
 
-JADV-76, A-46. Run clean verify, scripts/check-database as in P12, and python3 -B scripts/check-accounts.py with the resulting application. Compare concurrent visitors before and after the first introduction. Check rejection on timeout, walking away, foreign ticket, changed relation and respawn. Introduce the character in one desktop profile. After restart expect a returning greeting for that character and an independent initial greeting for the second.
+JADV-76, A-46. Run scripts/check-database --roleplay. Compare concurrent visitors before and after the first introduction. Check rejection on timeout, walking away, foreign ticket, changed relation and respawn. Introduce the character in one desktop profile. After restart expect a returning greeting for that character and an independent initial greeting for the second.
+
+For the local native account client run `python3 -B scripts/check-accounts.py --workshop` after building. At the same smith both windows initially offer **Vorstellen**. After introduction only the first character sees **Besondere Waren**. The second keeps its own choices.
 
 ### P73 Stack quantities
 
@@ -502,7 +597,7 @@ JADV-77, A-47. Run clean verify and the two isolated database profiles from P12.
 
 ### P74 Bags and sets
 
-JADV-78, A-48. Run scripts/check-database --roleplay and clean verify as in P12. GearTest exercises four positions, an arrow-only quiver, forbidden nesting, the weight reduction, two rings and cyclic requirements. A two-handed weapon replaces both hand items only with enough space. EquipmentProbe saves a preset, loads it in a separate transaction, fills the fourth bag, reloads the committed contents and rejects a different owner or missing UUID. Expect RolePlayTest to report both profiles.
+JADV-78, A-48. Run scripts/check-database --roleplay and clean verify as in P12. GearTest exercises four positions, an arrow-only quiver, forbidden nesting, the weight reduction, two rings and cyclic requirements. A two-handed weapon replaces both hand items only with enough space. EquipmentProbe saves a preset, loads it in a separate transaction, fills the fourth bag, reloads the committed contents and rejects a different owner or missing UUID. Expect RolePlayTest to report both profiles. In BelongingsTest.outfits an additional ring keeps both sets active at revision 16. Removing the saved bag at 17 clears both matches. Applying the first set restores both at 18 and keeps the ring.
 
 ### P75 Effective values
 
@@ -518,39 +613,58 @@ JADV-81, A-51. Run scripts/check-database --roleplay CraftTest,GearTest,PackingT
 
 ### P78 Ground and storage
 
+A-148, JADV-25–27, JADV-72–73, JADV-82, JADV-137 and JADV-149. After the package build use `python3 -B scripts/check-accounts.py --visits`. ClientStateCheck.custody deposits five loaves, retrieves them, drops them and disconnects before consuming the answer. Require the original receipt, no quantity for the witness, a denied claim, the same five after pickup and no stale or unconfirmed destruction. In contest require exactly one shield owner. On two disposable P28 accounts follow [Belongings](USER_GUIDE.md#belongings-and-equipment). Select a piece, try B and cancel before trying J. Check the same place and quantity. Repeat with a spare unprotected stack, verify the warning before confirming removal, and close both visits. AccountItemsTest covers both warning levels. AccountSessionTest.inventoryControls checks focus loss, Escape over the world and a click on ore. In stalePiece reject an offer moved before the click and an outdated equipment change. In lostStorage discard a pending storage reply along with the denied access. MeadowItemsTest.appearance excludes visual aliases from pickup. In crowded, cycle through twelve pieces in the same position.
+
 JADV-82, A-52. Run scripts/check-database --roleplay CustodyTest,GearTest,PackingTest,ItemTest,CraftTest,AttributesTest. Deposit a ring and verify zero carried mass and 30 kg capacity. Withdraw, drop, unload and enter again before release. Try owner and guest at 29999 and 30000 ms and pickup at 899999 and 900000 ms. Reject an unsafe terrain change and protected destruction. Race two writers, reopen and count the UUID.
 
 ### P79 Personal tools
 
-JADV-83, A-53. Run scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest and package the client and server. Run python3 -B scripts/check-accounts.py. Verify two private profiles, common sword, Enter selection, button unequip, F1 equip, restored layout and unavailable F12 link. Inspect a quiver in slot two, a timed effect and a ring. Refuse a full backpack, a stale revision and a different character. Expect a single receipt for replay and no raw cause or private lot. Change the inventory while dragging. Dropping must leave the item in place.
+JADV-83, A-53, A-149. Check layout restoration with P22 and P23. Run `scripts/check-database --roleplay GearTest,PackingTest,EffectsTest,CustodyTest,AttributesTest,ItemTest`. Build both programs, run P68 and P78. In ClientStateCheck.rearrange lock, unlock, split five loaves into three and two and reunite them with the same destination UUID. Check the observer never learns either private quantity. In AccountSessionTest.keyboardInventory discard focus, use Ctrl+Tab to reach inventory, then T and Enter. Expect a single split for one unit at revision 9.
+
+Use [Belongings and equipment](USER_GUIDE.md#belongings-and-equipment) on two disposable profiles. Check **Info**, split a starter stack and merge it again. Pick up the sword, equip with Enter and remove by button. Bind the sword in **Kurzbefehle**, equip with F1 and leave F12 pointing at an unavailable item. Re-enter. Verify the key, protection choice, layout, missing reference and separation from the other character. In **Werte** compare places, load, strength and sources.
+
+Run AccountItemsTest for the second-slot quiver, simultaneous bags, compact controls and rejection after a revision change during dragging. Use AccountSessionTest.timedDetails for a timed effect, a delayed update and a changed strength without a new revision. For learned paths run OutfitsTest, AccountSessionTest.trainer and BelongingsTest.privateRecovery. Missing equipment, a full bag, loss of contact or a changed revision must leave the piece in place. Check ring and capacity limits in P74–P76. Inspect no raw effect cause or foreign quantity.
 
 ### P80 Adventure groups
 
-JADV-84, A-54. Run ./mvnw -pl server -am -Dtest=GroupsTest,SessionsTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test. Compete for seat six. Change leadership while seat three is locked. Release the successor’s combat first and check the seat stays locked. Verify 29999, 30000, 329999 and 330000 ms, takeover, voluntary departure, refusal, simultaneous memberships, expired offers and a fresh authority. Inspect TacticsTest.permissions and SessionsTest.gate. Check public vitals across levels with no coordinates and an offline seat without live details. Run `python3 -B scripts/check-accounts.py --login-errors` after packaging to check the seat and the value below one.
+JADV-84, A-54. Run ./mvnw -pl server -am -Dtest=GroupsTest,SessionsTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test. Compete for seat six. Change leadership while seat three is locked. Release the successor’s combat first and check the seat stays locked. Verify 29999, 30000, 329999 and 330000 ms, takeover, voluntary departure, refusal, simultaneous memberships, expired offers and a fresh authority. Inspect TacticsTest.permissions and SessionsTest.gate. Check public vitals across levels with no coordinates and an offline seat without live details. Repeat P65. Verify both visible member lists and the explicit confirmation of the invitation. In GroupPanelTest verify the public values in narrow tools.
 
 ### P81 Group visibility
 
-JADV-85, A-55. Run ./mvnw -pl server -am -Dtest=TacticsTest,GroupsTest,EffectsTest,TravelTest,FrontierTest,SessionsTest -Dsurefire.failIfNoSpecifiedTests=false test. Give a stationary viewer temporary sight, revoke it, then repeat with mapping. Inspect unknown terrain, anonymous state, the lost route, replacement of the hostile, and the 15 and 60 second boundaries. Package and run python3 -B scripts/check-accounts.py. Use two profiles to confirm admission, a shared pin and following in the game.
+JADV-85, A-55. Run ./mvnw -pl server -am -Dtest=TacticsTest,GroupsTest,EffectsTest,TravelTest,FrontierTest,SessionsTest -Dsurefire.failIfNoSpecifiedTests=false test. Give a stationary viewer temporary sight, revoke it, then repeat with mapping. Inspect unknown terrain, anonymous state, the lost route, replacement of the hostile, and the 15 and 60 second boundaries. Use two profiles to confirm admission, a shared pin and following in the game. Run P65. Expect Falk’s pin and active following for Luna. Exercise socialWithdrawal and socialRepair with a late reply. Check invitePreview, lostShift and incompletePin in AccountSessionTest. No stale address, accidental pin or partially decoded marker may survive. Also check firstInvite, seatDuringRefresh and queuedInvite. With both tools initially closed keep the preview until a reply. Hide the controls during handover. Losing a preview must not discard the following chat.
 
 ### P82 Live chat
 
-JADV-86, A-56. Run scripts/check-database --roleplay ChatTest,TacticsTest,GroupsTest,SessionsTest. Compare 20 m and 20.01 m, partial names, ignore, a departed member, a disconnected recipient and a sixth attempt. Check content and metadata expiry, purpose and access evidence. Package both applications and run python3 -B scripts/check-accounts.py. Confirm two profiles exchange live messages in the docked chat. Cursor input must leave the camera unchanged. Read 101 records at one timestamp in two pages without overlap. Run `python3 -B scripts/check-accounts.py --login-errors` after packaging. In ClientStateCheck a refused tenth submission keeps its draft. On failed group refresh, seats and following must disappear. The next valid reply must restore the seat.
+JADV-86, A-56. Run scripts/check-database --roleplay ChatTest,TacticsTest,GroupsTest,SessionsTest. Compare 20 m and 20.01 m, partial names, ignore, a departed member, a disconnected recipient and a sixth attempt. Check content and metadata expiry, purpose and access evidence. Confirm two profiles exchange live messages in the docked chat. Cursor input must leave the camera unchanged. Read 101 records at one timestamp in two pages without overlap. A refused tenth submission keeps its draft. On failed group refresh, seats and following must disappear. The next valid reply must restore the seat. Run P65 and the A-150 development test. In chatQueueFull check the next explicit send after draining the queue. In chatFocus confirm Grüße once and in socialCharacter reject a late message after switching characters. Run pollDuringComposition and socialQueue. Deliver a read between tick and display. Finish Grüße once and check that later successes never hide the first refusal.
 
 ### P83 Local travel
 
-JADV-87, A-57. Run scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest and python3 -B scripts/check-accounts.py after packaging. Try closed and combat-blocked crossings and an unfunded trip. Roll back after a tentative debit. Retry a paid trip with the same key. Verify six remaining units from ten, a single location, retained exploration and group, isolated speech, a new NPC after 60000 ms and the same receipt after pool restart. Complete both directions in the application. Restore an unknown location, a secondary location without a receipt and a confirmed arrival after reopening the pool. Only the confirmed visitor returns to the secondary level. SessionsTest.lostJourney commits to H2 and injects response and read failures. Check resync, a waiting peer, takeover, cleanup, confirmed arrival and return. Replaying the outward receipt must preserve the return. Check that the leave action is disabled with an explanation during travel and available after the response. During a queued journey keep clicking and try wizard mode. Check that the crossing completes without a new action reaching the destination.
+JADV-87, A-57. Run `./mvnw -DskipTests package` and `python3 -B scripts/check-accounts.py --travel` from the project root in a graphical session. Use **Ansicht → Reisen** outside the portal, then on both sides at 17.5 / 15. Expect refusal at the first attempt, a fresh view at each confirmed arrival and the original private inventory in both directions. The runner uses one disposable native window and H2. Repeat a crossing with two characters in the same group to verify retained seats and stopped following in the rendered group tool. Check personal knowledge at the destination with P44 and P45 before and after reconnect.
+
+Run `scripts/check-database --roleplay GroupsTest,ChatTest,TacticsTest,TravelTest,SessionsTest,WizardTest`. Use its controlled cases for blocked entry, combat, rollback after a tentative debit, and retry with the same key. Verify six remaining units from ten, a single location, retained exploration and group, isolated local speech, a new NPC after 60000 ms and the same receipt after pool restart. Restore an unknown saved location, a secondary location without a receipt and the confirmed arrival after reopening the pool. `SessionsTest.lostJourney` checks `resync`, a waiting peer, takeover, cleanup, confirmed arrival, return and an earlier receipt that leaves the return intact.
+
+Run `./mvnw -pl client -am '-Dtest=AccountSessionTest#pendingGroupDeparture+localJourney' -Dsurefire.failIfNoSpecifiedTests=false test`. Hold a group action and check that departure and travel wait. On a confirmed change of visit, the older source frame cannot restore its actor or influence the destination baseline. During a queued journey, send a movement input and require no dispatch. With the full wizard workflow, try opening wizard mode during the transition and check the same outcome.
 
 ### P84 Target and focus
 
-JADV-88, A-58. Run clean verify, scripts/check-layout and python3 -B scripts/check-accounts.py with the built image. Select overlapping figures with arrow keys, Enter and pointer. Move a detached tool, restore it, test a damaged layout and switch profiles. Enter text while the game is active. Pin a hostile observation, break sight and reintroduce the same label. Neither an old reference nor a forwarded sighting may start an attack. Verify friendly protection before and after explicit opt-out.
+**JADV-88 · A-143.** Repeat P34. Hold W and change windows. Repeat while holding Space against an enemy. In groundInput and heldAttack expect one stop even under pressure. Verify that staleContext cannot attack and restoreProtection stops a friendly attack after selecting yourself. Repeat with protectWindup after a move and with compactFocus at 280 × 120. Text composition on a physical device remains separate. Repeat with HotkeysTest.protection and conflicts. The original owner keeps an explicit choice after restart. A missing, exchanged or ambiguous file must not disable protection.
+
+Check preview focus and dragging in P22. JADV-88, A-58. Run chatFocus with synthetic SDL events. Check the physical input method separately. Run clean verify. Select overlapping figures with arrow keys, Enter and pointer. Move a detached tool, restore it, test a damaged layout and switch profiles. Enter text while the game is active. Pin a hostile observation, break sight and reintroduce the same label. Neither an old reference nor a forwarded sighting may start an attack. Verify friendly protection before and after explicit opt-out.
+
+**Separate input probe · A-131.** For JADV-37, JADV-83, JADV-86 and JADV-88 run the [input comparison](DEVELOPMENT.md#checks). Require `FIELDS_OK`, `INVENTORY_OK`, `UI_OK`, `UI_CLOSED` for both candidates and exit zero. With the disposable desktop option require `SDL_CLIPBOARD_OK` as well. A dragged inventory title must receive clicks above a covered name field. The game checks P18, P79, P82 and P84 remain separate.
+
+1. Choose a German layout on a test device. Run `python3 ui-probe/check.py --manual Lemur`, then repeat with `--manual Nifty` (Windows `python`). Use invented data only. The title names the focused field. The first three rows are name, password and chat. Only the test characters are provided.
+2. Enter `äöüß@é` using AltGr+Q for @ (Option+L on German Mac) and the acute dead key then e. Select all and copy with Ctrl+A/C or Command+A/C. Tab to the password. Type `w12`, delete the last character and expect two stars. Select all and copy. Shift+Tab returns to the name. Tab twice, paste with Ctrl+V or Command+V and check the original name. Only the test buffer is used.
+3. In chat, try an input method that provides a preview for é. Cancel one composition, commit the next. Check for one insertion. Type w and press Enter. Require one submission and zero movement starts in the title. Record unavailable composition separately.
+4. Tab to inventory. Use Right then Enter to confirm slot 2. Drag the blue title and cancel with Escape. Drag a green slot to the other, switch focus away and back before releasing. The confirmed slot must stay unchanged. Repeat without interruption from 2 to 1 and expect slot 1. Enlarge the window. Repeat on the relocated slots. A click on empty space followed by w must now start movement. Close the window and record OS, layout and pass or failure per case without entering or saving personal data.
 
 ### P85 Weapon timing
 
-JADV-89, A-59. Run scripts/check-database --roleplay ActionsTest,CraftTest,PerceptionTest,PatrolTest,NavigationTest,GearTest and the client reactor tests. Observe one point spent after four full sprint steps. Test a fleeing target, a wall, elevation, coincident bodies, both sides of the cone, one replaced queue entry and an unchanged interval. Fail storage at step 20 and retry the switch once on each database. Compare an intact mace with a broken one, an off-hand dagger and a replacement sword. Check identity, 1.5 m reach and the unarmed fallback.
+JADV-89, A-59. Run scripts/check-database --roleplay ActionsTest,CraftTest,PerceptionTest,PatrolTest,NavigationTest,GearTest and the client reactor tests. Observe one point spent after four full sprint steps. Test a fleeing target, a wall, elevation, coincident bodies, both sides of the cone, one replaced queue entry and an unchanged interval. Fail storage at step 20 and retry the switch once on each database. Compare an intact mace with a broken one, an off-hand dagger and a replacement sword. Check identity, 1.5 m reach and the unarmed fallback. Run `python3 -B scripts/check-accounts.py --weapons` on a desktop. Leave dagger range during windup. Expect no hit, 100 energy and unchanged items. Check the switch phase, two returned daggers, equipped bow and one confirmed revision.
 
 ### P86 Ability sources
 
-JADV-90, A-60. Run scripts/check-database --roleplay AbilitiesTest,ActionsTest,PerceptionTest,SessionsTest. Withdraw a rank-four source while preparing, keep learned rank two and test a shared cooldown across restart. Drain reserved mana, check the life floor and preserve the last fraction through save. At 150 life capacity regain six points after four eligible seconds. Repeat a completed request after pool restart. Open the personal ability window in the packaged account test and check 110 of 120 mana after one activation. Run the desktop check in P82. After refreshing the cooldown accept the old drag source. After withdrawing the grant reject it.
+JADV-90, A-60. Run scripts/check-database --roleplay AbilitiesTest,ActionsTest,PerceptionTest,SessionsTest. Withdraw a rank-four source while preparing, keep learned rank two and test a shared cooldown across restart. Drain reserved mana, check the life floor and preserve the last fraction through save. At 150 life capacity regain six points after four eligible seconds. Repeat a completed request after pool restart. Check 110 of 120 mana in SkillProbe and SkillPanelTest. Run P93 with the class-specific pools. Interrupt a fireball by moving, returning the reserved ten mana. Expect 162 of 172 after Atemholen 1 and 123 of 138 after a separate priest heal. The packaged build must repeat this profile check. Run refreshedDrag and withdrawal in SkillPanelTest. After refreshing the cooldown accept the old drag source. After withdrawing the grant reject it.
 
 ### P87 Damage components
 
@@ -566,7 +680,7 @@ JADV-93, A-63. Run SpellsTest, SettlementTest, DamageTest, ActionsTest, Abilitie
 
 ### P90 Combat participation
 
-JADV-94, A-64. Run scripts/check-database --roleplay CombatTest,GroupsTest,SettlementTest,PerceptionTest,SpellsTest,SessionsTest and the account app test. End concurrent links separately. Enter again during recovery. Check both endpoints of the protected road, new allies after area selection, stance at steps 19 and 20 and a reserved seat across delegation. Try a trip at windup and compare status at steps 199 and 200. Check GroupsTest.retainedLeader and seatStillBound for leadership transfer, return and a second departure.
+JADV-94, A-64. Run scripts/check-database --roleplay CombatTest,GroupsTest,SettlementTest,PerceptionTest,SpellsTest,SessionsTest and P93. End concurrent links separately. Enter again during recovery. Check both endpoints of the protected road, new allies after area selection, stance at steps 19 and 20 and a reserved seat across delegation. Try a trip at windup and compare status at steps 199 and 200. Check GroupsTest.retainedLeader and seatStillBound for leadership transfer, return and a second departure.
 
 ### P91 NPC threat
 
@@ -578,11 +692,15 @@ JADV-96, A-66. Run EncounterTest, CombatTest, PerceptionTest, SpellsTest, Settle
 
 ### P93 Combat display
 
-JADV-97, A-67. Run the packaged account check with two profiles. Observe the block and the single attack, select the attacker immediately, check the cleared target text, wait for flight and landing. Filter for Trefferwert. Expect one result for the attacker and none for the observer. Check stale references in PerceptionTest. Also check PerceptionTest. Use the viewer’s current actor reference for both selection and response.
+**Switch during motion.** Run ModelQualityTest.phase. Keep the same attack, block, flight, fire or bite preparation frame while changing profile. Confirm the same node, pose, two-hand grip, item, warning and confirmed time. The selected opponent must regain full detail independently of the other body.
+
+**Dragon cues · A-145.** In P3 compare the harmless sparks with two red fangs during attack and no jet. DragonTest.overlap checks the Biss caption. ProjectionTest.hiddenFire closes a door during fire and verifies that the old key is withdrawn. On return compare the new key and elapsed time. The full combat panel exercise follows separately.
+
+JADV-97, A-67. On a local desktop with a complete build run `python3 -B scripts/check-accounts.py --combat`. The disposable H2 instance starts two real game windows. Check P86, protection, the smith’s threat, a block and one strike. Immediately select self. The prior details must disappear. Wait for flight, landing and recovery. Filter by Trefferwert. Expect one result for the attacker, none for the observer, then regular departure. Check stale references and boss phase in PerceptionTest. Check repeated polls in BattlePanelTest.personalResults. Exercise duplicate, descending and malformed numbers in AccountSessionTest.combatValidation. Repeat on the packaged game once available. With a second fireball, select yourself and restore protection. Verify the reservation falls to zero without a hit. In recoveredSkill drop a cast reply, check the exact receipt and reject a different selection.
 
 ### P94 Death and recovery
 
-JADV-98, A-68. Run the packaged offline check in P64. Queue a choice during a refresh. A replacement offer or a failed refresh must produce a notice and no submission. An unchanged offer must receive exactly one submission. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent. SettlementTest.choices excludes the start point after ten seconds when only the combat clock is still active.
+JADV-98, A-68. Run the packaged offline check in P64. Queue a choice during a refresh. A replacement offer or a failed refresh must produce a notice and no submission. An unchanged offer must receive exactly one submission. Run scripts/check-database --roleplay EncounterTest,SettlementTest,PerceptionTest,PriestTest. Race two combat offers, replay the winner and reject it after a second death. Release the pool, log in and check half life, location and two wear charges. Confirm delayed poison victory, simultaneous healing, deadline and weakness. PriestTest.departedDuringRecovery. After a delayed confirmation, a departed body must stay out of the spatial index. The group recall is spent. SettlementTest.choices excludes the start point after ten seconds when only the combat clock is still active. In AccountSessionTest.revivalChoice choose before the next response. The replacement offer must stay untouched. Repeat with the same UUID and observe one sent choice.
 
 ### P95 Contribution and eligibility
 
@@ -598,31 +716,33 @@ JADV-101, A-71. Run LootTest, CraftTest and GearTest. Verify 1040 gold marks for
 
 ### P98 Victory and collection
 
-JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. If a contributor falls in the packaged group test, retain the claims, accept the return to the level start and check weakness before collecting. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue.
+JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. If a contributor falls in the packaged group test, retain the claims, accept the return to the level start and check weakness before collecting. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue. In AccountSessionTest.rewardReceipt lose a collection reply. Expect the same request and selector in one read after reconnect. RewardsProbe checks a fresh repository view, a foreign character, changed selector and unchanged inventory revision on replay. Run `python3 -B scripts/check-accounts.py --rewards` after a full local build. Two windows enter a disposed H2 scenario with a saved death and personal reward. The returned recipient collects once and the observer receives no claim. The scripted death and return leave no real save files.
 
 ### P99 Choosing a class
 
-JADV-103, A-73. Run scripts/check-database --roleplay GearTest,SessionsTest and the packaged account test. Create five classes, compare balances and four level gains. Roll back after reserving gifts and retry twice. Verify the same owner, identifier, name and item. Use a trained level-ten fixture for combat lock, change, return and duplicate allocation. Reject missing and unknown classes. Deny entry to a mage and interrupt training separately. A later choice of paladin must succeed.
+P27 exercises all five classes at creation. The local career check below covers training and progression. Repeat the class route in the packaged game.
+
+JADV-103, A-73, A-153. Run scripts/check-database --roleplay GearTest,SessionsTest and the packaged account test. Create five classes, compare balances and four level gains. Roll back after reserving gifts and retry twice. Verify the same owner, identifier, name and item. Use a trained level-ten fixture for combat lock, change, return and duplicate allocation. Reject missing and unknown classes. Deny entry to a mage and interrupt training separately. A later choice of paladin must succeed. For the jME class tool run `python3 -B scripts/check-accounts.py --career` after a complete local build. Compare the five personal skill lists and resource pools. Allocate one attribute on the level-15 mage and reenter with the confirmed balance. Check that the mage cannot enable the editor. In AccountSessionTest.careerGrantRefresh reject a failed preview and a skill from a pre-switch response.
 
 ### P100 Warrior combat
 
-JADV-104, A-74. Run WarriorTest with the combat and settlement tests and python3 -B scripts/check-accounts.py --classes after packaging. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands. WarriorTest.dualStrikeAndRespawn checks the sword range 18–26 followed by dagger range 6–10. Activate Abfangen at twelve metres, then approach within ten. Check only the redirected hit and measure off-hand damage separately.
+**Further packaged checks pending.** JADV-104, A-74. Run WarriorTest with the combat and settlement tests. Compare each milestone immediately before and at the threshold. Pay 11 out of 22 for 50 out of 100. Try re-raising early, changing stance, duplicate actions, invalid references, a burst over a second boundary and a dragon strike with both guards active. Also check WarriorTest.dualStrikeAndRespawn. Doppelschlag requires distinct usable weapons in both hands. WarriorTest.dualStrikeAndRespawn checks the sword range 18–26 followed by dagger range 6–10. Activate Abfangen at twelve metres, then approach within ten. Check only the redirected hit and measure off-hand damage separately. In CareerCheck spend 15 stamina on Schwerer Schlag while using the warrior's starting weapon.
 
 ### P101 Mage schools
 
-JADV-105, A-75. Run MageTest and SpellsTest and the packaged python3 -B scripts/check-accounts.py --classes scenario. Check 17 paid fireballs without regeneration, rejected next cast, independent frost after a fire lock, continuing burns, channel refund, wall rejection, fixed field, barrier and one companion through path change. Move during preparation in two separate profiles.
+**Further packaged checks pending.** JADV-105, A-75. Run MageTest and SpellsTest. Check 17 paid fireballs without regeneration, rejected next cast, independent frost after a fire lock, continuing burns, channel refund, wall rejection, fixed field, barrier and one companion through path change. Move during preparation in two separate profiles. In CareerCheck refuse a fireball without a valid target. After the Arkanist trial activate the path and check Arkane Welle after reentry.
 
 ### P102 Priest and recall
 
-JADV-106, A-76. Run PriestTest, SettlementTest and EffectsTest, then python3 -B scripts/check-accounts.py --classes in the packaged client. Verify six pulses for 48, refresh by two priests, surplus healing, unused protection, removal without consuming a beneficial effect, concurrent recall, decline, failure before commit and reset under a sealed boss. Also check PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Use the fixed centre for each healing circle pulse and check current group membership. Resolve uncertain acceptance by reading the saved offer identifier before another recall. In PriestTest.openRecall compare the healer and a bystander in an open encounter.
+**Further packaged checks pending.** JADV-106, A-76. Verify six pulses for 48, refresh by two priests, surplus healing, unused protection, removal without consuming a beneficial effect, concurrent recall, decline, failure before commit and reset under a sealed boss. Also check PriestTest.lostAcknowledgement, PerceptionTest.fixedCircle. Use the fixed centre for each healing circle pulse and check current group membership. Resolve uncertain acceptance by reading the saved offer identifier before another recall. In PriestTest.openRecall compare the healer and a bystander in an open encounter. In CareerCheck confirm the priest heal spends 15 mana.
 
 ### P103 Rogue and ammunition
 
-JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check two guards, overlap, switching at five, blocked release, last arrow, one charge per contact and restart. Use python3 -B scripts/check-accounts.py --classes to refuse a premature finisher. Also check RogueTest.unlearnMark. Clear Waldläufermarke and its target when the path changes or the level drops from 15 to 14.
+**Further packaged checks pending.** JADV-107, A-77. Run RogueTest and RolePlayTest on both database profiles. Check two guards, overlap, switching at five, blocked release, last arrow, one charge per contact and restart. In the game, refuse a premature finisher. Also check RogueTest.unlearnMark. Clear Waldläufermarke and its target when the path changes or the level drops from 15 to 14. In CareerCheck refuse a finisher without combo points and reduce an equipped bow's ammunition from 40 to 39.
 
 ### P104 Paladin and auras
 
-JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres, two sources, 32 healing, 27 and 28 life, immunity and all three paths. Use python3 -B scripts/check-accounts.py --classes to cast Handauflegen in the packaged client. Lose level 15 or change paths and verify that Lichtbrücke and Schutzgelöbnis end. After Weihe expires or the caster dies, verify that the ground position is gone.
+**Further packaged checks pending.** JADV-108, A-78. Run PaladinTest and SettlementTest. Compare 15 and 15.01 metres, two sources, 32 healing, 27 and 28 life, immunity and all three paths. In the game, cast Handauflegen after integration. Lose level 15 or change paths and verify that Lichtbrücke and Schutzgelöbnis end. After Weihe expires or the caster dies, verify that the ground position is gone. In CareerCheck toggle the Paladin aura on and off and check the personal resource reply.
 
 ### P105 Class comparison
 
@@ -634,23 +754,27 @@ JADV-110, A-80. Run scripts/check-database --economy PricesTest,ConditionsTest w
 
 ### P107 Merchant cart
 
-JADV-111, A-81. Run scripts/check-database --economy and python3 -B scripts/check-accounts.py --market after packaging. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking.
+JADV-111, A-81. Run scripts/check-database --economy. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking. Repeat with packaged clients before closing the package evidence. On a desktop run `python3 -B scripts/check-accounts.py --trade`. Require refusal of an unaffordable preview, then one free personal loaf per visitor. Exercise recoveredCart and TradeFormTest.changedQuote for repricing, disconnect and exact read-only recovery. In AccountSessionTest.freshTradeReceipt let the reconnect window expire after sending a cart confirmation and a first exchange signature. Sign in again on the same endpoint, then enter the original character. Require deliberate read-only requests with the original key, and the original revision for the exchange. Repeat while changing only the account, endpoint or character and reject both lookups.
 
 ### P108 Personal buyback
 
-JADV-112, A-82. Run scripts/check-database --economy. After restart buy back the named enchanted sword and the personal arrow remainder one millisecond before expiry. Reject the dagger exactly at expiry. Verify another character, wrong counter, replay and two shared plus three personal arrows. Attempt 51 new claims and verify that the previous list survives.
+JADV-112, A-82. Run scripts/check-database --economy. After restart buy back the named enchanted sword and the personal arrow remainder one millisecond before expiry. Reject the dagger exactly at expiry. Verify another character, wrong counter, replay and two shared plus three personal arrows. Attempt 51 new claims and verify that the previous list survives. The same desktop check sells the loose sword, displays the UTC deadline, buys back the original piece and checks that the original balance returns.
 
 ### P109 Direct exchange
 
-JADV-113, A-83. Run P12, scripts/check-database --economy PricesTest,PackingTest and python3 -B scripts/check-accounts.py --exchange. Exchange items with both backpacks full. Edit after signing, retry the obsolete signature and verify balances. Cancel a reservation, expire another and gift half a stack. Confirm a sword transfer from two application profiles. Reject an internal split of a reserved item. Check the revision again after a failed transfer.
+JADV-113, A-83. Run P12, scripts/check-database --economy PricesTest,PackingTest. Exchange items with both backpacks full. Edit after signing, retry the obsolete signature and verify balances. Cancel a reservation, expire another and gift half a stack. Confirm a sword transfer from two application profiles. Reject an internal split of a reserved item. Check the revision again after a failed transfer. Repeat with packaged clients before closing the package evidence. Exercise exchangeRevision and TradeFormTest.keyboard with an older signature and a foreign receipt key. Have Luna alone sign revision two. Falk changes the offer. Confirm the loss of consent in revision three. Leave, re-enter and send the same sword with two signatures on a new agreement. exchangeFirstSigner, exchangeAfterImmediateResume and expiredBuyback cover receipt identity, immediate reconnection and leases. Confirm ownership in both windows.
 
 ### P110 Training and gathering
 
 JADV-114, A-84. Run scripts/check-database --economy. Teach the same recipe twice. Race two trained miners and verify one ore, one tool point, two tenths for the winner, a retained duplicate manual and no extra progress after reopening. Retry the start after completion. Check that no new work appears and another material is rejected. Try another key or site during a job, then complete the original job.
 
+In the native workshop check cancel the first gather, then gather the same material under a fresh order. Re-enter and verify the learned recipe and the confirmed gathering result in the character’s own history.
+
 ### P111 Work at the forge
 
-JADV-115, A-85. Run scripts/check-database --economy and python3 -B scripts/check-accounts.py --market. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials. Use the desktop check in P82. Reject cancellation once and lose the next reply. Expect a running timer first, then a stopped timer with a receipt lookup. Keep the reservation for early or unrelated requests. Change inventory and finish the original order to free its materials. WorkshopProbe.read must retain reservations after a foreign key or earlier unit and release them for a matching cancel. Check RecoveryTest.cancellation in the full build. EconomyTest.paidWork interrupts both H2 commit replies. Read the paid receipts, start the next job immediately and verify that an older query preserves it.
+JADV-115, A-85. Run scripts/check-database --economy. Verify two white swords from six ore and three wood with two tool points. Replay the second receipt during the third preparation, abort, enchant and craft green separately. After losing a completion reply, look up the same unit and compare the receipt and remaining materials. Use the workshop check in P72 for native cancellation. In AccountSessionTest.workshopReceipt inject a cancellation refusal and then a mismatched reply. Expect a running timer first, then a stopped timer with a receipt lookup. Keep the reservation for early or unrelated requests. Change inventory and finish the original order to free its materials. WorkshopProbe.read must retain reservations after a foreign key or earlier unit and release them for a matching cancel. EconomyTest.paidWork interrupts both H2 commit replies. Read the paid receipts, start the next job immediately and verify that an older query preserves it.
+
+AccountSessionTest.workshopReceipt rejects a different unit and keeps the original query after a mismatched reply. The native workshop check also rejects a preview without enough ingredients.
 
 ### P112 Continuity across ownership changes
 
@@ -666,7 +790,7 @@ JADV-118, A-88. Run scripts/check-database --stories. Race two acceptances, publ
 
 ### P115 Farmer conversations
 
-JADV-119, A-89. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --market. Confirm two different replies, invalidate a preview, replay a receipt and switch allegiance. Check two clients for independent acceptance. Also run P80. SessionsTest.changedOffer must reject the old confirmation, allow a new preview and replay its successful receipt.
+JADV-119, A-89. Run `scripts/check-database --stories` and P80. Confirm two different replies, invalidate a preview, read a prior receipt and switch allegiance. `SessionsTest.changedOffer` must reject the obsolete definition with an unchanged label, allow a new preview and replay its successful result. Run `python3 -B scripts/check-accounts.py --story` after a build with test classes in a graphical session. Look for independent acceptance under **Ansicht → Gespräch** in two windows, shared clue and distinct branches. Run `./mvnw -pl client -am '-Dtest=AccountSessionTest#storyContact+journalRevision+journalCharacterChange' -Dsurefire.failIfNoSpecifiedTests=false test`. Cancel a delayed preview, carry an offer away and back between display ticks and reject a mismatched receipt without repeating the approval.
 
 ### P116 Shared discoveries
 
@@ -682,33 +806,43 @@ JADV-122, A-92. Run scripts/check-database --stories. Repeat an identified attac
 
 ### P119 Private journal
 
-JADV-123, A-93. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --exchange. Group two visitors, share a clue and choose different exits. Inspect both journals and verify the field allowlist, including the absence of another character's warrant. With more than 20 closed chapters use Nächste Seite and Vorherige Seite. Check that the closed chapter IDs differ, current objectives stay visible and daily eligibility is unchanged.
+JADV-123, A-93. Run `scripts/check-database --stories`. Group two visitors, share a clue and choose different exits. Inspect both journals and verify the field allowlist, including the absence of another character’s warrant. With more than 20 closed chapters use **Nächste Seite** and **Vorherige Seite**. Closed chapter identities differ, current objectives stay visible and daily eligibility stays the same. In the native `--story` probe check chapter selection, partial daily delivery, one reward and return. With `journalRevision` reject a stale delivery revision, clear pins on return and inspect the exact receipt without replaying the delivery.
 
 ### P120 Learning a specialisation
 
-JADV-124, A-94. Run scripts/check-database --stories and python3 -B scripts/check-accounts.py --classes. Try early entry, all fifteen solo trials and an attempt with a fallen partner. Switch and restore a set. Compare possessions, experience and points. Repeat class tests up to level fifty. Try Unterbrechen twice first. Only Abwarten followed by Unterbrechen completes the Arkanist drill.
+**Further packaged checks pending.** JADV-124, A-94, A-153. Run scripts/check-database --stories. Try early entry, all fifteen solo trials and an attempt with a fallen partner. Switch and restore a set. Compare possessions, experience and points. Repeat class tests up to level fifty. Try Unterbrechen twice first. Only Abwarten followed by Unterbrechen completes the Arkanist drill. In the jME check teach Arkanist by Abwarten followed by Unterbrechen. Verify that learning preserves the base path until explicit activation. Bind Arkane Welle to key 5 after reentry, then switch to Grundklasse and disable that exact binding. In AccountSessionTest.careerPractice reject an old turn and a reply after view loss.
 
 ### P121 Editing definitions
 
-JADV-125, A-95. Run StudioTest and WizardTest plus python3 -B scripts/check-accounts.py --frontier --wizard --studio. Create an item and a derived NPC. Test malformed values, missing code, inactive mode and privilege withdrawal.
+**Game check pending.** JADV-125, A-95. Run StudioTest and WizardTest. Create an item and a derived NPC. Test malformed values, missing code, inactive mode and privilege withdrawal.
+
+In the wizard window open **Inhalte → Katalog**. Use **Definition prüfen**, follow **Basis** and **Bezug**, and check effective value and uses. Undo and redo a checked declaration. On macOS arm64, `scripts/check-accounts.py --wizard-window` also exercises native catalogue editing and discard in the existing wizard window on a disposable H2 profile.
 
 ### P122 Connected rule forms
 
-JADV-126, A-96. Run StudioTest and python3 -B scripts/check-accounts.py --frontier --wizard --studio. Remove the mage weapon, correct it and inspect every class and quality. Try an invalid successor, impossible threshold, incomplete chance row and profitable recipe.
+**Game check pending.** JADV-126, A-96. Run StudioTest. Remove the mage weapon, correct it and inspect every class and quality. Try an invalid successor, impossible threshold, incomplete chance row and profitable recipe.
+
+On **Verbundregeln**, scroll to edit fields off screen. Recheck the whole form and confirm that refusal preserves the last checked draft.
 
 ### P123 Isolated preview and exchange
 
-JADV-127, A-97. Run StudioTest and python3 -B scripts/check-accounts.py --frontier --wizard --studio. Repeat two imports at the same instant and seed. Reject unknown origins, account fields, executable additions and trailing data. Compare a local file before adopting it. In the desktop check from P82 start two comparisons in succession. Only one sends blocks. After closing, a delayed callback sends none. After a successful comparison remove the local package and retry. Adoption must remain unavailable until the next successful comparison.
+**Game check pending.** JADV-127, A-97. Run StudioTest. Repeat two imports at the same instant and seed. Reject unknown origins, account fields, executable additions and trailing data. Compare a local file before adopting it. In the desktop check from P82 start two comparisons in succession. Only one sends blocks. After closing, a delayed callback sends none. After a successful comparison remove the local package and retry. Adoption must remain unavailable until the next successful comparison.
+
+In **Vorschau / Datei** compare the package at `jme/spielinhalt.json`. Repeat the preview at 4000 UTC milliseconds and seed 19. Compare a different base and verify that **Als Entwurf übernehmen** stays disabled. StudioWorkbenchTest checks comparison and file controls headlessly.
 
 ### P124 Atomic publication and restoration
 
-JADV-128, A-98. Run scripts/check-database --stories StudioTest,WizardTest,EditorTest,PricesTest. Merge two authors, reject conflict and revocation, then restore 0 as 3. Check occupied bridge separately. Publish via python3 -B scripts/check-accounts.py --frontier --wizard --studio.
+**Game check pending.** JADV-128, A-98. Run scripts/check-database --stories StudioTest,WizardTest,EditorTest,PricesTest. Merge two authors, reject conflict and revocation, then restore 0 as 3. Check occupied bridge separately.
+
+Check that **Aktivieren** requires a separate confirmation showing the base and **Revision als Entwurf laden** does not change the active revision. Revoke a grant while the studio has an open draft and confirm that reopening is a fresh session.
 
 ### P125 The meadow adventure
 
-JADV-129, A-99. Run scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest and python3 -B scripts/check-accounts.py --exchange. Complete the two choices, gather and forge, check victory credit, repeat the same receipt and return after a change of allegiance. Try both contacts separately. Only the smith takes the letter. Only the farmer offers help. Neither action works away from both.
+JADV-129, A-99. Run scripts/check-database --stories PerceptionTest,SessionsTest#boss,EncounterTest. Complete the two choices, gather and forge, check victory credit, repeat the same receipt and return after a change of allegiance. Try both contacts separately. Only the smith takes the letter. Only the farmer offers help. Neither action works away from both.
 
 In AdventureProbe check that an early victory leaves the second visitor at the forge. Forge with that visitor, win again, settle the return and reject another acceptance for both characters.
+
+With the local Temurin JDK selected, use `python3 -B scripts/check-accounts.py --adventure` for one ordinary native character. Start without a finished quest or gathered material. Collect the offered letter, deliver it to the smith, settle the village quest, gather the materials and approve one short sword. Follow the dragon objective through the actual fight. Return to the farmer after the battle reports a peaceful status and confirm the 125-copper reward. Change allegiance, report your return and confirm the 30-copper reward. Check both closed chapters after signing in again. The existing `--story` case continues to verify private branch choices in two windows.
 
 ### P126 Audited corrections
 
@@ -722,6 +856,12 @@ Check both cells (300,15) and (400,15) independently. Expect both unknown after 
 
 ### P128 Role playing load tests
 
+**Short functional graphics reference check · A-158.** From the project root run `./mvnw -B -ntp -pl client -am -Dtest=GraphicsReferenceTest -Dsurefire.failIfNoSpecifiedTests=false test` and `python3 -B scripts/test-presentation-review.py`. The Java test jumps to selected releases and checks all three actor counts, weapons, flight, fire, landing, camera movement, and separate grouping and visibility cases. The Python test covers FPS, p95, missing presentation data, occlusion, focus loss and exactly 33.3 ms. Run `python3 -B scripts/presentation_review.py docs/examples/presentation-synthetic.csv`. Expect one interval exactly at the boundary and one above it. The report is synthetic and excluded from hardware comparison.
+
+**Short functional adaptive graphics check · A-157.** From the project root run `./mvnw -B -ntp -pl client,server -am -Dtest=AdaptiveGraphicsTest,GpuFramesTest -Dsurefire.failIfNoSpecifiedTests=false package`. Synthetic times check a single hitch, two slow seconds, three seconds of observation, ten seconds with reserve and excluded phases. CPU and GPU pressure lower only the corresponding tier. No tier changes without evidence. Then run `scripts/check-graphics` on a local display. Two disposable launches exercise defaults, the toggle, diagnostic dock, UI scale and restart. This short check leaves the separate foreground measurements suspended.
+
+**Short functional geometry check · A-152.** Run `./mvnw -B -ntp -pl client -am -Dtest=ModelQualityTest -Dsurefire.failIfNoSpecifiedTests=false package`, then `scripts/check-model-quality` on a local display. Expect six frames and `DETAIL_OK` for each of the hardware and forced software paths. Verify `shader=true/true` for hardware and `shader=false/false` for software. Silhouettes remain visible at ordinary viewing size and restoring full reproduces the full image. ModelQualityTest.cameraFlight follows the same 150% → 50% → 150% camera route for all profiles with a 2600 × 1940 framebuffer. Check each body’s mesh changes in the expected order, including short reversals inside both hysteresis bands. ModelQualityTest.thresholds checks the precise pixel boundaries independently. The functional check leaves foreground measurements to the separately authorised procedure.
+
 With `--exercise` require Guest6 and Guest7 to appear disconnected to their partner without either coordinate during each interruption. Confirm both coordinates and the receipts again after return. Read the transitions under `partyVisibility`. For each overload wave compare the four refusal times, `capacity` on the entry path, queue peaks and progress before and after the wave. Require `wave` to show a confirmed move sent after the last refusal. Check fresh admission only at the end. Use `--allocations` to test separate allocation attribution as described in the development guide.
 
 Run the default comparison twice per database. Add `--combat` for the additional melee test. For 30 seconds and five minutes run all four profiles in the operations guide once aligned and once with `--stagger`. Report the full schedule for each layout. Quiet connections require recorded visibility checks. For `move` also compare `visibleInputs`. After five seconds of warm-up test one hour on each standalone store and one hour across services. Assess eight hours separately on the most demanding tested layout. Guest8 travels every 60 seconds. Guest5 reconnects every 300 seconds. Each half hour expect one more purchase and two matching receipts on reconnect. During overload reject all four extra entry attempts. Exclude duplicate ownership after recovery.
@@ -732,7 +872,9 @@ Run LoadCheckTest.reasons and pollResult. Expect five skipped slots for a 250 ms
 
 **Server acceptance under JADV-65 and JADV-132, A-102.** Evaluate 10 and 50 players separately on one server for each database. Compare both against every timing limit in JADV-132. Report action latency from schedule and dispatch for each driver, sample count and missed slots. Keep local observations separate. A 100-player stress run supplies diagnostic timings only. At all three tiers fail on unexpected disconnects, unbounded backlog, missing recovery, permission leaks or lost or duplicated confirmed actions. Exclude planned disconnects and explicit capacity refusals from unexpected failures. Investigate the traffic and heap thresholds at every tier. Keep cluster results separate.
 
-**Client acceptance under JADV-51.** Before the separate run specify the client hardware, operating system, JavaFX version, resolution, refresh rate, scene and duration. Keep the game window focused, visible and unobstructed. Record mean, minimum, maximum and intervals below 60 FPS. Compare with the 60 FPS target. If focus or visibility is lost, mark the foreground result inconclusive. An animation callback count alone cannot establish how many frames reached the monitor. Frame rates collected alongside server load are diagnostic only.
+**JADV-51 · suspended.** Compare fixed balanced settings with automatic adjustment on identical hardware at 1920 × 1080 and 60 Hz or more. Record actual presentation intervals, scene, GPU, drivers, focus and refresh rate. For 10 and 50 visible figures prefer 60 FPS on average and at most 1% of intervals over 33.3 ms. Use 100 for diagnosis. Report deviations and correct avoidable work where simple. A number alone cannot block acceptance. Lost focus invalidates the run.
+
+For a separately authorised future comparison, use the [device template](examples/presentation-device-template.json) and [existing presentation record procedure](OPERATIONS.md#evaluate-existing-presentation-data). The template contains no measured device data. Traces with render-callback timestamps, missing events or unknown occlusion stay outside the comparison.
 
 Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. simulatedWinners counts only the simulated devices competing for the sword. Guest0 is the visible desktop participant. Reject a task completed after the common deadline even when its result is ready at collection.
 
@@ -740,9 +882,11 @@ Run LoadCheckTest.coverage, reduced and stalled. LoadCheckTest.visibleClock chec
 
 ### P129 Complete local rehearsal
 
-JADV-133, A-103. Start with `./mvnw clean verify` and run `scripts/check-database` for the isolated PostgreSQL integration test. Run the latter again with each of `--roleplay`, `--economy` and `--stories`. Check the packaged notices with `python3 scripts/check-rights.py packages`. Use a visible desktop and the browser setup described in the development guide. Run `python3 -B scripts/test-isolation.py` and P12. Require exit 2 before demo startup with account settings. Check bounded gates and forced termination, missing or wrong cluster ID and rejection of a reused database. A terminal failure alone permits cleanup. A nested failure with a live child must preserve the directory. Interrupt the first child and check the next one is stopped. In the packaged login error check, confirm that a departed recipient clears and an unconfirmed journal no longer offers the previous actions. Check for zero Lombok archives in the app and server. Run `scripts/check-layout` and `python3 -B scripts/test-isolation.py`. Check four bounded launches, terminal cleanup on launch failure and profile preservation on an unconfirmed exit.
+JADV-133, A-103. Build the game and run the relevant functional tests for the client and protocol. Use `python3 -B scripts/check-rights.py packages` for the installed game, editor and server inventories. Use P18 for the menu. Performance and endurance measurements have their own acceptance in P128.
 
-Run `python3 -B scripts/check-accounts.py` separately with `--classes`, `--frontier --wizard --studio`, `--exchange` and `--sessions`. Repeat the two-client choice with `scripts/check-database --exchange`. Verify the two private branches, the shared forge objective, denied editor access after revocation and individual rewards after combat. Run `scripts/check-play` once without a level override and once each with `JADV_TEST_LEVEL=gesperrt` and `JADV_TEST_LEVEL=frei`. Check P105 and P125 through P128 for balance, the rest of the story, operations, recovery and load. Record which steps ran in the desktop app and which used controlled events.
+First verify the exact extracted game package through [P61](#p61-local-operation). From that image, use the normal launcher for account play against the chosen server and for the paired local meadow. Open the account and local world, inspect the GLB model in the game and close both local windows. Record platform and physical display coverage separately.
+
+On isolated H2 profiles, run `scripts/check-accounts.py` separately with `--adventure`, `--story`, `--workshop`, `--travel`, `--visits` and `--wizard-window`. Require the continuous farmer-to-return route, distinct private branches, workshop receipts, both travel directions, visit resumption after restart and wizard revocation with an open draft. Use P125 for the scoped server checks on H2 and PostgreSQL. Record device and platform gaps with P21 and P24 separately.
 
 ### P130 Instance lifecycle
 
@@ -760,6 +904,10 @@ JADV-136, A-108. Run `scripts/check-database --economy EconomyTest,WriteQueueTes
 
 ### P133 Automatic game updates
 
+Use the P28 functional check for the current client. The idle witness receives changes without a new request. Only the owner sees the private piece ID. Check the original operation and item after reconnection. Keep performance runs suspended.
+
+For a visit change see [P83](#p83-local-travel). `AccountSessionTest.localJourney` releases the new visit and sends a late frame from the source. Only the fresh destination frame is applied.
+
 JADV-137, A-109. Run WireTest, PeerTest, MotionTest and DatabaseIT with both stores. Reject unsupported greetings and partial, oversized or out-of-order data. Omit a base. Fill four credits, stall a region and revoke inspection before the next block. Require a filtered baseline. Repeat during a large personal view with a rebuild before finish. Confirm the new base and check the next change. Keep control available at the first rejection and complete a stop between three competing transfers. With three regions and a group reply in progress, rebuild the view without starting a fifth transfer. Keep the whisper and remove stale positions. StreamProbe overlaps three commands on one socket. Leave a group with one pending whisper and keep the editor active. Leave a second player idle and check a pickup without a poll or disclosure of private inventory. Drop the reply and recover exactly one item by receipt after resume. Repeat P128 with and without `--pull` in separate runs. Add `--delay` and inspect queue sizes, bytes and display age.
 
 ### P134 Fixed zones
@@ -769,6 +917,8 @@ JADV-138, A-110. Run `scripts/check-database --zones`. Start two zones and compe
 ### P135 Paid crossing
 
 JADV-139, A-111. Run `scripts/check-database --zones`. Follow one item and five copper through a round trip. Reject a wrong price, stale permit, wrong journey and wrong process. Disconnect before booking, in transit and after activation. Restart the destination. Expect three copper after two journeys. Expire the next permit, reissue and stop the target. Check one refund after 60 seconds. Block the source and verify the open count. Race a safe return with target activation and accept exactly one result. Check a locked target and a missing public socket while internal reservations still work. No debit or loss of control is allowed. Check a stale move and checkpoint and a private map cell on the round trip. Run `scripts/check-database --economy`. In EconomyTest hold a purchase at commit and try to depart. Wait for its receipt before retrying.
+
+Run `./mvnw -pl client -am '-Dtest=AccountSessionTest#cancelFare+paidJourney+loginAfterPaidJourney+cancelPaidArrival' -Dsurefire.failIfNoSpecifiedTests=false test`. Compare the displayed price and no charge request on cancellation. Check source feedback for a full or locked destination. Confirm the original price and journey, then require a fresh connection with one permit at the destination. After cancelling a pending arrival, require the same approved destination for the next login. A fresh login to the source during a pending booking can receive a new permit and finish the original trip. Test the complete form and recovery at both fixed-zone desktop endpoints separately from the isolated socket and store probes.
 
 Run `scripts/check-database --economy` on H2 and PostgreSQL. Disconnect the buyer during receipt recovery. Wait a simulated minute before settlement. Require the original stay to persist. After settlement release the inventory, wait 59,999 ms, then one more millisecond. Require a new activation on re-entry and reject the previous stay. Hold a second buyer at commit while the first is waiting for receipt recovery. Revoke execution and require shutdown to wait for the remaining write. Neither a retry nor publication to the old owner is permitted.
 
@@ -794,7 +944,7 @@ JADV-142, A-114. Run P137 and inspect MarketProbe.views on both profiles. After 
 
 In PersistenceProbe hold the read of stock_version after a lost reply. Another player must still move. In StockProbe require JA005 for duplicate equipment slots and reject a name override on a stack. Keep history at 39 and test missing stock_version and a marker above the global version. Require failure of startup and readiness. Restore schema 38 with two temporary drops and migrate again. Remove one and keep the other level’s object unchanged. After a failed readback compare the last bag and revision with the pending frame. Reject a detailed inventory read. Prefer pause and outage notices. Withhold the frame when another refresh changes the bag. After a negative receipt include any concurrent stock change.
 
-On macOS build the application and run `python3 -B scripts/check-accounts.py --market` and `scripts/check-database --market`. Let the two new accounts buy ore and race for the sword. Ignore the responses. Reconnect and verify one sword, one remaining ore and balances of 970 and 1970 copper. Buy, sell and redeem the potion. Check the original ID and 950 copper.
+Run `python3 -B scripts/check-accounts.py --counter` against the disposable H2 store. Let the two new accounts buy ore and race for the sword. Ignore the responses. Restart the server, reconnect with the two original keys and verify one sword, one remaining ore and balances of 970 and 1970 copper. Buy, sell and redeem the potion. Check the original ID and 950 copper.
 
 ### P139 Check a loadout
 
@@ -810,7 +960,7 @@ Run RolePlayTest on both disposable stores. In SmithProbe compare two menus, con
 
 ### P141 Check a rectangular level
 
-JADV-145, A-117. Run `./mvnw -pl server -am -Dtest=PatchTest,ChunkMapTest,RegionsTest,SpatialIndexTest,KnowledgeTest,FrontierTest -Dsurefire.failIfNoSpecifiedTests=false test`. Expect one valid cell at 64 / 32 on the last page of the 65 × 33 layout. A delayed page blocks the crossing. The glass mask marks movement and projectile barriers while admitting sight. Check both directions at trigger boundaries and resume a sprint after eviction without charging for the pause. Check the hidden dragon at 75 m and the light at 150 m. Compare the three bucket sizes with identical seeds. Expect no duplicate hits, no private holdings on the ground and no remaining observer links after departure. Repeat P36 and P38 on the packaged client.
+JADV-145, A-117. Run `./mvnw -pl server -am -Dtest=PatchTest,ChunkMapTest,RegionsTest,SpatialIndexTest,KnowledgeTest,FrontierTest -Dsurefire.failIfNoSpecifiedTests=false test`. Expect one valid cell at 64 / 32 on the last page of the 65 × 33 layout. A delayed page blocks the crossing. The glass mask marks movement and projectile barriers while admitting sight. Check both directions at trigger boundaries and resume a sprint after eviction without charging for the pause. Check the hidden dragon at 75 m and the light at 150 m. Compare the three bucket sizes with identical seeds. Expect no duplicate hits, no private holdings on the ground and no remaining observer links after departure. Repeat P36 and P38 after integration.
 
 ### P142 Compare visibility
 
@@ -822,21 +972,23 @@ To revert the default, replace `this(original,true)` with `this(original,false)`
 
 ### P143 Pan locally
 
-JADV-147, A-119. Run `./mvnw -pl server,client -am -Dtest=PersonalMapTest,UpdatesTest,WireTest,KnowledgeTest,TacticsTest,RecoveryTest -Dsurefire.failIfNoSpecifiedTests=false test`. Shift the origin while moving one cell. The old edge must turn grey without a hide message. Correct one covered cell without opening its neighbour. Remove a group grant while stationary. Check the original private value and the 64-page bound. After packaging run `scripts/check-map`. The test JVM sums object sizes once per identity, including shared constants reachable from the local map. It omits static fields, textures and UI objects. Compare the before and after columns within one JVM. Repeat 100 visits with 16 disjoint remembered windows per visit. Measure the reachable map before and after clear. Expect no resident pages after each clear.
+JADV-147, A-119, A-142. Run `./mvnw -pl server,client -am -Dtest=PersonalMapTest,UpdatesTest,WireTest,KnowledgeTest,TacticsTest,RecoveryTest -Dsurefire.failIfNoSpecifiedTests=false test`. Shift the origin while moving one cell. The old edge must turn grey without a hide message. Correct one covered cell without opening its neighbour. Remove a group grant while stationary. Check the original private value and the 64-page bound. After packaging run `scripts/check-map`. The test JVM sums object sizes once per identity, including shared constants reachable from the local map. It omits static fields, textures and UI objects. Compare the before and after columns within one JVM. Repeat 100 visits with 16 disjoint remembered windows per visit. Measure the reachable map before and after clear. Expect no resident pages after each clear.
 
-After packaging run P38 and `python3 -B scripts/check-accounts.py --frontier --wizard` with isolated profiles. Compare the projected camera window and exploration map pixels in the same JavaFX event. Expect a dark far corner, the grey cave on return and no retained terrain after leaving. Repeat with a fresh profile and withdraw wizard access. Check corrections and strength with synthetic personal inputs separately from the mixed network windows.
+P38 and P43 cover pan, centring, filtering and personal recall. The full cave route and wizard withdrawal in the graphical game remain pending. After packaging run P38 with isolated profiles. Compare the projected camera window and exploration map pixels in the same jME event. Expect a dark far corner, the grey cave on return and no retained terrain after leaving. Repeat with a fresh profile and withdraw wizard access. Check corrections and strength with synthetic personal inputs separately from the mixed network windows.
 
 ### P144 Compare terrain
 
 JADV-148, A-120. Run `./mvnw -pl server,client -am -Dtest=TerrainDeltaTest,UpdatesTest,WireTest,KnowledgeTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Move the eye from 63.5 to 64.5 at y 31.5 with strength 10. Expect seven new values and no hidden-edge list. Compare encoded terrain with the full reference. Close one bridge out of sight and change a visible one. Verify the old grey value, targeted corrections, withdrawal without movement, a missing packet and an empty replacement. Reject version 2, repeated fields and oversized masks. Check the narrowest 32,768 m rectangle and a personal change between polls. Run `scripts/check-database --zones` for the offline upgrade and rejection of an active or inconsistent deployment. Switch between two disjoint regions. Replace a bridge while it is hidden. Expect zero data until a personal observation, then a targeted update or invalidation. After 257 replacements without delivery expect a filtered baseline.
 
-After packaging repeat P38 and P53. Use `python3 -B scripts/check-accounts.py --frontier --wizard` to verify zero cell values on a pan into the unexplored corner and back. After login on another connection, compare the entry parameters and remembered cave. Check denial after leaving the instance.
+**Game check pending.** After packaging repeat P38 and P53. In the game, verify zero cell values on a pan into the unexplored corner and back. After login on another connection, compare the entry parameters and remembered cave. Check denial after leaving the instance.
 
 ### P145 Follow objects
 
+**A-143.** In MotionTest check shortTeleport for an immediate correction and redirectAndStop for a stationary endpoint after one second. In TargetsTest replace a name with a new observation. Both selection and focus must clear.
+
 JADV-149, A-121. Run `./mvnw -pl server,client -am -Dtest=UpdatesTest,WireTest,PerceptionTest,MotionTest,TargetsTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. In movement check the two guards at ticks 1, 4 and 6. Only the tick advances at 4. The turn and the correction at 6 must both replace the same guard. Check a new appearance after departure and a fresh selection after detail loss. Compare the two changed rows in pieces to 120 original rows.
 
-In fire verify that the gesture reaches 0.6 seconds without another actor row. Check the original JSON example, 128 drops plus one light and 256 owned pieces including equipment. Use AccountCheck.namesakes on a new account for distinct list entries, dialogue, group addressing and the non-interactive replacement.
+In fire verify that the gesture reaches 0.6 seconds without another actor row. Check the original JSON example, 128 drops plus one light and 256 owned pieces including equipment. After integration, check a new account for distinct list entries, dialogue, group addressing and the non-interactive replacement.
 
 Run P33 and P34 and both database profiles in P12. Race two characters for one sword. Inspect the winner’s receipt after losing the response. Confirm the same historical result after equipping. Only the owner sees the piece ID once it leaves the ground. In pickupAndSplit expect the receipt to retain 20 units after a split into 13 and 7. Verify that a stale reply cannot restore the offer.
 
@@ -848,11 +1000,13 @@ Check UpdatesTest.proof and reordered, WireTest.ledger and TacticsTest.permissio
 
 ### P147 Verify encoding
 
-JADV-151, A-123. From the project root run `./mvnw -pl server -am -Dtest=EncodingTest,AccountPacketTest,WireTest,PeerTest -Dsurefire.failIfNoSpecifiedTests=false test`. Require all four previous byte sequences, exact reconstruction, 32 independent outputs and rejection of malformed and oversized inputs. Check the maximum 4,096 actors and 512 pieces separately. Run DatabaseIT.protocol on the packaged server with `scripts/check-database`. Check the sequence of the last map replacement. Require a positive value during the visit and zero after takeover, close and logout. With the packaged client run `python3 -B scripts/check-accounts.py` and repeat with `--frontier` for pickup, restart and re-entry. Run the ten-player comparison from P128 with `python3 -B scripts/check-accounts.py --rpg-load --smoke --seconds 30`.
+**Game check pending.** JADV-151, A-123. From the project root run `./mvnw -pl server -am -Dtest=EncodingTest,AccountPacketTest,WireTest,PeerTest -Dsurefire.failIfNoSpecifiedTests=false test`. Require all four previous byte sequences, exact reconstruction, 32 independent outputs and rejection of malformed and oversized inputs. Check the maximum 4,096 actors and 512 pieces separately. Run DatabaseIT.protocol on the packaged server with `scripts/check-database`. Check the sequence of the last map replacement. Require a positive value during the visit and zero after takeover, close and logout.
 
 Run `scripts/check-encoding` and `scripts/check-map transfer`. Compare identical payload lengths and successful counts on the same machine. Require lower allocation per view for actors, pieces and terrain before adopting a replacement. Review collector pauses, time and rate separately. The transfer test must release every reservation and retain equal receiver state after cancellation and delivery across 100 cycles. This measures buffers, not a whole process.
 
 ### P148 Check walking routes
+
+**A-143.** Run `scripts/check-routes` and the visits check in P2. In ExplorationTest.release compare cancelling a technique with stopping both pursuit and attack. Check a blocked landing with PatrolTest.
 
 JADV-09, 49, 54, 57, 58, 60, 85, 152 and A-124. From the project root run `./mvnw -pl server -am -Dtest=RouteTest,ExplorationTest,RegionsTest,TravelTest,PatrolTest,NavigationTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test`. Compare the first section for both crossings. A shared bridge must disappear without extending personal knowledge. Check the small and large opening, temporary hold, free passage on release, failed detours, player overlap, teleport, changed radius, budget and invalid target separately.
 
@@ -907,6 +1061,85 @@ JADV-156, JADV-43, JADV-65–66, JADV-72, JADV-130–132, JADV-138–141, JADV-1
 1. `./mvnw -pl server -am -Dtest=MaintenanceTest,OperationsTest,LevelLoopTest -Dsurefire.failIfNoSpecifiedTests=false test` checks deadlines, combat, reconnection, stop retries and return during a tick pause (`terminalPause`). Expect FEHLGESCHLAGEN after the injected failure and GESICHERT after correction. A lost purchase reply reduces 5000 to exactly 4970.
 2. With PostgreSQL 17 on PATH run `scripts/check-database --archive`. Check completion and UTC times for FILE, SERVICE, RESIDENT, SHARED and SPLIT. In RESIDENT three running activations on two databases must share a boot ID. Require a fresh shared ID after release. In SERVICE terminate the lock connection during a blocked startup check and require startup to fail. Terminate it again during service and reject access through the old pool after a fresh start. A resident may retire on its own. During host maintenance the other zone stays available. After a common stop an older db2, missing application, wrong checksum, changed mapping and wrong approval ID block their respective steps.
 3. In SHARED fill both slots at the origin after a paid departure and pause the origin. Age the pending passage by 60 seconds in the test. Expect exactly one refund and five coins again at shutdown. In SPLIT change receipt time and travel destination separately before backup and require rejection. In the same run exclude admission before approval and reuse of the old travel proof. After release expect two loot claims, three buyback entries, one victory and one paid purchase. In SHARED and SPLIT four coins remain after one journey. The test excludes actual external settlement. Record that operational review separately. Check P151 with current data independently.
+
+### P154 Check private entry and occupancy
+
+Planned acceptance for JADV-157. Start two groups and one ungrouped character on the same map in an isolated account world. Two members of one group enter concurrently. They must get the same run. The other group and the solo character each get a different run. An unbound member is bound only on their own entry. A bound character changes groups and tries another entrance and a new version of the same map. Their target remains the existing run. They may enter an independent map key, even if it shares the terrain.
+
+Fill the default full-group capacity and try a map with a smaller limit. Free a place by leaving. A newly invited, unbound member enters. The previously bound character is refused if the instance is full. Check a disconnect before and after the regular reconnect deadline. Before the deadline the place remains occupied. The reconnecting character uses their own reservation even when the run is full. The separate group-seat grace period does not hold a place after the game-session period expires. Afterwards it is free and the binding remains.
+
+Run `scripts/check-database --instances` for the automated checks on both database profiles. These cover binding across releases and reloads, refusal of a second seat during concurrent admission, and the actual reconnection flow. [PrivateRunsTest](../server/src/test/java/org/jadv/server/PrivateRunsTest.java).
+
+### P155 Check instance ending and return
+
+Planned acceptance for JADV-158. Two characters enter from different locations, including a special teleport. One leaves the party, stays inside initially and then takes the offered exit. They arrive at their own entry location. They can return to the same run without a new invitation. Re-enter through a different entrance and check that a later exit teleport uses the location of that confirmed entry. Disband the group. Previously bound characters keep playing and can re-enter. An additional character stays outside. A solo run does not receive the group option.
+
+Both characters step outside. Verify the retained run before the hour expires and its end afterwards. Set a different idle period and let it expire during a server outage. Disconnect the last character and configure an idle period shorter than the reconnect period. The reserved place defers the start of the idle period. Preserve elapsed deadlines across restart. Force the server to stop with the last visitor still connected and restart after both the reconnect and idle periods elapse. The run must end even though disconnect handling did not run. After success, refuse a new visitor and permit a bound visitor to return if space is available. That entry must not move the shared deadline. Check early termination when empty and automatic exit after 15 minutes and with a different period. Failure and an explicitly set time limit end the run immediately by default. Repeat with an outage during the exit period and during a time limit. Remaining bindings are released on termination. A character disconnected at the end returns to their own entry location on their next login, even if their place reservation had already expired.
+
+Repeat the automated scenario with `scripts/check-database --lifecycle`. It uses a controlled clock, disposable local H2 and PostgreSQL stores, and the actual transport transition. [RunLifetimeTest](../server/src/test/java/org/jadv/server/RunLifetimeTest.java) · [PeerTest](../server/src/test/java/org/jadv/server/PeerTest.java).
+
+### P156 Check milestones and reconstruction
+
+Planned acceptance for JADV-159 and JADV-160. Define a map in the offline editor with a location milestone, a lever and a guard. Define the resulting state for each. Robin completes a stage while Mira is outside. On later entry she must see the same progress. Create a transient change without a recorded milestone. After reconstruction the changes derived from milestones are present. The transient probe is not required for reconstruction.
+Release a map change, unload the run and reload it. Then repeat with a complete restart while the run is open. The latest released map appears with the same instance ID, bindings and prior confirmed milestones. In a further version replace a milestone still used by a run without mapping it. Release remains blocked. Add the mapping, release and rebuild the same run with the corresponding milestone. Allow an already-loaded older version to confirm a still-reachable milestone after the next version is released. Unload the instance and reconstruct it after two successive releases that rename a milestone. Only then achieve the last configured required milestone in play. It must start the shared exit period once. A later unbound group member remains outside.
+
+### P157 Check loot claims and personal play time
+
+Planned acceptance for JADV-161. Defeat a guard together. One character makes an effective contribution and disconnects before victory. Another group member does not participate. Exactly one claim with the expected loot must be recorded for the eligible character. Stop the server after milestone confirmation but before collection and restart from the same store. Interrupt before and after the actual durable booking boundary. Atomic booking must roll back or preserve the milestone and claims together. If the design has a recoverable intermediate stage, interrupt there as well. Recovery must make each eligible claim available exactly once. Check collection after a lost reply and reconstruction after milestone renaming. There must be exactly one grant.
+
+After the claim is earned, accrue two actual minutes of personal play time under a controlled clock. Resume the clock from stored state after a forced stop. After an outage, time logged out, time in character selection and play with another character must each leave 13 minutes. Spend the remaining time on another map with the eligible character. Verify the deadline and expiry. Redeem a still-valid claim through personal collection after the instance ends.
+
+Run the automated evidence with `scripts/check-database --milestone-loot`. The checks cover transaction interruption and restart, independent play time, delayed visit writers, collection after the run ends and retrieval of the same receipt. [MilestoneLootTest](../server/src/test/java/org/jadv/server/MilestoneLootTest.java).
+
+Also run `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` from the project root. The combined victory test forces a failure after the item reservation. The milestone, claim, quest event, experience and copper all roll back. After confirmation, replay yields one set of rewards. [MilestonesTest](../server/src/test/java/org/jadv/server/MilestonesTest.java)
+
+### P158 Check personal quest sites
+
+Planned acceptance for JADV-162. Place a personal flower with quest, required phase and progress action in the offline editor. Try the site in the offline test world with a local test character and prepared phases. Then bring two eligible characters and a character lacking the phase to the site in the account game. Only the two eligible characters have a collectible find. Robin picks it and receives progress once. Mira can still see her own flower. Their inventories stay unchanged.
+
+Repeat Robin's collection with the same request after a lost response and with another click. After a new login the same site must not grant further progress. Reject a stale interaction after a phase change. When a repeatable quest starts a fresh run, the same site must be usable again. Reject a still pending click from the old quest run even if the phase is the same.
+
+### P159 Check courtyard wall edges and keys
+
+For the material check, paint all nine surface types in a part, save it and reopen it. Compare the surfaces in the local game. In the world editor, open **Wandbauteile** and check the straight wall, corner, open passage, doorframe, door, banner, torch holder and niche in the catalogue.
+
+For the edge check, use **Wandbauteile** to set two walls along one row of floor tiles, rotate the north-facing corner and add an open exit. Save and reopen the map. Check that the wall lines align with the grid and the floor between them remains open. [FieldEdgeTest](../world/src/test/java/de/jadventure/world/FieldEdgeTest.java) checks movement and sight on both sides, the corner endpoint and the boundary at column 32. [MapReleaseTest](../server/src/test/java/org/jadv/server/MapReleaseTest.java) releases an authored map, enters it with an account and checks personally visible edges.
+
+**Check the camera cutaway.** [WallSceneTest](../client/src/test/java/org/jadv/client/WallSceneTest.java) checks separate mesh bounds, an open door leaf and the original target coordinates. After packaging, run the P27 graphics command with [WallSceneCheck](../client/src/test/java/org/jadv/client/WallSceneCheck.java) for the native display. The check resizes the window, switches to the free camera and saves three images in the test profile.
+
+**Check the courtyard locally.** Open [hofanlage.json](examples/hofanlage.json) in the offline editor and save a copy. `scripts/check-editor` also checks the door rule and both personal sites. After packaging, run `JADV_TEST_LEVEL=hof JADV_TEST_PORT=0 scripts/check-play`. Walk from the garden into the hall. Then run `JADV_TEST_LEVEL=verlies JADV_TEST_PORT=0 scripts/check-play`. Pick up the key, click the door and gather the first personal flower after crossing.
+
+Planned acceptance for JADV-163 through JADV-165. Build a courtyard offline with a garden, entrance hall and two connected rooms from the agreed kit, save it and play locally. Check every surface category and wall decoration. Explicitly release the draft and open it in the account game. Walk down a narrow corridor with walls on cell edges. A front wall is cut away when it obscures the player. The area around the character and nearby permitted click targets remain visible. Movement and sight still respect closed edges.
+
+Test a personal and a shared door with two characters on an open map. Then test the shared default in a private group instance and its independent state in a second instance. Open a lock with a reusable key and a lock with a consumable key. A mismatched key, refused attempt or replay of a confirmed action must not consume an extra piece.
+
+Observe a door and move out of sight. Check for its light grey position line in the map. The live edge disappears. Re-enter as the same character and check that the mark is still present. A different instance or a withdrawn window leaves visibility to a new personal observation. [CourtyardTest](../server/src/test/java/org/jadv/server/CourtyardTest.java) and [TerrainDeltaTest](../protocol/src/test/java/org/jadv/protocol/TerrainDeltaTest.java) check this sequence.
+
+### P160 Check four bodies and five class features
+
+For JADV-166, select and create each body form in the 3D preview, then recognise it after a new login and from the view of a second authorised visitor. Load an older character without a new choice and compare their existing appearance. Compare available classes, equipment slots, attributes, reach and collision with the same class and equipment.
+
+From the project root run `python3 -B jme-probe/detail.py`. Expect two levels with 85 material regions for each body, matching joints, hand anchors and linear clips. Temporarily put a damaged `orc-female.glb` in a new directory and start with `--models` pointing there. Selecting that form still shows the packaged female orc. F6 identifies the packaged fallback. Remove the test directory after exiting.
+
+For JADV-167, compare stepped shoulder plates, pointed collar, split stole, diagonal mantle and sun crest at the default world zoom with the same chest and leg armour and empty hands. Exercise all twenty form-and-class combinations. Check a standing pose and a walk while moving between **Hoch** and **Einfach**. In the account world use an unselected second character to exercise a detail change. Walk outside identity distance and check that its class ornament disappears while the species is still recognisable. `ClassMarksTest` uses the real packaged GLBs and validates their independent materials, attachment motion and detail changes. `PerceptionTest.forms` checks the class field through reconstructed releases.
+
+### P161 Check equipment models and item grades
+
+For JADV-168, place all ten types via the wizard tools in a disposable account world. Identify each piece on the ground. The iron loop key and the sculpted brass key are separate finds. Pick up and equip the clothes at the feet, back and chest. On the four body forms compare their shapes while standing, walking and switching detail. Equip two daggers and then a shortbow or staff. Check both palms as the character moves, and check that putting the weapon away clears both hands. Repeat with the previous sword, shield and greatsword and the two armour regions. Also compare with a known type lacking a model to check the ground placeholder. From the project root use `python3 -B jme-probe/equipment.py` and `./mvnw -pl client -am -Dtest=EquipmentExpansionTest,WardrobeTest -Dsurefire.failIfNoSpecifiedTests=false test`.
+
+Compare one piece of each of the six base grades as an identified ground find, in the inventory and in trade. Name, Roman numeral and grade colour must match. A test without colour perception must distinguish the grades by name and numeral. Compare 3D quality details on one weapon and one garment. The base shape must still identify the item type.
+
+To run the automated base grade checks, run `./mvnw -pl client,server -am -Dtest=ItemGradeTest,UpdatesTest,MeadowItemsTest,TradeFormTest -Dsurefire.failIfNoSpecifiedTests=false test` in the project. This covers released views of persisted items, grade withdrawal when the ground row is replaced, and client paint colours. This acceptance case still includes the combined check in the packaged client.
+
+For JADV-170, try each of the six **Qualität** choices with **Dolch** and **Robe + Stiefel** in the character preview. Compare wraps and inlays on the dagger and stitched shapes on the robe. At default world zoom, compare confirmed pieces on the ground and equipped by an identified player. Keep one item unmarked in the comparison to verify its base shape. Check that the selected labels match `ItemGrade` and remain independent of model detail. `GradeDetailsTest` removes the optional grade mesh and checks that the dagger and robe remain visible.
+
+### P162 Rehearse the combined courtyard scenario
+
+**Native account windows.** With the local client and server packages, run `python3 -B scripts/check-accounts.py --courtyard`. The [window check](../client/src/test/java/org/jadv/client/CourtyardCheck.java) publishes the original fixture in a disposable H2 store. Two ordinary account windows use different entrances on the same courtyard, see the two body forms and classes, and pass the same door after one character uses the original key. Both see the confirmed milestone. Each collects their own flower through the scene and sees one of two flowers in their journal. Only the recipient sees the outstanding milestone claim.
+
+**Private courtyard in account play.** [CourtyardTest](../server/src/test/java/org/jadv/server/CourtyardTest.java) releases both editor-ready levels on a fresh database. Two groups enter different instances. Two characters with different bodies and classes see each other. One character collects the key and opens the locked door for their group. Check that the other group remains separate and each participant has a separate reference for the same flower position.
+
+Planned integrated acceptance for JADV-157 through JADV-170. Visit the released courtyard tested in the offline editor with an ordinary jMonkeyEngine client. Two groups use separate runs of its dungeon. One group goes through a locked door with two visible body and class variants and earns a personal loot claim at an early milestone. Leave the claim outstanding. Tie a necessary passage with a consumed key to the milestone state. While the run remains valid, release a compatible map version, rebuild it after an outage, and check the passage, milestones and personal flowers. Then reach the last required milestone and end the run. The characters return to two different entry locations. Redeem the same claim confirmed before the outage exactly once outside the ended instance and check its grade label. Run the local meadow and existing public account levels separately as regression cases. Record the database, package, graphics path, revision and verification scope with the evidence.
 
 ## Contributor check for automated review
 

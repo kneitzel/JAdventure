@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import org.jadv.protocol.FieldEdge;
 import org.jadv.protocol.Game;
 import org.jadv.protocol.MapData;
 import org.jadv.protocol.Obstacle;
@@ -43,15 +44,39 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
      */
     public static Source read(Path file) {
         try {
-            Source source = Game.JSON.readerFor(Source.class)
-                    .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-                    .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-                    .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT).readValue(file.toFile());
+            Source source = reader().readValue(file.toFile());
             if (source == null) throw new IllegalArgumentException("Leere Weltdatei");
             return source;
         } catch (IOException e) {
             throw new UncheckedIOException("Welt nicht lesbar: " + file, e);
         }
+    }
+
+    /** Reads the same authoring format from a bounded data upload.
+     * @param json world document from the offline editor
+     * @return source to resolve before use
+     * @throws IllegalArgumentException on malformed or empty content
+     */
+    public static Source parse(String json) {
+        try {
+            Source source = reader().readValue(json);
+            if (source == null) throw new IllegalArgumentException("Leere Weltdatei");
+            return source;
+        } catch (IOException failure) {
+            // An untrusted document can contain private text. Keep it out of diagnostics.
+            throw new IllegalArgumentException("Welt-JSON ungültig.", failure);
+        } catch (NullPointerException failure) {
+            throw new IllegalArgumentException("Welt-JSON unvollständig.", failure);
+        }
+    }
+
+    /** @return the shared strict reader for local files and released data */
+    private static com.fasterxml.jackson.databind.ObjectReader reader() {
+        return Game.JSON.readerFor(Source.class)
+                .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
 
     /** Chooses a level by stable ID.
@@ -122,8 +147,33 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
     /** Unexpanded terrain.
      * @param layout rows of template names
      * @param anchors named points in assembled world coordinates
+     * @param edges stable edge placements in assembled world coordinates
+     * @param doors explicit rules for named door placements
      */
-    public record Plan(List<List<String>> layout, Map<String,Point> anchors) {
+    public record Plan(List<List<String>> layout, Map<String,Point> anchors,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FieldEdge> edges,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String,DoorRule> doors) {
+        /** Older maps omit edges. */
+        public Plan {
+            edges = edges == null ? List.of() : List.copyOf(edges);
+            doors = doors == null ? Map.of() : Map.copyOf(doors);
+        }
+
+        /**
+         * @param layout rows of template names
+         * @param anchors named world positions
+         */
+        public Plan(List<List<String>> layout, Map<String,Point> anchors) {
+            this(layout, anchors, List.of(),Map.of());
+        }
+
+        /** @param layout rows of template names
+         * @param anchors named world positions
+         * @param edges optional map placements */
+        public Plan(List<List<String>> layout,Map<String,Point> anchors,List<FieldEdge> edges) {
+            this(layout,anchors,edges,Map.of());
+        }
+
         /** Stamps equally sized patches, preserving local offsets and fractional coordinates.
          * @param parts template library
          * @return dense raster and translated circles
@@ -166,7 +216,7 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
                     throw new IllegalArgumentException("Ungültiger Kartenpunkt: " + key);
                 }
             });
-            return new Assembly(new MapData(width,rows.size(),circles,rows),Map.copyOf(items));
+            return new Assembly(new MapData(width,rows.size(),circles,rows,edges),Map.copyOf(items));
         }
 
         /** Resolves a point on this map.
@@ -179,9 +229,16 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
     /** Loot placement.
      * @param typeId catalog type
      * @param at anchor
-     * @param respawnSeconds optional delay
+     * @param respawnSeconds optional ordinary replenishment delay
+     * @param personal optional quest requirements instead of a transferable item
      */
-    public record Offer(String typeId, String at, Long respawnSeconds) {}
+    public record Offer(String typeId, String at, Long respawnSeconds,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) PersonalSite.Requirement personal) {
+        /** @param typeId ordinary item type
+         * @param at authored anchor
+         * @param respawnSeconds optional ordinary replenishment */
+        public Offer(String typeId, String at, Long respawnSeconds) { this(typeId, at, respawnSeconds, null); }
+    }
 
     /** Fixed object placement.
      * @param at anchor
@@ -200,9 +257,27 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
      * @param starts actor anchors
      * @param spawns named offers
      * @param objects independent solid and decorative objects
+     * @param milestones authoritative stage definitions by stable local key
+     * @param aliases old keys explicitly replaced by another local stage
      */
-    public record Level(String title, String map, Map<String,String> starts,
-                         Map<String,Offer> spawns, Map<String,Placement> objects) {
+    public record Level(String title,String map,Map<String,String> starts,Map<String,Offer> spawns,Map<String,Placement> objects,
+                        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String,Milestone> milestones,
+                        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String,String> aliases) {
+        /** Read stage options without requiring them in older worlds. */
+        public Level {
+            milestones=milestones==null?Map.of():Map.copyOf(milestones);
+            aliases=aliases==null?Map.of():Map.copyOf(aliases);
+        }
+
+        /** @param title public label
+         * @param map terrain name
+         * @param starts actor anchors
+         * @param spawns ordinary or conditional offers
+         * @param objects fixed objects */
+        public Level(String title,String map,Map<String,String> starts,Map<String,Offer> spawns,Map<String,Placement> objects) {
+            this(title,map,starts,spawns,objects,Map.of(),Map.of());
+        }
+
         /** Converts author references to immutable game data.
          * @param key level key
          * @param plan referenced plan
@@ -216,9 +291,16 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
             }
             starts.forEach((actor, at) -> positions.put(actor, plan.at(at)));
             var offers = new HashMap<>(terrain.items());
+            var personal = new HashMap<String,PersonalSite>();
             spawns.forEach((id, offer) -> {
                 if (offers.containsKey(id)) throw new IllegalArgumentException("Doppelte Fundstellen-ID: " + id);
-                offers.put(id,new ItemSpawn(offer.typeId(),plan.at(offer.at()),offer.respawnSeconds()));
+                Point location=plan.at(offer.at());
+                if (offer.personal()==null) offers.put(id,new ItemSpawn(offer.typeId(),location,offer.respawnSeconds()));
+                else {
+                    if (!org.jadv.protocol.QuestFlower.TYPE.equals(offer.typeId()) || offer.respawnSeconds()!=null)
+                        throw new IllegalArgumentException("Persönliche Fundstelle ohne Gegenstand oder Nachschub erwartet.");
+                    personal.put(id,new PersonalSite(location,offer.personal()));
+                }
             });
             var placed = new HashMap<String,LevelDefinition.PlacedObject>();
             objects.forEach((id, obj) -> {
@@ -227,7 +309,7 @@ public record WorldCatalog(Map<String,LevelDefinition> levels) {
                 var shape = new Obstacle(kind, p.x(), p.y(), obj.radius());
                 placed.put(id, new LevelDefinition.PlacedObject(shape, obj.visible(), obj.blocksMovement()));
             });
-            return new LevelDefinition(key,title,map,terrain.map(),positions,offers,placed);
+            return new LevelDefinition(key,title,map,terrain.map(),positions,offers,placed,personal,plan.doors(),milestones,aliases);
         }
     }
 

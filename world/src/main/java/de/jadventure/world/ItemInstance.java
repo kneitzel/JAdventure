@@ -1,6 +1,7 @@
 package de.jadventure.world;
 
 import org.jadv.protocol.Game;
+import org.jadv.protocol.ItemGrade;
 import org.jadv.protocol.Point;
 
 import java.util.UUID;
@@ -59,6 +60,9 @@ public record ItemInstance(String id, String typeId, Point position, String spaw
                         Packing.Lot lot,String place) {
         this(id,typeId,position,spawnId,owner,equipped,lot,place,null);
     }
+
+    /** @return base grade independent of durability and enhancements */
+    public ItemGrade grade() { return craft==null?ItemGrade.COMMON:craft.quality().appearance; }
 
     /** @param state whole updated variant
      * @return same identity at the same place */

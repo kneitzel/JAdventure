@@ -2,8 +2,11 @@ package org.jadv.server;
 
 import de.jadventure.world.Party.Location;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jadv.protocol.DoorPositions;
+import org.jadv.protocol.FieldEdge;
 import org.jadv.protocol.Point;
 
 /** Durable account-world positions, independent of local profile saves. */
@@ -53,6 +56,11 @@ final class Positions {
         var memory=new de.jadventure.world.Knowledge(database.settings.gameplay.pages(),
                 page->page(hero,level,page));
         readPages(hero,level,memory::restore);
+        try {
+            memory.restoreDoors(database.transaction(c -> DoorMemories.read(c,hero,level)));
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Türpositionen nicht lesbar.",failure);
+        }
         return memory;
     }
 
@@ -126,7 +134,7 @@ final class Positions {
         try {
             database.transaction(c->{
                 for (var id:locations.keySet().stream().sorted().toList()) supersede(c,id);
-                write(c,locations,terrain);
+                write(c,locations,terrain,Map.of());
                 return null;
             });
         } catch (SQLException failure) {
@@ -143,6 +151,7 @@ final class Positions {
         if (captures.isEmpty()) return;
         try {
             database.transaction(c->{
+                if (captures.stream().anyMatch(Snapshot::privateRun)) PrivateRuns.lock(c);
                 for (var snapshot:captures.stream().sorted(java.util.Comparator.comparing(Snapshot::actor)).toList()) {
                     fence(c,snapshot.actor,snapshot.visit);
                     snapshot.writeTo(c);
@@ -174,10 +183,11 @@ final class Positions {
      * @param connection single database target
      * @param locations admitted positions
      * @param terrain associated page images
+     * @param namespaces saved private-run page keys by character
      * @throws SQLException on write failure
      */
     private static void write(java.sql.Connection connection,Map<UUID,Location> locations,
-                              Map<UUID,Map<Integer,String>> terrain) throws SQLException {
+                              Map<UUID,Map<Integer,String>> terrain,Map<UUID,String> namespaces) throws SQLException {
         try (var remove = connection.prepareStatement("DELETE FROM game_world.location WHERE hero_id=?");
              var add = connection.prepareStatement("INSERT INTO game_world.location(hero_id,level_id,x,y) VALUES(?,?,?,?)")) {
             for (var entry : locations.entrySet()) {
@@ -202,7 +212,7 @@ final class Positions {
                 for (var page:entry.getValue().entrySet()) {
                     for (var sql:java.util.List.of(remove,add)) {
                         sql.setObject(1,id);
-                        sql.setString(2,locations.get(id).level());
+                        sql.setString(2,namespaces.getOrDefault(id,locations.get(id).level()));
                         sql.setInt(3,page.getKey());
                     }
                     add.setString(4,page.getValue());
@@ -224,9 +234,19 @@ final class Positions {
      * @throws IllegalStateException when the visit cannot be installed
      */
     UUID claim(UUID id,Possessions possessions,long now) {
+        return claim(id,possessions,now,null);
+    }
+
+    /** @param id verified character
+     * @param possessions owner of active timers
+     * @param now UTC admission time
+     * @param run saved private run, absent on public maps
+     * @return durable visit including its private seat */
+    UUID claim(UUID id,Possessions possessions,long now,PrivateRuns.Run run) {
         UUID visit=UUID.randomUUID();
         try {
             var state=database.transaction(c->{
+                if (run!=null) PrivateRuns.lock(c);
                 try (var change=c.prepareStatement("UPDATE game_world.checkpoint_head SET visit=?,revision=0,motion=0 WHERE hero_id=?");
                      var insert=c.prepareStatement("INSERT INTO game_world.checkpoint_head VALUES(?,?,0,0,NULL)");
                      var previous=c.prepareStatement("SELECT effects FROM game_world.checkpoint_head WHERE hero_id=?")) {
@@ -236,8 +256,10 @@ final class Positions {
                         insert.setObject(1,id);
                         insert.setObject(2,visit);
                         insert.executeUpdate();
+                        if (run!=null) PrivateRuns.restore(c,id,run,visit,now);
                         return null;
                     }
+                    if (run!=null) PrivateRuns.restore(c,id,run,visit,now);
                     previous.setObject(1,id);
                     try (var row=previous.executeQuery()) {
                         if (!row.next()) throw new SQLException("Aufenthalt fehlt");
@@ -316,11 +338,51 @@ final class Positions {
      * @param pages captured changes
      * @param effects independent persistent timers
      * @param skills captured balances and effects
+     * @param namespace map or durable private run key for exploration
+     * @param seen UTC observation time for a connected seat
+     * @param doors changed personal positions without current door states
      */
     record Snapshot(UUID actor,UUID visit,long revision,long motion,Location position,Map<Integer,String> pages,
-                    Effects.Snapshot effects,de.jadventure.world.Abilities.State skills) {
+                    Effects.Snapshot effects,de.jadventure.world.Abilities.State skills,String namespace,long seen,
+                    List<FieldEdge.Segment> doors) {
+        /**
+         * @param actor durable identity
+         * @param visit current write authority
+         * @param revision last acknowledged head
+         * @param motion strictly increasing snapshot number
+         * @param position validated location
+         * @param pages captured terrain changes
+         * @param effects independent persistent timers
+         * @param skills captured balances and effects
+         * @param namespace map or durable private run key
+         * @param seen UTC observation time for a connected seat
+         */
+        Snapshot(UUID actor,UUID visit,long revision,long motion,Location position,Map<Integer,String> pages,
+                 Effects.Snapshot effects,de.jadventure.world.Abilities.State skills,String namespace,long seen) {
+            this(actor,visit,revision,motion,position,pages,effects,skills,namespace,seen,null);
+        }
+
+        /** @param actor durable identity
+         * @param visit current write authority
+         * @param revision last acknowledged head
+         * @param motion strictly increasing snapshot number
+         * @param position validated location
+         * @param pages captured changes
+         * @param effects independent persistent timers
+         * @param skills captured balances and effects */
+        Snapshot(UUID actor,UUID visit,long revision,long motion,Location position,Map<Integer,String> pages,
+                 Effects.Snapshot effects,de.jadventure.world.Abilities.State skills) {
+            this(actor,visit,revision,motion,position,pages,effects,skills,position.level(),0);
+        }
+
         /** Detach dirty pages from the writer. */
-        Snapshot { pages=Map.copyOf(pages); }
+        Snapshot {
+            pages=Map.copyOf(pages);
+            if (doors!=null) doors=DoorPositions.checked(doors);
+        }
+
+        /** @return whether the snapshot uses a durable private run namespace */
+        boolean privateRun() { return !namespace.equals(position.level()); }
 
         /**
          * Store all related data under the same checkpoint fence.
@@ -330,7 +392,11 @@ final class Positions {
         void writeTo(java.sql.Connection c) throws SQLException {
             timers(c,actor,effects);
             Skills.store(c,actor,skills);
-            write(c,Map.of(actor,position),Map.of(actor,pages));
+            boolean privateRun=privateRun();
+            boolean live=!privateRun || (pages.isEmpty() && doors==null) || PrivateRuns.exists(c,UUID.fromString(namespace.substring(1)));
+            write(c,Map.of(actor,position),live?Map.of(actor,pages):Map.of(),Map.of(actor,namespace));
+            if (live) DoorMemories.write(c,actor,namespace,doors);
+            if (privateRun) PrivateRuns.touch(c,actor,visit,seen);
         }
     }
 
@@ -351,6 +417,7 @@ final class Positions {
         try {
             return database.transaction(c->{
                 c.setNetworkTimeout(Runnable::run,5000);
+                if (snapshot.privateRun()) PrivateRuns.lock(c);
                 try (var update=c.prepareStatement("""
                         UPDATE game_world.checkpoint_head SET revision=revision+1,motion=?
                         WHERE hero_id=? AND visit=? AND revision=? AND motion<?

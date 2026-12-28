@@ -61,13 +61,25 @@ final class Equipment {
      * @param hero verified owner
      * @param title personal name
      * @return the preset for fresh evaluation
+     * @throws IllegalArgumentException if the named set has not been saved
      * @throws SQLException on storage failure */
     static Preset load(Connection connection,UUID hero,String title) throws SQLException {
+        var preset=find(connection,hero,title);
+        if (preset==null) throw new IllegalArgumentException("Unbekannter Satz");
+        return preset;
+    }
+
+    /** @param connection current transaction
+     * @param hero verified owner
+     * @param title personal name
+     * @return the named preset or null when the character has not saved this set
+     * @throws SQLException on storage failure */
+    static Preset find(Connection connection,UUID hero,String title) throws SQLException {
         try (var query=connection.prepareStatement("SELECT layout_json FROM game_world.gear_set WHERE hero_id=? AND title=?")) {
             query.setObject(1,hero);
             query.setString(2,title);
             try (var rows=query.executeQuery()) {
-                if (!rows.next()) throw new IllegalArgumentException("Unbekannter Satz");
+                if (!rows.next()) return null;
                 return CatalogStore.decode(rows.getString(1),Preset.class);
             }
         }

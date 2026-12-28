@@ -45,24 +45,29 @@ final class QuestBook {
         String next=Adventure.offer(c,hero);
         boolean daily=!Quests.completed(c,hero,Delivery.DAILY,Delivery.midnight(now));
         var entries=new ArrayList<Quests.Run>();
-        var stories=java.util.List.of(Delivery.DAILY,Conversations.FARM,Adventure.WATCH,Adventure.HOME);
-        for (String story:stories) {
-            var run=Quests.open(c,hero,story);
-            if (run!=null && (run.status()==Quests.Status.READY || run.deadline()==0 || now<run.deadline()))
-                entries.add(run);
+        try (var query=c.prepareStatement("""
+                SELECT content FROM game_world.quest WHERE hero_id=?
+                AND (status='READY' OR (status='ACTIVE' AND (deadline=0 OR deadline>?)))
+                ORDER BY story FETCH FIRST ? ROWS ONLY
+                """)) {
+            query.setObject(1,hero);
+            query.setLong(2,now);
+            query.setInt(3,PAGE);
+            try (var rows=query.executeQuery()) {
+                while (rows.next()) entries.add(CatalogStore.decode(rows.getString(1),Quests.Run.class));
+            }
         }
         boolean more;
         try (var query=c.prepareStatement("""
-                SELECT content FROM game_world.quest WHERE hero_id=? AND story IN (?,?,?,?)
+                SELECT content FROM game_world.quest WHERE hero_id=?
                 AND (status NOT IN ('ACTIVE','READY') OR (status='ACTIVE' AND deadline<>0 AND deadline<=?))
                 ORDER BY deadline DESC,id
                 OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
                 """)) {
             query.setObject(1,hero);
-            for (int i=0;i<stories.size();i++) query.setString(i+2,stories.get(i));
-            query.setLong(6,now);
-            query.setLong(7,(long)page*PAGE);
-            query.setInt(8,PAGE+1);
+            query.setLong(2,now);
+            query.setLong(3,(long)page*PAGE);
+            query.setInt(4,PAGE+1);
             try (var rows=query.executeQuery()) {
                 int count=0;
                 while (count<PAGE && rows.next()) {
@@ -78,8 +83,9 @@ final class QuestBook {
             boolean current=!expired && run.status()==Quests.Status.ACTIVE;
             boolean ready=run.status()==Quests.Status.READY;
             if (def.id().equals(Delivery.DAILY) && (current || ready)) daily=false;
+            boolean village=java.util.Set.of(Conversations.FARM,Delivery.DAILY,Adventure.WATCH,Adventure.HOME).contains(def.id());
             String status=expired?"Abgelaufen":switch (run.status()) {
-                case READY -> "Lohn wählen";
+                case READY -> village?"Lohn wählen":"Abschluss möglich";
                 case ACTIVE -> "Aktiv";
                 case ABANDONED -> "Aufgegeben";
                 case DONE -> "Erledigt";
@@ -92,13 +98,21 @@ final class QuestBook {
                 case "dragon" -> "Nördlich des Dorfes gemeinsam kämpfen. Danach beim Bauern zurückmelden.";
                 case "return" -> "Den Bauern südöstlich vom Start aufsuchen.";
                 case "acorns" -> "Nur frische Eicheln vom Bauern dieses Durchlaufs · "+run.count("DELIVER:acorn")+"/3";
-                default -> "Beim Bauern Gespräch öffnen.";
+                default -> run.current().tasks().entrySet().stream().filter(task->task.getKey().startsWith("GATHER:"))
+                        .sorted(java.util.Map.Entry.comparingByKey())
+                        .map(task->task.getKey().substring("GATHER:".length())+" · "+run.count(task.getKey())+"/"+task.getValue())
+                        .collect(java.util.stream.Collectors.joining("\n"));
             };
-            String label=def.title()+" · "+status+"\n"+run.current().title()+"\n"+hint
+            if (hint.isEmpty() && village)
+                hint="Beim Bauern Gespräch öffnen.";
+            String label=def.title()+" · "+status+"\n"+run.current().title()+(hint.isEmpty()?"":"\n"+hint)
                     +(run.deadline()==0?"":"\nLieferfrist "+Instant.ofEpochMilli(run.deadline()))
-                    +(ready?"\n"+def.copper()+" Kupfer oder ein Heiltrank":"");
+                    +(ready && village?"\n"+def.copper()+" Kupfer oder ein Heiltrank":"");
+            String phase=ready ? village?"reward":QuestSites.FLOWER_WALK.equals(def.id())?"flower-ready":"ready"
+                    : current?run.phase():"closed";
             chapters.add(data("run",run.id().toString(),"story",def.id(),"label",label,
-                    "phase",ready?"reward":current?run.phase():"closed","coins",def.copper()));
+                    "phase",phase,"coins",def.copper(),
+                    "revision",Long.toString(run.revision())));
         }
         if (next.isEmpty()) return data("chapters",chapters,"page",page,"more",more,"daily",daily?"yes":"no","factions",factions.toString(),"warrants",actions);
         return data("chapters",chapters,"page",page,"more",more,"next",next,"title",Adventure.story(next).title(),"daily",daily?"yes":"no","factions",factions.toString(),"warrants",actions);

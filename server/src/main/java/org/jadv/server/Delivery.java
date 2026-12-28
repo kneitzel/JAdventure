@@ -72,12 +72,13 @@ final class Delivery {
         String story=text(request,"story");
         UUID key=UUID.fromString(text(request,"key"));
         String expected=text(request,"run");
-        var order=new Party.Order(hero,"delivery-"+key,"manage",story+"/"+mode+"/"+expected,-1);
+        String revision=request.containsFields("revision")?text(request,"revision"):"";
+        var order=order(hero,key,story,mode,expected,revision);
         try {
             return service.talks.db.transaction(c->{
                 var old=ItemLedger.load(c);
                 var prior=ItemActions.find(c,hero,order.request());
-                if (prior!=null) return data("message",prior.match(order).message());
+                if (prior!=null) return outcome(key,prior.match(order).message());
                 var goods=new Merchandise(old.stock(),hero,CatalogStore.current(c));
                 var run=open(c,hero,story);
                 String message;
@@ -91,7 +92,9 @@ final class Delivery {
                     accept(c,hero,story,key,Conditions.Status.PASSED,end);
                     message="Tagesauftrag angenommen";
                 } else {
-                    if (run==null || !run.id().toString().equals(expected)) throw new IllegalArgumentException("Durchlauf geändert");
+                    if (run==null || !run.id().toString().equals(expected)
+                            || !revision.isEmpty() && !Long.toString(run.revision()).equals(revision))
+                        throw new IllegalArgumentException("Durchlauf geändert");
                     // JADV-121 fixes entitlement at delivery. A later choice cannot expire it.
                     if (run.status()==Status.READY) {
                         message=complete(c,run,mode,now);
@@ -104,10 +107,52 @@ final class Delivery {
                 }
                 var next=goods.result();
                 ItemActions.apply(c,old,next,order,now,message,service.possessions.events,service.possessions.limits(next,hero.toString()));
-                return data("message",message);
+                return outcome(key,message);
             });
         } catch (SQLException failure) { throw new IllegalStateException("Abgabe nicht bestätigt",failure); }
         finally { service.possessions.invalidate(); }
+    }
+
+    /** Read a delivery receipt by its original action and run without changing either.
+     * @param service selected database
+     * @param hero authenticated visitor
+     * @param request original delivery fields
+     * @return verified original booking or absence
+     * @throws IllegalArgumentException if the original command identity differs
+     * @throws IllegalStateException on a failed lookup
+     */
+    static Struct receipt(Accounts service,UUID hero,Struct request) {
+        var key=UUID.fromString(text(request,"key"));
+        var order=order(hero,key,text(request,"story"),text(request,"mode"),text(request,"run"),
+                request.containsFields("revision")?text(request,"revision"):"");
+        try {
+            return service.database.transaction(c->{
+                var prior=ItemActions.find(c,hero,order.request());
+                return prior==null?data("state","absent","key",key.toString(),"message","Kein Aufgabenbeleg.")
+                        :outcome(key,prior.match(order).message());
+            });
+        } catch (SQLException failure) { throw new IllegalStateException("Aufgabenbeleg nicht verfügbar",failure); }
+    }
+
+    /** Bind an item-ledger receipt to the exact quest action.
+     * @param hero authenticated visitor
+     * @param key original order identity
+     * @param story story identifier
+     * @param mode original operation
+     * @param run chosen run or empty on acceptance
+     * @param revision exact offered run revision, or empty for a legacy request or acceptance
+     * @return order matching only this action
+     */
+    private static Party.Order order(UUID hero,UUID key,String story,String mode,String run,String revision) {
+        return new Party.Order(hero,"delivery-"+key,"manage",story+"/"+mode+"/"+run
+                +(revision.isEmpty()?"":"/"+revision),-1);
+    }
+
+    /** @param key echo of the original request
+     * @param message historical result
+     * @return confirmed response */
+    private static Struct outcome(UUID key,String message) {
+        return data("state","done","key",key.toString(),"message",message);
     }
 
     /** Fail the expired attempt and remove its quest protection.

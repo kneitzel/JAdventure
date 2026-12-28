@@ -5,13 +5,16 @@ from pathlib import Path
 from zipfile import ZipFile
 
 root = Path(__file__).resolve().parents[1]
-contents = root / 'client/target/app/JAdventure.app/Contents'
+target = root / 'client/target'
+contents = target / 'lib'
+clients = list(target.glob('client-[0-9]*.jar'))
 files = ['meadow.json', 'meadow-starts.json', 'spawns.json']
 forbidden = {sha256((root / 'server/src/main/resources' / name).read_bytes()).digest() for name in files}
 sizes = {(root / 'server/src/main/resources' / name).stat().st_size for name in files}
 archives = list(contents.rglob('*.jar'))
-if not archives:
-    raise SystemExit('Build the application first')
+if len(clients) != 1 or not clients[0].is_file() or not archives:
+    raise SystemExit('Expected one game archive and its libraries. Run a clean package build.')
+archives.extend(clients)
 for archive in archives:
     with ZipFile(archive) as jar:
         for entry in jar.infolist():

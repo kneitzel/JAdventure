@@ -41,7 +41,7 @@ final class ServerSettings {
             "JADV_INTERNAL_KEY_PASSWORD","JADV_INTERNAL_TRUST_PASSWORD","JADV_REGISTRY_USER","JADV_REGISTRY_PASSWORD");
     /** Optional fields without a default. */
     private static final Set<String> OPTIONAL=Set.of("JADV_MODE","JADV_ROLES","JADV_DB_PROFILE","JADV_DB_PATH",
-            "JADV_DB_URL","JADV_WEB_KEYSTORE","JADV_WORLD","JADV_LEVEL","JADV_SPAWNS");
+            "JADV_DB_URL","JADV_WEB_KEYSTORE","JADV_WORLD","JADV_LEVEL","JADV_SPAWNS","JADV_QUEST_PREVIEW");
     /** Cluster-only operator inputs. Server identities and endpoint pins never come from the network. */
     private static final Set<String> CLUSTER=Set.of("JADV_FIXED_ZONES","JADV_STATUS_PORT","JADV_REPLICAS",
             "JADV_RESIDENTS","JADV_DB2_URL","JADV_DB2_USER","JADV_DB2_PASSWORD","JADV_POOL_BUDGET",
@@ -69,7 +69,7 @@ final class ServerSettings {
             Map.entry("JADV_OPERATION_DAYS","90"),Map.entry("JADV_DIAGNOSTIC_DAYS","14"));
     /** Legacy demo properties understood by the launcher. */
     private static final Map<String,String> PROPERTIES=Map.of("JADV_PORT","quarkus.http.port","JADV_SAVE","jadv.save",
-            "JADV_SEED","jadv.seed","JADV_SPAWNS","jadv.spawns","JADV_WORLD","jadv.world","JADV_LEVEL","jadv.level");
+            "JADV_SEED","jadv.seed","JADV_SPAWNS","jadv.spawns","JADV_WORLD","jadv.world","JADV_LEVEL","jadv.level","JADV_QUEST_PREVIEW","jadv.quest-preview");
 
     /**
      * Non-sensitive, validated simulation options shared by all session consumers.
@@ -192,7 +192,8 @@ final class ServerSettings {
         int port=number("JADV_PORT",0,65535);
         if (mode==Mode.DEMO) {
             if (input.containsKey("JADV_WORLD")!=input.containsKey("JADV_LEVEL")
-                    || input.containsKey("JADV_WORLD") && input.containsKey("JADV_SPAWNS"))
+                    || input.containsKey("JADV_WORLD") && input.containsKey("JADV_SPAWNS")
+                    || input.containsKey("JADV_QUEST_PREVIEW") && !input.containsKey("JADV_WORLD"))
                 throw invalid("JADV_WORLD / JADV_LEVEL / JADV_SPAWNS");
             try {
                 Long.parseLong(input.get("JADV_SEED"));

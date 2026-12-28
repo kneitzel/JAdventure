@@ -170,16 +170,19 @@ final class Releases {
             String mode=text(body,"mode");
             if (!List.of("publish","restore","reload").contains(mode)) return draft.respond(body);
             var active=db.transaction(c->{
-                if (mode.equals("publish")) return publish(c,draft.owner,Sandbox.bundle(draft),now);
+                if (mode.equals("publish")) {
+                    if (body.containsFields("base") && index(body,"base") != draft.version)
+                        throw new IllegalArgumentException("Entwurfsbasis geändert. Erneut prüfen.");
+                    return publish(c,draft.owner,Sandbox.bundle(draft),now);
+                }
                 if (mode.equals("reload")) return get(c,-1);
                 int revision=Integer.parseInt(text(body,"revision"));
                 if (revision<0) throw new IllegalArgumentException("Revision");
                 return get(c,revision);
             });
-            draft.sandbox.pending=null;
-            draft.entries=new TreeMap<>(active.definitions());
-            draft.rules=active.scenario();
-            if (!mode.equals("restore")) draft.version=active.revision();
+            draft.sandbox.clear();
+            if (mode.equals("restore")) draft.change(active.definitions(), active.scenario());
+            else draft.load(active);
             return draft.view(switch (mode) {
                 case "publish" -> "Aktiv · Revision "+draft.version;
                 case "reload" -> "Aktuelle Fassung geladen";

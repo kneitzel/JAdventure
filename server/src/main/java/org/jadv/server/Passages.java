@@ -81,7 +81,7 @@ final class Passages {
          * @return account protocol redirect */
         AccountPacket reply(long id) {
             return new AccountPacket(id,AccountPacket.VERSION,"destination","","","",proof,place.target.game().toString(),
-                    false,false,false,Roster.command(request.toString(),"",hero),null,null);
+                    false,false,false,new Roster(request.toString(),"",hero,List.of(),List.of(),destination()),null,null);
         }
     }
 

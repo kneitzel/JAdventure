@@ -168,11 +168,22 @@ final class SaveStore implements AutoCloseable {
      */
     void save(long revision, Map<String, Point> positions, ItemStock stock,
               String operation, String result) {
+        save(revision,positions,stock,operation,result,state.openDoors());
+    }
+
+    /** @param revision last processed world revision
+     * @param positions currently connected locations
+     * @param stock confirmed inventory and timers
+     * @param operation original request
+     * @param result durable response
+     * @param doors all confirmed door openings for this playthrough */
+    void save(long revision,Map<String,Point> positions,ItemStock stock,String operation,String result,
+              Map<String,java.util.Set<String>> doors) {
         var all = new HashMap<>(state.positions());
         all.putAll(positions);
         var replies = new HashMap<>(state.replies());
         if (operation != null) replies.put(operation, result);
-        write(new LevelInstance(3, Game.CONTENT, state.id(), state.level(), revision, all, stock, replies));
+        write(new LevelInstance(3, Game.CONTENT, state.id(), state.level(), revision, all, stock, replies,doors));
     }
 
     /** Installs a validated new state only after its atomic replacement succeeds.

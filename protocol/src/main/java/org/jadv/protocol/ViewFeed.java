@@ -9,7 +9,14 @@ final class ViewFeed {
     private final Updates updates=new Updates();
     /** Complete local projection, including the latest patch even if absent from the delta. */
     @lombok.Getter @lombok.experimental.Accessors(fluent=true)
-    private volatile AccountPacket latest;
+    private volatile AccountConnection.Display display;
+
+    /** Read one complete personal frame without a network request.
+     * @return latest stream response or null during withdrawal */
+    AccountPacket latest() {
+        var current=display;
+        return current==null?null:current.packet();
+    }
     /** Applied high-water mark, never lowered within the same visit. */
     private long sequence,tick,revision,inventory;
     /** Only a new full view can leave this state. */
@@ -72,7 +79,7 @@ final class ViewFeed {
         pulled=0;
         social=0;
         if (travel) gap=false;
-        latest=null;
+        display=null;
         updates.clear();
         rebuilding=reset;
         if (travel) sequence=tick=revision=inventory=0;
@@ -100,7 +107,9 @@ final class ViewFeed {
         revision=view.revision();
         inventory=play.inventoryRevision();
         var result=reply.withPlay(play.merged(view,updates.terrain()));
-        latest=result;
+        var map=play.base()==0 || play.terrain()!=null || display==null
+                ?updates.projection():display.map();
+        display=new AccountConnection.Display(result,map);
         return result;
     }
 }

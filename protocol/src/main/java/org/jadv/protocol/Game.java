@@ -56,8 +56,10 @@ public final class Game {
                 case "staff","bow" -> java.util.List.of("main","off");
                 default -> java.util.List.of("main");
             };
-            items.put(id,new ItemType(id,label,slots,"bag"));
+            items.put(id,new ItemType(id,label,slots,slots.isEmpty()?"bag":id));
         });
+        items.put("travel-coat",new ItemType("travel-coat","Reisemantel",java.util.List.of("back"),"travel-coat"));
+        items.put("robe",new ItemType("robe","Robe",java.util.List.of("chest"),"robe"));
         return Collections.unmodifiableMap(items);
     }
 

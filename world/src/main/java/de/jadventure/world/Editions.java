@@ -1,6 +1,8 @@
 package de.jadventure.world;
 
 import java.util.*;
+import org.jadv.protocol.BuildKit;
+import org.jadv.protocol.FieldEdge;
 import org.jadv.protocol.Obstacle;
 import org.jadv.protocol.Surface;
 import org.jadv.protocol.Terrain;
@@ -67,6 +69,8 @@ public final class Editions implements Terrain {
 
     /** Unmodified server world. */
     private final Terrain original;
+    /** Shared and non-player door geometry for the lifetime of this activation. */
+    private final DoorTerrain doors;
     /** Spatial ownership ends with the instance. */
     final Regions regions;
     /** Fixed scenery, including footprints reaching across cell boundaries. */
@@ -99,6 +103,7 @@ public final class Editions implements Terrain {
     private Editions(Terrain original,List<Surface> definitions,boolean shortcuts) {
         this.shortcuts=shortcuts;
         this.original=original;
+        this.doors=new DoorTerrain(original);
         regions=new Regions(width(),height());
         scenery=new SpatialIndex<>(width(),height(),32);
         for (var o:original.obstacles()) scenery.put(o,new org.jadv.protocol.Point(o.x(),o.y()),o.radius());
@@ -109,7 +114,7 @@ public final class Editions implements Terrain {
     @Override public int width() { return original.width(); }
     @Override public int height() { return original.height(); }
     @Override public List<Obstacle> obstacles() { return original.obstacles(); }
-    @Override public long generation() { return generation+original.generation(); }
+    @Override public long generation() { return generation+doors.generation(); }
     @Override public char cell(double x,double y) {
         if (!(x>=0 && y>=0 && x<width() && y<height())) throw new IndexOutOfBoundsException("Geländefeld");
         var live=layers.get(Target.INSTANCE);
@@ -247,7 +252,7 @@ public final class Editions implements Terrain {
                 cells.add(cell);
             }
         }
-        validate(scope(target),cells,c->BASIC.indexOf(c)>=0 || restore!=0 || type((char)c)!=null);
+        validate(scope(target),cells,c->BuildKit.terrainSymbol(c) || restore!=0 || type((char)c)!=null);
         var result=new ArrayList<Delta>();
         for (var c:cells) {
             for (int i=base;i<version();i++) if (overlaps(target,c,history.get(i)))
@@ -310,11 +315,33 @@ public final class Editions implements Terrain {
             @Override public int width() { return copy.width(); }
             @Override public int height() { return copy.height(); }
             @Override public List<Obstacle> obstacles() { return copy.obstacles(); }
+            @Override public List<FieldEdge> edges() { return copy.edges(); }
             @Override public char cell(double x,double y) {
                 if (!(x>=0 && y>=0 && x<width() && y<height())) throw new IndexOutOfBoundsException("Geländefeld");
                 return copy.read(Target.LEVEL,(int)x,(int)y);
             }
         };
+    }
+
+    /** @return edges of the active map definition */
+    @Override public List<FieldEdge> edges() { return doors.edges(); }
+
+    /** @param key confirmed shared opening */
+    void openDoor(String key) {
+        var edge=edges().stream().filter(row->row.id().equals(key) && DoorTerrain.door(row)).findFirst().orElseThrow();
+        if (!edge.blocksMovement() && !edge.blocksSight()) return;
+        doors.openDoor(key);
+        for (var segment:edge.segments()) {
+            int x=segment.x(),y=segment.y();
+            markDoorSide(x,y);
+            markDoorSide(x-(segment.vertical()?1:0),y-(segment.vertical()?0:1));
+        }
+    }
+
+    /** @param x neighboring column
+     * @param y neighboring row */
+    private void markDoorSide(int x,int y) {
+        if (x>=0 && y>=0 && x<width() && y<height()) regions.edit(x,y,true,true,true);
     }
 
     /** Prepare at most one page after a confirmed step.

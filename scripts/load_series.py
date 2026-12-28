@@ -373,8 +373,8 @@ def check_view(values, line, streaming, resumed, stationary=False):
         raise AssertionError('Invalid projection counters: ' + line)
 
 
-def series(temp, app, base, settings, start, url, web, options=None):
-    """Run a new server and JavaFX profile for each window."""
+def series(temp, foreground, base, settings, start, url, web, options=None):
+    """The caller must supply a foreground test driver. No game launcher implements it."""
     roleplay = options is not None
     options = options or load_options([])
     variants = ('indexed',) if roleplay else ('linear', 'indexed')
@@ -436,9 +436,9 @@ def series(temp, app, base, settings, start, url, web, options=None):
                               JADV_TEST_SECONDS=str(seconds), JADV_TEST_STAGGER='yes' if stagger else 'no',
                               JADV_TEST_DELAY='yes' if delay else 'no',
                               JADV_TEST_PULL='yes' if pull or not roleplay else 'no')
-                children.append(subprocess.Popen([app/'Contents/MacOS/JAdventure',url,'load','Guest0'],env=client))
+                children.append(foreground(url, client))
                 wait_for('visible')
-                path = os.pathsep.join([str(app/'Contents/app/*'),'client/target/test-classes'])
+                path = os.pathsep.join(['client/target/lib/*','client/target/test-classes'])
                 # Keep the two JVMs and operator from interleaving partial lines.
                 with (sync/'driver').open('w') as stream:
                     children.append(subprocess.Popen(['java','-cp',path,'org.jadv.client.LoadCheck',url,str(n)],

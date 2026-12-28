@@ -54,6 +54,8 @@ def inspect(path, original):
 
 
 def verify(app, temp):
+    launcher = 'JAdventureEditor'
+    fx_modules = Path('editor')/'target/fx-modules'
     jdk = Path(subprocess.check_output(
         ['sh', '-ec', '. .mvn/temurin.sh; printf %s "$JAVA_HOME"'], text=True))
     contents = app/'Contents'
@@ -73,9 +75,9 @@ def verify(app, temp):
                         home/'lib/modules'], check=True)
     extract(jdk, temp/'original', 'glob:**jpackageapplauncher,glob:**JavaApp.icns')
     origin = temp/'original/jdk.jpackage/jdk/jpackage/internal/resources'
-    require((origin/'JavaApp.icns').read_bytes() == (contents/'Resources/JAdventure.icns').read_bytes(),
+    require((origin/'JavaApp.icns').read_bytes() == (contents/'Resources'/(launcher + '.icns')).read_bytes(),
             'Unexpected icon')
-    count = inspect(contents/'MacOS/JAdventure', origin/'jpackageapplauncher')
+    count = inspect(contents/'MacOS'/launcher, origin/'jpackageapplauncher')
     paths = sorted(contents.rglob('*.dylib'))
     for path in paths:
         original = (jdk/'lib/libjli.dylib' if path.parent == runtime.parent/'MacOS'
@@ -83,7 +85,7 @@ def verify(app, temp):
         count += inspect(path, original)
     extract(runtime, temp/'linked', 'glob:**.dylib,glob:**.metallib')
     linked = temp/'linked/javafx.graphics'
-    with ZipFile(next(Path('client/target/fx-modules').glob('javafx-graphics-*-mac-aarch64.jar'))) as fx:
+    with ZipFile(next(fx_modules.glob('javafx-graphics-*-mac-aarch64.jar'))) as fx:
         targets = {n for n in fx.namelist() if n.endswith(('.dylib','.metallib'))}
         require(targets == {p.relative_to(linked).as_posix() for p in (temp/'linked').rglob('*')
                             if p.is_file()} and len(targets) == 9, 'Changed OpenJFX native set')
@@ -98,6 +100,7 @@ def verify(app, temp):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('app', type=Path, nargs='?', default=Path('client/target/app/JAdventure.app'))
+    parser.add_argument('app', type=Path, nargs='?')
+    args = parser.parse_args()
     with TemporaryDirectory() as work:
-        verify(parser.parse_args().app, Path(work))
+        verify(args.app or Path('editor/target/app/JAdventureEditor.app'), Path(work))

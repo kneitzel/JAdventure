@@ -1,7 +1,7 @@
 package de.jadventure.world;
 
 import org.jadv.protocol.Game;
-import org.jadv.protocol.MapData;
+import org.jadv.protocol.Terrain;
 import org.jadv.protocol.Point;
 
 import java.util.Collection;
@@ -10,8 +10,8 @@ import java.util.Random;
 
 /** Autonomous hatchling with an independent, seedable wandering pattern and no combat target. */
 final class Hatchling extends Body {
-    /** The dragon always lands before breathing fire. */
-    private static final List<String> PHASES = List.of("walk", "run", "fly", "walk", "fire");
+    /** Landing uses the first steps of the second walk without extending the cycle. */
+    private static final List<String> PHASES = List.of("walk", "run", "fly", "land", "fire");
     /** Reproducible phase durations and travel destinations. */
     private final Random random;
     /** Current index in the movement cycle. */
@@ -25,7 +25,7 @@ final class Hatchling extends Body {
      * @param start level start point
      * @param seed random seed for deterministic tests
      */
-    Hatchling(MapData terrain, Point start, long seed) {
+    Hatchling(Terrain terrain, Point start, long seed) {
         super(terrain, "Drache", start, Game.DRAGON_RADIUS);
         random = new Random(seed);
     }
@@ -44,6 +44,7 @@ final class Hatchling extends Body {
             path.clear();
             animate(next, tick, true);
         }
+        finishLanding(tick);
         double speed = switch (PHASES.get(phase)) {
             case "run" -> 3.8;
             case "fly" -> 4.4;

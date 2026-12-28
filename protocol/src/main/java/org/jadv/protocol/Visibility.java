@@ -125,7 +125,7 @@ public final class Visibility {
                     int lastX=Math.min(x|7,right-1),lastY=Math.min(y|7,bottom-1);
                     double dx=eye.x()-Math.clamp(eye.x(),x+.5,lastX+.5);
                     double dy=eye.y()-Math.clamp(eye.y(),y+.5,lastY+.5);
-                    if (dx*dx+dy*dy>radius*radius || !map.open(x,y,lastX,lastY)) row++;
+                    if (dx*dx+dy*dy>radius*radius || !map.open(x,y,lastX,lastY) || map.edgeCover(x,y,lastX,lastY)) row++;
                     sums[at]=row+sums[at-stride];
                     at++;
                 }
@@ -212,6 +212,27 @@ public final class Visibility {
         } catch (Terrain.Pending unavailable) {
             return false;
         }
+    }
+
+    /** Select the first visible fixture covering a cell, preserving map order.
+     * @param visible authorised scenery only
+     * @param x column in sight
+     * @param y row in sight
+     * @return fixed display symbol or zero when the terrain remains visible
+     */
+    public static char fixture(java.util.List<Obstacle> visible, int x, int y) {
+        for (var obstacle : visible) {
+            if (covers(obstacle, x, y)) {
+                return switch (obstacle.kind()) {
+                    case "pond" -> '~';
+                    case "pine" -> 'f';
+                    case "stump" -> 's';
+                    case "marker" -> 'm';
+                    default -> '#';
+                };
+            }
+        }
+        return 0;
     }
 
     /** Identify the displayed footprint, including sub-cell fixtures.
@@ -302,6 +323,7 @@ public final class Visibility {
      * @param surface whether to stop at the target cell boundary
      * @return whether no obstacle blocks the segment */
     private static boolean trace(Terrain map,Point from,Point to,boolean surface) {
+        if (map.edgeBarrier(from, to, 0, true)) return false;
         double dx=to.x()-from.x(),dy=to.y()-from.y();
         int x=(int)from.x(),y=(int)from.y(),endX=(int)to.x(),endY=(int)to.y();
         boolean vertical=dx==0 && dy!=0 && x>0 && from.x()==x;

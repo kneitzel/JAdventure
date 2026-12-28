@@ -26,14 +26,45 @@ import java.util.HashSet;
  * @param query optional read-only receipt request
  * @param result historical result, never applied as a view
  * @param tick animation clock in twentieths of a second
+ * @param returnEnabled whether this visitor can request a private return
  */
 public record Play(Command intention, Frame frame,long sequence,long base,List<String> removed,
                    boolean items,boolean bag,long tick,Point camera,Patch patch,
-                   Long inventoryRevision,String query,InventoryResult result,TerrainDelta terrain,Recall recall,List<String> retired) {
+                   Long inventoryRevision,String query,InventoryResult result,TerrainDelta terrain,Recall recall,List<String> retired,boolean returnEnabled) {
     /** Keep pending removals immutable across a staged transmission. */
     public Play {
         removed=List.copyOf(removed);
         retired=List.copyOf(retired);
+    }
+
+    /** Backward-compatible construction before a private return is available.
+     * @param intention game input
+     * @param frame authorized projection
+     * @param sequence issued view cursor
+     * @param base acknowledged view
+     * @param removed withdrawn observer keys
+     * @param items item change flag
+     * @param bag inventory change flag
+     * @param tick animation time
+     * @param camera optional client viewport
+     * @param patch reconstructed local terrain
+     * @param inventoryRevision inventory cursor
+     * @param query requested receipt
+     * @param result historical result
+     * @param terrain ordered terrain changes
+     * @param recall independent terrain history request
+     * @param retired withdrawn pieces */
+    public Play(Command intention,Frame frame,long sequence,long base,List<String> removed,boolean items,boolean bag,long tick,
+                Point camera,Patch patch,Long inventoryRevision,String query,InventoryResult result,TerrainDelta terrain,
+                Recall recall,List<String> retired) {
+        this(intention,frame,sequence,base,removed,items,bag,tick,camera,patch,inventoryRevision,query,result,terrain,recall,retired,false);
+    }
+
+    /** @param available confirmed option for this visit
+     * @return the same projection with its independently authorized return option */
+    public Play returnEnabled(boolean available) {
+        return new Play(intention,frame,sequence,base,removed,items,bag,tick,camera,patch,inventoryRevision,query,result,
+                terrain,recall,retired,available);
     }
 
     /** @param version optional revision
@@ -41,7 +72,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
      * @param receipt optional result
      * @return enriched input or projection */
     public Play inventory(Long version, String key, InventoryResult receipt) {
-        return new Play(intention,frame,sequence,base,removed,items,bag,tick,camera,patch,version,key,receipt,terrain,recall,retired);
+        return new Play(intention,frame,sequence,base,removed,items,bag,tick,camera,patch,version,key,receipt,terrain,recall,retired,returnEnabled);
     }
 
     /**
@@ -58,7 +89,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
      * @return request with an independent viewport
      */
     public Play looking(Point centre) {
-        return new Play(intention,frame,sequence,base,removed,items,bag,tick,centre,patch,inventoryRevision,query,result,terrain,recall,retired);
+        return new Play(intention,frame,sequence,base,removed,items,bag,tick,centre,patch,inventoryRevision,query,result,terrain,recall,retired,returnEnabled);
     }
 
     /**
@@ -67,7 +98,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
      * @return client result with wire sequence metadata
      */
     Play merged(Frame complete,Patch current) {
-        return new Play(null,complete,sequence,base,removed,items,bag,tick,null,current,inventoryRevision,null,result,terrain,null,retired);
+        return new Play(null,complete,sequence,base,removed,items,bag,tick,null,current,inventoryRevision,null,result,terrain,null,retired,returnEnabled);
     }
 
     /** Request personal history without granting access to changes in the world.
@@ -75,7 +106,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
      * @return augmented request */
     public Play exploring(Recall selection) {
         return new Play(intention,frame,sequence,base,removed,items,bag,tick,camera,patch,
-                inventoryRevision,query,result,terrain,selection,retired);
+                inventoryRevision,query,result,terrain,selection,retired,returnEnabled);
     }
 
     /** Encode the standalone message with its negotiated size bound.
@@ -111,6 +142,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
             for (var key : removed) out.writeString(15,key);
             if (items) out.writeBool(16,true);
             if (bag) out.writeBool(17,true);
+            if (returnEnabled) out.writeBool(28,true);
             out.writeUInt64(18,tick);
             out.writeUInt64(6,frame.revision());
             out.writeString(7,frame.gait());
@@ -126,6 +158,8 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                     if (point!=null) {
                         value.writeDouble(3,point.x());
                         value.writeDouble(4,point.y());
+                        var grade=frame.groundGrades().get(entry.getKey());
+                        if (grade!=null) value.writeUInt32(6,grade.number());
                     }
                 });
             }
@@ -145,6 +179,16 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
         if (actor.observation()!=actor.reference()) out.writeUInt64(12,actor.observation());
         if (actor.reference()!=0) out.writeUInt64(10,actor.reference());
         if (actor.attitude()!=0) out.writeSInt32(11,actor.attitude());
+        if (actor.form()!=null) out.writeString(13, actor.form().key());
+        if (!actor.vocation().isEmpty()) out.writeString(14, actor.vocation());
+        for (var entry : actor.slots().entrySet()) out.nested(15, slot -> {
+            slot.writeString(1, entry.getKey());
+            slot.writeString(2, entry.getValue());
+        });
+        for (var entry : actor.gearGrades().entrySet()) out.nested(16, grade -> {
+            grade.writeString(1, entry.getKey());
+            grade.writeUInt32(2, entry.getValue().number());
+        });
         out.writeDouble(2,actor.x());
         out.writeDouble(3,actor.y());
         out.writeDouble(4,actor.heading());
@@ -170,7 +214,8 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
         var removed=new ArrayList<String>();
         var retired=new ArrayList<String>();
         var amounts=new LinkedHashMap<String,Integer>();
-        boolean items=false,bag=false;
+        var groundGrades=new LinkedHashMap<String,ItemGrade>();
+        boolean items=false,bag=false,returnEnabled=false;
         double cameraX=0,cameraY=0;
         TerrainDelta terrain=null;
         Recall recall=null;
@@ -184,7 +229,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
         int seen=0;
         for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
-            if (field<=9 || field==13 || field==14 || field>=16 && field<=26) {
+            if (field<=9 || field==13 || field==14 || field>=16 && field<=26 || field==28) {
                 if ((seen & 1<<field)!=0) throw new IOException("Duplicate play field");
                 seen |= 1<<field;
             }
@@ -208,6 +253,10 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                 case 128 -> items=in.readBool();
                 case 136 -> bag=in.readBool();
                 case 144 -> tick=in.readUInt64();
+                case 224 -> {
+                    if (!response) throw new IOException("Client return option");
+                    returnEnabled=in.readBool();
+                }
                 case 153 -> cameraX=in.readDouble();
                 case 161 -> cameraY=in.readDouble();
                 case 202 -> {
@@ -234,7 +283,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                 case 58 -> gait = in.readStringRequireUtf8();
                 case 66 -> notice = in.readStringRequireUtf8();
                 case 74 -> reply = in.readStringRequireUtf8();
-                case 90 -> item(in.readByteArray(),types,ground,amounts);
+                case 90 -> item(in.readByteArray(),types,ground,amounts,groundGrades);
                 case 98 -> {
                     if (inventory.size() >= 256 || !inventory.add(key(in)))
                         throw new IOException("Invalid inventory");
@@ -244,7 +293,7 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                     actors.add(actor(in.readByteArray()));
                 }
                 default -> {
-                    if (field<=27 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid play field");
+                    if (field<=28 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid play field");
                 }
             }
         }
@@ -258,8 +307,8 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
             return request((seen&62)==0?null:new Command(action,id,item,x,y),base)
                     .looking(pair==0?null:new Point(cameraX,cameraY)).inventory(inventoryRevision, query, null).exploring(recall);
         }
-        return new Play(null,new Frame(revision,actors,ground,types,inventory,gait,notice,reply,amounts),
-                sequence,base,removed,items,bag,tick,null,null,inventoryRevision,null,result,terrain,null,retired);
+        return new Play(null,new Frame(revision,actors,ground,types,inventory,gait,notice,reply,amounts,groundGrades),
+                sequence,base,removed,items,bag,tick,null,null,inventoryRevision,null,result,terrain,null,retired,returnEnabled);
     }
 
     /** Read a bounded identifier from the current message.
@@ -277,18 +326,20 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
      * @param bytes one permitted item
      * @param types instance type projection
      * @param ground loose items only
+     * @param grades grades for identified loose items only
      * @throws IOException on invalid fields
      */
     private static void item(byte[] bytes,Map<String,String> types,Map<String,Point> ground,
-                             Map<String,Integer> amounts) throws IOException {
+                             Map<String,Integer> amounts,Map<String,ItemGrade> grades) throws IOException {
         if (types.size()>=Pieces.LIMIT) throw new IOException("Too many pieces");
         var in=CodedInputStream.newInstance(bytes);
         String id="",type="";
         double x=0,y=0;
         int seen=0,units=0;
+        long gradeNumber=0;
         for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field=tag>>>3;
-            if (field<=5) {
+            if (field<=6) {
                 if ((seen & 1<<field)!=0) throw new IOException("Duplicate item field");
                 seen |= 1<<field;
             }
@@ -296,21 +347,70 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                 case 10 -> id=key(in);
                 case 18 -> type=key(in);
                 case 40 -> units=in.readUInt32();
+                case 48 -> gradeNumber=in.readUInt64();
                 case 25 -> x=in.readDouble();
                 case 33 -> y=in.readDouble();
                 default -> {
-                    if (field<=5 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid item field");
+                    if (field<=6 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid item field");
                 }
             }
         }
-        if (seen==38) {
+        boolean graded=(seen & 1<<6)!=0;
+        int location=seen & ~(1<<6);
+        if (id.isEmpty() || types.put(id,type)!=null || (location!=6 && location!=30 && location!=38))
+            throw new IOException("Invalid item");
+        if (graded) {
+            var grade=gradeNumber<1 || gradeNumber>Integer.MAX_VALUE?null:ItemGrade.listed((int)gradeNumber);
+            if (grade==null || location!=30 || !ItemOrder.canonical(id))
+                throw new IOException("Invalid ground grade");
+            grades.put(id,grade);
+        }
+        if (location==38) {
             if (units<1 || units>200) throw new IOException("Invalid stack");
             amounts.put(id,units);
         }
-        if (id.isEmpty() || types.put(id,type)!=null || (seen!=6 && seen!=30 && seen!=38)) throw new IOException("Invalid item");
-        if (seen==30) {
+        if (location==30) {
             if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IOException("Invalid item position");
             ground.put(id,new Point(x,y));
+        }
+    }
+
+    /** Verify an equipment slot independently of field arrival order.
+     * @param bytes one slot entry
+     * @param slots accumulated visually released slots
+     * @throws IOException for an unknown or duplicate slot or missing item reference
+     */
+    private static void equipmentSlot(byte[] bytes, Map<String, String> slots) throws IOException {
+        var in = CodedInputStream.newInstance(bytes);
+        String slot = null, item = null;
+        for (int tag; (tag = Lengths.tag(in, bytes)) != 0;) {
+            if (tag == 10 && slot == null) slot = key(in);
+            else if (tag == 18 && item == null) item = key(in);
+            else throw new IOException("Invalid equipment slot");
+        }
+        if (slot == null || !Actor.VISUAL_SLOTS.contains(slot) || item == null || slots.putIfAbsent(slot, item) != null) {
+            throw new IOException("Invalid equipment slot");
+        }
+    }
+
+    /** Check the bounded equipment-grade entry using the same stable list as ground items.
+     * @param bytes one grade entry
+     * @param grades current permitted grades
+     * @throws IOException for malformed or duplicate entries
+     */
+    private static void equippedGrade(byte[] bytes, Map<String, ItemGrade> grades) throws IOException {
+        var in = CodedInputStream.newInstance(bytes);
+        String item = null;
+        ItemGrade grade = null;
+        for (int tag; (tag = Lengths.tag(in, bytes)) != 0;) {
+            if (tag == 10 && item == null) item = key(in);
+            else if (tag == 16 && grade == null) {
+                grade = ItemGrade.listed(in.readUInt32());
+                if (grade == null) throw new IOException("Invalid equipment grade");
+            } else throw new IOException("Invalid equipment grade");
+        }
+        if (item == null || grade == null || grades.size() >= 32 || grades.putIfAbsent(item, grade) != null) {
+            throw new IOException("Invalid equipment grade");
         }
     }
 
@@ -322,20 +422,34 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
     private static Actor actor(byte[] bytes) throws IOException {
         var in = CodedInputStream.newInstance(bytes);
         String name="", action="";
+        BodyForm form = null;
+        String vocation = "";
         var equipment=new HashSet<String>();
+        var slots=new LinkedHashMap<String,String>();
+        var gearGrades=new LinkedHashMap<String,ItemGrade>();
         long reference=0,observation=0;
         int attitude=0;
         double[] values = new double[9];
         int seen=0;
         for (int tag; (tag=Lengths.tag(in,bytes))!=0;) {
             int field = tag >>> 3;
-            if (field<=8 || field>=10 && field<=12) {
+            if (field<=8 || field>=10 && field<=14) {
                 if ((seen & 1<<field)!=0) throw new IOException("Duplicate actor field");
                 seen |= 1<<field;
             }
             switch (tag) {
                 case 10 -> name=key(in);
                 case 96 -> observation=in.readUInt64();
+                case 106 -> form=Roster.decodeForm(in.readStringRequireUtf8());
+                case 114 -> {
+                    try {
+                        vocation = Vocation.require(in.readStringRequireUtf8()).key();
+                    } catch (IllegalArgumentException error) {
+                        throw new IOException("Unknown class appearance", error);
+                    }
+                }
+                case 122 -> equipmentSlot(in.readByteArray(), slots);
+                case 130 -> equippedGrade(in.readByteArray(), gearGrades);
                 case 80 -> reference=in.readUInt64();
                 case 88 -> attitude=in.readSInt32();
                 case 74 -> {
@@ -347,15 +461,16 @@ public record Play(Command intention, Frame frame,long sequence,long base,List<S
                     if (!Double.isFinite(values[field])) throw new IOException("Invalid actor value");
                 }
                 default -> {
-                    if (field<=12 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid actor field");
+                    if (field<=16 || (tag&7)==3 || !in.skipField(tag)) throw new IOException("Invalid actor field");
                 }
             }
         }
-        if (name.isBlank() || action.isBlank() || values[6]<0 || reference<0 || observation<0
+        if (name.isBlank() || action.isBlank() || form==null && !vocation.isEmpty() || values[6]<0 || reference<0 || observation<0
                 || (seen&4096)!=0 && (reference!=0 || observation==0)
-                || (seen&384)!=0 && ((seen&384)!=384 || reference!=0 || observation!=0))
+                || (seen&384)!=0 && ((seen&384)!=384 || reference!=0 || observation!=0)
+                || !equipment.containsAll(slots.values()) || !equipment.containsAll(gearGrades.keySet()))
             throw new IOException("Invalid observation");
         return new Actor(name,values[2],values[3],values[4],action,values[6],equipment,
-                (seen&384)==0 ? null : new Point(values[7],values[8]),reference,attitude,observation==0?reference:observation);
+                (seen&384)==0 ? null : new Point(values[7],values[8]),reference,attitude,observation==0?reference:observation,form,vocation,slots,gearGrades);
     }
 }

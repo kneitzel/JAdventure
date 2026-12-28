@@ -5,7 +5,7 @@ import org.jadv.protocol.Command;
 import org.jadv.protocol.Frame;
 import org.jadv.protocol.Game;
 import org.jadv.protocol.Point;
-import org.jadv.protocol.MapData;
+import org.jadv.protocol.QuestFlower;
 import org.jadv.protocol.Welcome;
 
 import java.io.UncheckedIOException;
@@ -20,16 +20,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * One authoritative Drachenwiese, with one writer for all commands and ticks.
  * Only the session owner selects a profile. No command supplies a player identity.
  */
 public final class Zone implements AutoCloseable {
-    /** Movement geometry excluding transient blockers. */
-    private final Navigation terrain;
-    /** One immutable collision view shared by actors in this zone. */
-    private final MapData collisions;
+    /** Closed geometry with independently committed shared openings. */
+    private final DoorTerrain sharedTerrain;
     /** Single source of item ownership, including offline players. */
     private final SaveStore store;
     /** Wall clock independent of occupied simulation steps. */
@@ -38,6 +37,14 @@ public final class Zone implements AutoCloseable {
     private long retryRespawn;
     /** Controlled avatars by authenticated name. */
     private final Map<String, Player> players = new LinkedHashMap<>();
+    /** Local quest preview is scoped to the selected demo profile, never account gameplay. */
+    private final Map<String,Map<UUID,PersonalSite>> questPreview;
+    /** Ordinary local eyesight for quest previews. */
+    private static final Sight PREVIEW_SIGHT=new Sight(100);
+    /** Apparent size of the original blossom. */
+    private static final Sight.Target PREVIEW_FLOWER=new Sight.Target(240,110);
+    /** Claimed preview references for the lifetime of this local run. */
+    private final Set<UUID> previewProgress=new HashSet<>();
     /** Active collision bodies in stable order. */
     private final List<Body> bodies = new ArrayList<>();
     /** Autonomous inhabitant. */
@@ -77,13 +84,117 @@ public final class Zone implements AutoCloseable {
      * @param level fixed content
      */
     public Zone(Path directory, long seed, Clock clock, LevelDefinition level) {
+        this(directory,seed,clock,level,"");
+    }
+
+    /** @param directory exclusive save location
+     * @param seed dragon movement seed
+     * @param clock server wall clock
+     * @param level fixed authored content
+     * @param phases local preparation as a comma-separated list of profile=quest:phase */
+    public Zone(Path directory,long seed,Clock clock,LevelDefinition level,String phases) {
+        questPreview=preview(level,phases);
         this.clock = Objects.requireNonNull(clock);
-        collisions = level.collisionMap();
-        terrain = new Navigation(collisions, Game.PLAYER_RADIUS, List.of());
+        var base=level.collisionMap();
+        sharedTerrain=new DoorTerrain(base);
         store = new SaveStore(directory, level);
+        store.current().openDoors().getOrDefault("*",Set.of()).forEach(sharedTerrain::openDoor);
         revision = store.current().revision();
-        dragon = new Hatchling(collisions, level.starts().get("Drache"), seed);
+        dragon = new Hatchling(base.edges().stream().anyMatch(DoorTerrain::door)?sharedTerrain:base,level.starts().get("Drache"),seed);
         bodies.add(dragon);
+    }
+
+    /** @param level fixed authored level
+     * @param phases configured local preview phases
+     * @return test offers eligible for each prepared demo profile */
+    private static Map<String,Map<UUID,PersonalSite>> preview(LevelDefinition level,String phases) {
+        var result=new LinkedHashMap<String,Map<UUID,PersonalSite>>();
+        if (phases.isBlank()) return result;
+        if (phases.length()>512) throw new IllegalArgumentException("Zu viele Questvorschauen.");
+        for (String phase:phases.split(",",-1)) {
+            var fields=phase.split("[=:]",-1);
+            if (fields.length!=3 || !Set.of("Robin","Mira").contains(fields[0]))
+                throw new IllegalArgumentException("Questvorschau als Robin=Auftrag:Phase angeben.");
+            String profile=fields[0];
+            var offers=result.computeIfAbsent(profile,key->new LinkedHashMap<>());
+            boolean found=false;
+            for (var entry:level.personalSites().entrySet()) {
+                var requirement=entry.getValue().requirement();
+                if (!requirement.quest().equals(fields[1]) || !requirement.phase().equals(fields[2])) continue;
+                UUID preview=PersonalSite.reference(level.mapId(),profile,new UUID(0,0));
+                offers.put(PersonalSite.reference(level.id(),entry.getKey(),preview),entry.getValue());
+                found=true;
+            }
+            if (!found) throw new IllegalArgumentException("Keine passende Questfundstelle für die Vorschau.");
+        }
+        return result;
+    }
+
+    /** @param player selected test profile
+     * @param command exact personal marker selection */
+    private void gather(Player player,Command command) {
+        UUID key=UUID.fromString(command.item());
+        var site=questPreview.getOrDefault(player.name,Map.of()).get(key);
+        if (site==null || !previewProgress.contains(key)
+                && !player.reach.reached(player.position,site.position(),Game.REACH)) {
+            player.reply(command.requestId(),"Persönliche Fundstelle nicht verfügbar. Näher herangehen oder Quest prüfen.");
+            return;
+        }
+        previewProgress.add(key);
+        player.reply(command.requestId(),"Blume gesammelt · Vorschaufortschritt bestätigt");
+    }
+
+    /** @param name authenticated local profile
+     * @return the same geometry used for this profile's sight and movement */
+    private DoorTerrain personalTerrain(String name) {
+        var terrain=new DoorTerrain(sharedTerrain);
+        store.current().openDoors().getOrDefault(name,Set.of()).forEach(terrain::openDoor);
+        return terrain;
+    }
+
+    /** @param player authenticated local profile
+     * @param command exact door and operation identifier */
+    private void openDoor(Player player,Command command) {
+        var current=store.current();
+        String id=command.item();
+        var edge=current.level().map().edges().stream().filter(row->row.id().equals(id) && DoorTerrain.door(row)
+                && (row.blocksMovement() || row.blocksSight())).findFirst().orElse(null);
+        if (edge==null || !DoorTerrain.reachable(player.geometry,player.position,edge)) {
+            player.reply(command.requestId(),"Tür nicht erreichbar.");
+            return;
+        }
+        var rule=current.level().doors().getOrDefault(id,DoorRule.DEFAULT);
+        boolean shared=rule.shared(false);
+        String owner=shared?"*":player.name;
+        var opened=new HashSet<>(current.openDoors().getOrDefault(owner,Set.of()));
+        if (!opened.add(id)) {
+            player.reply(command.requestId(),"Tür geöffnet");
+            return;
+        }
+        var stock=current.stock();
+        if (!rule.key().isEmpty()) {
+            var key=stock.pieces().values().stream().filter(piece->player.name.equals(piece.owner())
+                    && rule.key().equals(piece.typeId()) && !piece.equipped()).map(ItemInstance::id).sorted().findFirst();
+            if (key.isEmpty()) {
+                player.reply(command.requestId(),"Passender Schlüssel fehlt.");
+                return;
+            }
+            if (rule.consumes()) {
+                var items=new HashMap<>(stock.pieces());
+                items.remove(key.orElseThrow());
+                stock=new ItemStock(stock.spawns(),items,stock.vacant());
+            }
+        }
+        var openings=new HashMap<>(current.openDoors());
+        openings.put(owner,opened);
+        try {
+            store.save(revision,positions(),stock,player.name+"/"+command.requestId(),"Tür geöffnet",openings);
+            (shared?sharedTerrain:(DoorTerrain)player.geometry).openDoor(id);
+            player.reply(command.requestId(),"Tür geöffnet");
+        } catch (UncheckedIOException failure) {
+            player.reply(command.requestId(),"Speichern fehlgeschlagen");
+            player.saveFailed=true;
+        }
     }
 
     /** Builds a public admission message without sending server-only objects or spawn rules.
@@ -215,6 +326,8 @@ public final class Zone implements AutoCloseable {
         if (id.equals(player.travelId) || (id.equals(player.replyId) && !player.saveFailed)) return;
         switch (command.op()) {
             case "move", "take" -> startTravel(player, command);
+            case "gather" -> gather(player, command);
+            case "open-door" -> openDoor(player,command);
             case "equip", "unequip" -> changeEquipment(player, command);
             case "walk", "run" -> {
                 player.gait = command.op();
@@ -249,14 +362,14 @@ public final class Zone implements AutoCloseable {
             return;
         }
         Point goal = take ? piece.position() : new Point(command.x(), command.y());
-        if (!take && !terrain.canMove(goal, goal)) {
+        if (!take && !p.reach.canMove(goal, goal)) {
             p.reply(id, "Ziel nicht erreichbar");
             return;
         }
         p.travelId = id;
         p.pickup = take ? command.item() : null;
         p.target = goal;
-        if (take && terrain.reached(p.position, goal, Game.REACH)) {
+        if (take && p.reach.reached(p.position, goal, Game.REACH)) {
             collect(p);
         } else {
             if (!take) p.reply(id, "");
@@ -275,7 +388,7 @@ public final class Zone implements AutoCloseable {
             finishItem(p, p.travelId, "Bereits aufgenommen", stock);
         } else if (!piece.position().equals(p.target)) {
             finishItem(p, p.travelId, "Fundort geändert", stock);
-        } else if (terrain.reached(p.position, piece.position(), Game.REACH)) {
+        } else if (p.reach.reached(p.position, piece.position(), Game.REACH)) {
             if (stock.pieces().values().stream().filter(it -> p.name.equals(it.owner())).count() >= ItemStock.MAX_OWNED) {
                 finishItem(p, p.travelId, "Inventar voll", stock);
             } else {
@@ -298,6 +411,10 @@ public final class Zone implements AutoCloseable {
         boolean equip = command.op().equals("equip");
         if (piece == null || !p.name.equals(piece.owner()) || piece.equipped() == equip) {
             finishItem(p, command.requestId(), "Gegenstand nicht verfügbar", stock);
+            return;
+        }
+        if (equip && Game.ITEM_TYPES.get(piece.typeId()).slots().isEmpty()) {
+            p.reply(command.requestId(),"Nicht anlegbar");
             return;
         }
         String label = Game.ITEM_TYPES.get(piece.typeId()).name();
@@ -358,8 +475,19 @@ public final class Zone implements AutoCloseable {
             if (item.position() != null || item.equipped() && players.containsKey(item.owner())
                     || name.equals(item.owner())) types.put(id, item.typeId());
         });
-        return new Frame(revision, List.copyOf(visible), Map.copyOf(ground), Map.copyOf(types), carried(name, false),
-                self.gait, self.notice, self.replyId);
+        for (var entry:questPreview.getOrDefault(name,Map.of()).entrySet()) {
+            if (ground.size()>=ItemStock.MAX_GROUND) break;
+            if (previewProgress.contains(entry.getKey())
+                    || PREVIEW_SIGHT.detail(self.geometry,self.position,entry.getValue().position(),PREVIEW_FLOWER,false)
+                    .compareTo(Sight.Detail.APPEARANCE)<0) continue;
+            String key=entry.getKey().toString();
+            ground.put(key,entry.getValue().position());
+            types.put(key,QuestFlower.TYPE);
+        }
+        var open=new HashSet<>(store.current().openDoors().getOrDefault("*",Set.of()));
+        open.addAll(store.current().openDoors().getOrDefault(name,Set.of()));
+        return new Frame(revision,visible,ground,types,carried(name,false),self.gait,self.notice,self.replyId,
+                Map.of(),Map.of(),open);
     }
 
     /**
@@ -418,6 +546,8 @@ public final class Zone implements AutoCloseable {
 
     /** Transient player intentions. None of these are restored on reconnect. */
     private final class Player extends Body {
+        /** Reach and destination checks use this profile's physical doors. */
+        private final Navigation reach;
         /** Most recent direct reply to this player. */
         private String notice = "";
         /** A failed write does not complete the request. */
@@ -445,7 +575,8 @@ public final class Zone implements AutoCloseable {
          * @param position last saved position
          */
         Player(String name, Point position) {
-            super(collisions, name, position, Game.PLAYER_RADIUS);
+            super(Zone.this.personalTerrain(name),name,position,Game.PLAYER_RADIUS);
+            reach=new Navigation(geometry,Game.PLAYER_RADIUS,List.of());
         }
 
         /**
@@ -512,7 +643,7 @@ public final class Zone implements AutoCloseable {
                 return;
             }
             if (pickup != null && (!items().containsKey(pickup) || !target.equals(items().get(pickup).position())
-                    || terrain.reached(position, target, Game.REACH))) {
+                    || reach.reached(position, target, Game.REACH))) {
                 collect(this);
                 return;
             }
@@ -523,7 +654,7 @@ public final class Zone implements AutoCloseable {
             }
             failures = 0;
             animate(gait, time, false);
-            if (pickup != null && terrain.reached(position, target, Game.REACH)) collect(this);
+            if (pickup != null && reach.reached(position, target, Game.REACH)) collect(this);
             else if (position.equals(target)) stop();
         }
     }

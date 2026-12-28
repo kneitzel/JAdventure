@@ -11,20 +11,18 @@ import org.jadv.protocol.Surface;
 import static org.jadv.protocol.Wizard.*;
 
 /** One ordinary login's public material set. Never shared with the wizard session. */
+@lombok.NoArgsConstructor(access=lombok.AccessLevel.PACKAGE)
 final class Materials {
     /** Public versions actually installed on this connection. */
     private final java.util.Set<Character> known=new java.util.HashSet<>();
 
-    /** Commit only after the FX thread accepted this entire batch in the current generation.
+    /** Commit only after the session owner accepted this entire batch in the current generation.
      * @param surfaces approved versions installed before the next fetch */
     void applied(java.util.Set<Surface> surfaces) {
         surfaces.forEach(surface->known.add(surface.symbol()));
     }
 
-    /** Empty per-login catalogue. */
-    Materials() {}
-
-    /**
+    /** Load an authorised texture through the per-user cache.
      * @param connection authorised source
      * @param type visible definition
      * @return checked PNG or empty for a solid colour
@@ -36,7 +34,8 @@ final class Materials {
         return cache.load(type.texture(),()->Base64.getDecoder().decode(text(connection.resource(type.symbol(),true),"bytes")));
     }
 
-    /** @param image fetch and validate one observed surface image
+    /** Fall back to the surface colour for invalid image data.
+     * @param image fetch and validate one observed surface image
      * @return image or empty bytes to use the surface colour for this visit
      * @throws IOException on an interrupted transfer */
     static byte[] optionalImage(TextureCache.Source image) throws IOException {
@@ -47,7 +46,7 @@ final class Materials {
         }
     }
 
-    /**
+    /** Fetch each unseen dynamic definition at most once in this patch.
      * @param connection current game transport
      * @param patch newly observed terrain
      * @return newly required definitions and their verified images

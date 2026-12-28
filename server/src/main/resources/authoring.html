@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JAdventure · Map-Freigabe</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><a href="/">JAdventure</a><span>Map-Freigabe</span></header>
+<main><section>
+<h1>Offline-Map freigeben</h1>
+{#if notice}<p role="status">{notice}</p>{/if}
+{#if checked}
+<p>Geprüft · {title} · {map} · Version {edition}</p>
+<p>Eingang in {origin} bei {point} · {access}</p>
+{#if alternate}<p>Sondereingang in {alternate}</p>{/if}
+{#if timing}<p>{timing}</p>{/if}
+<form action="/world-authoring" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="draft" value="{draft}">
+<button name="action" value="apply">Version freigeben</button>
+<button name="action" value="cancel" class="secondary">Verwerfen</button>
+</form>
+{#else}
+<form action="/world-authoring" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<label>Map-Kennung<input name="map" required></label>
+<label>Zugang<select name="access"><option value="public">Öffentlich</option><option value="private">Private Durchläufe</option></select></label>
+<label>Plätze pro privatem Durchlauf<input name="seats" type="number" min="1" max="1000" placeholder="Volle Gruppe"></label>
+<label>Leerlauf in Minuten<input name="idle" type="number" min="1" max="525600" placeholder="60"></label>
+<label>Ausstieg in Minuten<input name="exit" type="number" min="1" max="525600" placeholder="15"></label>
+<label>Zeitlimit in Minuten<input name="limit" type="number" min="0" max="525600" placeholder="Keines"></label>
+<label>Level-Kennung in der Weltdatei<input name="level" required></label>
+<label>Ursprungslevel<input name="source" required></label>
+<label>Eingang X<input name="x" type="number" step="any" required></label>
+<label>Eingang Y<input name="y" type="number" step="any" required></label>
+<fieldset><legend>Sondereingang für private Durchläufe (optional)</legend>
+<label>Ursprungslevel<input name="alternate"></label>
+<label>Eingang X<input name="alternate-x" type="number" step="any"></label>
+<label>Eingang Y<input name="alternate-y" type="number" step="any"></label>
+</fieldset>
+<label>JSON aus dem Offline-Welteditor<textarea name="document" required rows="12"></textarea></label>
+<button name="action" value="check">Prüfen</button>
+</form>
+{/if}
+</section></main>
+</body></html>

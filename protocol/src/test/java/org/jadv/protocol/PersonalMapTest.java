@@ -126,6 +126,32 @@ final class PersonalMapTest {
         assertEquals(0,map.resident());
     }
 
+    /** The receiver can correct, expire or evict private cells while the game draws an older frame.
+     * A temporary observation never becomes private memory in the next publication. */
+    @Test void publications() {
+        var map=new PersonalMap();
+        map.advance(step(patch(0,"w#",1),HOME,100),patch(0,"?gg"));
+        var shared=map.projection();
+        map.advance(step(patch(0,""),HOME,100),null);
+        var withdrawn=map.projection();
+        assertEquals(patch(0,"wgg"),shared.window(HOME));
+        assertEquals(patch(0,"w#",1),withdrawn.window(HOME));
+        map.replace(patch(192,""));
+        var away=map.projection();
+        map.restore(patch(0,"g",0));
+        var corrected=map.projection();
+        map.forget(1,0);
+        var expired=map.projection();
+        for (int i=1;i<=64;i++) map.restore(patch(i*32,"w",0));
+        assertEquals("?".repeat(32),map.projection().window(HOME).cells().substring(0,32));
+        assertEquals(patch(0,"w#",0,1),away.window(HOME));
+        assertEquals(patch(0,"g#",0,1),corrected.window(HOME));
+        assertEquals(patch(0,"g",0),expired.window(HOME));
+        assertSame(expired.window(HOME),expired.window(HOME));
+        map.clear();
+        assertNull(map.projection().window(HOME));
+    }
+
     /** Eviction reveals neither a stale cell nor an adjacent page. */
     @Test void eviction() {
         var map=new PersonalMap();

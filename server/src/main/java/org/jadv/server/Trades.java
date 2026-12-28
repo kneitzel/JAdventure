@@ -206,7 +206,7 @@ final class Trades {
             if (result.start()!=null) tasks.put(hero,result.start());
             if (op.equals("gather"))
                 tasks.computeIfPresent(hero,(id,task)->task.key.equals(key) && task.site.material.equals(type)?null:task);
-            return data("message",result.value());
+            return data("message",result.value(),"running",op.equals("start") && "Vorbereitet".equals(result.value()));
         } catch (SQLException failure) { throw new IllegalStateException("Ausbildung nicht bestätigt",failure); }
         finally { repo.invalidate(); }
     }

@@ -21,6 +21,24 @@ public final class RewardsCrash {
             throw new IllegalArgumentException("Invalid crash phase");
         var hero=UUID.fromString(args[1]);
         var victory=UUID.fromString(args[2]);
+        requireDisposable();
+        var db=new Database(System.getenv());
+        db.initialize();
+        db.retain();
+        var trial=new Participation(victory,false);
+        trial.credit(10,hero,null,"damage",1,true);
+        db.transaction(c->{
+            Progress.store(c,hero,Progress.initial(Profession.MAGE));
+            Rewards.book(c,trial.finish("dragon"),101,1000,new java.util.Random(1));
+            if (args[0].equals("before")) Runtime.getRuntime().halt(31);
+            return null;
+        });
+        Runtime.getRuntime().halt(32);
+    }
+
+    /** Refuse process-level test hooks outside the explicitly provisioned disposable store.
+     * @throws Exception on an absent or invalid test directory */
+    static void requireDisposable() throws Exception {
         if ("postgresql".equals(System.getenv("JADV_DB_PROFILE"))) {
             var port=System.getenv("JADV_TEST_PG_PORT");
             if (port==null || !port.matches("[0-9]+") || !"jadv".equals(System.getenv("JADV_DB_USER"))
@@ -37,18 +55,6 @@ public final class RewardsCrash {
                     || !file.toRealPath().equals(root.resolve("inventory.mv.db")))
                 throw new IllegalStateException("Temporary reward store required");
         }
-        var db=new Database(System.getenv());
-        db.initialize();
-        db.retain();
-        var trial=new Participation(victory,false);
-        trial.credit(10,hero,null,"damage",1,true);
-        db.transaction(c->{
-            Progress.store(c,hero,Progress.initial(Profession.MAGE));
-            Rewards.book(c,trial.finish("dragon"),101,1000,new java.util.Random(1));
-            if (args[0].equals("before")) Runtime.getRuntime().halt(31);
-            return null;
-        });
-        Runtime.getRuntime().halt(32);
     }
 
     /** @param settings isolated test database settings

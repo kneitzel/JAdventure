@@ -36,17 +36,45 @@ final class SkillProbe {
         party.abilities(id).adjust("Ausdauer",-30000,1000);
         var request=UUID.randomUUID();
         var action=data("action","cast","request",request.toString(),"selection",KEY);
+        var saved=new Saved(hero,request);
+        receipt(accounts,party,saved,KEY,"unknown");
+        assertNull(party.abilities(id).pending());
         var preparing=accounts.skills.respond(party,id,action,1000);
         assertEquals("Atemholen",text(preparing,"preparing"));
+        var cast=party.abilities(id).pending();
+        receipt(accounts,party,saved,KEY,"pending");
+        receipt(accounts,party,saved,"Erlernt/Atemholen/2","unknown");
+        receipt(accounts,party,new Saved(hero,UUID.randomUUID()),KEY,"unknown");
+        assertSame(cast,party.abilities(id).pending());
         assertEquals(preparing,accounts.skills.respond(party,id,action,1000));
         for (int i=1;i<=8;i++) {
             party.tick();
             accounts.skills.step(party,id,1000+i*50,true,false);
         }
+        receipt(accounts,party,saved,KEY,"confirmed");
+        receipt(accounts,party,saved,"Erlernt/Atemholen/2","unknown");
+        var other=accounts.heroes.create(user.id(),"Zweit","human");
+        party.enter(other,HUMAN,null);
+        receipt(accounts,party,new Saved(other,request),KEY,"unknown");
+        assertNull(party.abilities(id).pending());
         assertEquals(110000,party.abilities(id).amount("Mana"));
         assertEquals(110000,party.stamina(id));
         assertTrue(accounts.skills.prior(id,request,KEY));
-        return new Saved(hero,request);
+        return saved;
+    }
+
+    /** Compare the entire private answer, including the original selection on a miss.
+     * @param accounts isolated repositories
+     * @param party current map
+     * @param saved verified reader and requested invocation
+     * @param selection exact rank and source under test
+     * @param expected private result
+     */
+    private static void receipt(Accounts accounts,Party party,Saved saved,String selection,String expected) {
+        String key=saved.request().toString();
+        var query=data("action","skillReceipt","request",key,"selection",selection);
+        assertEquals(data("request",key,"selection",selection,"result",expected),
+                accounts.skills.receipt(party,saved.hero().id(),query));
     }
 
     /** @param db fresh pool
@@ -58,6 +86,9 @@ final class SkillProbe {
         var party=new Party(Clock.systemUTC(),accounts.possessions);
         party.enter(hero,HUMAN,null);
         party.abilities(id,accounts.skills.load(id,2000));
+        receipt(accounts,party,saved,KEY,"confirmed");
+        receipt(accounts,party,saved,KEY,"confirmed");
+        assertNull(party.abilities(id).pending());
         var request=data("action","cast","request",saved.request.toString(),"selection",KEY);
         var answer=accounts.skills.respond(party,id,request,2000);
         assertEquals("Bereits ausgeführt",text(answer,"message"));

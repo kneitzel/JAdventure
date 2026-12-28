@@ -51,6 +51,9 @@ final class JusticeProbe {
         }
         db.transaction(c->{
             assertEquals(balance-FEE,Rewards.money(c,a,0));
+            assertTrue(receipt(c,a,last,"coins"));
+            assertFalse(receipt(c,a,last,"deed"));
+            assertFalse(receipt(c,b,last,"coins"));
             var id=report(c,third);
             assertEquals("Abgelaufen",settle(c,a,id,"coins",time+PERIOD));
             assertTrue(active(c,a,time+PERIOD).isEmpty());

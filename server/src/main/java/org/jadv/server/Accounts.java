@@ -43,6 +43,8 @@ final class Accounts {
     final Possessions possessions;
     /** Confirmed victories and collection. */
     final Rewards rewards;
+    /** Persistent play clocks for active personal milestone claims. */
+    final MilestoneLoot milestoneLoot;
     /** The meadow smith for this server. */
     final Dialogue dialogue;
     /** Authoritative cart service. */
@@ -91,6 +93,7 @@ final class Accounts {
         Village.install(possessions.events);
         heroes = new Heroes(database,possessions::invalidate);
         rewards=new Rewards(database,possessions);
+        milestoneLoot=new MilestoneLoot(database);
         dialogue = new Dialogue(database);
         market=new Market(database,possessions,dialogue);
         exchange=new Exchange(database,possessions);
