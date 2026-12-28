@@ -1091,6 +1091,8 @@ After the claim is earned, accrue two actual minutes of personal play time under
 
 Run the automated evidence with `scripts/check-database --milestone-loot`. The checks cover transaction interruption and restart, independent play time, delayed visit writers, collection after the run ends and retrieval of the same receipt. [MilestoneLootTest](../server/src/test/java/org/jadv/server/MilestoneLootTest.java).
 
+Also run `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` from the project root. The combined victory test forces a failure after the item reservation. The milestone, claim, quest event, experience and copper all roll back. After confirmation, replay yields one set of rewards. [MilestonesTest](../server/src/test/java/org/jadv/server/MilestonesTest.java)
+
 ### P158 Check personal quest sites
 
 Planned acceptance for JADV-162. Place a personal flower with quest, required phase and progress action in the offline editor. Try the site in the offline test world with a local test character and prepared phases. Then bring two eligible characters and a character lacking the phase to the site in the account game. Only the two eligible characters have a collectible find. Robin picks it and receives progress once. Mira can still see her own flower. Their inventories stay unchanged.

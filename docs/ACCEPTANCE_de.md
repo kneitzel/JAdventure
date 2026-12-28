@@ -1091,6 +1091,8 @@ Nach Entstehung des Anspruchs zwei Minuten tatsächliche persönliche Spielzeit 
 
 Führe die automatisierten Belege mit `scripts/check-database --milestone-loot` aus. Die Aufrufe prüfen den gemeinsamen Buchungsabbruch und Wiederanlauf, die separate Spielzeit, den veralteten Aufenthaltsschreiber, die Abholung nach Instanzende und den erneuten Abruf desselben Belegs. [MilestoneLootTest](../server/src/test/java/org/jadv/server/MilestoneLootTest.java).
 
+Starte zusätzlich `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` im Projektstamm. Der kombinierte Siegestest erzwingt einen Buchungsabbruch nach der Gegenstandsreservierung. Etappe, Anspruch, Questereignis, Erfahrung und Kupfer bleiben ungebucht. Derselbe bestätigte Versuch liefert nach Wiederholung genau einen Satz von Belohnungen. [MilestonesTest](../server/src/test/java/org/jadv/server/MilestonesTest.java)
+
 ### P158 Persönliche Fundstellen prüfen
 
 Geplanter Abnahmeweg für JADV-162. Im Offline-Welteditor eine persönliche Blume mit Auftrag, benötigter Phase und Fortschrittsaktion platzieren. Die Fundstelle im Offline-Probelauf mit einer lokalen Prüffigur und vorbereiteten Phasen erproben. Danach im Kontospiel zwei berechtigte Figuren und eine Figur ohne die Phase zum Ort bringen. Nur die beiden Berechtigten sehen einen sammelbaren Fund. Robin pflückt und erhält einmal Fortschritt. Mira sieht weiter ihre eigene Blume. Die Inventare bleiben unverändert.
