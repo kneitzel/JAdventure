@@ -1,9 +1,13 @@
 package org.jadv.client;
 
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Point;
+import org.jadv.client.combat.CombatProbe;
+import org.jadv.client.session.Commands;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.terrain.Point;
 
 /** JADV-89/94/97. Lose reach during windup and change both weapons during the same combat. */
 public final class WeaponCheck extends AccountWindowCheck {
@@ -25,7 +29,7 @@ public final class WeaponCheck extends AccountWindowCheck {
     @Override
     void scenario() throws Exception {
         enter("rogue");
-        run(s -> desk().visit.move(new Point(15.5, 17.15), false));
+        run(s -> desk().visit().move(new Point(15.5, 17.15), false));
         await("dagger reach", s -> s.world() != null && at(s.world(), 17.15));
         selectSmith();
         open(Tool.EVENTS);
@@ -41,7 +45,7 @@ public final class WeaponCheck extends AccountWindowCheck {
     /** Inspect the current personal battle page on the render thread.
      * @return the active visit's panel
      */
-    private BattlePanel battle() { return desk().visit.forms.combat.battle; }
+    private CombatProbe battle() { return new CombatProbe(desk().visit().forms().getCombat()); }
 
     /** Locate the controlled actor without relying on a character name.
      * @param view current personal release
@@ -70,8 +74,8 @@ public final class WeaponCheck extends AccountWindowCheck {
     private void loseReach() throws Exception {
         var before = rendered(() -> app.getAccount().getSession().world());
         run(s -> {
-            desk().visit.actions().perform(Desk.Action.STRIKE);
-            desk().visit.move(new Point(15.5, 18), false);
+            desk().visit().actions().perform(Tools.Action.STRIKE);
+            desk().visit().move(new Point(15.5, 18), false);
         });
         await("lost reach", s -> s.world() != null && at(s.world(), 18)
                 && "Ziel außer Reichweite".equals(s.world().frame().notice()));
@@ -95,7 +99,7 @@ public final class WeaponCheck extends AccountWindowCheck {
         if (blades.size() != 2) throw new AssertionError("starting daggers");
         var bow = frame.inventory().stream().filter(id -> "bow".equals(frame.types().get(id))).findFirst()
                 .orElseThrow(() -> new AssertionError("starting bow"));
-        var order = Link.action("equip", bow);
+        var order = Commands.action("equip", bow);
         run(s -> {
             if (!s.item(order, before)) throw new AssertionError("equip submission");
         });

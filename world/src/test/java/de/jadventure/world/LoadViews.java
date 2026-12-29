@@ -8,9 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LongSummaryStatistics;
 import java.util.concurrent.ConcurrentHashMap;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Patch;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.map.Patch;
+import org.jadv.protocol.message.Frame;
 
 /** JADV-132. Injection points exist only in the disposable load server, never in the app image. */
 public final class LoadViews {
@@ -77,7 +77,7 @@ public final class LoadViews {
     }
 
     /** Observe the point at which the attacker reaches the target. */
-    static void strike() {
+    public static void strike() {
         if (measuring()) STRIKES.increment();
     }
 
@@ -138,7 +138,7 @@ public final class LoadViews {
     /** Count remaining work even when no object rows were built.
      * @param entries checked spatial endpoints
      * @param actors checked pose dependencies */
-    static void checks(long entries,long actors) {
+    public static void checks(long entries,long actors) {
         var current=CURRENT.get();
         if (current!=null && current.measuring) {
             current.endpoints+=entries;
@@ -147,7 +147,7 @@ public final class LoadViews {
     }
 
     /** Count one actual floor evaluation, including full comparison probes. */
-    static void floor() {
+    public static void floor() {
         var current=CURRENT.get();
         if (current!=null && current.measuring) current.floors++;
     }
@@ -206,7 +206,7 @@ public final class LoadViews {
     /** Count the cost of one complete personal view.
      * @param tested indexed candidates in this exact projection
      * @param exhaustive corresponding visits if every entry were considered */
-    static void work(long tested,long exhaustive) {
+    public static void work(long tested,long exhaustive) {
         var current=CURRENT.get();
         if (current!=null && current.measuring) {
             current.builds++;
@@ -217,7 +217,7 @@ public final class LoadViews {
 
     /** Attribute only rays issued on this projection worker, even with multiple local maps.
      * @param lines lines tested by this sight evaluation */
-    static void trace(long lines) {
+    public static void trace(long lines) {
         var current=CURRENT.get();
         if (current!=null && current.measuring) {
             current.rays+=lines;
@@ -249,7 +249,7 @@ public final class LoadViews {
      * @param before previous window
      * @param after new window
      * @return new or changed cells including memory transitions within the new window */
-    static int changes(Patch before,Patch after) {
+    public static int changes(Patch before,Patch after) {
         if (after==null || after.equals(before)) return 0;
         if (before==null) return after.cells().length();
         int count=0;
@@ -306,7 +306,7 @@ public final class LoadViews {
      * @param samples completed intervals
      * @return count, total and maximum, using zero for an empty sample
      */
-    static String duration(String label,LongSummaryStatistics samples) {
+    public static String duration(String label,LongSummaryStatistics samples) {
         return " "+label+"Count="+samples.getCount()+" "+label+"Ns="+samples.getSum()
                 +" "+label+"MaxNs="+(samples.getCount()==0?0:samples.getMax());
     }

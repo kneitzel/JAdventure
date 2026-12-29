@@ -1,0 +1,18 @@
+{
+  "allocationPercent": {
+    "blockChance": 100
+  },
+  "format": 1,
+  "id": "a1200000-0000-4000-8000-000000000242",
+  "itemLevel": 3,
+  "name": {
+    "de": "Schildstein",
+    "en": "Guardstone"
+  },
+  "quality": "GREEN",
+  "revision": 1,
+  "sellCopper": 1,
+  "slot": "RING",
+  "tradable": true,
+  "type": "ring"
+}

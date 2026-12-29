@@ -94,6 +94,7 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Dragon watch · Drachenwache | A personal assignment to make a shortsword and help defeat the dragon after the farmer story. |
 | Release history · Versionsverlauf | Immutable snapshots of approved scenario data with author, time and linked story edition. |
 | Content package · Inhaltspaket | A local versioned data file containing only approved definitions, scenario parameters and their origin. |
+| World definition · Weltdefinition | A JSON file in a content kind with a stable UUID and versioned fields. A readable reference names the kind and relative path. |
 | Scenario · Szenario | A set of mutually validated village rules for a story, services, practice and boss rewards. |
 | Catalogue draft · Katalogentwurf | A private typed working copy held by one active privileged session. |
 | Solo trial · Einzelprüfung | A server-controlled practice encounter that teaches one path without consuming equipment or changing ordinary combat rewards. |
@@ -103,6 +104,7 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Task credit · Aufgabennachweis | Durable credit for one verified event in a particular quest run. |
 | Dialogue offer · Gesprächsangebot | A short-lived selection scoped to one visitor, incarnation and story revision. |
 | Quest run · Questdurchlauf | One acceptance by a specific character using a frozen edition and independent answers. |
+| Quest guide · Questhinweis | A broad direction for an unexplored pinned quest area or a fixed map mark on personally known ground. |
 | Pinned objective · Angeheftetes Ziel | Compact personal view of an active chapter during the current visit. Pinning leaves the saved run intact. |
 | Reputation · Ruf | Personal score from −1000 to +1000 independent of membership rank. |
 | Economic circuit · Wirtschaftskreislauf | A single piece followed from production through transfer, storage and recovery to destruction. |
@@ -132,6 +134,9 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Combat log · Kampfprotokoll | Personal results and public gestures observed by this character. |
 | Encounter attempt · Begegnungsversuch | One runtime identity for the active encounter, its phase decisions and participating bodies. |
 | Threat list · Kampfliste | Current opponents and their threat for one NPC, cleared when pursuit ends. |
+| Pack assistance · Rudelhilfe | A limited call from an ordinary wolf to eligible nearby animals. A called helper keeps its own threat list and does not relay the call in that fight. |
+| Home recovery · Heimkehrschutz | The protected return after an NPC loses its last valid opponent. It ends at home with full life. |
+| Movement correction · Positionskorrektur | A server-authorized change to a reachable position after repeated failed movement attempts. It preserves the actor and its current activity. |
 | Combat link · Kampfbeteiligung | One active opponent relationship within a possibly longer combat status. |
 | Spell pulse · Zauberschritt | One application of a channel, funded immediately before its effect. |
 | Effective healing · Wirksame Heilung | Healing that fills missing health after simultaneous damage, excluding overhealing. |
@@ -147,6 +152,7 @@ Use the paired names for gameplay and the [rules](docs/SPECIFICATION.md). Wire n
 | Quick slot · Schnellplatz | Key 5 selects one active rank from its exact source during a single visit. Source loss disables use. F1 to F12 remain separate item bindings. |
 | Voluntary drop · Freiwillige Ablage | Individual property placed on the ground with a temporary pickup priority and a deadline independent of spawns. |
 | Item quality · Gegenstandsstufe | Generated base grade. Independent enhancements belong to the same piece and never change that grade. |
+| Item level · Itemlevel | Permanent integer value of an equipment piece. Its budget follows from item level, points per level and the equipment slot factor. |
 | Suppression · Unterdrückung | An application remains present and ages while its contribution is inactive. A suspended application is missing a prerequisite. |
 | Effective value · Wirksamer Wert | A derived property of a player or NPC. Rebuild it from the underlying causes, including the actual placement of carried items. |
 | Preset · Ausrüstungssatz | An ordered personal list of instance UUIDs and preferred equipment slots. Missing pieces invalidate its application. At the trainer its name is a learned specialisation. |

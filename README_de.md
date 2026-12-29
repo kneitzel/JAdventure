@@ -27,6 +27,8 @@ Verwende einen grafischen Desktop mit OpenGL, JDK 25 und Python ab 3.11. Folge d
 
 **Alte Fensteranordnungen.** Bei der ersten Nachfrage ist **Behalten** ausgewählt. [Entscheidung und spätere Nachfrage](docs/USER_GUIDE_de.md#einsteigen) gelten für dieses Benutzerprofil.
 
+**Weltprojekte.** Erstelle oder öffne eine Autorenwelt mit dem eigenständigen Welteditor. [Autorenprojekte bearbeiten](docs/OPERATIONS_de.md#lokale-autorenprojekte-bearbeiten)
+
 **Getrennte Programme.** Öffne [Editor.command](Editor.command), um [lokale Welten zu bearbeiten](docs/USER_GUIDE_de.md#welteditor). Für den Browser [Kontoserver separat starten](docs/OPERATIONS_de.md#datenbankprofile) und das erste Passwort auf `http://127.0.0.1:8788/` ändern.
 
 [Wegweiser](docs/README_de.md) · [Bau und Prüfungen](docs/DEVELOPMENT_de.md#bauen) · [Rechte und Hinweise](docs/RIGHTS_de.md)

@@ -5,9 +5,14 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Game;
+import org.jadv.client.combat.TargetPanel;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.message.Game;
 import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.system.MemoryStack;
 
@@ -35,7 +40,7 @@ abstract class AccountWindowCheck extends FrameCheck {
     /** Look up the current target controller after admission.
      * @return target panel for this visit
      */
-    final TargetPanel targets() { return desk().visit.actions().targets(); }
+    final TargetPanel targets() { return desk().visit().actions().targets(); }
 
     /** Launch with the normal menu. Do not use any existing account or profile.
      * @param args loopback endpoint, temporary folder and scenario
@@ -43,7 +48,7 @@ abstract class AccountWindowCheck extends FrameCheck {
      */
     AccountWindowCheck(String[] args) {
         if (args.length != 3 || !System.getProperty("user.home").equals(System.getProperty("jadventure.check.home"))
-                || !args[0].matches("ws://127[.]0[.]0[.]1:[0-9]+")
+                || !args[0].matches("wss?://127[.]0[.]0[.]1:[0-9]+")
                 || !java.util.Set.of("first", "second", "alone").contains(args[2])) {
             throw new IllegalArgumentException("Isolated profile required");
         }
@@ -51,7 +56,10 @@ abstract class AccountWindowCheck extends FrameCheck {
         leader = !"second".equals(args[2]);
         alone = "alone".equals(args[2]);
         folder = Path.of(args[1]);
-        app = new Launcher(StartMenu.Options.parse("--server=" + url));
+        String certificate = System.getenv("JADV_TEST_M2_CERTIFICATE");
+        var options = certificate == null ? StartMenu.Options.parse("--server=" + url)
+                : StartMenu.Options.parse("--server=" + url, "--server-certificate=" + certificate);
+        app = new Launcher(options);
     }
 
     /** Start jME with its event loop on the first thread. */
@@ -210,9 +218,9 @@ abstract class AccountWindowCheck extends FrameCheck {
             }
             if (panel.target() == null || !Game.SMITH.equals(panel.target().name()) || panel.attack() != 0)
                 throw new AssertionError("protected smith");
-            desk().visit.actions().perform(Desk.Action.PROTECT);
+            desk().visit().actions().perform(Tools.Action.PROTECT);
             if (panel.attack() <= 0) throw new AssertionError("smith permission");
-            desk().tools.hide(Tool.SURROUNDINGS);
+            desk().getTools().hide(Tool.SURROUNDINGS);
             desk().releaseChanged();
         });
     }
@@ -225,8 +233,8 @@ abstract class AccountWindowCheck extends FrameCheck {
         event(SDL_EVENT_WINDOW_FOCUS_GAINED, e -> { });
         run(s -> {
             var desk = desk();
-            desk.visit.forms.blur();
-            desk.tools.show(tool);
+            desk.visit().forms().blur();
+            desk.getTools().show(tool);
             desk.releaseChanged();
             desk.focusBody(tool);
         });

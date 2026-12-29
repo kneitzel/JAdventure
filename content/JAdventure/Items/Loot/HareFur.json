@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "a1200000-0000-4000-8000-000000000001",
+  "itemLevel": 1,
+  "name": {
+    "de": "Hasenfell",
+    "en": "Hare pelt"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 1,
+  "stackBy": "type",
+  "tradable": true,
+  "type": "hare-fur"
+}

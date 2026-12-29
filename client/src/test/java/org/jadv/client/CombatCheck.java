@@ -1,10 +1,14 @@
 package org.jadv.client;
 
+import org.jadv.client.combat.CombatProbe;
 import java.nio.file.Files;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Point;
+import org.jadv.client.combat.CombatTools;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.terrain.Point;
 
-import static org.jadv.protocol.Wizard.text;
+import static org.jadv.protocol.extension.Wizard.text;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
 
@@ -25,7 +29,7 @@ public final class CombatCheck extends AccountWindowCheck {
     /** Locate the current tools on the render thread.
      * @return tools of this character
      */
-    private CombatTools combat() { return desk().visit.forms.combat; }
+    private CombatTools combat() { return desk().visit().forms().getCombat(); }
 
     /** Verify personal mana, spell interruption, the distinct gesture and one directed blow.
      * @throws Exception on a failed check or window error
@@ -36,23 +40,23 @@ public final class CombatCheck extends AccountWindowCheck {
         event(SDL_EVENT_WINDOW_FOCUS_GAINED, e -> { });
         run(s -> {
             var desk = desk();
-            desk.tools.hide(Tool.CHAT);
-            desk.tools.hide(Tool.GROUP);
-            desk.tools.hide(Tool.INVENTORY);
-            desk.tools.hide(Tool.EQUIPMENT);
-            desk.tools.dock(Tool.EVENTS, Tools.Dock.RIGHT);
-            desk.tools.dock(Tool.SKILLS, Tools.Dock.LEFT);
+            desk.getTools().hide(Tool.CHAT);
+            desk.getTools().hide(Tool.GROUP);
+            desk.getTools().hide(Tool.INVENTORY);
+            desk.getTools().hide(Tool.EQUIPMENT);
+            desk.getTools().dock(Tool.EVENTS, Tools.Dock.RIGHT);
+            desk.getTools().dock(Tool.SKILLS, Tools.Dock.LEFT);
             desk.releaseChanged();
         });
-        await("initial battle", s -> combat().battle.status().contains("Leben") && s.skills() != null);
+        await("initial battle", s -> new CombatProbe(combat()).status().contains("Leben") && s.skills() != null);
         if (leader) attack();
         else observe();
-        await("flight", s -> combat().battle.contains("Drache · Flug"));
-        await("landing", s -> combat().battle.contains("Drache · Landung"));
+        await("flight", s -> new CombatProbe(combat()).contains("Drache · Flug"));
+        await("landing", s -> new CombatProbe(combat()).contains("Drache · Landung"));
         open(Tool.EVENTS);
         keys(SDLK_TAB);
         type("trefferwert");
-        await("filter", s -> app.getAccount().editing() && combat().battle.matches() == (leader ? 1 : 0));
+        await("filter", s -> app.getAccount().editing() && new CombatProbe(combat()).matches() == (leader ? 1 : 0));
         Files.createFile(folder.resolve(leader ? "hit" : "private"));
         await("peer filter", s -> Files.exists(folder.resolve(leader ? "private" : "hit")));
         if (leader) {
@@ -68,7 +72,7 @@ public final class CombatCheck extends AccountWindowCheck {
      * @throws Exception on lost admission or missing arrival
      */
     private void walk(double x) throws Exception {
-        run(s -> desk().visit.move(new Point(x, 15), false));
+        run(s -> desk().visit().move(new Point(x, 15), false));
         await("arrival", s -> s.world() != null && s.world().frame().actors().stream()
                 .anyMatch(a -> a.observation() == 0 && Math.abs(a.x() - x) < .05 && a.target() == null));
     }
@@ -83,7 +87,7 @@ public final class CombatCheck extends AccountWindowCheck {
         if (bind) {
             event(SDL_EVENT_KEY_DOWN, e -> e.key().key(SDLK_RETURN).down(true).mod((short) SDL_KMOD_SHIFT));
             event(SDL_EVENT_KEY_UP, e -> e.key().key(SDLK_RETURN));
-            await("assignment", s -> combat().skills.shortcut().contains(filter));
+            await("assignment", s -> new CombatProbe(combat()).shortcut().contains(filter));
             keys(SDLK_ESCAPE, SDLK_ESCAPE, SDLK_5);
         } else keys(SDLK_RETURN, SDLK_ESCAPE, SDLK_ESCAPE);
     }
@@ -102,7 +106,7 @@ public final class CombatCheck extends AccountWindowCheck {
      */
     private void smith() throws Exception {
         selectSmith();
-        await("target", s -> combat().battle.target().contains("Bedrohung"));
+        await("target", s -> new CombatProbe(combat()).target().contains("Bedrohung"));
     }
 
     /** Move during fireball preparation, then release one strike and immediately switch to self.
@@ -120,19 +124,19 @@ public final class CombatCheck extends AccountWindowCheck {
         keys(SDLK_5);
         mana("Mana 172 / 172 · reserviert 10");
         keys(SDLK_S);
-        run(s -> desk().visit.actions().perform(Desk.Action.PROTECT));
+        run(s -> desk().visit().actions().perform(Tools.Action.PROTECT));
         mana("Mana 172 / 172 · reserviert 0");
         smith();
         await("watch", s -> Files.exists(folder.resolve("watch")));
         keys(SDLK_4);
         await("block", s -> Files.exists(folder.resolve("block")));
-        await("ready", s -> combat().battle.status().contains("Bereit"));
+        await("ready", s -> new CombatProbe(combat()).status().contains("Bereit"));
         keys(SDLK_3, SDLK_S);
         await("withdraw", s -> targets().target() != null && targets().target().observation() == 0
-                && combat().battle.target().isEmpty());
-        await("hit", s -> combat().battle.contains("Trefferwert"));
+                && new CombatProbe(combat()).target().isEmpty());
+        await("hit", s -> new CombatProbe(combat()).contains("Trefferwert"));
         walk(17.5);
-        await("recovery", s -> combat().battle.status().contains("Friedlich"));
+        await("recovery", s -> new CombatProbe(combat()).status().contains("Friedlich"));
     }
 
     /** Heal self at full health. Only the opponent's public poses may enter this log.
@@ -143,8 +147,8 @@ public final class CombatCheck extends AccountWindowCheck {
         skill("Grundheilung 1", false);
         mana("Mana 123 / 138");
         Files.createFile(folder.resolve("watch"));
-        await("visible block", s -> combat().battle.contains("Falk · Block"));
+        await("visible block", s -> new CombatProbe(combat()).contains("Falk · Block"));
         Files.createFile(folder.resolve("block"));
-        await("visible attack", s -> combat().battle.contains("Falk · Angriff"));
+        await("visible attack", s -> new CombatProbe(combat()).contains("Falk · Angriff"));
     }
 }

@@ -1,0 +1,99 @@
+#!/bin/bash
+# Open either listener only after the installed database, admin and checked world are usable.
+set -euo pipefail
+umask 077
+
+if [[ "${1:-boot}" == health ]]; then
+    (exec 3<>/dev/tcp/127.0.0.1/8787 && exec 4<>/dev/tcp/127.0.0.1/8788) 2>/dev/null
+    exit
+fi
+
+case "${COMPOSE_GAME_PROFILE:-}:${JADV_LOCAL_TEST:-0}" in
+    normal:0|test:1) ;;
+    *) printf '%s\n' 'Normal- und Testbetrieb benötigen jeweils das eigene Compose-Profil.' >&2; exit 2 ;;
+esac
+install -d -o postgres -g postgres -m 0700 /var/lib/jadv /var/lib/jadv/test /run/jadv
+if [[ ! -s /run/jadv/web.p12 ]]; then
+    install -o postgres -g postgres -m 0400 /run/jadv-secrets/web.p12 /run/jadv/web.p12
+fi
+install -o postgres -g postgres -m 0400 /run/jadv-secrets/media-approvals.json /run/jadv/media-approvals.json
+export JADV_DB_PASSWORD JADV_WEB_KEYSTORE_PASSWORD
+JADV_DB_PASSWORD=$(< /run/jadv-secrets/postgres-app)
+JADV_WEB_KEYSTORE_PASSWORD=$(< /run/jadv-secrets/web-password)
+
+server() {
+    gosu postgres /opt/java/openjdk/bin/java -Duser.home=/var/lib/jadv -Dquarkus.http.host=0.0.0.0 \
+        -jar /opt/jadv/app/quarkus-run.jar "$@"
+}
+
+recovery() {
+    local mode=${1:-} target=${2:-}
+    local -r allowed='^/var/lib/jadv/backup/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,80}$'
+    install -d -o postgres -g postgres -m 0700 /var/lib/jadv/backup
+    case "$mode" in
+        backup|restore|verify-set|approve)
+            [[ "$target" =~ $allowed ]] || { printf '%s\n' 'Sicherungssatz unter /var/lib/jadv/backup/NAME angeben.' >&2; return 2; }
+            ;;
+        reopen) [[ "$target" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] ;;
+        *) printf '%s\n' 'Recovery benötigt backup, verify-set, restore, approve oder reopen.' >&2; return 2 ;;
+    esac
+    if [[ "$mode" != verify-set ]]; then
+        if [[ ! -t 0 ]]; then
+            printf '%s\n' 'Recovery benötigt ein privates interaktives Terminal.' >&2
+            return 2
+        fi
+        unset JADV_RECOVERY_USER JADV_RECOVERY_PASSWORD JADV_RECOVERY_APPROVAL JADV_RECOVERY_REASON
+        read -r -p 'Administratorkonto: ' JADV_RECOVERY_USER
+        read -rs -p 'Passwort: ' JADV_RECOVERY_PASSWORD
+        printf '\n' >&2
+        export JADV_RECOVERY_USER JADV_RECOVERY_PASSWORD
+        if [[ "$mode" == approve ]]; then
+            read -r -p 'Geprüfte Satz-UUID: ' JADV_RECOVERY_APPROVAL
+            export JADV_RECOVERY_APPROVAL
+        fi
+        if [[ "$mode" == approve || "$mode" == reopen ]]; then
+            read -r -p 'Begründung: ' JADV_RECOVERY_REASON
+            export JADV_RECOVERY_REASON
+        fi
+    fi
+    server "--$mode=$target"
+}
+
+case "${1:-boot}" in
+    boot)
+        server --migrate
+        until server --check-ready >/dev/null 2>&1; do
+            printf '%s\n' 'JAdventure wartet auf Ersteinrichtung und geprüften Weltbestand. Diagnose: check.'
+            sleep 10
+        done
+        export QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_PASSWORD="$JADV_WEB_KEYSTORE_PASSWORD"
+        exec gosu postgres /opt/java/openjdk/bin/java -Duser.home=/var/lib/jadv -Dquarkus.http.host=0.0.0.0 \
+            -jar /opt/jadv/app/quarkus-run.jar
+        ;;
+    initialize)
+        [[ "${JADV_LOCAL_TEST:-}" != 1 ]] || { printf '%s\n' 'Das Testprofil verwendet test-accounts.' >&2; exit 2; }
+        server --initialize
+        ;;
+    test-accounts)
+        [[ "${JADV_LOCAL_TEST:-}" == 1 ]] || { printf '%s\n' 'Testkonten benötigen das getrennte Testprofil.' >&2; exit 2; }
+        server --prepare-local-test=/var/lib/jadv/test
+        ;;
+    import-world)
+        server --import-world=/input/world
+        ;;
+    check)
+        server --check-ready
+        ;;
+    recovery)
+        shift
+        recovery "$@"
+        ;;
+    server)
+        shift
+        server "$@"
+        ;;
+    *)
+        printf '%s\n' 'Verfügbare Befehle: initialize, test-accounts, import-world, check, recovery, server.' >&2
+        exit 2
+        ;;
+esac

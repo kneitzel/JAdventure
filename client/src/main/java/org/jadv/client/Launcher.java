@@ -7,10 +7,33 @@ import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.RenderManager;
 import com.jme3.system.AppSettings;
 import com.jme3.system.lwjgl.LwjglWindow;
+import java.nio.file.Path;
+import org.jadv.client.account.AccountView;
+import org.jadv.client.account.HumanPreview;
+import org.jadv.client.account.PreviewAccount;
+import org.jadv.client.meadow.MeadowPanel;
+import org.jadv.client.menu.MenuView;
+import org.jadv.client.menu.Overlay;
+import org.jadv.client.menu.PromptView;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.render.asset.ModelNotice;
+import org.jadv.client.render.model.Models;
+import org.jadv.client.render.quality.AdaptiveGraphics;
+import org.jadv.client.render.quality.AnimationQuality;
+import org.jadv.client.render.quality.GpuFrames;
+import org.jadv.client.render.quality.GraphicsSamples;
+import org.jadv.client.render.quality.ModelQuality;
+import org.jadv.client.render.scene.MeadowScene;
+import org.jadv.client.render.scene.PersonalScene;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.window.GameWindow;
+import org.jadv.client.window.LayoutPrompt;
+import org.jadv.client.wizard.WizardWindow;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.DeskView;
+import org.jadv.client.workspace.tools.Tools;
 import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.system.Platform;
-
-import java.nio.file.Path;
 
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyboardFocus;
@@ -29,6 +52,8 @@ public final class Launcher extends SimpleApplication {
             + "X11- oder Wayland-Anzeige (DISPLAY / WAYLAND_DISPLAY).";
     /** Initial selection and window policy. */
     private final StartMenu.Options options;
+    private final PreviewAccount editorPreview;
+    private AccountSession editorSession;
     /** Local navigation state. */
     private final StartMenu menu;
     /** Active SDL window identifier. */
@@ -111,14 +136,20 @@ public final class Launcher extends SimpleApplication {
      * @param options validated launcher arguments
      */
     Launcher(StartMenu.Options options) {
+        this(options,null);
+    }
+
+    private Launcher(StartMenu.Options options,PreviewAccount editorPreview) {
         super(new AppState[0]);
         this.options = options;
+        this.editorPreview=editorPreview;
         menu = new StartMenu(options);
         direct = options.direct() && !options.check();
         setShowSettings(false);
         setPauseOnLostFocus(false);
         var config = new AppSettings(true);
-        config.setTitle(options.pair() ? "JAdventure · " + menu.player() : "JAdventure");
+        config.setTitle(editorPreview!=null?"JAdventure · Weltprobe":
+                options.pair()?"JAdventure · "+menu.player():"JAdventure");
         config.setRenderer(AppSettings.LWJGL_OPENGL32);
         config.setX11PlatformPreferred(true);
         display = new GameWindow(options.pair(), options.profile());
@@ -136,6 +167,16 @@ public final class Launcher extends SimpleApplication {
      * @param args named options from the desktop launcher
      */
     public static void main(String[] args) {
+        if (PreviewAccount.requested(args)) {
+            try {
+                var preview=PreviewAccount.read(args);
+                new Launcher(preview.options(),preview).start();
+            } catch (java.io.IOException | IllegalArgumentException error) {
+                System.err.println("WORLD_PREVIEW_ERROR "+error.getMessage());
+                System.exit(2);
+            }
+            return;
+        }
         StartMenu.Options request;
         try {
             request = StartMenu.Options.parse(args);
@@ -172,7 +213,7 @@ public final class Launcher extends SimpleApplication {
         automatic = !options.pair() || group != null && !group.isBlank();
         modal = new PromptView(new LayoutPrompt(Path.of(System.getProperty("user.home")),
                 options.pair() && automatic ? Path.of(group) : null));
-        guiNode.attachChild(overlay.panel);
+        guiNode.attachChild(overlay.getPanel());
         if (options.models() != null) {
             notice = new ModelNotice(assetManager, guiNode);
             notice.display(modelStatus);
@@ -234,7 +275,7 @@ public final class Launcher extends SimpleApplication {
             if (!event.key().repeat()) toggle();
             return;
         }
-        if (modal.prompt.active()) {
+        if (modal.getPrompt().active()) {
             dialog(event);
             return;
         }
@@ -278,12 +319,12 @@ public final class Launcher extends SimpleApplication {
             }
             case SDL_EVENT_MOUSE_MOTION -> {
                 var motion = event.motion();
-                menu.hover(view.hit(motion.x(), motion.y(), menu.getPage().choices.size()));
+                menu.hover(view.hit(motion.x(), motion.y(), menu.getPage().getChoices().size()));
             }
             case SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP -> {
                 var button = event.button();
                 if (button.button() != 1) return;
-                int hit = view.hit(button.x(), button.y(), menu.getPage().choices.size());
+                int hit = view.hit(button.x(), button.y(), menu.getPage().getChoices().size());
                 if (event.type() == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                     pressed = hit;
                     menu.hover(hit);
@@ -304,12 +345,12 @@ public final class Launcher extends SimpleApplication {
     private void navigate() {
         direct = false;
         if (menu.getPage() == StartMenu.Page.ACCOUNT) {
-            account = new AccountView(((LwjglWindow) context).getWindowHandle(), new AccountSession(), options);
+            account = new AccountView(((LwjglWindow) context).getWindowHandle(), new AccountSession(options.certificate()), options);
             resize();
         } else if (menu.getPage() == StartMenu.Page.MEADOW) {
             desk = new Desk(Tools.local(menu.player()), menu.player());
             if (!options.check() || Boolean.getBoolean("jadventure.check.liveLocal"))
-                desk.meadow = new MeadowPanel(menu.player(), options);
+                desk.showMeadow(new MeadowPanel(menu.player(), options));
             resize();
         } else if (menu.getPage() == StartMenu.Page.EXIT) {
             if (check != null) check.finish();
@@ -326,7 +367,7 @@ public final class Launcher extends SimpleApplication {
     private void settings() {
         if (account != null) account.cancel();
         if (desk != null) desk.cancel();
-        modal.prompt.settings();
+        modal.getPrompt().settings();
         resize();
     }
 
@@ -345,7 +386,7 @@ public final class Launcher extends SimpleApplication {
             }
             default -> { }
         }
-        if (!modal.prompt.active()) {
+        if (!modal.getPrompt().active()) {
             painted = null;
             resize();
         }
@@ -364,7 +405,7 @@ public final class Launcher extends SimpleApplication {
      * @param event borrowed SDL input
      */
     private void workspace(SDL_Event event) {
-        Desk.Action action = account == null ? desk.input.receive(event, width, height) : account.workspace(event);
+        Tools.Action action = account == null ? desk.getInput().receive(event, width, height) : account.workspace(event);
         switch (action) {
             case LEAVE -> {
                 leave();
@@ -380,7 +421,7 @@ public final class Launcher extends SimpleApplication {
             case ANIMATION_QUALITY -> animationQuality();
             case GRAPHICS_AUTO -> graphicsAuto();
             case SMALLER, LARGER -> {
-                display.scale(Math.clamp(display.scale() + (action == Desk.Action.LARGER ? 25 : -25), 75, 200));
+                display.scale(Math.clamp(display.scale() + (action == Tools.Action.LARGER ? 25 : -25), 75, 200));
                 resize();
             }
             default -> { }
@@ -447,7 +488,7 @@ public final class Launcher extends SimpleApplication {
         boolean loading = modelLoads != world.loads();
         modelLoads = world.loads();
         String pause = !eligible ? "Manuell" : !display.foreground() ? "Fenster im Hintergrund"
-                : loading || !world.visible() || modal.prompt.active() ? "Laden, Menü oder Netzpause" : "";
+                : loading || !world.visible() || modal.getPrompt().active() ? "Laden, Menü oder Netzpause" : "";
         if (!graphicsPause.equals(pause)) {
             pauseGraphics(pause.isEmpty() ? "Aufwärmen" : pause);
             graphicsPause = pause;
@@ -473,9 +514,9 @@ public final class Launcher extends SimpleApplication {
     private void leave() {
         if (desk == null) return;
         desk.cancel();
-        if (!desk.tools.save()) System.err.println("Anordnung konnte nicht gespeichert werden.");
-        if (desk.meadow != null) {
-            desk.meadow.close();
+        if (!desk.getTools().save()) System.err.println("Anordnung konnte nicht gespeichert werden.");
+        if (desk.meadow() != null) {
+            desk.meadow().close();
             world.hide();
         }
         desk = null;
@@ -486,7 +527,7 @@ public final class Launcher extends SimpleApplication {
     private void resize() {
         if (width <= 0 || height <= 0) return;
         var gui = guiViewPort.getCamera();
-        if (modal.prompt.active()) {
+        if (modal.getPrompt().active()) {
             modal.resize(overlay, width, height, gui.getWidth(), gui.getHeight());
         } else if (account != null) {
             account.resize(overlay, width, height, gui.getWidth(), gui.getHeight(), display.scale());
@@ -495,25 +536,25 @@ public final class Launcher extends SimpleApplication {
             MeadowScene.frame(cam, 0, 1, 0, 1);
         } else {
             desk.layout(width, height, display.scale());
-            overlay.panel.setLocalScale(gui.getWidth(), gui.getHeight(), 1);
-            overlay.panel.setLocalTranslation(0, 0, 0);
+            overlay.getPanel().setLocalScale(gui.getWidth(), gui.getHeight(), 1);
+            overlay.getPanel().setLocalTranslation(0, 0, 0);
         }
     }
 
     /** Recompute the world rectangle only when the toolbox changes. */
     private void drawWorkspace() {
-        if (desk.meadow != null) {
-            desk.meadow.display(desk, world, pixelsX, pixelsY);
+        if (desk.meadow() != null) {
+            desk.meadow().display(desk, world, pixelsX, pixelsY);
             world.update();
         }
-        if (!desk.dirty) return;
-        var box = desk.tools.world();
-        float w = desk.width;
-        float h = desk.height + Desk.BAR;
+        if (!desk.dirty()) return;
+        var box = desk.getTools().world();
+        float w = desk.width();
+        float h = desk.height() + Desk.BAR;
         MeadowScene.frame(cam, box.x() / w, (box.x() + box.width()) / w,
                 1 - (Desk.BAR + box.y() + box.height()) / h, 1 - (Desk.BAR + box.y()) / h);
-        overlay.draw(desk.width, desk.height + Desk.BAR, new DeskView(desk)::draw);
-        desk.dirty = false;
+        overlay.draw(desk.width(), desk.height() + Desk.BAR, new DeskView(desk)::draw);
+        desk.painted();
     }
 
     /** Redraw labels only when the selection changes. Reframe on logical or pixel resizes.
@@ -524,12 +565,26 @@ public final class Launcher extends SimpleApplication {
         frameStarted = System.nanoTime();
         measureFrame = false;
         display.update();
-        if (ready && direct && !modal.prompt.active()) {
+        if (ready && direct && !modal.getPrompt().active()) {
             menu.enter();
             menu.enter();
             navigate();
         }
         if (account != null) account.tick();
+        if (editorPreview!=null && ready) {
+            if (editorSession==null) {
+                editorSession=new AccountSession();
+                account=new AccountView(((LwjglWindow)context).getWindowHandle(),editorSession,options);
+                resize();
+            }
+            try {
+                editorPreview.advance(editorSession);
+            } catch (java.io.IOException error) {
+                System.err.println("WORLD_PREVIEW_ERROR "+error.getMessage());
+                stop();
+                return;
+            }
+        }
         var activeDesk = account == null ? desk : account.getDesk();
         if (activeDesk != null) {
             activeDesk.modelQuality(graphics.modelLimit());
@@ -546,18 +601,18 @@ public final class Launcher extends SimpleApplication {
         world.animationQuality(graphics.animation());
         world.measure(eligible, diagnosis);
         wizard.update(account, System.nanoTime());
-        if (desk != null && desk.meadow != null) desk.meadow.tick();
+        if (desk != null && desk.meadow() != null) desk.meadow().tick();
         var current = context.getSettings();
         int w = current.getWindowWidth();
         int h = current.getWindowHeight();
         if (w <= 0 || h <= 0 || cam.getWidth() <= 0 || cam.getHeight() <= 0) {
             world.hide();
             preview.hide();
-            overlay.panel.setCullHint(com.jme3.scene.Spatial.CullHint.Always);
+            overlay.getPanel().setCullHint(com.jme3.scene.Spatial.CullHint.Always);
             measureGraphics(activeDesk, eligible);
             return;
         }
-        overlay.panel.setCullHint(com.jme3.scene.Spatial.CullHint.Inherit);
+        overlay.getPanel().setCullHint(com.jme3.scene.Spatial.CullHint.Inherit);
         if (width != w || height != h || pixelsX != cam.getWidth() || pixelsY != cam.getHeight()) {
             width = w;
             height = h;
@@ -567,11 +622,11 @@ public final class Launcher extends SimpleApplication {
             resize();
             pauseGraphics("Fenster verändert");
         }
-        if (notice != null) notice.place(width, height, pixelsX, pixelsY, modal.prompt.active());
-        boolean visiting = account != null && account.getDesk() != null || desk != null && desk.meadow != null;
+        if (notice != null) notice.place(width, height, pixelsX, pixelsY, modal.getPrompt().active());
+        boolean visiting = account != null && account.getDesk() != null || desk != null && desk.meadow() != null;
         rootNode.setCullHint(visiting ? com.jme3.scene.Spatial.CullHint.Always : com.jme3.scene.Spatial.CullHint.Inherit);
         viewPort.setBackgroundColor(visiting ? DARK : SKY);
-        if (modal.prompt.active()) {
+        if (modal.getPrompt().active()) {
             world.hide();
             preview.hide();
             modal.display(overlay);
@@ -601,12 +656,12 @@ public final class Launcher extends SimpleApplication {
         wizard.render(account);
         if (!ready && painted != null) {
             ready = true;
-            if (automatic) modal.prompt.started();
-            if (modal.prompt.active()) resize();
+            if (automatic && editorPreview==null) modal.getPrompt().started();
+            if (modal.getPrompt().active()) resize();
             return;
         }
-        if (check != null && modal.prompt.active()) {
-            if (!modal.dirty) check.question(modal.prompt);
+        if (check != null && modal.getPrompt().active()) {
+            if (!modal.dirty()) check.question(modal.getPrompt());
             return;
         }
         if (check != null && menu.getPage() != StartMenu.Page.EXIT) {
@@ -647,7 +702,7 @@ public final class Launcher extends SimpleApplication {
         leave();
         if (world != null) world.close();
         if (preview != null) preview.close();
-        if (modal != null) modal.prompt.dismiss();
+        if (modal != null) modal.getPrompt().dismiss();
         display.close();
         super.destroy();
         if (check != null) System.out.println("START_CLOSED");

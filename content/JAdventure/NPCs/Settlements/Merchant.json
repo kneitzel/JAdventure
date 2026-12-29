@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "a23041c4-dfa0-538d-820c-a31cfdb16e80",
+  "revision": 1,
+  "name": {
+    "de": "Händler",
+    "en": "Merchant"
+  },
+  "role": "MERCHANT",
+  "protected": true,
+  "aggro": "PASSIVE"
+}

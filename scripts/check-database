@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-    ''|--turns|--zones|--targets|--archive|--operations|--takeover|--service|--roles|--stories|--economy|--roleplay|--instances|--lifecycle|--milestone-loot|--belongings|--recovery|--logins|--frontier|--stop) ;;
+    ''|--turns|--zones|--targets|--archive|--operations|--takeover|--service|--roles|--stories|--economy|--roleplay|--instances|--lifecycle|--milestone-loot|--belongings|--recovery|--logins|--frontier|--stop|--quest-guidance) ;;
     *) echo "Unsupported database check: $1" >&2; exit 2 ;;
 esac
 for tool in initdb pg_ctl createdb psql; do command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }; done
@@ -30,9 +30,24 @@ printf '%s\n' "$JADV_TEST_PG_PASSWORD" > "$dir/password"
 initdb -D "$dir/data" -U jadv --auth-local=trust --auth-host=scram-sha-256 \
     --pwfile="$dir/password" --locale=C -E UTF8 >/dev/null
 pg_ctl -D "$dir/data" -l "$dir/log" -o "-h 127.0.0.1 -k $dir -p $JADV_TEST_PG_PORT" -w start
-env -i PATH="$PATH" createdb -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv jadv_test
-JADV_TEST_PG_CLUSTER=$(env -i PATH="$PATH" psql -XAt -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv -d jadv_test -c 'SELECT system_identifier FROM pg_control_system()')
+catalog=jadv_test
+if [[ "${1:-}" = --quest-guidance ]]; then catalog=jadv_quest_guidance; fi
+env -i PATH="$PATH" createdb -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv "$catalog"
+if [[ -z "${1:-}" ]]; then
+    # Keep jadv_test empty for DatabaseIT after the account tests have run.
+    for store in jadv_authored_test jadv_authored_recovery jadv_authored_access jadv_wizard_audit; do
+        env -i PATH="$PATH" createdb -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv "$store"
+    done
+fi
+JADV_TEST_PG_CLUSTER=$(env -i PATH="$PATH" psql -XAt -h "$dir" -p "$JADV_TEST_PG_PORT" -U jadv -d "$catalog" -c 'SELECT system_identifier FROM pg_control_system()')
 export JADV_TEST_PG_CLUSTER
+if [[ "${1:-}" = --quest-guidance ]]; then
+    export JADV_TEST_QUEST_GUIDANCE_PG=yes
+    postgres --version
+    ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \
+        -Dtest=QuestGuidanceWireTest,AuthoredQuestGuidanceTest,KnowledgeTest,TacticsTest -Dsurefire.failIfNoSpecifiedTests=false test
+    exit 0
+fi
 if [[ "${1:-}" = --turns ]]; then
     export JADV_TEST_TURNS=yes
     ./mvnw -B -ntp -Dquarkus.analytics.disabled=true -pl server -am \

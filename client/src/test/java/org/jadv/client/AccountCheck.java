@@ -10,8 +10,12 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.protocol.Roster;
+import org.jadv.client.account.AccountForm;
+import org.jadv.client.account.AccountView;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.protocol.codec.Roster;
 
 import static org.lwjgl.sdl.SDLKeycode.*;
 
@@ -100,8 +104,8 @@ public final class AccountCheck {
             await(session, Page.ACCOUNT, "");
             form.tick();
             form.paint(g);
-            form.pointer(90, AccountForm.HEROES.top + 10, true);
-            form.pointer(90, AccountForm.HEROES.top + 10, false);
+            form.pointer(90, AccountForm.HEROES.getTop() + 10, true);
+            form.pointer(90, AccountForm.HEROES.getTop() + 10, false);
             await(session, Page.ROSTER, "");
             form.tick();
             form.paint(g);

@@ -1,0 +1,118 @@
+services:
+  db:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    entrypoint: ["/opt/jadv/postgres-role", "boot"]
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - type: bind
+        source: ./scripts/compose-local/postgres-role
+        target: /opt/jadv/postgres-role
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./scripts/compose-local/postgres-role
+        target: /docker-entrypoint-initdb.d/10-jadventure.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JADV_COMPOSE_PRIVATE:?Run scripts/world-compose prepare}/postgres-admin
+        target: /run/jadv-secrets/postgres-admin
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JADV_COMPOSE_PRIVATE:?Run scripts/world-compose prepare}/postgres-app
+        target: /run/jadv-secrets/postgres-app
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/jadv
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "/opt/jadv/postgres-role", "health"]
+      interval: 3s
+      timeout: 4s
+      start_period: 30s
+      retries: 20
+
+  game:
+    image: ${JADV_COMPOSE_IMAGE:?Run scripts/world-compose prepare}
+    build:
+      context: ${JADV_COMPOSE_BUILD:?Run scripts/world-compose prepare}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      COMPOSE_GAME_PROFILE: ${JADV_COMPOSE_PROFILE:?Run scripts/world-compose prepare}
+      JADV_MODE: STANDALONE
+      JADV_DB_PROFILE: postgresql
+      JADV_DB_URL: jdbc:postgresql://db:5432/jadventure
+      JADV_DB_USER: jadventure_app
+      JADV_ACCOUNT_LEVEL: jadventure
+      JADV_PORT: "8787"
+      QUARKUS_HTTP_SSL_PORT: "8787"
+      QUARKUS_HTTP_INSECURE_REQUESTS: disabled
+      QUARKUS_HTTP_SSL_CERTIFICATE_KEY_STORE_FILE: /run/jadv/web.p12
+      JADV_WEB_HOST: "0.0.0.0"
+      JADV_WEB_PORT: "8788"
+      JADV_WEB_KEYSTORE: /run/jadv/web.p12
+      JADV_WORLD_MEDIA_APPROVALS: /run/jadv/media-approvals.json
+    volumes:
+      - game_state:/var/lib/jadv
+      - type: bind
+        source: ${JADV_COMPOSE_WORLD:?Run scripts/world-compose prepare}
+        target: /input/world
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JADV_COMPOSE_PRIVATE:?Run scripts/world-compose prepare}/postgres-app
+        target: /run/jadv-secrets/postgres-app
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JADV_COMPOSE_PRIVATE:?Run scripts/world-compose prepare}/web-password
+        target: /run/jadv-secrets/web-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JADV_COMPOSE_PRIVATE:?Run scripts/world-compose prepare}/media-approvals.json
+        target: /run/jadv-secrets/media-approvals.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JADV_COMPOSE_PRIVATE:?Run scripts/world-compose prepare}/web.p12
+        target: /run/jadv-secrets/web.p12
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/jadv
+    ports:
+      - "127.0.0.1:${JADV_COMPOSE_GAME_PORT:-8787}:8787"
+      - "127.0.0.1:${JADV_COMPOSE_WEB_PORT:-8788}:8788"
+    networks: [backend, desktop]
+    healthcheck:
+      test: ["CMD", "/opt/jadv/game-entrypoint", "health"]
+      interval: 3s
+      timeout: 3s
+      retries: 8
+
+networks:
+  backend:
+    internal: true
+  desktop:
+
+volumes:
+  pgdata:
+  game_state:

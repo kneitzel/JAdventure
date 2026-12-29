@@ -1,0 +1,132 @@
+#!/bin/bash
+# Start or resume a private local JAdventure attempt.
+set -euo pipefail
+
+fail() {
+    echo "JAdventure · $1" >&2
+    exit 1
+}
+
+profile=normal
+world=jadventure
+fresh=false
+for argument in "$@"; do
+    case "$argument" in
+        --new) fresh=true ;;
+        --test) profile=test ;;
+        --world=jadventure|--world=drachenwiese|--world=grenzland|--world=demo) world=${argument#--world=} ;;
+        --help)
+            cat <<'HELP'
+Usage: scripts/world-local [--new] [--world=jadventure|drachenwiese|grenzland|demo] [--test]
+The default resumes JAdventure. Each world has its own saved attempts.
+--test selects a separate JAdventure profile with local test accounts.
+JADV_LOCAL_ROOT sets the private data directory.
+JADV_LOCAL_PORT and JADV_LOCAL_WEB_PORT override the loopback ports.
+HELP
+            exit 0 ;;
+        *) fail "Unbekannter Startparameter: $argument" ;;
+    esac
+done
+if [[ "$profile" == test && "$world" != jadventure ]]; then
+    fail 'Das Testprofil benötigt --world=jadventure.'
+fi
+
+project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+platform=$(uname -s)
+if [[ "$platform:$(uname -m)" == Darwin:arm64 ]]; then
+    . "$project_root/.mvn/temurin.sh"
+fi
+java=${JAVA_HOME:+$JAVA_HOME/bin/}java
+jar="$project_root/server/target/quarkus-app/quarkus-run.jar"
+if [[ ! -f "$jar" ]]; then
+    (cd -- "$project_root" && ./mvnw -B -ntp -pl server -am -DskipTests package)
+fi
+[[ -f "$jar" ]] || fail 'Der Server-Build hat kein startbares Archiv erzeugt.'
+
+# State, attempt names and any generated test access stay inside user-owned private directories.
+umask 077
+root=${JADV_LOCAL_ROOT:-$HOME/.local/share/jadventure/world-local}
+mkdir -p -- "$root"
+root=$(CDPATH= cd -- "$root" && pwd -P)
+require_private_directory() {
+    local directory=$1 access
+    [[ -d "$directory" && ! -L "$directory" && -O "$directory" ]] || fail "Ungültiger lokaler Ordner: $directory"
+    if [[ "$platform" == Darwin ]]; then
+        access=$(stat -f '%Lp' "$directory")
+    else
+        access=$(stat -c '%a' "$directory")
+    fi
+    [[ "$access" == *00 ]] || fail "Der lokale Ordner muss privat sein: $directory"
+}
+require_private_directory "$root"
+
+profile_path="$root/$profile"
+world_path="$profile_path/$world"
+mkdir -p -- "$profile_path"
+require_private_directory "$profile_path"
+mkdir -p -- "$world_path"
+require_private_directory "$world_path"
+marker="$world_path/current"
+if [[ -L "$marker" ]] || [[ -e "$marker" && ! -f "$marker" ]]; then
+    fail "Ungültige Verknüpfung zum letzten Versuch: $marker"
+fi
+if [[ "$fresh" == true || ! -f "$marker" ]]; then
+    attempt=$(mktemp -d "$world_path/attempt.XXXXXXXX")
+    marker_stage=$(mktemp "$world_path/current.XXXXXXXX")
+    trap 'rm -f -- "$marker_stage"' EXIT
+    printf '%s\n' "${attempt##*/}" > "$marker_stage"
+    mv -f -- "$marker_stage" "$marker"
+    trap - EXIT
+else
+    attempt_name=$(< "$marker")
+    [[ "$attempt_name" =~ ^attempt\.[[:alnum:]]{8}$ ]] || fail "Ungültiger Versuch im lokalen Verzeichnis: $marker"
+    attempt="$world_path/$attempt_name"
+fi
+require_private_directory "$attempt"
+
+# Give the Java process only local server settings and an attempt-local working directory.
+game_port=8787
+web_port=8788
+if [[ "$profile" == test ]]; then
+    game_port=18787
+    web_port=18788
+fi
+server_environment=("PATH=$PATH" "HOME=$attempt" "TERM=${TERM:-dumb}" "LANG=${LANG:-C}"
+    "JADV_PORT=${JADV_LOCAL_PORT:-$game_port}")
+if [[ "$world" == demo ]]; then
+    [[ ! -L "$attempt/save" ]] || fail 'Der Demo-Spielstand darf kein symbolischer Link sein.'
+    server_environment+=("JADV_MODE=DEMO" "JADV_SAVE=$attempt/save")
+else
+    [[ ! -L "$attempt/world.mv.db" ]] || fail 'Die lokale Datenbank darf kein symbolischer Link sein.'
+    server_environment+=("JADV_MODE=STANDALONE" "JADV_DB_PROFILE=h2" "JADV_DB_PATH=$attempt/world"
+        "JADV_ACCOUNT_LEVEL=$world" "JADV_WEB_HOST=127.0.0.1" "JADV_WEB_PORT=${JADV_LOCAL_WEB_PORT:-$web_port}")
+    if [[ "$profile" == test ]]; then
+        server_environment+=("JADV_LOCAL_TEST=1")
+    fi
+fi
+server=("$java" "-Duser.home=$attempt" -Dquarkus.http.host=127.0.0.1 -jar "$jar")
+run_server() { env -i "${server_environment[@]}" "${server[@]}" "$@"; }
+
+cd -- "$attempt"
+printf 'JAdventure · %s · %s\n' "$world" "$attempt"
+if [[ "$world" != demo ]]; then
+    if [[ ! -f .ready ]]; then
+        if [[ "$profile" == test ]]; then
+            [[ ! -L access.json ]] || fail 'Die Testzugänge dürfen kein symbolischer Link sein.'
+            if [[ ! -f access.json ]]; then
+                run_server "--prepare-local-test=$attempt"
+            fi
+        else
+            run_server --migrate
+            run_server --initialize
+        fi
+        if [[ "$world" == jadventure ]] && ! run_server --check-world >/dev/null 2>&1; then
+            run_server "--import-world=$project_root/content/JAdventure"
+        fi
+        run_server --check-ready
+        : > .ready
+    else
+        run_server --check-ready
+    fi
+fi
+exec env -i "${server_environment[@]}" "${server[@]}"

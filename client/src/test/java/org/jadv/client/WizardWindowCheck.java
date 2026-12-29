@@ -1,12 +1,17 @@
 package org.jadv.client;
 
 import com.jme3.system.lwjgl.LwjglWindow;
-import org.lwjgl.sdl.SDL_Event;
-import org.lwjgl.system.MemoryStack;
-
 import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.jadv.client.render.terrain.TerrainTile;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.window.GameWindow;
+import org.jadv.client.window.WindowBounds;
+import org.jadv.client.window.WindowPreference;
+import org.jadv.client.wizard.WizardCanvas;
+import org.lwjgl.sdl.SDL_Event;
+import org.lwjgl.system.MemoryStack;
 
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyboardFocus;

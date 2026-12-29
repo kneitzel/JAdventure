@@ -1,0 +1,206 @@
+{
+  "buy": "TRADABLE",
+  "buybackSeconds": 3600,
+  "description": {
+    "de": "Grundausrüstung und Vorräte für die Siedlungen",
+    "en": "Basic equipment and supplies for the settlements"
+  },
+  "enchantments": [
+    "enchantment:Settlements/Ward"
+  ],
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-000000000100",
+  "orders": [
+    {
+      "copper": 4,
+      "item": "item:Market/Dagger1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 5,
+      "item": "item:Market/Dagger2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 6,
+      "item": "item:Market/Dagger3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 8,
+      "item": "item:Market/Dagger5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 6,
+      "item": "item:Market/Shortsword1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 7,
+      "item": "item:Market/Shortsword2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 8,
+      "item": "item:Market/Shortsword3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 10,
+      "item": "item:Market/Shortsword5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 6,
+      "item": "item:Market/Mace1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 7,
+      "item": "item:Market/Mace2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 8,
+      "item": "item:Market/Mace3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 10,
+      "item": "item:Market/Mace5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 6,
+      "item": "item:Market/Wand1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 7,
+      "item": "item:Market/Wand2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 8,
+      "item": "item:Market/Wand3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 10,
+      "item": "item:Market/Wand5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 8,
+      "item": "item:Market/Staff1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 9,
+      "item": "item:Market/Staff2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 10,
+      "item": "item:Market/Staff3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 12,
+      "item": "item:Market/Staff5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 8,
+      "item": "item:Market/Shortbow1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 9,
+      "item": "item:Market/Shortbow2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 10,
+      "item": "item:Market/Shortbow3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 12,
+      "item": "item:Market/Shortbow5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 10,
+      "item": "item:Market/Greatsword1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 11,
+      "item": "item:Market/Greatsword2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 12,
+      "item": "item:Market/Greatsword3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 14,
+      "item": "item:Market/Greatsword5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 5,
+      "item": "item:Market/Shield1",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 6,
+      "item": "item:Market/Shield2",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 7,
+      "item": "item:Market/Shield3",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 9,
+      "item": "item:Market/Shield5",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 1,
+      "item": "item:Market/StandardArrows",
+      "pricing": "FIXED",
+      "units": 20
+    },
+    {
+      "copper": 1,
+      "item": "item:Market/FreshBread",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 3,
+      "item": "item:Market/SmallHealing",
+      "pricing": "FIXED"
+    },
+    {
+      "copper": 3,
+      "item": "item:Market/SmallMana",
+      "pricing": "FIXED"
+    },
+    {
+      "item": "item:Market/SocketedSword",
+      "pricing": "BUDGET"
+    },
+    {
+      "item": "item:Market/GuardGem",
+      "pricing": "BUDGET"
+    }
+  ],
+  "revision": 2,
+  "unlimited": true
+}

@@ -1,0 +1,1670 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JAdventure world project",
+  "description": "Apply the schema named for the file's directory under $defs. The root validates World.json. The project checker resolves references and validates effective inherited values and the world default language.",
+  "$ref": "#/$defs/World",
+  "$defs": {
+    "World": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "defaultLocale": {
+          "$ref": "#/$defs/Locale",
+          "description": "Language used when the selected translation is unavailable."
+        },
+        "balance": {
+          "$ref": "#/$defs/BalancingReference",
+          "description": "Common set of valuation and timing factors."
+        },
+        "currency": {"enum": ["COPPER"]}
+      },
+      "additionalProperties": false,
+      "description": "Root manifest of the authoring directory. Definition kinds are selected by directory.",
+      "required": ["format", "id", "revision", "name", "defaultLocale", "balance", "currency"]
+    },
+    "Terrain": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/TerrainReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "walkable": {"type": "boolean"},
+        "speedFactor": {"type": "number", "exclusiveMinimum": 0, "description": "Multiplier on movement speed."},
+        "blocksVision": {"type": "boolean"},
+        "noise": {"$ref": "#/$defs/Amount", "description": "Noise factor used on this surface."},
+        "surface": {"$ref": "#/$defs/Key", "description": "Gameplay surface category."},
+        "allowedDecoration": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Key"},
+          "description": "Decoration categories allowed by the terrain."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Gameplay rules for a surface, shared by different map themes.",
+      "required": ["format", "id", "revision"]
+    },
+    "Maps": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/MapsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "size": {"$ref": "#/$defs/Size", "description": "Map dimensions in cells as width and depth."},
+        "cellMeters": {"type": "number", "exclusiveMinimum": 0, "description": "Side length of a cell in metres."},
+        "chunkSize": {"type": "integer", "minimum": 1, "description": "Side length of a chunk in cells."},
+        "seed": {"type": "integer", "description": "Stable input for choosing visual variants by cell."},
+        "theme": {
+          "$ref": "#/$defs/Key",
+          "description": "Appearance category independent of terrain gameplay rules."
+        },
+        "path": {
+          "type": "object",
+          "properties": {
+            "terrain": {"$ref": "#/$defs/TerrainReference"},
+            "texture": {"$ref": "#/$defs/AssetPath"}
+          },
+          "additionalProperties": false,
+          "required": ["terrain", "texture"]
+        },
+        "chunks": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/ChunksReference"},
+          "description": "References to the map's coordinate-aligned chunks."
+        },
+        "objects": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/MapObject"}
+        },
+        "terrain": {
+          "$ref": "#/$defs/TerrainReference",
+          "description": "Terrain used where an explicit cell value is absent."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Static terrain and appearance. Services, travel and encounters belong to the level.",
+      "required": ["format", "id", "revision"]
+    },
+    "Chunks": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/ChunksReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "origin": {
+          "$ref": "#/$defs/Cell",
+          "description": "Coordinate of the first column and first row on the map."
+        },
+        "size": {"$ref": "#/$defs/Size"},
+        "terrain": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/TerrainReference"},
+          "description": "Cells in row order, from the origin.",
+          "minItems": 1
+        },
+        "objects": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/MapObject"}
+        },
+        "heights": {
+          "type": "array",
+          "items": {"type": "number"},
+          "description": "Height offsets in metres, in row order."
+        },
+        "visualOverrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cell": {"$ref": "#/$defs/Cell", "description": "Cell relative to the chunk origin."},
+              "variant": {"type": "integer", "minimum": 0, "maximum": 2}
+            },
+            "additionalProperties": false,
+            "required": ["cell", "variant"]
+          },
+          "description": "Use a specified theme variant at a selected cell without changing its terrain rules."
+        }
+      },
+      "additionalProperties": false,
+      "description": "A rectangular portion of a map in cell coordinates.",
+      "required": ["format", "id", "revision"]
+    },
+    "Levels": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/LevelsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "map": {"$ref": "#/$defs/MapsReference"},
+        "visibility": {"enum": ["PUBLIC", "PRIVATE"]},
+        "points": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/LocalPosition"},
+          "description": "Named points used by entrances, revivals and starts.",
+          "propertyNames": {"$ref": "#/$defs/Key"}
+        },
+        "safeArea": {"$ref": "#/$defs/AreaShape"},
+        "safeAreas": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/AreaShape"}
+        },
+        "reviveAt": {
+          "$ref": "#/$defs/Key",
+          "description": "Name of the local point used when reviving a character."
+        },
+        "arrivalClearance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Required metres between an arrival and ordinary NPC aggression. Defaults to 10."
+        },
+        "arrivalQuiet": {
+          "type": "object",
+          "properties": {
+            "waitMillis": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807,
+              "description": "Maximum time waiting for the destination view. Defaults to 1000 ms."},
+            "durationMillis": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807,
+              "description": "Suppression of ordinary NPC acquisition on arrival. Defaults to 3000 ms."},
+            "cooldownMillis": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807,
+              "description": "Minimum time between grants of arrival quiet. Defaults to 30000 ms."}
+          },
+          "additionalProperties": false
+        },
+        "exit": {"$ref": "#/$defs/Exit"},
+        "exits": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Exit"},
+          "description": "Passages to other levels, evaluated for the character’s own movement."
+        },
+        "services": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Service"}
+        },
+        "areas": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/NpcArea"}
+        },
+        "encounters": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/EncountersReference"}
+        }
+      },
+      "additionalProperties": false,
+      "description": "A playable level with local points, services, travel and enemy placements.",
+      "required": ["format", "id", "revision"]
+    },
+    "Races": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/RacesReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "start": {
+          "type": "object",
+          "properties": {
+            "default": {
+              "$ref": "#/$defs/LevelsPositionReference",
+              "description": "Level and named point or two exact metre coordinates."
+            },
+            "byClass": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/LevelsPositionReference",
+                "description": "Level and named point or two exact metre coordinates."
+              },
+              "description": "Specific replacements for the race default.",
+              "propertyNames": {"$ref": "#/$defs/ClassesReference"}
+            }
+          },
+          "additionalProperties": false,
+          "required": ["default"]
+        },
+        "bodyForms": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/ModelsReference"},
+          "description": "Available body forms by stable form key.",
+          "propertyNames": {"$ref": "#/$defs/Key"}
+        }
+      },
+      "additionalProperties": false,
+      "description": "Playable race and the positions used when creating its characters.",
+      "required": ["format", "id", "revision"]
+    },
+    "ClassGrowth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "base",
+        "cycle"
+      ],
+      "properties": {
+        "base": {
+          "type": "object",
+          "required": [
+            "STRENGTH",
+            "DEXTERITY",
+            "CONSTITUTION",
+            "INTELLIGENCE",
+            "WISDOM",
+            "CHARISMA"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "STRENGTH": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            },
+            "DEXTERITY": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            },
+            "CONSTITUTION": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            },
+            "INTELLIGENCE": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            },
+            "WISDOM": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            },
+            "CHARISMA": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60
+            }
+          }
+        },
+        "cycle": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/$defs/Attribute"
+            }
+          }
+        }
+      }
+    },
+    "Classes": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/ClassesReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "vocation": {"enum": ["warrior", "paladin", "rogue", "mage", "priest"], "description": "Stable runtime class key. When present it enables issuance of this class's authored starter inventory."},
+        "growth": {"$ref": "#/$defs/ClassGrowth", "description": "Starting attributes and automatic gains for newly assigned characters."},
+        "primary": {"$ref": "#/$defs/Attribute"},
+        "secondary": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Attribute"}
+        },
+        "start": {
+          "type": "object",
+          "properties": {
+            "level": {"$ref": "#/$defs/LevelNumber"},
+            "copper": {"$ref": "#/$defs/Whole"},
+            "bound": {"type": "boolean"},
+            "gear": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/ItemsReference"}
+            },
+            "carriedGear": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/ItemsReference"},
+              "description": "Additional gear issued in the backpack."
+            },
+            "supplies": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/ItemCount"}
+            },
+            "ammo": {"$ref": "#/$defs/ItemCount", "description": "Separately issued lot equipped as ammunition."}
+          },
+          "additionalProperties": false,
+          "required": ["level", "copper", "bound", "gear", "supplies"]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Playable class, attributes and initial character equipment.",
+      "required": ["format", "id", "revision"]
+    },
+    "Skills": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/SkillsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "behavior": {"$ref": "#/$defs/Key"},
+        "mana": {"$ref": "#/$defs/Whole"},
+        "repeatable": {"type": "boolean"}
+      },
+      "additionalProperties": false,
+      "description": "A named ability and its registered behaviour key.",
+      "required": ["format", "id", "revision"]
+    },
+    "Items": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/ItemsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "quality": {"$ref": "#/$defs/Quality"},
+        "slot": {"$ref": "#/$defs/Slot"},
+        "itemLevel": {"$ref": "#/$defs/LevelNumber"},
+        "type": {"$ref": "#/$defs/Key"},
+        "allocationPercent": {"$ref": "#/$defs/Allocation"},
+        "directValues": {
+          "$ref": "#/$defs/ItemValues",
+          "description": "Desired direct effects. The item level may be calculated from their evaluated cost."
+        },
+        "skill": {"$ref": "#/$defs/SkillsReference"},
+        "requirement": {
+          "$ref": "#/$defs/Key",
+          "description": "Policy for computing the base equipment requirements."
+        },
+        "requirements": {
+          "type": "object",
+          "properties": {
+            "level": {"$ref": "#/$defs/Whole"},
+            "primary": {"$ref": "#/$defs/Whole"}
+          },
+          "additionalProperties": false
+        },
+        "sellCopper": {"$ref": "#/$defs/Whole"},
+        "weight": {"$ref": "#/$defs/Amount", "description": "Inventory weight of one unit."},
+        "tradable": {"type": "boolean"},
+        "stackBy": {"$ref": "#/$defs/Key", "description": "Identity that separates stacks of this item."},
+        "enchantments": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/EnchantmentsReference"}
+        },
+        "sockets": {"$ref": "#/$defs/Whole"}
+      },
+      "additionalProperties": false,
+      "description": "The authored definition of an item, independent of individual owners and instances.",
+      "required": ["format", "id", "revision"]
+    },
+    "Enchantments": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/EnchantmentsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "effect": {"$ref": "#/$defs/Key"},
+        "additional": {"type": "boolean"},
+        "points": {"$ref": "#/$defs/ItemValues"},
+        "requires": {
+          "type": "object",
+          "properties": {
+            "wearerLevel": {"$ref": "#/$defs/LevelNumber"},
+            "itemLevel": {"$ref": "#/$defs/LevelNumber"},
+            "artisanLevel": {"$ref": "#/$defs/LevelNumber"},
+            "primary": {"$ref": "#/$defs/Whole"},
+            "training": {"type": "integer", "minimum": 0, "maximum": 1000},
+            "skill": {"$ref": "#/$defs/SkillsReference"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "A budget effect that may be intrinsic or applied after creation.",
+      "required": ["format", "id", "revision"]
+    },
+    "NPCs": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/NPCsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "abstract": {
+          "type": "boolean",
+          "description": "The definition may provide inherited values but cannot be placed directly."
+        },
+        "protected": {"type": "boolean"},
+        "role": {"$ref": "#/$defs/Key"},
+        "behavior": {"type": "string", "minLength": 1, "description": "Registered Java behaviour key."},
+        "model": {
+          "description": "A local asset file or a reusable model definition.",
+          "anyOf": [
+            {"$ref": "#/$defs/AssetPath"},
+            {"$ref": "#/$defs/ModelsReference", "pattern": "^(?!Assets/)", "type": "string"}
+          ]
+        },
+        "roam": {
+          "$ref": "#/$defs/Distance",
+          "description": "Allowed movement radius about the home position."
+        },
+        "chase": {
+          "$ref": "#/$defs/Distance",
+          "description": "Maximum pursuit distance about the home position."
+        },
+        "range": {"$ref": "#/$defs/Distance", "description": "Attack range."},
+        "aggro": {"enum": ["PASSIVE", "RETALIATE", "PROXIMITY"]},
+        "radius": {"$ref": "#/$defs/Distance", "description": "Distance at which a proactive NPC can engage."},
+        "helpers": {
+          "$ref": "#/$defs/Whole",
+          "description": "Maximum number of nearby helpers called when this NPC engages."
+        },
+        "callRadius": {
+          "$ref": "#/$defs/Distance",
+          "description": "Maximum distance from the caller for pack assistance, in metres."
+        },
+        "relay": {"type": "boolean", "description": "Legacy authoring metadata. An ordinary ROAM_MELEE helper does not forward the call."},
+        "allocationPercent": {"$ref": "#/$defs/Allocation"},
+        "loot": {"$ref": "#/$defs/LootTablesReference"}
+      },
+      "additionalProperties": false,
+      "description": "An individual NPC blueprint or an abstract ancestor that cannot be placed.",
+      "required": ["format", "id", "revision"]
+    },
+    "Models": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/ModelsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "file": {"$ref": "#/$defs/AssetPath"},
+        "origin": {"$ref": "#/$defs/MediaOrigin"},
+        "visual": {"$ref": "#/$defs/Key", "description": "Name of an original built-in scenery model."},
+        "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 64,
+          "description": "Circle radius in metres for a built-in scenery model."},
+        "animations": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/Text"},
+          "description": "Maps each game state key to a clip name in the model.",
+          "propertyNames": {"$ref": "#/$defs/Key"}
+        }
+      },
+      "additionalProperties": false,
+      "description": "An authored reusable model with asset origin and animation assignments.",
+      "required": ["format", "id", "revision"]
+    },
+    "LootTables": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/LootTablesReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "eligibility": {"$ref": "#/$defs/Key"},
+        "per": {"$ref": "#/$defs/Key"},
+        "copper": {"$ref": "#/$defs/Whole"},
+        "independentRolls": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/ItemRoll"}
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/ItemRoll"},
+          "description": "Roll candidates of which at most one is chosen."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Ordinary personal loot with independent rolls or mutually exclusive alternatives.",
+      "required": ["format", "id", "revision"]
+    },
+    "Vendors": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/VendorsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "unlimited": {"type": "boolean"},
+        "enchantments": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/EnchantmentsReference"}
+        },
+        "orders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {"$ref": "#/$defs/ItemsReference"},
+              "pricing": {"$ref": "#/$defs/Key"},
+              "copper": {"$ref": "#/$defs/Whole"},
+              "units": {"$ref": "#/$defs/PositiveInteger", "description": "Number of items in one priced bundle; defaults to one."}
+            },
+            "additionalProperties": false,
+            "required": ["item", "pricing"]
+          }
+        },
+        "buy": {"$ref": "#/$defs/Key"},
+        "buybackSeconds": {
+          "$ref": "#/$defs/Seconds",
+          "description": "Lifetime of the original seller’s buyback claim, in seconds."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Offer list and buyback rules reused by concrete merchant placements.",
+      "required": ["format", "id", "revision"]
+    },
+    "Quests": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/QuestsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "oncePerCharacter": {"type": "boolean"},
+        "offerAndReturn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LevelsPlacementReference",
+            "description": "Level and stable service placement key."
+          }
+        },
+        "objectives": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Objective"}
+        },
+        "reward": {
+          "type": "object",
+          "properties": {
+            "xp": {"$ref": "#/$defs/Whole"},
+            "copper": {"$ref": "#/$defs/Whole"},
+            "items": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/ItemCount"}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "A quest definition shared by offer and delivery roles, with separately tracked objectives.",
+      "required": ["format", "id", "revision"]
+    },
+    "Dialogs": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/DialogsReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "quest": {"$ref": "#/$defs/QuestsReference"},
+        "texts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {"$ref": "#/$defs/Text"},
+            "description": "A single language's lines by dialogue state.",
+            "propertyNames": {"$ref": "#/$defs/Key"}
+          },
+          "description": "Texts by language. The world default must contain all lines required by the dialogue.",
+          "propertyNames": {"$ref": "#/$defs/Locale"},
+          "minProperties": 1,
+          "x-jadv-localized": true
+        }
+      },
+      "additionalProperties": false,
+      "description": "Translations of the local exchange for an offered quest.",
+      "required": ["format", "id", "revision"]
+    },
+    "Balancing": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/BalancingReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "combat": {
+          "type": "object",
+          "properties": {
+            "damageStep": {"$ref": "#/$defs/Amount"},
+            "cap": {"$ref": "#/$defs/Amount"}
+          },
+          "additionalProperties": false
+        },
+        "experience": {
+          "type": "object",
+          "properties": {
+            "perLevel": {"$ref": "#/$defs/Amount"},
+            "partyBonus": {"$ref": "#/$defs/Amount"},
+            "step": {"$ref": "#/$defs/Amount"},
+            "cap": {"$ref": "#/$defs/Amount"},
+            "gapFree": {"$ref": "#/$defs/Whole"},
+            "gapStep": {"$ref": "#/$defs/Amount"}
+          },
+          "additionalProperties": false
+        },
+        "partyRadius": {"$ref": "#/$defs/Distance"},
+        "weaponPractice": {
+          "type": "object",
+          "description": "Skill ceiling for a confirmed effective weapon hit against an authored opponent.",
+          "properties": {
+            "base": {"$ref": "#/$defs/Whole"},
+            "perLevel": {"$ref": "#/$defs/Whole"},
+            "cap": {"type": "integer", "minimum": 0, "maximum": 100}
+          },
+          "additionalProperties": false
+        },
+        "spawn": {
+          "type": "object",
+          "properties": {
+            "lookbackSeconds": {"$ref": "#/$defs/Seconds"},
+            "restSeconds": {"$ref": "#/$defs/Seconds"},
+            "divisor": {"$ref": "#/$defs/Key"}
+          },
+          "additionalProperties": false
+        },
+        "returnHome": {
+          "type": "object",
+          "properties": {
+            "healthFractionPerSecond": {"type": "number", "minimum": 0, "maximum": 1},
+            "blockedSeconds": {"$ref": "#/$defs/Seconds"}
+          },
+          "additionalProperties": false
+        },
+        "items": {
+          "type": "object",
+          "properties": {
+            "pointsPerLevel": {"$ref": "#/$defs/Amount"},
+            "slotFactor": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/Amount"},
+              "propertyNames": {"$ref": "#/$defs/Slot"}
+            },
+            "blockPointsPerBudgetUnit": {"$ref": "#/$defs/Amount"},
+            "intrinsicCount": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/Whole"},
+              "propertyNames": {"$ref": "#/$defs/Quality"}
+            },
+            "qualityRanges": {
+              "type": "object",
+              "propertyNames": {"$ref": "#/$defs/Quality"},
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "min": {"$ref": "#/$defs/LevelNumber"},
+                  "max": {"$ref": "#/$defs/LevelNumber"}
+                },
+                "additionalProperties": false,
+                "required": ["min", "max"]
+              }
+            },
+            "additionalLimit": {"$ref": "#/$defs/Whole"},
+            "effects": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/ItemCost"},
+              "description": "Published conversion from assigned points to direct effects.",
+              "propertyNames": {"$ref": "#/$defs/Key"}
+            },
+            "references": {"$ref": "#/$defs/ItemValues"},
+            "pricePerPoint": {"$ref": "#/$defs/ItemValues"}
+          },
+          "additionalProperties": false
+        },
+        "npcCombat": {
+          "type": "object",
+          "description": "Reference ordinary combat profile; active from the common restart boundary.",
+          "properties": {
+            "reference": {"$ref": "#/$defs/NpcReference"},
+            "axes": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/NpcAxis"},
+              "propertyNames": {"enum": ["health", "damage", "attackSpeed", "armor", "resistance", "movement", "dodge", "reach", "behavior"]}
+            },
+            "combinations": {
+              "type": "object",
+              "properties": {
+                "offence": {"$ref": "#/$defs/NpcBand"},
+                "defence": {"$ref": "#/$defs/NpcBand"},
+                "engagement": {"$ref": "#/$defs/NpcBand"}
+              },
+              "required": ["offence", "defence", "engagement"],
+              "additionalProperties": false
+            },
+            "behaviorCosts": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/Amount"},
+              "propertyNames": {"$ref": "#/$defs/Key"}
+            },
+            "maxPackHelpers": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/Whole"},
+              "propertyNames": {"$ref": "#/$defs/Key"}
+            }
+          },
+          "required": ["reference", "axes", "combinations", "behaviorCosts", "maxPackHelpers"],
+          "additionalProperties": false
+        },
+        "npcLevels": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/NpcBudget"},
+          "description": "Budget and reward limits by NPC level.",
+          "propertyNames": {"type": "string", "pattern": "^[1-9][0-9]*$"}
+        }
+      },
+      "additionalProperties": false,
+      "description": "A common factor revision for combat, experience, NPC timing and item valuation.",
+      "required": ["format", "id", "revision"]
+    },
+    "Scenarios": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/ScenariosReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "testOnly": {"const": true, "description": "Marks a scenario intended for an isolated test profile."},
+        "seed": {"type": "integer"},
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "race": {"$ref": "#/$defs/RacesReference"},
+              "class": {"$ref": "#/$defs/ClassesReference"},
+              "active": {"$ref": "#/$defs/QuestsReference"},
+              "objective": {"$ref": "#/$defs/Key"},
+              "collected": {"$ref": "#/$defs/Whole"},
+              "pending": {
+                "type": "array",
+                "items": {"$ref": "#/$defs/PositiveInteger"}
+              },
+              "level": {"$ref": "#/$defs/LevelNumber"},
+              "position": {
+                "$ref": "#/$defs/LevelsPositionReference",
+                "description": "Level and named point or two exact metre coordinates."
+              },
+              "gear": {
+                "type": "array",
+                "items": {"$ref": "#/$defs/ItemsReference"}
+              }
+            },
+            "additionalProperties": false,
+            "required": ["race", "class"]
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Key"}
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "collected": {"$ref": "#/$defs/Whole"},
+            "pending": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/PositiveInteger"}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "A reproducible author test with a seed and controlled actions.",
+      "required": ["format", "id", "revision", "testOnly"]
+    },
+    "Encounters": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "extends": {"$ref": "#/$defs/EncountersReference", "description": "The one parent of the same kind."},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"},
+          "description": "Feature packages in precedence order."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "description": {"$ref": "#/$defs/LocalizedText"},
+        "exampleOnly": {"type": "boolean"},
+        "lock": {
+          "enum": ["OPEN", "AREA_WHILE_ACTIVE", "INSTANCE_WHILE_ACTIVE"],
+          "description": "Spatial access policy while an applicable encounter is active."
+        },
+        "area": {"$ref": "#/$defs/AreaShape"},
+        "reset": {
+          "enum": ["RETURN_HOME", "RESET_STATE", "RECREATE"],
+          "description": "Preparation strategy after an unsuccessful attempt."
+        },
+        "rescueSeconds": {
+          "$ref": "#/$defs/Seconds",
+          "description": "Time allowed for a resolution before a failed attempt is cleared."
+        },
+        "preparationSeconds": {"$ref": "#/$defs/Seconds", "description": "Visible inactive delay before the next attempt."},
+        "preserveRolls": {
+          "enum": ["WITHIN_RUN", "NEVER"],
+          "description": "Scope in which a reset retains drawn properties."
+        },
+        "summonReward": {
+          "enum": ["NONE", "BUDGETED"],
+          "description": "NONE grants no reward for summoned bodies. BUDGETED allows their effective contributions to count only towards one confirmed boss victory using the boss budget."
+        },
+        "summons": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {"$ref": "#/$defs/EncounterSummon"},
+          "description": "Bodies created in one attempt with optional parent summons and temporary effects."
+        },
+        "anchor": {
+          "$ref": "#/$defs/EncounterSlot",
+          "description": "Exact level-local opponent whose defeat decides the encounter."
+        },
+        "participantSlots": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/EncounterSlot"},
+          "description": "Additional level-local slots owned by the encounter."
+        },
+        "participants": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/NPCsReference"},
+          "description": "Additional opponent templates, accepted when each matches only one local slot."
+        },
+        "behavior": {"$ref": "#/$defs/Key"}
+      },
+      "additionalProperties": false,
+      "description": "Encounter configuration. Runtime attempts and spawned participants have separate identities.",
+      "required": ["format", "id", "revision"]
+    },
+    "EncounterSlot": {
+      "type": "object",
+      "properties": {
+        "placement": {"$ref": "#/$defs/Key"},
+        "slot": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+      },
+      "required": ["placement", "slot"],
+      "additionalProperties": false,
+      "description": "Stable placement key and zero-based slot in the referring level."
+    },
+    "EncounterSummon": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/Key", "description": "Unique body key within the encounter."},
+        "npc": {"$ref": "#/$defs/NPCsReference", "description": "Concrete unprotected NPC blueprint."},
+        "parent": {"$ref": "#/$defs/Key", "description": "Start the timer after the named summon is created. Omit for a timer at attempt start."},
+        "position": {"$ref": "#/$defs/Point", "description": "Exact level-local placement."},
+        "level": {"$ref": "#/$defs/LevelNumber"},
+        "delaySeconds": {"type": "number", "minimum": 0, "maximum": 3600, "description": "Delay in simulation seconds, zero by default."},
+        "obstacles": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/EncounterObstacle"}
+        },
+        "pulses": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/EncounterPulse"}
+        }
+      },
+      "required": ["key", "npc", "position", "level"],
+      "additionalProperties": false
+    },
+    "EncounterObstacle": {
+      "type": "object",
+      "properties": {
+        "position": {"$ref": "#/$defs/Point"},
+        "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 4, "description": "Solid rock footprint in metres."}
+      },
+      "required": ["position", "radius"],
+      "additionalProperties": false
+    },
+    "EncounterPulse": {
+      "type": "object",
+      "properties": {
+        "position": {"$ref": "#/$defs/Point"},
+        "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 8, "description": "Area of one pulse in metres."},
+        "periodSeconds": {"type": "number", "minimum": 1, "maximum": 3600, "description": "Time between pulses in simulation seconds."},
+        "count": {"type": "integer", "minimum": 1, "maximum": 8, "description": "Bounded number of pulses using the summon combat budget."}
+      },
+      "required": ["position", "radius", "periodSeconds", "count"],
+      "additionalProperties": false
+    },
+    "Features": {
+      "type": "object",
+      "properties": {
+        "$schema": {"$ref": "#/$defs/EditorSchema"},
+        "format": {"$ref": "#/$defs/FormatVersion"},
+        "id": {"$ref": "#/$defs/Uuid", "description": "Stable identity, retained when a definition moves."},
+        "revision": {"$ref": "#/$defs/Revision"},
+        "kind": {
+          "enum": ["terrain", "map", "chunk", "level", "race", "class", "skill", "item", "enchantment", "npc", "model", "loot", "vendor", "quest", "dialog", "balancing", "scenario", "encounter"]
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "not": {"enum": ["$schema", "format", "id", "revision", "extends", "features", "lists"]}
+          },
+          "description": "Properties with the names and types of the target definition kind."
+        },
+        "lists": {"$ref": "#/$defs/ListChanges"},
+        "features": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/FeaturesReference"}
+        }
+      },
+      "additionalProperties": false,
+      "description": "Reusable changes applied in order to definitions of the given kind.",
+      "required": ["format", "id", "revision", "kind", "values"]
+    },
+    "Text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "An authored text containing at least one non-whitespace character."
+    },
+    "Key": {"type": "string", "pattern": "^[^\\s/#:\\\\]+$", "description": "Stable, local key."},
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "Locale": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
+      "description": "Language tag used to select translations."
+    },
+    "LocalizedText": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/Text"},
+      "description": "Translations keyed by language. A required text must contain the world default language.",
+      "propertyNames": {"$ref": "#/$defs/Locale"},
+      "minProperties": 1,
+      "x-jadv-localized": true
+    },
+    "Whole": {"type": "integer", "minimum": 0},
+    "PositiveInteger": {"type": "integer", "minimum": 1},
+    "Amount": {"type": "number", "minimum": 0},
+    "Distance": {"type": "number", "minimum": 0, "description": "Distance in metres."},
+    "Seconds": {"type": "number", "minimum": 0, "description": "Duration in seconds."},
+    "Chance": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Chance in basis points. A value of 10000 means certainty."
+    },
+    "LevelNumber": {"type": "integer", "minimum": 1, "description": "Character, NPC or item level."},
+    "Attribute": {"enum": ["STRENGTH", "CONSTITUTION", "DEXTERITY", "INTELLIGENCE", "WISDOM", "CHARISMA"]},
+    "Quality": {"enum": ["GRAY", "WHITE", "GREEN", "BLUE", "SILVER", "GOLD"]},
+    "Slot": {"enum": ["ONE_HAND", "TWO_HAND", "SHIELD", "CHEST", "LEGS", "HEAD", "BOOTS", "RING"]},
+    "Allocation": {
+      "type": "object",
+      "additionalProperties": {"type": "number", "minimum": 0, "maximum": 100},
+      "description": "Budget percentages by cost category. The effective allocation must total 100.",
+      "propertyNames": {"$ref": "#/$defs/Key"}
+    },
+    "ItemValues": {
+      "type": "object",
+      "additionalProperties": {"type": "number", "minimum": 0},
+      "propertyNames": {"$ref": "#/$defs/Key"}
+    },
+    "ItemCost": {
+      "oneOf": [
+        {"type": "number", "exclusiveMinimum": 0},
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "CURVE"},
+            "points": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "points": {"type": "number", "minimum": 0},
+                  "value": {"type": "number", "minimum": 0}
+                },
+                "additionalProperties": false,
+                "required": ["points", "value"]
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": ["kind", "points"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "RELATIVE"},
+            "reference": {"$ref": "#/$defs/Key"},
+            "percentPerPoint": {"type": "number", "exclusiveMinimum": 0}
+          },
+          "additionalProperties": false,
+          "required": ["kind", "reference", "percentPerPoint"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "REGISTERED"},
+            "rule": {"$ref": "#/$defs/Key"},
+            "factor": {"type": "number", "exclusiveMinimum": 0}
+          },
+          "additionalProperties": false,
+          "required": ["kind", "rule", "factor"]
+        }
+      ]
+    },
+    "AssetPath": {
+      "type": "string",
+      "pattern": "^Assets/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "description": "Relative path to local project media under Assets.",
+      "x-jadv-asset": true
+    },
+    "Point": {
+      "type": "array",
+      "items": {"type": "number"},
+      "description": "Exact x and z position in metres.",
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Cell": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/Whole"},
+      "description": "Integer x and z cell coordinates.",
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Size": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/PositiveInteger"},
+      "description": "Width and depth in cells.",
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Rectangle": {
+      "type": "array",
+      "items": {"type": "number"},
+      "description": "Minimum x and z, then maximum x and z, in metres.",
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "LocalPosition": {
+      "description": "A point with optional facing.",
+      "anyOf": [
+        {"$ref": "#/$defs/Point"},
+        {
+          "type": "object",
+          "properties": {
+            "position": {"$ref": "#/$defs/Point"},
+            "facing": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360,
+              "description": "Heading in degrees."
+            }
+          },
+          "additionalProperties": false,
+          "required": ["position"]
+        }
+      ]
+    },
+    "AreaShape": {
+      "description": "Circle, rectangle or polygon in the current level.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "center": {"$ref": "#/$defs/Point"},
+            "radius": {"$ref": "#/$defs/Distance"}
+          },
+          "additionalProperties": false,
+          "required": ["center", "radius"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rect": {"$ref": "#/$defs/Rectangle"}
+          },
+          "additionalProperties": false,
+          "required": ["rect"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "polygon": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/Point"},
+              "minItems": 3
+            }
+          },
+          "additionalProperties": false,
+          "required": ["polygon"]
+        }
+      ]
+    },
+    "Exit": {
+      "type": "object",
+      "properties": {
+        "rect": {"$ref": "#/$defs/Rectangle"},
+        "to": {
+          "$ref": "#/$defs/LevelsPositionReference",
+          "description": "Level and named point or two exact metre coordinates."
+        },
+        "trigger": {"enum": ["OWN_ENTRY"]},
+        "allowDangerousArrival": {"type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["rect", "to", "trigger"]
+    },
+    "MapObject": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/Key"},
+        "position": {"$ref": "#/$defs/LocalPosition", "description": "Absolute map position in metres."},
+        "model": {"$ref": "#/$defs/ModelsReference"},
+        "collides": {"type": "boolean"},
+        "blocksVision": {"type": "boolean"}
+      },
+      "additionalProperties": false,
+      "required": ["key", "position", "model"]
+    },
+    "Service": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/Key"},
+        "npc": {"$ref": "#/$defs/NPCsReference"},
+        "overrides": {"$ref": "#/$defs/NpcPlacementOverrides"},
+        "position": {"$ref": "#/$defs/LocalPosition"},
+        "dialog": {"$ref": "#/$defs/DialogsReference"},
+        "vendor": {"$ref": "#/$defs/VendorsReference"}
+      },
+      "additionalProperties": false,
+      "required": ["key", "npc", "position"]
+    },
+    "NpcPlacementOverrides": {
+      "type": "object",
+      "description": "NPC fields a level author may override for one placement.",
+      "properties": {
+        "roam": {"$ref": "#/$defs/Distance"},
+        "chase": {"$ref": "#/$defs/Distance"},
+        "range": {"$ref": "#/$defs/Distance"},
+        "aggro": {"enum": ["PASSIVE", "RETALIATE", "PROXIMITY"]},
+        "radius": {"$ref": "#/$defs/Distance"},
+        "helpers": {"$ref": "#/$defs/Whole"},
+        "callRadius": {"$ref": "#/$defs/Distance"}
+      },
+      "additionalProperties": false
+    },
+    "NpcArea": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/Key"},
+        "npc": {"$ref": "#/$defs/NPCsReference"},
+        "overrides": {"$ref": "#/$defs/NpcPlacementOverrides"},
+        "center": {"$ref": "#/$defs/Point"},
+        "radius": {"$ref": "#/$defs/Distance"},
+        "rect": {"$ref": "#/$defs/Rectangle"},
+        "polygon": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Point"},
+          "minItems": 3
+        },
+        "count": {"$ref": "#/$defs/PositiveInteger"},
+        "spacing": {"$ref": "#/$defs/Distance"},
+        "confined": {"type": "boolean"},
+        "levels": {
+          "description": "Levels drawn uniformly or with relative weights.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {"$ref": "#/$defs/LevelNumber"},
+              "minItems": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "level": {"$ref": "#/$defs/LevelNumber"},
+                  "weight": {"$ref": "#/$defs/PositiveInteger"}
+                },
+                "additionalProperties": false,
+                "required": ["level", "weight"]
+              },
+              "minItems": 1
+            }
+          ]
+        },
+        "respawn": {
+          "type": "object",
+          "properties": {
+            "dynamic": {"type": "boolean"},
+            "seconds": {"$ref": "#/$defs/Seconds"},
+            "minSeconds": {"$ref": "#/$defs/Seconds"}
+          },
+          "additionalProperties": false,
+          "required": ["dynamic", "seconds"]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["key", "npc", "count", "levels", "respawn"]
+    },
+    "ItemCount": {
+      "type": "object",
+      "properties": {
+        "item": {"$ref": "#/$defs/ItemsReference"},
+        "quantity": {"$ref": "#/$defs/PositiveInteger"}
+      },
+      "additionalProperties": false,
+      "required": ["item", "quantity"]
+    },
+    "ItemRoll": {
+      "type": "object",
+      "properties": {
+        "chanceBp": {"$ref": "#/$defs/Chance"},
+        "item": {"$ref": "#/$defs/ItemsReference"},
+        "count": {"$ref": "#/$defs/PositiveInteger"},
+        "byClass": {
+          "type": "object",
+          "propertyNames": {"enum": ["warrior", "mage", "priest", "rogue", "paladin"]},
+          "additionalProperties": {"$ref": "#/$defs/ItemsReference"},
+          "description": "Optional class-specific equipment of the same grade. Classes without a mapping use item."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["chanceBp", "item", "count"]
+    },
+    "Objective": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/Key"},
+        "name": {"$ref": "#/$defs/LocalizedText"},
+        "kind": {"$ref": "#/$defs/Key"},
+        "source": {"$ref": "#/$defs/NPCsReference"},
+        "item": {"$ref": "#/$defs/ItemsReference"},
+        "required": {"$ref": "#/$defs/PositiveInteger"},
+        "per": {"$ref": "#/$defs/Key"},
+        "quantities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chanceBp": {"$ref": "#/$defs/Chance"},
+              "count": {"$ref": "#/$defs/PositiveInteger"}
+            },
+            "additionalProperties": false,
+            "required": ["chanceBp", "count"]
+          }
+        },
+        "progress": {"$ref": "#/$defs/Key"},
+        "purge": {"$ref": "#/$defs/Key"}
+      },
+      "additionalProperties": false,
+      "required": ["key", "kind", "required"]
+    },
+    "MediaOrigin": {
+      "type": "object",
+      "properties": {
+        "creator": {"$ref": "#/$defs/Text"},
+        "license": {"$ref": "#/$defs/Text"},
+        "source": {"$ref": "#/$defs/Text"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "additionalProperties": false,
+      "description": "Evidence for the exact file and its intended use. A structure check cannot establish permission.",
+      "required": ["creator", "license", "source", "sha256"]
+    },
+    "NpcReference": {
+      "type": "object",
+      "properties": {
+        "health": {"$ref": "#/$defs/Amount"},
+        "damage": {"$ref": "#/$defs/Amount"},
+        "attackSpeed": {"$ref": "#/$defs/Amount"},
+        "armor": {"$ref": "#/$defs/Amount"},
+        "resistance": {"$ref": "#/$defs/Amount"},
+        "movement": {"$ref": "#/$defs/Amount"},
+        "dodge": {"$ref": "#/$defs/Amount"},
+        "reach": {"$ref": "#/$defs/Amount"},
+        "walkMetresPerSecond": {"$ref": "#/$defs/Distance"},
+        "runMetresPerSecond": {"$ref": "#/$defs/Distance"},
+        "intervalSteps": {"$ref": "#/$defs/PositiveInteger"}
+      },
+      "additionalProperties": false
+    },
+    "NpcBand": {
+      "type": "object",
+      "properties": {
+        "min": {"$ref": "#/$defs/Amount"},
+        "max": {"$ref": "#/$defs/Amount"}
+      },
+      "required": ["min", "max"],
+      "additionalProperties": false
+    },
+    "NpcAxis": {
+      "type": "object",
+      "properties": {
+        "referenceShare": {"$ref": "#/$defs/Amount"},
+        "unitsPerPoint": {"$ref": "#/$defs/Amount"},
+        "min": {"$ref": "#/$defs/Amount"},
+        "max": {"$ref": "#/$defs/Amount"}
+      },
+      "required": ["referenceShare", "min", "max"],
+      "additionalProperties": false
+    },
+    "NpcBudget": {
+      "type": "object",
+      "properties": {
+        "strength": {"$ref": "#/$defs/Amount"},
+        "reference": {"$ref": "#/$defs/NpcReference"},
+        "experience": {"$ref": "#/$defs/Whole"},
+        "expectedCopper": {"$ref": "#/$defs/Amount"},
+        "maxItemLevel": {"$ref": "#/$defs/LevelNumber"},
+        "maxItemQuality": {"$ref": "#/$defs/Quality"},
+        "maxItemCopper": {"$ref": "#/$defs/Whole"},
+        "behaviorCosts": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/Amount"},
+          "propertyNames": {"$ref": "#/$defs/Key"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "ListChanges": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "replace": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "additionalProperties": false,
+            "required": ["replace"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "append": {
+                "type": "array",
+                "items": {}
+              },
+              "remove": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        ]
+      },
+      "description": "Operations per top-level array property. Replace the whole list or edit it by removing and appending entries.",
+      "propertyNames": {"$ref": "#/$defs/Key"}
+    },
+    "EditorSchema": {"type": "string", "description": "Optional local editor schema reference."},
+    "FormatVersion": {"const": 1, "description": "On-disk structure version."},
+    "Revision": {"type": "integer", "minimum": 1, "description": "Revision of this definition."},
+    "BalancingReference": {
+      "type": "string",
+      "pattern": "^(?:balancing:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Balancing"
+    },
+    "ChunksReference": {
+      "type": "string",
+      "pattern": "^(?:chunk:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Chunks"
+    },
+    "ClassesReference": {
+      "type": "string",
+      "pattern": "^(?:class:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Classes"
+    },
+    "DialogsReference": {
+      "type": "string",
+      "pattern": "^(?:dialog:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Dialogs"
+    },
+    "EnchantmentsReference": {
+      "type": "string",
+      "pattern": "^(?:enchantment:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Enchantments"
+    },
+    "EncountersReference": {
+      "type": "string",
+      "pattern": "^(?:encounter:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Encounters"
+    },
+    "FeaturesReference": {
+      "type": "string",
+      "pattern": "^(?:feature:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Features"
+    },
+    "ItemsReference": {
+      "type": "string",
+      "pattern": "^(?:item:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Items"
+    },
+    "LevelsPlacementReference": {
+      "type": "string",
+      "pattern": "^(?:level:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*#(?!\\.{1,2}(?:/|#|$))[^/,\\\\:#\\u0000-\\u001f]+$",
+      "x-jadv-reference": "Levels",
+      "x-jadv-fragment": "placement"
+    },
+    "LevelsPositionReference": {
+      "type": "string",
+      "pattern": "^(?:level:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*#(?:-?[0-9]+(?:\\.[0-9]+)?,-?[0-9]+(?:\\.[0-9]+)?|(?!\\.{1,2}(?:/|#|$))[^/,\\\\:#\\u0000-\\u001f]+)$",
+      "x-jadv-reference": "Levels",
+      "x-jadv-fragment": "position"
+    },
+    "LevelsReference": {
+      "type": "string",
+      "pattern": "^(?:level:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Levels"
+    },
+    "LootTablesReference": {
+      "type": "string",
+      "pattern": "^(?:loot:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "LootTables"
+    },
+    "MapsReference": {
+      "type": "string",
+      "pattern": "^(?:map:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Maps"
+    },
+    "ModelsReference": {
+      "type": "string",
+      "pattern": "^(?:model:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Models"
+    },
+    "NPCsReference": {
+      "type": "string",
+      "pattern": "^(?:npc:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "NPCs"
+    },
+    "QuestsReference": {
+      "type": "string",
+      "pattern": "^(?:quest:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Quests"
+    },
+    "RacesReference": {
+      "type": "string",
+      "pattern": "^(?:race:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Races"
+    },
+    "ScenariosReference": {
+      "type": "string",
+      "pattern": "^(?:scenario:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Scenarios"
+    },
+    "SkillsReference": {
+      "type": "string",
+      "pattern": "^(?:skill:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Skills"
+    },
+    "TerrainReference": {
+      "type": "string",
+      "pattern": "^(?:terrain:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Terrain"
+    },
+    "VendorsReference": {
+      "type": "string",
+      "pattern": "^(?:vendor:)?(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+(?:/(?!\\.{1,2}(?:/|#|$))[^/\\\\:#\\u0000-\\u001f]+)*$",
+      "x-jadv-reference": "Vendors"
+    }
+  }
+}

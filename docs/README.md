@@ -35,6 +35,10 @@
 | Build a map and place a barrier | [Edit the map](DEVELOPMENT.md#edit-the-map) | [Two levels](examples/muehlenweg.json) |
 | Edit maps and levels visually | [World editor](USER_GUIDE.md#world-editor) | [Launch the editor](../Editor.command) |
 | Play a private courtyard | [Group and travel](USER_GUIDE.md#group-and-travel) | [Combined courtyard check P162](ACCEPTANCE.md#p162-rehearse-the-combined-courtyard-scenario) |
+| Open an authoring project and edit several files | [Standalone world editor](OPERATIONS.md#edit-local-world-projects) | [Offline acceptance](ACCEPTANCE.md#p198-check-the-offline-world-editor-and-existing-tools) |
+| Edit a quest workflow and its local dialogue | [Check and edit quest workflows](OPERATIONS.md#check-and-edit-quest-workflows) | [P201](ACCEPTANCE.md#p201-check-the-quest-workflow-and-local-dialogue) |
+| Inspect effective fields, follow uses and import a definition | [Definition editing](OPERATIONS.md#edit-local-world-projects) | [P199](ACCEPTANCE.md#p199-check-definitions-and-their-uses) |
+| Edit and check world definitions | [World definition files](DEVELOPMENT.md#world-definition-files) | [Inheritance check P164](ACCEPTANCE.md#p164-check-inheritance-and-references) |
 | Paint a reusable part | [Part editor](USER_GUIDE.md#part-editor) | [Two occurrences](ACCEPTANCE.md#p11-part-editor) |
 | Separate intent from assumptions | [Decisions](ASSUMPTIONS.md) | [Terms in both languages](../GLOSSARY.md) |
 | Understand the shared world | [Specification](SPECIFICATION.md) | [Architecture and wire protocol](ARCHITECTURE.md) |

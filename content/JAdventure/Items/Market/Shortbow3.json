@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-000000000017",
+  "itemLevel": 3,
+  "name": {
+    "de": "Kurzbogen",
+    "en": "Shortbow"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 5,
+  "slot": "TWO_HAND",
+  "tradable": true,
+  "type": "bow"
+}

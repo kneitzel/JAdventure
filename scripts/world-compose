@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Prepare and operate one private, local Compose profile."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from urllib.parse import unquote, urlsplit
+
+
+PROJECT = Path(__file__).resolve().parents[1]
+SETTINGS = 'compose.env'
+
+
+def private_directory(path):
+    """Create an independent operator-owned directory or check the existing directory."""
+    path.mkdir(parents=True, mode=0o700, exist_ok=True)
+    metadata = path.lstat()
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+        raise ValueError(f'Kein privater, eigener Ordner: {path}')
+    return path.resolve(strict=True)
+
+
+def secret(path):
+    """Keep the original password on subsequent runs and create new secrets atomically."""
+    if not path.exists():
+        with path.open('x') as out:
+            out.write(secrets.token_hex(32) + '\n')
+    metadata = path.lstat()
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+        raise ValueError(f'Kein privates Geheimnis: {path}')
+
+
+def tool(name):
+    """Use the host tool selected by the operator's Java installation."""
+    home = os.environ.get('JAVA_HOME')
+    candidate = str(Path(home, 'bin', name)) if home else shutil.which(name)
+    if not candidate or not Path(candidate).is_file():
+        raise ValueError(f'{name} aus dem lokalen JDK bereitstellen.')
+    return candidate
+
+
+def web_certificate(state):
+    """Create a private loopback certificate and export the public trust anchor."""
+    password = state / 'web-password'
+    secret(password)
+    cert = state / 'web.p12'
+    if not cert.exists():
+        stage = Path(tempfile.mkdtemp(prefix='.certificate-', dir=state))
+        try:
+            work = stage / 'loopback.p12'
+            subprocess.run([tool('keytool'), '-genkeypair', '-alias', 'jadv-local', '-keyalg', 'EC',
+                            '-dname', 'CN=localhost', '-ext', 'SAN=dns:localhost,ip:127.0.0.1',
+                            '-validity', '365', '-storetype', 'PKCS12', '-keystore', work,
+                            '-storepass:file', password], check=True)
+            work.chmod(0o600)
+            work.rename(cert)
+        finally:
+            shutil.rmtree(stage)
+    if not (state / 'web.pem').exists():
+        stage = Path(tempfile.mkdtemp(prefix='.public-cert-', dir=state))
+        try:
+            public = stage / 'web.pem'
+            subprocess.run([tool('keytool'), '-exportcert', '-rfc', '-alias', 'jadv-local', '-keystore', cert,
+                            '-storepass:file', password, '-file', public], check=True)
+            public.rename(state / 'web.pem')
+        finally:
+            shutil.rmtree(stage)
+
+
+def approvals(source, destination):
+    """Retain a separately supplied allowlist in private state without interpreting it as an approval."""
+    contents = {} if source is None else json.loads(source.read_text())
+    if not isinstance(contents, dict) or any(
+            not key.startswith('Assets/') or '\\' in key or '..' in PurePosixPath(key).parts
+            or not isinstance(digest, str) or re.fullmatch('[a-f0-9]{64}', digest) is None
+            for key, digest in contents.items()):
+        raise ValueError('Medienfreigaben als Zuordnung von Assets-Pfad zu SHA-256 angeben.')
+    destination.write_text(json.dumps(contents, ensure_ascii=False, sort_keys=True) + '\n')
+
+
+def local_docker(environment):
+    """Select the configured machine only when its Docker endpoint is a local Unix socket."""
+    context = environment.pop('DOCKER_CONTEXT', None)
+    hostname = environment.pop('DOCKER_HOST', None)
+    try:
+        if context or not hostname:
+            if not context:
+                context = subprocess.check_output(['docker', 'context', 'show'], text=True, env=environment,
+                                                  stderr=subprocess.DEVNULL).strip()
+            hostname = subprocess.check_output(
+                ['docker', 'context', 'inspect', '--format', '{{(index .Endpoints "docker").Host}}', context],
+                text=True, env=environment, stderr=subprocess.DEVNULL).strip()
+        address = urlsplit(hostname)
+        socket_path = Path(unquote(address.path))
+        if (address.scheme != 'unix' or address.netloc or address.query or address.fragment
+                or not socket_path.is_absolute() or not socket_path.is_socket()):
+            raise ValueError()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        raise ValueError('Dieses Profil benötigt einen lokalen Docker-Unix-Socket.') from None
+    return ['docker', '--context', context] if context else ['docker', '--host', hostname]
+
+
+def profile_name(profile, test):
+    """Derive the independent Compose project from its actual private directory."""
+    suffix = hashlib.sha256(os.fsencode(profile)).hexdigest()[:16]
+    return f"jadventure-{'test' if test else 'local'}-{suffix}"
+
+
+def fresh_docker_environment():
+    """Ignore external Compose/build selectors while keeping the selected local Docker context."""
+    return {key: value for key, value in os.environ.items()
+            if not key.startswith('JADV_COMPOSE_') and key not in (
+                'COMPOSE_PROJECT_NAME', 'COMPOSE_PROFILES', 'COMPOSE_FILE', 'COMPOSE_BAKE',
+                'BUILDKIT_HOST', 'BUILDX_BUILDER', 'DOCKER_BUILDKIT')}
+
+
+def local_image(reference, tag=None):
+    """Inspect an existing local image and optionally retain it under another local profile tag."""
+    environment = fresh_docker_environment()
+    docker = local_docker(environment)
+    try:
+        image = subprocess.check_output(docker + ['image', 'inspect', '--format', '{{.Id}}', reference], text=True,
+                                        env=environment, stderr=subprocess.DEVNULL).strip()
+    except subprocess.CalledProcessError:
+        raise ValueError('Das geprüfte lokale Spielimage fehlt.') from None
+    if not re.fullmatch('sha256:[a-f0-9]{64}', image):
+        raise ValueError('Eindeutige lokale Image-ID erforderlich.')
+    if tag is not None:
+        subprocess.run(docker + ['image', 'tag', image, tag], env=environment, check=True)
+    return image
+
+
+def check_package(package):
+    """Refuse an unexpected or linked file in the exact Quarkus fast-jar layout."""
+    expected = {'quarkus-run.jar', 'quarkus-app-dependencies.txt', 'app', 'lib', 'quarkus'}
+    if {entry.name for entry in package.iterdir()} != expected:
+        raise ValueError('Unerwartete Dateien im Quarkus-Paket.')
+    for entry in package.rglob('*'):
+        if (entry.is_symlink() or not (entry.is_dir() or entry.is_file())
+                or entry.is_file() and entry.suffix not in {'.jar', '.txt', '.dat'}):
+            raise ValueError('Quarkus-Paket enthält einen unerwarteten Pfad.')
+    if any(entry.name != 'quarkus-app-dependencies.txt' for entry in package.rglob('*.txt')):
+        raise ValueError('Quarkus-Paket enthält eine unerwartete Textdatei.')
+
+
+def prepare(profile, arguments, test):
+    """Build the normal server package and populate a context containing only publishable build inputs."""
+    options = argparse.ArgumentParser(prog='scripts/world-compose prepare', description=prepare.__doc__)
+    options.add_argument('--world', type=Path, default=PROJECT / 'content' / 'JAdventure')
+    options.add_argument('--media-approvals', type=Path)
+    options.add_argument('--reuse-image', metavar='SHA256')
+    options.add_argument('--game-port', type=int, default=18787 if test else 8787)
+    options.add_argument('--web-port', type=int, default=18788 if test else 8788)
+    args = options.parse_args(arguments)
+    if not all(1024 <= port <= 65535 for port in (args.game_port, args.web_port)) or args.game_port == args.web_port:
+        raise ValueError('Zwei unterschiedliche Loopback-Ports zwischen 1024 und 65535 angeben.')
+    world = args.world.resolve(strict=True)
+    if not world.is_dir():
+        raise ValueError('Das zu prüfende Weltverzeichnis fehlt.')
+    private_directory(profile)
+    if (profile / SETTINGS).exists():
+        raise ValueError(f'Profil schon vorbereitet. Für einen neuen Versuch JADV_COMPOSE_ROOT ändern: {profile}')
+
+    name = profile_name(profile, test)
+    image = f'{name}:local'
+    if args.reuse_image:
+        if not re.fullmatch('sha256:[a-f0-9]{64}', args.reuse_image):
+            raise ValueError('Die exakte geprüfte lokale Image-ID mit sha256: angeben.')
+        local_image(args.reuse_image, image)
+
+    for secret_name in ('postgres-admin', 'postgres-app'):
+        secret(profile / secret_name)
+    web_certificate(profile)
+    approvals(args.media_approvals, profile / 'media-approvals.json')
+
+    context = profile / 'build'
+    if args.reuse_image:
+        private_directory(context)
+    else:
+        subprocess.run([PROJECT / 'mvnw', '-B', '-ntp', '-pl', 'server', '-am', '-DskipTests', 'package'],
+                       cwd=PROJECT, check=True)
+        package = PROJECT / 'server' / 'target' / 'quarkus-app'
+        check_package(package)
+        stage = Path(tempfile.mkdtemp(prefix='.build-', dir=profile))
+        try:
+            shutil.copytree(package, stage / 'app')
+            for file in ('Dockerfile', 'game-entrypoint'):
+                shutil.copy2(PROJECT / 'scripts' / 'compose-local' / file, stage / file)
+            if context.exists():
+                shutil.rmtree(context)
+            stage.rename(context)
+        finally:
+            if stage.exists():
+                shutil.rmtree(stage)
+    values = {
+        'COMPOSE_PROJECT_NAME': name,
+        'JADV_COMPOSE_IMAGE': image,
+        'JADV_COMPOSE_PROFILE': 'test' if test else 'normal',
+        'JADV_COMPOSE_PRIVATE': profile,
+        'JADV_COMPOSE_BUILD': context,
+        'JADV_COMPOSE_WORLD': world,
+        'JADV_COMPOSE_GAME_PORT': args.game_port,
+        'JADV_COMPOSE_WEB_PORT': args.web_port,
+    }
+    # Literal single-quoted Compose values do not interpolate dollar signs in local paths.
+    lines = []
+    for key, raw in values.items():
+        value = str(raw)
+        if '\n' in value or '\r' in value:
+            raise ValueError('Compose-Pfade dürfen keinen Zeilenumbruch enthalten.')
+        cooked = value.replace("'", "\\'")
+        lines.append(f"{key}='{cooked}'")
+    with (profile / SETTINGS).open('x') as config:
+        config.write('\n'.join(lines) + '\n')
+    print(f'Privates Compose-Profil · {profile}')
+    print(f'Öffentlicher TLS-Vertrauensanker · {profile / "web.pem"}')
+
+
+def compose(profile, args, test):
+    """Call Docker Compose for this profile without importing project-local environment files."""
+    private_directory(profile)
+    config = profile / SETTINGS
+    if not config.is_file():
+        raise ValueError('Zuerst scripts/world-compose prepare für dieses Profil ausführen.')
+    environment = fresh_docker_environment()
+    command = local_docker(environment) + ['compose', '--env-file', config, '-f', PROJECT / 'compose.yaml']
+    # Use the selected Docker daemon's own builder instead of a separately configured buildx instance.
+    environment['DOCKER_BUILDKIT'] = '0'
+    environment['COMPOSE_BAKE'] = 'false'
+    if test:
+        command.extend(['-f', PROJECT / 'compose.test.yaml'])
+    return subprocess.run(command + args, cwd=PROJECT, env=environment).returncode
+
+
+def main():
+    """Select a normal or test profile and use only its own operator-owned state."""
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(
+        usage='scripts/world-compose [--test] prepare [--world DIRECTORY] [--game-port PORT] [--web-port PORT]\n'
+              '       scripts/world-compose [--test] COMPOSE_COMMAND [ARGUMENT ...]',
+        description='Lokales JAdventure mit PostgreSQL. JADV_COMPOSE_ROOT wählt einen privaten Profilstamm.')
+    parser.add_argument('--test', action='store_true')
+    parser.add_argument('command')
+    parser.add_argument('arguments', nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    default = Path.home() / '.local' / 'share' / 'jadventure' / 'compose'
+    root = Path(os.environ.get('JADV_COMPOSE_ROOT', str(default))).absolute()
+    if root.is_relative_to(PROJECT) or root.resolve().is_relative_to(PROJECT):
+        raise ValueError('Private Compose-Daten außerhalb des Projekt-Checkouts ablegen.')
+    profile = private_directory(root) / ('test' if args.test else 'normal')
+    if args.command == 'prepare':
+        prepare(profile, args.arguments, args.test)
+        return 0
+    if args.command == 'image-id':
+        if args.arguments:
+            raise ValueError('image-id erwartet keine Argumente.')
+        print(local_image(f'{profile_name(private_directory(profile), args.test)}:local'))
+        return 0
+    return compose(profile, [args.command, *args.arguments], args.test)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as failure:
+        print(f'JAdventure · {failure}', file=sys.stderr)
+        sys.exit(1)

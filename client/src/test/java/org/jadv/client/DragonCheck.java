@@ -9,9 +9,6 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.scene.Node;
 import com.jme3.system.AppSettings;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Game;
-
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -20,6 +17,11 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import javax.imageio.ImageIO;
+import org.jadv.client.render.equipment.Human;
+import org.jadv.client.render.model.Dragon;
+import org.jadv.client.render.model.Models;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Game;
 
 /** Compare two independent hatchlings in one game framebuffer, without a server or save. */
 public final class DragonCheck extends SimpleApplication {

@@ -15,8 +15,14 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Game;
+import org.jadv.client.render.equipment.Gear;
+import org.jadv.client.render.equipment.Human;
+import org.jadv.client.render.equipment.Outfit;
+import org.jadv.client.render.model.Dragon;
+import org.jadv.client.render.model.Models;
+import org.jadv.client.render.quality.ModelQuality;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Game;
 
 /** Short framebuffer check of both geometry variants through hardware and software skinning. */
 public final class ModelQualityCheck extends SimpleApplication {

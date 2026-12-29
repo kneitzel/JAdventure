@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000012",
+  "map": "map:Humans/Trial",
+  "name": {
+    "de": "Probe am Brunnen"
+  },
+  "points": {
+    "Arrival": [
+      4,
+      5
+    ],
+    "Revival": [
+      4,
+      6
+    ]
+  },
+  "revision": 1,
+  "reviveAt": "Revival",
+  "visibility": "PUBLIC"
+}

@@ -1,24 +1,32 @@
 package org.jadv.server;
 
-import de.jadventure.world.Participation;
-import de.jadventure.world.Revival;
+import de.jadventure.world.combat.model.Participation;
+import de.jadventure.world.combat.model.Revival;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import static org.jadv.protocol.Wizard.text;
-import static org.jadv.server.MarketProbe.*;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.adapter.jdbc.LostReply;
+import org.jadv.server.cluster.ClusterNode;
+import org.jadv.server.cluster.adapter.PeerKeys;
+import org.jadv.server.reward.Rewards;
+import org.jadv.server.session.facade.Sessions;
+
+import static org.jadv.protocol.extension.Wizard.text;
+import static org.jadv.server.trade.MarketProbe.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Interrupt a real fenced writer with one confirmed victory, one open transaction and one lost cart reply. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
-final class TakeoverCrash {
+public final class TakeoverCrash {
     /** Build the same fight in both processes from its saved attempt.
      * @param hero single participant
      * @param attempt encounter key
      * @return finished encounter */
-    static Participation.Victory victory(UUID hero,UUID attempt) {
+    public static Participation.Victory victory(UUID hero,UUID attempt) {
         var fight=new Participation(attempt,false);
         fight.credit(10,hero,null,"damage",1,true);
         return fight.finish("dragon");
@@ -29,7 +37,7 @@ final class TakeoverCrash {
      * @param db enrolled writer */
     private static void suspend(Path root,Database db) {
         var expired=assertThrows(java.sql.SQLException.class,()->db.control(c->{
-            db.fence.check(c);
+            db.fence().check(c);
             try {
                 Files.createFile(root.resolve("locked"));
                 long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
@@ -64,16 +72,16 @@ final class TakeoverCrash {
         db.retain();
         var accounts=new Accounts(db);
         var sessions=new Sessions(accounts);
-        try (var node=new ClusterNode(db,sessions)) {
+        try (var node=new ClusterNode(db,sessions,PeerKeys::new)) {
             node.load();
             sessions.start();
             node.publish();
             suspend(root,db);
             var actor=accounts.create("Fallen","fallen-test-only",false,false,false);
-            var hero=accounts.heroes.create(actor.id(),"Liane","human","paladin");
-            var worlds=sessions.worlds;
+            var hero=accounts.getHeroes().create(actor.id(),"Liane","human","paladin");
+            var worlds=sessions.getWorlds();
             var id=hero.id();
-            worlds.enter(hero,new org.jadv.protocol.Race("human","Mensch","",180,43,100,100,"human",true));
+            worlds.enter(hero,new org.jadv.protocol.model.Race("human","Mensch","",180,43,100,100,"human",true));
             var party=worlds.party(id);
             party.abilities(id).adjust("Leben",-1_000_000,System.currentTimeMillis());
             worlds.tick(true);
@@ -82,7 +90,7 @@ final class TakeoverCrash {
             var offer=party.choices(id).getFirst().id();
             assertTrue(db.transaction(c->Rewards.book(c,victory(buyer,attempt),101,
                     System.currentTimeMillis(),new java.util.Random(1))).fresh());
-            var proposal=accounts.market.respond(buyer,"smith",preview(line("ore",1)),System.currentTimeMillis());
+            var proposal=accounts.getMarket().respond(buyer,"smith",preview(line("ore",1)),System.currentTimeMillis());
             Files.writeString(root.resolve("cart"),text(proposal,"key"));
             Files.writeString(root.resolve("fallen"),id.toString());
             var entered=new CountDownLatch(1);
@@ -100,7 +108,7 @@ final class TakeoverCrash {
             assertTrue(entered.await(5,TimeUnit.SECONDS));
             var lost=new LostReply(db,"item_receipt",0);
             lost.after=()->party.revive(id,offer,(location,body)->Runtime.getRuntime().halt(41));
-            accounts.market.respond(buyer,"smith",pay(proposal),System.currentTimeMillis());
+            accounts.getMarket().respond(buyer,"smith",pay(proposal),System.currentTimeMillis());
             fail("Missing purchase or revival boundary");
         } finally { db.release(); }
     }

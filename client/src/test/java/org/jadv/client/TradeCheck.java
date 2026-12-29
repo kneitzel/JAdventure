@@ -2,13 +2,18 @@ package org.jadv.client;
 
 import java.nio.file.Files;
 import java.util.Objects;
-import org.jadv.client.Tools.Box;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Point;
+import org.jadv.client.session.Commands;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.ScrollableToolForm;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools.Box;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.terrain.Point;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LEFT;
 
@@ -65,7 +70,7 @@ public final class TradeCheck extends AccountWindowCheck {
         arrive(location);
         run(s -> {
             var play = s.world();
-            if (!s.item(Link.action("take", id), play)) throw new AssertionError("pickup");
+            if (!s.item(Commands.action("take", id), play)) throw new AssertionError("pickup");
         });
         await("own sword", s -> s.world() != null && s.world().frame().inventory().contains(id));
         return id;
@@ -76,7 +81,7 @@ public final class TradeCheck extends AccountWindowCheck {
      * @throws Exception on missing release or rendering failure
      */
     private void arrive(Point position) throws Exception {
-        run(s -> desk().visit.move(position, false));
+        run(s -> desk().visit().move(position, false));
         await("arrival", s -> s.world() != null && s.world().frame().actors().stream().anyMatch(a -> a.observation() == 0
                 && a.target() == null && Math.hypot(a.x() - position.x(), a.y() - position.y()) < .06));
     }
@@ -89,8 +94,8 @@ public final class TradeCheck extends AccountWindowCheck {
         open(tool);
         run(s -> {
             var desk = desk();
-            for (var tab : Tool.values()) if (tab != tool) desk.tools.hide(tab);
-            desk.tools.dock(tool, Tools.Dock.RIGHT);
+            for (var tab : Tool.values()) if (tab != tool) desk.getTools().hide(tab);
+            desk.getTools().dock(tool, Tools.Dock.RIGHT);
             desk.releaseChanged();
         });
         open(tool);
@@ -105,20 +110,20 @@ public final class TradeCheck extends AccountWindowCheck {
     private void click(Tool tool, String action, String key) throws Exception {
         run(s -> {
             for (int i = 0; i < 128; i++) panel(tool).scroll(-1);
-            desk().dirty = true;
+            desk().redraw();
         });
         for (int i = 0; i < 128; i++) {
             boolean sent = rendered(() -> {
                 Box bounds = panel(tool).bounds(action, key);
                 if (bounds == null) {
                     panel(tool).scroll(1);
-                    desk().dirty = true;
+                    desk().redraw();
                     return false;
                 }
                 var settings = app.getContext().getSettings();
-                float x = (bounds.x() + bounds.width() * .5f) * settings.getWindowWidth() / desk().width;
+                float x = (bounds.x() + bounds.width() * .5f) * settings.getWindowWidth() / desk().width();
                 float y = (Desk.BAR + bounds.y() + bounds.height() * .5f) * settings.getWindowHeight()
-                        / (desk().height + Desk.BAR);
+                        / (desk().height() + Desk.BAR);
                 pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
                 pointer(SDL_EVENT_MOUSE_BUTTON_UP, x, y);
                 return true;
@@ -132,8 +137,8 @@ public final class TradeCheck extends AccountWindowCheck {
      * @param tool trade tab
      * @return live cart or exchange form
      */
-    private TradeForm panel(Tool tool) {
-        return tool == Tool.MARKET ? desk().visit.forms.cart : desk().visit.forms.exchange;
+    private ScrollableToolForm panel(Tool tool) {
+        return tool == Tool.MARKET ? desk().visit().forms().getCart() : desk().visit().forms().getExchange();
     }
 
     /** Send a borrowed mouse event on the render thread.

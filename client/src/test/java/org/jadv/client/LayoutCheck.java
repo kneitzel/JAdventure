@@ -2,9 +2,10 @@ package org.jadv.client;
 
 import java.util.List;
 import java.util.UUID;
+import org.jadv.client.workspace.tools.Tools;
 
-import static org.jadv.client.Tools.Dock.*;
-import static org.jadv.client.Tools.Tool.*;
+import static org.jadv.client.workspace.tools.Tools.Dock.*;
+import static org.jadv.client.workspace.tools.Tools.Tool.*;
 
 /** Cross-process recovery of synthetic character, wizard and meadow arrangements. */
 @lombok.NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)

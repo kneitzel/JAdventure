@@ -8,16 +8,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Command;
-import org.jadv.protocol.ItemOrder;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Hero;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Point;
-import org.jadv.protocol.Roster;
-import org.jadv.protocol.Wizard;
+import org.jadv.client.session.Commands;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.extension.Wizard;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Command;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.message.ItemOrder;
+import org.jadv.protocol.model.Hero;
+import org.jadv.protocol.terrain.Point;
 
 /** JADV-48/51/72/73/82/88/137/149–152. Drive two independent game controllers against the isolated H2 server. */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
@@ -124,7 +126,7 @@ public final class ClientStateCheck {
      */
     private void custody(AccountSession owner, AccountSession guest) throws InterruptedException {
         var before = await(owner, view -> self(view).target() == null);
-        var farmer = org.jadv.protocol.AccountConnection.trainer(before);
+        var farmer = org.jadv.protocol.connection.AccountConnection.trainer(before);
         if (farmer == null || farmer.attitude() != 0) throw new AssertionError("Personal trainer contact");
         String id = before.frame().inventory().stream().filter(key -> "bread".equals(before.frame().types().get(key)))
                 .findFirst().orElseThrow();
@@ -142,7 +144,7 @@ public final class ClientStateCheck {
         }
         var taken = change(owner, "fetch", id, "NONE", revision + 1);
         if (taken.frame().amounts().get(id) != 5) throw new AssertionError("Withdrawal");
-        var order = Link.action("drop", id);
+        var order = Commands.action("drop", id);
         if (!owner.manage(new ItemOrder(order, revision + 2, "CONFIRMED"))) throw new AssertionError("Drop");
         var observed = await(guest, view -> view.frame().ground().containsKey(id));
         if (observed.frame().amounts().containsKey(id) || observed.frame().inventory().contains(id)) {
@@ -157,14 +159,14 @@ public final class ClientStateCheck {
         if (!recovered.frame().ground().containsKey(id) || recovered.frame().amounts().containsKey(id)) {
             throw new AssertionError("Drop after recovery");
         }
-        var claim = Link.action("take", id);
+        var claim = Commands.action("take", id);
         if (!guest.play(claim)) throw new AssertionError("Protected attempt");
         var denied = await(guest, view -> !guest.pending(claim));
         if (guest.receipt() != null || !denied.frame().ground().containsKey(id)
                 || denied.frame().amounts().containsKey(id) || !guest.rejection().contains("Geschützt")) {
             throw new AssertionError("Protection period");
         }
-        var pickup = Link.action("take", id);
+        var pickup = Commands.action("take", id);
         if (!owner.play(pickup)) throw new AssertionError("Reclaim");
         var back = confirm(owner, pickup, revision + 4);
         if (back.frame().amounts().get(id) != 5 || !back.frame().inventory().contains(id)) {
@@ -175,8 +177,8 @@ public final class ClientStateCheck {
             throw new AssertionError("Ownership disclosed");
         }
         var requests = owner.statistics().requests();
-        if (owner.manage(new ItemOrder(Link.action("destroy", id), revision + 4, "NONE"))
-                || owner.manage(new ItemOrder(Link.action("destroy", id), revision, "CONFIRMED"))
+        if (owner.manage(new ItemOrder(Commands.action("destroy", id), revision + 4, "NONE"))
+                || owner.manage(new ItemOrder(Commands.action("destroy", id), revision, "CONFIRMED"))
                 || requests != owner.statistics().requests()) throw new AssertionError("Unsafe destruction");
         var gone = change(owner, "destroy", id, "CONFIRMED", revision + 4);
         if (gone.frame().types().containsKey(id) || gone.frame().amounts().containsKey(id)) {
@@ -196,7 +198,7 @@ public final class ClientStateCheck {
             throws InterruptedException {
         change(owner, "lock", id, "NONE", version);
         change(owner, "lock", id, "NONE", version + 1);
-        var split = Link.action("split", id);
+        var split = Commands.action("split", id);
         if (!owner.manage(new ItemOrder(split, version + 2, "NONE", "", 2))) throw new AssertionError("Split");
         var divided = confirm(owner, split, version + 3);
         String part = divided.frame().inventory().stream().filter(key -> !key.equals(id)
@@ -206,7 +208,7 @@ public final class ClientStateCheck {
         witness.tick();
         if (witness.world().frame().types().containsKey(part) || witness.world().frame().amounts().containsKey(id))
             throw new AssertionError("Private quantity");
-        var merge = Link.action("merge", part);
+        var merge = Commands.action("merge", part);
         if (owner.manage(new ItemOrder(merge, version + 2, "NONE", id, 2))
                 || !owner.manage(new ItemOrder(merge, version + 3, "NONE", id, 2))) throw new AssertionError("Merge");
         var reunited = confirm(owner, merge, version + 4);
@@ -226,7 +228,7 @@ public final class ClientStateCheck {
      */
     private static Play change(AccountSession session, String operation, String id, String consent, long version)
             throws InterruptedException {
-        var order = Link.action(operation, id);
+        var order = Commands.action(operation, id);
         if (!session.manage(new ItemOrder(order, version, consent)) || session.manage(new ItemOrder(order, version, consent))) {
             throw new AssertionError("Operation admission");
         }
@@ -267,8 +269,8 @@ public final class ClientStateCheck {
         String id = frame.ground().keySet().stream().filter(key -> "shield".equals(frame.types().get(key)))
                 .findFirst().orElseThrow();
         await(second, view -> view.frame().ground().containsKey(id));
-        var one = Link.action("take", id);
-        var two = Link.action("take", id);
+        var one = Commands.action("take", id);
+        var two = Commands.action("take", id);
         if (!first.play(one) || !second.play(two)) throw new AssertionError("Contested admission");
         var left = await(first, view -> !first.pending(one) && !view.frame().ground().containsKey(id));
         var right = await(second, view -> !second.pending(two) && !view.frame().ground().containsKey(id));

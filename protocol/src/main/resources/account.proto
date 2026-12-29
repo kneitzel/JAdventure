@@ -91,7 +91,14 @@ message Play {
   TerrainDelta terrain = 25; // response only
   repeated string retired = 27; // remove piece from every location, other entries replace one ID
   bool return_enabled = 28; // server-authorized voluntary return for this visit
+  repeated QuestGuide quest_guides = 29; // complete personal list, at most 20, server output only
   optional bytes recall = 26; // frame request only, uint16 LE left and top then 1..1152 mask bytes
+}
+message QuestGuide {
+  oneof form {
+    uint32 direction = 1; // 1..8 clockwise from north, 9 same coarse area, 10 onward
+    uint32 explored_cell = 2; // x | y << 15, one personally known fixed cell
+  }
 }
 message InventoryResult {
   string request = 1;
@@ -144,6 +151,22 @@ message VisibleActor {
   string vocation = 14; // permanent class, identity detail only
   repeated EquipmentSlot slots = 15; // keys reference only this actor's released equipment
   repeated EquipmentGrade gear_grades = 16; // base grade, identity detail only
+  optional string animal = 17; // hare, rat, wolf or alpha, personal appearance or identity detail only
+  optional ActorInspection inspection = 18; // own state or personally identified resident
+  optional string corpse_animal = 19; // display-only animal with a distinct observation and zero reference
+  optional uint64 correction_epoch = 20; // display-only marker for a confirmed position correction
+  optional ActorRecovery recovery = 21; // protected return of a personally identified figure
+  optional uint32 service_role = 22; // 1 cook, 2 merchant
+  optional uint32 cook_quest_hint = 23; // 1 offer, 2 active, 3 ready
+  bool quest_supplier = 24; // personally identified living source needed by this recipient
+}
+message ActorRecovery {
+  uint32 life_percent = 1; // 1 through 100 during return, without a grant to attack
+}
+message ActorInspection {
+  uint32 level = 1;
+  optional uint32 life_percent = 2; // 0 through 100, including a confirmed zero for a defeated body
+  bool attackable = 3;
 }
 message EquipmentGrade {
   string item = 1;

@@ -7,15 +7,6 @@ import com.jme3.font.BitmapFont;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.system.AppSettings;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Hero;
-import org.jadv.protocol.Patch;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Point;
-import org.jadv.protocol.Surface;
-
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,6 +17,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.jadv.client.exploration.CameraRig;
+import org.jadv.client.exploration.ExploreMap;
+import org.jadv.client.render.scene.MeadowScene;
+import org.jadv.client.render.scene.PersonalScene;
+import org.jadv.client.render.terrain.TerrainTile;
+import org.jadv.client.session.facade.WorldVisit;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.map.Patch;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.model.Hero;
+import org.jadv.protocol.terrain.Point;
+import org.jadv.protocol.terrain.Surface;
 
 /** Standalone framebuffer check using synthetic observations and the private game archive. */
 public final class PersonalSceneCheck extends SimpleApplication {

@@ -3,6 +3,9 @@ package org.jadv.server;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.character.Progress;
 
 /** Prepare an ordinary adventurer in a new disposable store without precompleting any objective. */
 public final class AdventureFixture {
@@ -31,7 +34,7 @@ public final class AdventureFixture {
             var accounts = new Accounts(database);
             accounts.bootstrap(ignored -> { });
             var first = accounts.create("Robin", password, false, false, false);
-            var mage = accounts.heroes.create(first.id(), "Falk", "human", "mage").id();
+            var mage = accounts.getHeroes().create(first.id(), "Falk", "human", "mage").id();
             database.transaction(connection -> {
                 var ready = Progress.read(connection, mage).advance(EXPERIENCE, Progress.DEFAULT);
                 Progress.store(connection, mage, ready);

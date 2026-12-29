@@ -1,7 +1,8 @@
 package org.jadv.client;
 
-import org.jadv.protocol.AccountConnection;
-import static org.jadv.protocol.Wizard.*;
+import org.jadv.protocol.connection.AccountConnection;
+
+import static org.jadv.protocol.extension.Wizard.*;
 
 /** JADV-132. Exercise access withdrawal and recovery using the other member's own connection. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PACKAGE)

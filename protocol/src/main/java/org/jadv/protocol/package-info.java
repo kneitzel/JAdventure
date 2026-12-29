@@ -1,2 +1,2 @@
-/** Shared wire types and trusted game content. */
+/** Shared wire and terrain contracts. */
 package org.jadv.protocol;

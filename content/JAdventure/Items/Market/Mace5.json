@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-00000000000c",
+  "itemLevel": 5,
+  "name": {
+    "de": "Streitkolben",
+    "en": "Mace"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 5,
+  "slot": "ONE_HAND",
+  "tradable": true,
+  "type": "mace"
+}

@@ -1,8 +1,8 @@
 package org.jadv.client;
 
 import java.util.ArrayList;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Command;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.message.Command;
 
 /** Compare actual command latencies and deliveries separately from scheduled local observations. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PACKAGE)

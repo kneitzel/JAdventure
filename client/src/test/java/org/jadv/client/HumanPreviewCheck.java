@@ -7,7 +7,6 @@ import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
 import com.jme3.renderer.RenderManager;
 import com.jme3.system.AppSettings;
-
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -16,6 +15,11 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
+import org.jadv.client.account.CharacterPicker;
+import org.jadv.client.account.HumanPreview;
+import org.jadv.client.render.equipment.Gear;
+import org.jadv.client.render.equipment.Outfit;
+import org.jadv.client.render.scene.MeadowScene;
 
 /** Standalone framebuffer check against the private game JAR, without a login or server. */
 public final class HumanPreviewCheck extends SimpleApplication {

@@ -12,12 +12,20 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jadv.protocol.codec.AccountPacket;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.codec.TerrainDelta;
+import org.jadv.protocol.codec.Wire;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.sync.Updates;
+import org.jadv.protocol.terrain.Point;
 
 /** Standalone allocation and time comparison for ten independent recipients. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
 public final class EncodingCheck {
     /** Common fixture order for reconstruction tests and isolated timing. */
-    static final List<String> SCENARIOS=List.of("idle","move","crowd","stock","map","mixed");
+    public static final List<String> SCENARIOS=List.of("idle","move","crowd","stock","map","mixed");
     /** Allocation counters require a platform thread on the test JVM. */
     private static final ThreadMXBean HEAP=ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
     /** Collection time is process-wide. */
@@ -29,7 +37,7 @@ public final class EncodingCheck {
      * @param scenario payload family
      * @param guest single digit recipient index
      * @return complete account response */
-    static AccountPacket input(String scenario,int guest) {
+    public static AccountPacket input(String scenario,int guest) {
         var actors=new ArrayList<Actor>();
         var types=new LinkedHashMap<String,String>();
         var ground=new LinkedHashMap<String,Point>();

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "a8cd4c16-07ab-5621-a224-bb498712be67",
+  "revision": 1,
+  "name": {
+    "de": "Platzwart",
+    "en": "Caretaker"
+  },
+  "role": "CARETAKER",
+  "protected": true,
+  "aggro": "PASSIVE"
+}

@@ -1,10 +1,13 @@
 package de.jadventure.world;
 
+import de.jadventure.world.movement.Crossings;
+import de.jadventure.world.movement.Navigation;
+import de.jadventure.world.movement.RouteSearch;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Locale;
-import org.jadv.protocol.Point;
+import org.jadv.protocol.terrain.Point;
 
 /** Repeat identical, fully known walking cases with and without a coarse graph. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)

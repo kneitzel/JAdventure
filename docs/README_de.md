@@ -35,6 +35,10 @@
 | Karte bauen und Sperre setzen | [Karte bearbeiten](DEVELOPMENT_de.md#karte-bearbeiten) | [Zwei Level](examples/muehlenweg.json) |
 | Karten und Level grafisch bearbeiten | [Welteditor](USER_GUIDE_de.md#welteditor) | [Editor starten](../Editor.command) |
 | Eine private Hofanlage spielen | [Privat reisen](USER_GUIDE_de.md#gruppe-und-reisen) | [Gemeinsame Hofprobe P162](ACCEPTANCE_de.md#p162-gemeinsame-hofprobe-abnehmen) |
+| Ein Autorenprojekt öffnen und mehrere Dateien bearbeiten | [Eigenständiger Welteditor](OPERATIONS_de.md#lokale-autorenprojekte-bearbeiten) | [Offline-Abnahme](ACCEPTANCE_de.md#p198-offline-welteditor-und-bisherige-werkzeuge-prüfen) |
+| Questablauf und örtliche Dialoge bearbeiten | [Questabläufe prüfen und bearbeiten](OPERATIONS_de.md#questabläufe-prüfen-und-bearbeiten) | [P201](ACCEPTANCE_de.md#p201-questablauf-und-lokale-dialoge-prüfen) |
+| Wirksame Felder prüfen, Verwendungen finden und eine Definition übernehmen | [Definitionsarbeit im Welteditor](OPERATIONS_de.md#lokale-autorenprojekte-bearbeiten) | [P199](ACCEPTANCE_de.md#p199-definitionen-und-ihre-verwendungen-prüfen) |
+| Weltdefinitionen bearbeiten und prüfen | [Weltdefinitionsdateien](DEVELOPMENT_de.md#weltdefinitionsdateien) | [Vererbungsprüfung P164](ACCEPTANCE_de.md#p164-vererbung-und-verweise-prüfen) |
 | Wiederverwendbares Teil malen | [Bauteileditor](USER_GUIDE_de.md#bauteileditor) | [Zwei Vorkommen](ACCEPTANCE_de.md#p11-bauteileditor) |
 | Vorgaben von Annahmen unterscheiden | [Entscheidungen](ASSUMPTIONS_de.md) | [Begriffe in beiden Sprachen](../GLOSSARY_de.md) |
 | Die gemeinsame Welt verstehen | [Spezifikation](SPECIFICATION_de.md) | [Architektur und Netzwerkprotokoll](ARCHITECTURE_de.md) |

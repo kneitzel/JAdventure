@@ -1,24 +1,28 @@
 package org.jadv.editor;
 
-import de.jadventure.world.WorldCatalog;
+import de.jadventure.world.adapter.file.WorldCatalog;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Window;
-import org.jadv.protocol.BuildKit;
-import org.jadv.protocol.Point;
-
 import javax.imageio.ImageIO;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
+import org.jadv.protocol.terrain.BuildKit;
+import org.jadv.protocol.terrain.Point;
 
 /** Display check for P10 with an isolated JSON copy and the real JavaFX controls. */
 public final class EditorCheck {
@@ -72,17 +76,39 @@ public final class EditorCheck {
         fx(() -> { ((ButtonBase)find(id)).fire(); return null; });
     }
 
+    /** Opens a blocking editor form and waits until it accepts input. */
+    private static void openForm(String button,String field) throws Exception {
+        Platform.runLater(() -> ((ButtonBase)find(button)).fire());
+        await(field);
+    }
+
+    /** Updates one ordinary form field on the application thread. */
+    private static void set(String id,String text) throws Exception {
+        fx(() -> { ((TextField)find(id)).setText(text); return null; });
+    }
+
+    /** Writes the current native scene without modifying the source document. */
+    private static void capture(String id,Path file) throws Exception {
+        var image=fx(() -> SwingFXUtils.fromFXImage(find(id).getScene().getRoot().snapshot(null,null),null));
+        ImageIO.write(image,"png",file.toFile());
+    }
+
     /** Clicks the cell to place a pin or part, optionally opening a modal form.
      * @param point desired world position
      * @param modal wait for placement dialog
      * @throws Exception on UI failure
      */
     private static void click(Point point,boolean modal) throws Exception {
+        click(point,MouseButton.PRIMARY,modal);
+    }
+
+    /** Uses the same canvas transform for placement and for the secondary door action. */
+    private static void click(Point point,MouseButton button,boolean modal) throws Exception {
         var task=new FutureTask<Void>(() -> {
             var atlas=(Atlas)find("atlas");
             var p=atlas.localToScene(atlas.pixel(point));
             atlas.fireEvent(new MouseEvent(MouseEvent.MOUSE_RELEASED,p.getX(),p.getY(),p.getX(),p.getY(),
-                    MouseButton.PRIMARY,1,false,false,false,false,false,false,false,false,false,true,null));
+                    button,1,false,false,false,false,false,false,false,false,false,true,null));
             return null;
         });
         Platform.runLater(task);
@@ -164,6 +190,104 @@ public final class EditorCheck {
         press("save");
         if (!level.equals(WorldCatalog.load(file).level("frei"))) throw new AssertionError("Cancel changed part");
         System.out.println("OK: terrain, objects, local items, repeated slots, cancel and reload");
+    }
+
+    /** Proves the existing view controls and the no-write boundary of invalid legacy edits. */
+    private static void legacyViewAndInvalidSave(Path file) throws Exception {
+        var fitted=fx(() -> ((Atlas)find("atlas")).getWidth());
+        press("plus");
+        if (fx(() -> ((Atlas)find("atlas")).getWidth())<=fitted) throw new AssertionError("Map zoom did not grow");
+        press("fit");
+        fx(() -> {
+            var atlas=(Atlas)find("atlas");
+            var raster=(CheckBox)atlas.getScene().getRoot().lookupAll(".check-box").stream()
+                    .filter(node -> node instanceof CheckBox box && box.getText().equals("Raster")).findFirst().orElseThrow();
+            raster.fire();
+            if (atlas.grid) throw new AssertionError("Map raster did not hide");
+            raster.fire();
+            if (!atlas.grid) throw new AssertionError("Map raster did not recover");
+            return null;
+        });
+        var prior=Files.readAllBytes(file);
+        press("move-START-Robin");
+        click(new Point(12.5,12.5),false);
+        Platform.runLater(() -> ((ButtonBase)find("save")).fire());
+        for (int attempt=0;attempt<80;attempt++) {
+            var message=fx(EditorCheck::saveProblem);
+            if (message==null) {
+                Thread.sleep(25);
+                continue;
+            }
+            if (!Arrays.equals(prior,Files.readAllBytes(file))) throw new AssertionError("Invalid edit replaced file");
+            fx(() -> { ((ButtonBase)message.lookupButton(ButtonType.OK)).fire(); return null; });
+            press("undo");
+            press("save");
+            if (!WorldCatalog.load(file).level("gesperrt").starts().get("Robin").equals(new Point(10.5,12.5)))
+                throw new AssertionError("Undo did not restore the validated start");
+            System.out.println("OK: legacy view zoom and grid, invalid graphical world save preserved the old file");
+            return;
+        }
+        throw new AssertionError("Missing invalid world save dialog");
+    }
+
+    /** Looks for the actual blocking save error, including its nonempty diagnostic. */
+    private static DialogPane saveProblem() {
+        for (var window:Window.getWindows()) {
+            if (window.isShowing() && window.getScene().getRoot() instanceof DialogPane pane
+                    && "Welt konnte nicht verarbeitet werden".equals(pane.getHeaderText())
+                    && pane.getContentText()!=null && !pane.getContentText().isBlank()) return pane;
+        }
+        return null;
+    }
+
+    /** Checks in-place and copied part edits through the part editor's own native controls. */
+    private static void legacyPartVariants(Path file,Path out) throws Exception {
+        var original=WorldCatalog.read(file).parts().get("waldsteg");
+        openPart("waldsteg");
+        openForm("part-size","part-width");
+        set("part-width","6");
+        press("apply");
+        press("part-undo");
+        openForm("edit-solid-0","local-radius");
+        set("local-radius","0.55");
+        press("apply");
+        press("move-item-fund-1");
+        cell(2,1);
+        press("apply-part");
+        await("part-grid");
+        press("move-item-fund-1");
+        cell(3,2);
+        press("apply-part");
+        await("part-waldsteg");
+        press("save");
+        var edited=WorldCatalog.read(file).parts().get("waldsteg");
+        if (edited.obstacles().getFirst().radius()!=0.55 || !edited.items().equals(original.items()))
+            throw new AssertionError(edited);
+        var inWorld=WorldCatalog.load(file).level("frei");
+        if (inWorld.map().obstacles().stream().filter(circle->circle.radius()==0.55).count()!=2)
+            throw new AssertionError("Edited part did not update both occurrences");
+        press("undo");
+        press("save");
+        if (!WorldCatalog.read(file).parts().get("waldsteg").equals(original)) throw new AssertionError("World undo");
+        openPart("waldsteg");
+        set("part-id","waldsteg-kopie");
+        press("delete-solid-0");
+        capture("part-grid",out.resolve("legacy-part-copy.png"));
+        press("apply-part");
+        await("part-waldsteg-kopie");
+        press("save");
+        var copied=WorldCatalog.read(file);
+        if (!copied.parts().get("waldsteg").equals(original)
+                || copied.parts().get("waldsteg-kopie").obstacles().size()!=original.obstacles().size()-1)
+            throw new AssertionError("Forked part changed the original");
+        System.out.println("OK: legacy native part resize, blocked local item, replace all, undo and fork");
+    }
+
+    /** Chooses a part from the ordinary legacy editing menu. */
+    private static void openPart(String id) throws Exception {
+        Platform.runLater(() -> ((MenuButton)find("edit-part")).getItems().stream()
+                .filter(item -> item.getText().startsWith(id)).findFirst().orElseThrow().fire());
+        await("part-grid");
     }
 
     /**
@@ -254,6 +378,60 @@ public final class EditorCheck {
         if (!levels.equals(saved) || saved.level("verlies").doors().size()!=1
                 || saved.level("verlies").personalSites().size()!=2) throw new AssertionError(saved);
         System.out.println("OK: courtyard fixture and dungeon retained two private sites and its door rule");
+        legacyCourtyardControls(file,out);
+    }
+
+    /** Edits the old fixture through its actual quest-site, edge and milestone dialogs. */
+    private static void legacyCourtyardControls(Path file,Path out) throws Exception {
+        openForm("rename","title");
+        set("title","Verlies · Kontrollkopie");
+        press("apply");
+        openForm("edit-SITE-rose-west","site-action");
+        set("site-action","rosen-probe");
+        press("apply");
+        click(new Point(11,7.5),MouseButton.SECONDARY,true);
+        fx(() -> {
+            ((ComboBox<?>)find("door-scope")).getSelectionModel().select(2);
+            return null;
+        });
+        press("door-consume");
+        press("apply");
+        openForm("stage-add","stage-title");
+        set("stage-title","Kontrollgang");
+        set("stage-x","12.5");
+        set("stage-y","7.5");
+        press("apply");
+        openForm("stage-edit-etappe-1","stage-id");
+        set("stage-id","kontrollgang");
+        press("apply");
+        press("save");
+        var source=WorldCatalog.read(file).levels().get("verlies");
+        var world=WorldCatalog.load(file);
+        var door=world.level("verlies").doors().get("verliestuer");
+        if (!source.title().equals("Verlies · Kontrollkopie")
+                || !world.level("hof").title().equals("Hofanlage · Garten")
+                || !source.spawns().get("rose-west").personal().action().equals("rosen-probe")
+                || !source.aliases().get("etappe-1").equals("kontrollgang")
+                || !source.milestones().get("kontrollgang").point().equals(new Point(12.5,7.5))
+                || door.scope()!=de.jadventure.world.level.model.DoorRule.Scope.SHARED || door.consumes())
+            throw new AssertionError("Legacy courtyard edit did not survive the runtime loader");
+        capture("atlas",out.resolve("legacy-courtyard-controls.png"));
+        press("edge-erase");
+        click(new Point(11,7.5),false);
+        press("save");
+        var edges=WorldCatalog.load(file).level("verlies").map().edges();
+        if (edges.stream().noneMatch(edge->edge.id().equals("verliestuer"))
+                || edges.stream().anyMatch(edge->edge.id().equals("verliesrahmen")))
+            throw new AssertionError("Ordinary edge eraser did not use the topmost frame");
+        press("undo");
+        press("stage-remove-kontrollgang");
+        press("delete-SITE-rose-west");
+        press("save");
+        source=WorldCatalog.read(file).levels().get("verlies");
+        if (!source.aliases().isEmpty() || source.milestones().containsKey("kontrollgang")
+                || source.spawns().containsKey("rose-west") || !source.spawns().containsKey("rose-ost"))
+            throw new AssertionError("Legacy delete did not preserve unrelated entries");
+        System.out.println("OK: legacy exact personal site, door scope/key, level title, milestone alias and removal");
     }
 
     /** Runs the graphical workflow and checks the resulting level with the production loader.
@@ -319,9 +497,21 @@ public final class EditorCheck {
                 var level=data.resolve().level("gesperrt");
                 if (!data.maps().get("ufer").layout().getFirst().getFirst().equals("wiese")
                         || !level.starts().get("Robin").equals(new Point(10.5,12.5))
+                        || !data.resolve().level("frei").starts().get("Robin").equals(new Point(9,12.5))
                         || level.spawns().get("fund-1").respawnSeconds()!=45
                         || !level.spawns().get("fund-1").position().equals(new Point(4.25,12.5))
                         || level.objects().get("objekt-1").visible()) throw new AssertionError(level);
+                legacyViewAndInvalidSave(file);
+                openForm("edit-OBJECT-objekt-1","radius");
+                set("radius","0.8");
+                press("apply");
+                press("save");
+                var placed=WorldCatalog.read(file).levels().get("gesperrt").objects().get("objekt-1");
+                if (placed.radius()!=0.8 || !placed.blocksMovement() || placed.visible()) throw new AssertionError(placed);
+                press("delete-OBJECT-objekt-1");
+                press("save");
+                if (WorldCatalog.load(file).level("gesperrt").objects().containsKey("objekt-1"))
+                    throw new AssertionError("Legacy object removal did not survive reload");
                 Platform.runLater(() -> ((ButtonBase)find("create-map")).fire());
                 await("apply");
                 press("apply");
@@ -349,6 +539,7 @@ public final class EditorCheck {
                 if (!extra.mapId().equals("ufer") || !extra.objects().isEmpty()) throw new AssertionError(extra);
                 System.out.println("OK: part, history, starts, site validation, hidden object, new map, sibling and server load");
                 parts(file,out);
+                legacyPartVariants(file,out);
                 courtyard(file,out);
                 walls(file,out);
                 return null;

@@ -17,13 +17,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import javax.imageio.ImageIO;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.FieldEdge;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Hero;
-import org.jadv.protocol.Patch;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Point;
+import org.jadv.client.exploration.CameraRig;
+import org.jadv.client.render.scene.PersonalScene;
+import org.jadv.client.render.scene.WallSceneTest;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.map.Patch;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.model.Hero;
+import org.jadv.protocol.terrain.FieldEdge;
+import org.jadv.protocol.terrain.Point;
 import org.lwjgl.sdl.SDLVideo;
 
 /** Native framebuffer exercise for the published wall kit and the ordinary world camera. */

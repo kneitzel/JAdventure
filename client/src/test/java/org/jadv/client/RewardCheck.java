@@ -1,9 +1,11 @@
 package org.jadv.client;
 
-import org.jadv.client.AccountSession.Page;
-import org.jadv.client.Tools.Tool;
+import org.jadv.client.session.VisitRewards;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.Tools.Tool;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
 
 /** JADV-98 to JADV-102. A fallen recipient and an independent observer open the same real tool. */

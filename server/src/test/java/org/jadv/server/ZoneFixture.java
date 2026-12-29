@@ -8,10 +8,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.jadv.server.config.ServerSettings;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Disposable PostgreSQL databases, leaf certificates and packaged game processes. */
-final class ZoneFixture implements AutoCloseable {
+public final class ZoneFixture implements AutoCloseable {
     /** Second database holds independent content instead of the directory. */
     private final boolean split;
     /** Only this private temporary directory receives logs and disposable keys. */
@@ -25,37 +27,37 @@ final class ZoneFixture implements AutoCloseable {
     /** Same private, random password for these short-lived test stores. */
     private final String secret=UUID.randomUUID().toString();
     /** Shared booking target and JDBC options. */
-    final Map<String,String> store;
+    public final Map<String,String> store;
     /** Separate registry database on the same disposable host. */
-    final Map<String,String> catalogue;
+    public final Map<String,String> catalogue;
     /** Optional second endpoint for the same public frontier. */
-    final ServerSettings backup;
+    public final ServerSettings backup;
     /** Replacement policy used only for the automatic takeover trial. */
     private final String replicas;
     /** Third isolated database for production-like separation of both physical fences and the directory. */
-    final Map<String,String> content;
+    public final Map<String,String> content;
     /** Meadow settings. */
-    final ServerSettings meadow;
+    public final ServerSettings meadow;
     /** Frontier settings. */
-    final ServerSettings frontier;
+    public final ServerSettings frontier;
 
     /** Establish the runner identity before creating a second disposable database.
      * @param root test directory
      * @throws Exception on missing isolation or failed provisioning */
-    ZoneFixture(Path root) throws Exception { this(root,false); }
+    public ZoneFixture(Path root) throws Exception { this(root,false); }
 
     /** Provision only this fixture's verified databases.
      * @param root isolated test directory
      * @param split use the second database for instanced content with restricted roles
      * @throws Exception on missing test identity or provisioning failure */
-    ZoneFixture(Path root,boolean split) throws Exception { this(root,split,false); }
+    public ZoneFixture(Path root,boolean split) throws Exception { this(root,split,false); }
 
     /** Create an optional standby with its own address, certificate and game port.
      * @param root isolated test directory
      * @param split restrict two role-specific profiles
      * @param takeover add a third database and server
      * @throws Exception on unverified cluster identity or failed setup */
-    ZoneFixture(Path root,boolean split,boolean takeover) throws Exception {
+    public ZoneFixture(Path root,boolean split,boolean takeover) throws Exception {
         this.split=split;
         this.root=Files.createDirectory(root);
         marker=Files.createFile(root.resolveSibling("zone-children"));
@@ -104,7 +106,7 @@ final class ZoneFixture implements AutoCloseable {
      * @param role isolated role constant
      * @return non-administrative service credential
      * @throws Exception on provisioning failure */
-    static Map<String,String> restricted(Map<String,String> admin,String database,String role) throws Exception {
+    public static Map<String,String> restricted(Map<String,String> admin,String database,String role) throws Exception {
         var access=new HashMap<>(admin);
         String password=UUID.randomUUID().toString();
         try (var c=connect(admin);var sql=c.createStatement()) {
@@ -121,13 +123,13 @@ final class ZoneFixture implements AutoCloseable {
     /** Keep failure injection separate from game privileges.
      * @return administrative connection for failure injection in the private cluster
      * @throws java.sql.SQLException if the disposable store cannot be reached */
-    java.sql.Connection administrator() throws java.sql.SQLException { return connect(profile(store.get("JADV_DB_URL"))); }
+    public java.sql.Connection administrator() throws java.sql.SQLException { return connect(profile(store.get("JADV_DB_URL"))); }
 
     /** Connect directly for a controlled outage.
      * @param profile JDBC options
      * @return direct connection for controlled fault injection
      * @throws java.sql.SQLException if the disposable store cannot be reached */
-    static java.sql.Connection connect(Map<String,String> profile) throws java.sql.SQLException {
+    public static java.sql.Connection connect(Map<String,String> profile) throws java.sql.SQLException {
         return java.sql.DriverManager.getConnection(profile.get("JADV_DB_URL"),profile.get("JADV_DB_USER"),profile.get("JADV_DB_PASSWORD"));
     }
 
@@ -205,15 +207,15 @@ final class ZoneFixture implements AutoCloseable {
     /** Read the most recently launched process log after it has terminated.
      * @return local test output
      * @throws java.io.IOException on missing log */
-    String latestLog() throws java.io.IOException {
+    public String latestLog() throws java.io.IOException {
         return Files.readString(root.resolve("node-"+launches.get()+".log"));
     }
 
     /** Check credentials actually supplied to this child, including dedicated auxiliary roles.
      * @param settings process environment
      * @param text local output or manifest */
-    static void redacted(ServerSettings settings,String text) {
-        settings.values.forEach((key,value)->{
+    public static void redacted(ServerSettings settings,String text) {
+        settings.getValues().forEach((key,value)->{
             if (key.endsWith("_PASSWORD") && !value.isBlank()) assertFalse(text.contains(value),key);
         });
     }
@@ -224,12 +226,12 @@ final class ZoneFixture implements AutoCloseable {
      * @param args optional offline command
      * @return tracked process
      * @throws Exception on unexpected status or exposure of secrets */
-    Process launch(ServerSettings settings,boolean success,String... args) throws Exception {
+    public Process launch(ServerSettings settings,boolean success,String... args) throws Exception {
         var log=root.resolve("node-"+launches.incrementAndGet()+".log");
         var builder=new ProcessBuilder(javaTool("java"),"-jar",Path.of("target/quarkus-app/quarkus-run.jar").toAbsolutePath().toString());
         builder.command().addAll(java.util.List.of(args));
         builder.environment().clear();
-        builder.environment().putAll(settings.values);
+        builder.environment().putAll(settings.getValues());
         builder.environment().put("HOME",root.toString());
         if (args.length==1 && (args[0].startsWith("--backup=") || args[0].startsWith("--restore=")))
             builder.environment().put("PATH",System.getenv("PATH"));
@@ -241,9 +243,9 @@ final class ZoneFixture implements AutoCloseable {
         var output=Files.readString(log);
         assertFalse(output.contains(secret) || output.contains(store.get("JADV_DB_PASSWORD"))
                 || output.contains(catalogue.get("JADV_DB_PASSWORD"))
-                || output.contains(settings.values.getOrDefault("JADV_MOVE_PASSWORD",secret)));
+                || output.contains(settings.getValues().getOrDefault("JADV_MOVE_PASSWORD",secret)));
         redacted(settings,output);
-        if (settings.values.containsKey("JADV_RECOVERY_USER"))
+        if (settings.getValues().containsKey("JADV_RECOVERY_USER"))
             assertFalse(output.contains("jdbc:postgresql:"),"Offline JDBC address");
         boolean serving=success && args.length==0;
         assertEquals(serving,output.contains("Listening on:"),output);
@@ -269,12 +271,12 @@ final class ZoneFixture implements AutoCloseable {
      * @param type class of the isolated probe
      * @return tracked process
      * @throws java.io.IOException on launch failure */
-    Process probe(ServerSettings node,UUID hero,String shop,Class<?> type) throws java.io.IOException {
+    public Process probe(ServerSettings node,UUID hero,String shop,Class<?> type) throws java.io.IOException {
         var builder=new ProcessBuilder(javaTool("java"),"-cp",
                 System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")),
                 type.getName(),root.toString(),hero.toString(),shop);
         builder.environment().clear();
-        builder.environment().putAll(node.values);
+        builder.environment().putAll(node.getValues());
         builder.environment().put("JADV_TEST_PG_CLUSTER",store.get("JADV_TEST_PG_CLUSTER"));
         var child=builder.redirectErrorStream(true).redirectOutput(root.resolve(shop+".log").toFile()).start();
         children.add(child);
@@ -284,7 +286,7 @@ final class ZoneFixture implements AutoCloseable {
     /** Shut down only our own JVMs.
      * @param child process to stop
      * @throws InterruptedException if shutdown is interrupted */
-    static void stop(Process child) throws InterruptedException {
+    public static void stop(Process child) throws InterruptedException {
         if (!child.isAlive()) return;
         child.destroy();
         if (!child.waitFor(12,TimeUnit.SECONDS)) assertTrue(child.destroyForcibly().waitFor(5,TimeUnit.SECONDS));

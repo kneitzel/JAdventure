@@ -9,12 +9,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Command;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Point;
-import org.jadv.protocol.Roster;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.message.Command;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.Point;
 
 /** Black-box participants for the disposable loopback account server. */
 public final class CrowdCheck {
@@ -126,8 +126,8 @@ public final class CrowdCheck {
 
     /** @param actors decoded visible actors
      * @param expected unique names of players and residents */
-    private static void verifyRoster(List<org.jadv.protocol.Actor> actors,java.util.Set<String> expected) {
-        if (actors.size()!=expected.size() || !actors.stream().map(org.jadv.protocol.Actor::name)
+    private static void verifyRoster(List<org.jadv.protocol.message.Actor> actors,java.util.Set<String> expected) {
+        if (actors.size()!=expected.size() || !actors.stream().map(org.jadv.protocol.message.Actor::name)
                 .collect(java.util.stream.Collectors.toSet()).equals(expected)) throw new AssertionError("unexpected roster");
     }
 
@@ -193,7 +193,7 @@ public final class CrowdCheck {
             Thread.sleep(61_000);
             observer.enter();
             // The start has line of sight to both villagers. The shield clearing does not.
-            var names=observer.view().actors().stream().map(org.jadv.protocol.Actor::name).toList();
+            var names=observer.view().actors().stream().map(org.jadv.protocol.message.Actor::name).toList();
             if (names.size()!=4 || !names.containsAll(List.of(observer.name(),Game.ACCOUNT_DRAGON,Game.SMITH,Game.FARMER)))
                 throw new AssertionError("unexpected population on re-entry: "+names);
             observer.travel(new Point(13,9.5));

@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-000000000022",
+  "name": {
+    "de": "Brot",
+    "en": "Bread"
+  },
+  "revision": 1,
+  "sellCopper": 1,
+  "stackBy": "type",
+  "tradable": true,
+  "type": "bread",
+  "weight": 100
+}

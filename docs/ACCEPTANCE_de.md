@@ -172,6 +172,55 @@ Verwende [isolierte Welten](OPERATIONS_de.md#frische-welt). P1–P3 in Welt A be
 160. [P160 Vier Körpervarianten und fünf Klassenmerkmale prüfen](#p160-vier-körpervarianten-und-fünf-klassenmerkmale-prüfen)
 161. [P161 Ausrüstungsmodelle und Gegenstandsstufen prüfen](#p161-ausrüstungsmodelle-und-gegenstandsstufen-prüfen)
 162. [P162 Gemeinsame Hofprobe abnehmen](#p162-gemeinsame-hofprobe-abnehmen)
+163. [P163 Weltordner lesen und speichern](#p163-weltordner-lesen-und-speichern)
+164. [P164 Vererbung und Verweise prüfen](#p164-vererbung-und-verweise-prüfen)
+165. [P165 Inhaltspakete prüfen und vergleichen](#p165-inhaltspakete-prüfen-und-vergleichen)
+166. [P166 H2-Weltbestand einrichten und auslesen](#p166-h2-weltbestand-einrichten-und-auslesen)
+167. [P167 Lokale Versuche und Testbetrieb prüfen](#p167-lokale-versuche-und-testbetrieb-prüfen)
+168. [P168 Aktivierungsplan prüfen](#p168-aktivierungsplan-prüfen)
+169. [P169 Große Autorenkarten prüfen](#p169-große-autorenkarten-prüfen)
+170. [P170 Zwei Siedlungsthemen prüfen](#p170-zwei-siedlungsthemen-prüfen)
+171. [P171 Figurenstart und Wiederaufnahme prüfen](#p171-figurenstart-und-wiederaufnahme-prüfen)
+172. [P172 Siedlungsschutz und sichere Wege prüfen](#p172-siedlungsschutz-und-sichere-wege-prüfen)
+173. [P173 Übergang und Ankunftsruhe prüfen](#p173-übergang-und-ankunftsruhe-prüfen)
+174. [P174 Bewohner und Wiederkehr prüfen](#p174-bewohner-und-wiederkehr-prüfen)
+175. [P175 Tiermodelle im Spiel prüfen](#p175-tiermodelle-im-spiel-prüfen)
+176. [P176 Persönliche Gegnerauswahl prüfen](#p176-persönliche-gegnerauswahl-prüfen)
+177. [P177 Startausrüstung und normale Angriffe prüfen](#p177-startausrüstung-und-normale-angriffe-prüfen)
+178. [P178 Gegenwehr und Rudelhilfe prüfen](#p178-gegenwehr-und-rudelhilfe-prüfen)
+179. [P179 Heimkehr und Positionskorrektur prüfen](#p179-heimkehr-und-positionskorrektur-prüfen)
+180. [P180 Flucht und fortwirkende Effekte prüfen](#p180-flucht-und-fortwirkende-effekte-prüfen)
+181. [P181 Persönliche Tierbeute prüfen](#p181-persönliche-tierbeute-prüfen)
+182. [P182 Örtliche Händler prüfen](#p182-örtliche-händler-prüfen)
+183. [P183 Köche und Questdurchlauf prüfen](#p183-köche-und-questdurchlauf-prüfen)
+184. [P184 Dauerhaften Rückkauf prüfen](#p184-dauerhaften-rückkauf-prüfen)
+185. [P185 Questfunde aufnehmen und bereinigen](#p185-questfunde-aufnehmen-und-bereinigen)
+186. [P186 Questabgabe und Abbruch prüfen](#p186-questabgabe-und-abbruch-prüfen)
+187. [P187 Persönliches Questbuch und Anheftung prüfen](#p187-persönliches-questbuch-und-anheftung-prüfen)
+188. [P188 Erste spielbare Welt abnehmen](#p188-erste-spielbare-welt-abnehmen)
+189. [P189 Persönliche Gruppenrechte im Sieg prüfen](#p189-persönliche-gruppenrechte-im-sieg-prüfen)
+190. [P190 Gruppenquest und Jagdlast prüfen](#p190-gruppenquest-und-jagdlast-prüfen)
+191. [P191 Persönliche EP und Waffenübung prüfen](#p191-persönliche-ep-und-waffenübung-prüfen)
+192. [P192 Verteilte Gegenstandswerte prüfen](#p192-verteilte-gegenstandswerte-prüfen)
+193. [P193 Verzauberungen und Sockel prüfen](#p193-verzauberungen-und-sockel-prüfen)
+194. [P194 Gegnerbudget und Beutewert prüfen](#p194-gegnerbudget-und-beutewert-prüfen)
+195. [P195 Persönlichen Ausrüstungsvergleich prüfen](#p195-persönlichen-ausrüstungsvergleich-prüfen)
+196. [P196 Neubewertung vorhandener Ausrüstung prüfen](#p196-neubewertung-vorhandener-ausrüstung-prüfen)
+197. [P197 Kampfsimulation und Freigabe prüfen](#p197-kampfsimulation-und-freigabe-prüfen)
+198. [P198 Offline-Welteditor und bisherige Werkzeuge prüfen](#p198-offline-welteditor-und-bisherige-werkzeuge-prüfen)
+199. [P199 Definitionen und ihre Verwendungen prüfen](#p199-definitionen-und-ihre-verwendungen-prüfen)
+200. [P200 Kartenebenen und Platzierung prüfen](#p200-kartenebenen-und-platzierung-prüfen)
+201. [P201 Questablauf und lokale Dialoge prüfen](#p201-questablauf-und-lokale-dialoge-prüfen)
+202. [P202 Spielprobe und Tiermodelle prüfen](#p202-spielprobe-und-tiermodelle-prüfen)
+203. [P203 Balancing-Entwurf und echten Bestand prüfen](#p203-balancing-entwurf-und-echten-bestand-prüfen)
+204. [P204 Private Weltfreigaben im Magiermodus prüfen](#p204-private-weltfreigaben-im-magiermodus-prüfen)
+205. [P205 Lokales Compose und PostgreSQL-Wiederherstellung prüfen](#p205-lokales-compose-und-postgresql-wiederherstellung-prüfen)
+206. [P206 Beide Datenbanken und die M2-Welt prüfen](#p206-beide-datenbanken-und-die-m2-welt-prüfen)
+207. [P207 Bossversuch, Zutritt und Rücksetzung prüfen](#p207-bossversuch-zutritt-und-rücksetzung-prüfen)
+208. [P208 Beschwörungen und vollständige Neuerzeugung prüfen](#p208-beschwörungen-und-vollständige-neuerzeugung-prüfen)
+209. [P209 Persönliche Questhinweise prüfen](#p209-persönliche-questhinweise-prüfen)
+210. [P210 Paketgrenzen prüfen](#p210-paketgrenzen-prüfen)
+211. [P211 Klassendaten prüfen](#p211-klassendaten-prüfen)
 
 ### P1 Verbindung
 
@@ -191,7 +240,7 @@ Verwende [isolierte Welten](OPERATIONS_de.md#frische-welt). P1–P3 in Welt A be
 
 **Modell · A-145.** Die [Drachenprüfungen](DEVELOPMENT_de.md#animationen) und `./mvnw -pl client -am -Dtest=DragonTest,ZoneTest,PatrolTest,ProjectionTest -Dsurefire.failIfNoSpecifiedTests=false package` ausführen. Unter macOS im Grafikbefehl aus P27 `HumanPreviewCheck` durch `DragonCheck` ersetzen. `DRAGON_OK` und `mismatch=0` bei beiden zurückkehrenden Ansichten erwarten. `shaderSkinning` bei jeder sichtbaren Probe prüfen. False bedeutet Verformung in Software. Beide Ansichten bei Gehen, Laufen, Flug, Landung und Feuer vergleichen. Nach Ausblenden null sichtbare Pixel erwarten. Nach Rückkehr bei 1,5 s müssen dieselben Funken erscheinen. Die folgende Übung in der lokalen Wiese getrennt vergleichen.
 
-- [ ] **JADV-11, 12 · A-03, 04.** Bei belegter Zone mindestens einen vollständigen Zyklus von bis zu rund 22 Sekunden beobachten. Mit beiden Figuren auch im Flug den Weg kreuzen. Umweg, Warten oder Abbruch erwarten. Feuer bleibt folgenlos. Flügel dürfen optisch überlappen. Genaue Abstände zwischen Schritten prüft [ZoneTest](../world/src/test/java/de/jadventure/world/ZoneTest.java).
+- [ ] **JADV-11, 12 · A-03, 04.** Bei belegter Zone mindestens einen vollständigen Zyklus von bis zu rund 22 Sekunden beobachten. Mit beiden Figuren auch im Flug den Weg kreuzen. Umweg, Warten oder Abbruch erwarten. Feuer bleibt folgenlos. Flügel dürfen optisch überlappen. Genaue Abstände zwischen Schritten prüft [ZoneTest](../world/src/test/java/de/jadventure/world/simulation/facade/ZoneTest.java).
 
 ### P4 Wettlauf um den Schild
 
@@ -232,11 +281,11 @@ Verwende [isolierte Welten](OPERATIONS_de.md#frische-welt). P1–P3 in Welt A be
 ### P8 Respawn
 
 - [ ] **JADV-25–27 · A-06, A-09, A-10.** Das [Beispiel mit zwei Schilden](OPERATIONS_de.md#frische-welt) in einem leeren Ordner starten. Den westlichen Schild zweimal mit drei Sekunden Abstand holen. Beide Inventarzeilen und ihre IDs vergleichen. Nacheinander anlegen. Der andere wandert ins Inventar. Mira sieht einen angelegten Schild und kein fremdes Inventar. Die östliche Stelle bleibt nach Entnahme leer.
-- [ ] Für CRUD an Bodenstücken, fehlgeschlagene Sicherungen, Migration und Neustart [ItemTest](../world/src/test/java/de/jadventure/world/ItemTest.java) verwenden.
+- [ ] Für CRUD an Bodenstücken, fehlgeschlagene Sicherungen, Migration und Neustart [ItemTest](../world/src/test/java/de/jadventure/world/inventory/ItemTest.java) verwenden.
 
 ### P9 Mühlenweg
 
-- [ ] **JADV-28–30 · A-11, A-12.** [LevelTest](../world/src/test/java/de/jadventure/world/LevelTest.java) prüfen. In `gesperrt` Umweg zur Brücke bei (15, 12.5) und Schild nach fünf Sekunden erwarten. In `frei` direkten Durchgang auf demselben Weg prüfen.
+- [ ] **JADV-28–30 · A-11, A-12.** [LevelTest](../world/src/test/java/de/jadventure/world/movement/LevelTest.java) prüfen. In `gesperrt` Umweg zur Brücke bei (15, 12.5) und Schild nach fünf Sekunden erwarten. In `frei` direkten Durchgang auf demselben Weg prüfen.
 
 ### P10 Welteditor
 
@@ -253,7 +302,7 @@ scripts/check-editor
 
 - [ ] **JADV-34–36 · A-15, A-16.** [Editor.command](../Editor.command) öffnen. Bei **Bauteile** auf **＋ Neu** klicken, ein 5 × 5 großes Teil `waldsteg` nennen und einen Bach durch das Gras ziehen. Pinselstrich zurücknehmen und wiederholen. Einen Weg mit Brücke darüber führen. Eine Tanne, ein einmaliges Schwert und einen Schild mit zwölf Sekunden Frist hinzufügen.
 - [ ] Schild ins Wasser versetzen. Warnung prüfen und auf den Weg zurücksetzen. Übernehmen und abseits der Starts zweimal setzen. Kopie speichern und erneut öffnen. Je zwei Schwerter und Schilde prüfen. Teil unter gleicher ID verändern, einmal zurücknehmen und beide Vorkommen prüfen. Mit neuer ID wiederholen und das unveränderte Original prüfen. Eine weitere Änderung abbrechen.
-- [ ] Nach dem Bau beide Prüfungen ausführen. [PartDraftTest](../editor/src/test/java/org/jadv/editor/PartDraftTest.java) prüft Aufnahme, getrennten Nachschub über einen Neustart hinweg und den Erhalt der Datei, wenn ein Nachbarteil einen Fundort blockiert.
+- [ ] Nach dem Bau beide Prüfungen ausführen. [PartDraftTest](../editor/src/test/java/org/jadv/editor/model/PartDraftTest.java) prüft Aufnahme, getrennten Nachschub über einen Neustart hinweg und den Erhalt der Datei, wenn ein Nachbarteil einen Fundort blockiert.
 
 ```sh
 ./mvnw -pl editor -am test -Dgroups=JADV-34,JADV-35,JADV-36
@@ -716,7 +765,7 @@ JADV-101, A-71. LootTest, CraftTest und GearTest ausführen. Für sechs Berechti
 
 ### P98 Sieg und Abholung
 
-JADV-102, A-72. P64 ausführen. Bei verbleibenden Ansprüchen muss eine Hintergrundabfrage den Hinweis erhalten und eine erfolgreiche Abholung ohne Fortsetzung ihn löschen. Eine leere Liste löscht ihn immer. Bei 102 Ansprüchen den letzten per UUID in Großbuchstaben abholen, dann einmal alle abholen. 91 verbleibende Ansprüche und einen Hinweis auf weitere Beute erwarten. scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest und die Kontoprüfung im App-Image ausführen. Eigene Testprozesse vor und nach dem Commit beenden. Nach Wiederöffnung beider Datenbanken Entscheidung erneut abfragen. 101 auf vier verteilen, eine Figur abwesend und eine tot. Vierzig belegte Plätze, fremde Übernahme, Wiederholung, Ablauf, privaten Filter und beide Chatmeldungen prüfen. Fällt ein Beteiligter in der Gruppenprobe im App-Image, die Ansprüche erhalten, die Rückkehr zum Levelstart annehmen und vor der Abholung die Schwäche prüfen. Zusätzlich P80 ausführen. SessionsTest.deliverAgain verliert eine erfolgreiche Commit-Antwort und scheitert beim ersten Hinweis. Eine Zahlung, eine abgeschlossene Zustellung und eine leere Warteschlange erwarten. In AccountSessionTest.rewardReceipt die Abholantwort verlieren. Nach Wiederverbindung einen reinen Abruf mit gleichem Auftrag und gleicher Auswahl erwarten. RewardsProbe prüft neu geöffnete Datenhaltung, fremde Figur, geänderte Auswahl und unveränderte Bestandsrevision bei Wiederholung. Nach vollständigem lokalem Bau `python3 -B scripts/check-accounts.py --rewards` ausführen. Zwei Fenster betreten ein temporäres H2-Szenario mit gespeichertem Tod und persönlicher Belohnung. Der zurückgekehrte Empfänger holt die Beute einmal ab. Der Beobachter erhält keinen Anspruch. Es entstehen keine echten Spielstände.
+JADV-102, A-72. P64 ausführen. Bei verbleibenden Ansprüchen muss eine Hintergrundabfrage den Hinweis erhalten und eine erfolgreiche Abholung ohne Fortsetzung ihn löschen. Eine leere Liste löscht ihn immer. Bei 102 Ansprüchen den letzten per UUID in Großbuchstaben abholen, dann einmal alle abholen. 91 verbleibende Ansprüche und einen Hinweis auf weitere Beute erwarten. scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest und die Kontoprüfung im App-Image ausführen. Eigene Testprozesse vor und nach dem Commit beenden. Nach Wiederöffnung beider Datenbanken Entscheidung erneut abfragen. 101 auf vier verteilen, eine Figur abwesend und eine tot. Vierzig belegte Plätze, fremde Übernahme, Wiederholung, Ablauf, privaten Filter und den eigenen Hinweis der berechtigten Figur prüfen. Im Gruppenchat bleiben persönliche Belohnungen vertraulich. Fällt ein Beteiligter in der Gruppenprobe im App-Image, die Ansprüche erhalten, die Rückkehr zum Levelstart annehmen und vor der Abholung die Schwäche prüfen. Zusätzlich P80 ausführen. SessionsTest.deliverAgain verliert eine erfolgreiche Commit-Antwort und scheitert beim ersten Hinweis. Eine Zahlung, eine abgeschlossene Zustellung und eine leere Warteschlange erwarten. In AccountSessionTest.rewardReceipt die Abholantwort verlieren. Nach Wiederverbindung einen reinen Abruf mit gleichem Auftrag und gleicher Auswahl erwarten. RewardsProbe prüft neu geöffnete Datenhaltung, fremde Figur, geänderte Auswahl und unveränderte Bestandsrevision bei Wiederholung. Nach vollständigem lokalem Bau `python3 -B scripts/check-accounts.py --rewards` ausführen. Zwei Fenster betreten ein temporäres H2-Szenario mit gespeichertem Tod und persönlicher Belohnung. Der zurückgekehrte Empfänger holt die Beute einmal ab. Der Beobachter erhält keinen Anspruch. Es entstehen keine echten Spielstände.
 
 ### P99 Klassenwahl und Wachstum
 
@@ -754,7 +803,7 @@ JADV-110, A-80. Mit PostgreSQL-Werkzeugen scripts/check-database --economy Price
 
 ### P107 Warenkorb beim Händler
 
-JADV-111, A-81. Nach Paketbau scripts/check-database --economy starten. Zwei Schalter um ein Schwert konkurrieren lassen, Rabatt ändern, persönliches Limit ausschöpfen, neu starten und vor sowie bei Nachschub prüfen. Volles Inventar und fehlendes Erz testen. Beide App-Profile müssen ihr eigenes Brot einmal bestätigen. In MarketProbe.run den Beleg vor und nach Bestätigung lesen. Zuerst absent, danach die ursprüngliche Buchung erwarten. Für den Paketnachweis mit gepackten Clients wiederholen. Am Desktop `python3 -B scripts/check-accounts.py --trade` ausführen. Unbezahlbare Vorschau ablehnen, dann je Besucher genau ein kostenloses persönliches Brot. Neue Preise, Verbindungsausfall und nur lesende Klärung mit recoveredCart und TradeFormTest.changedQuote prüfen. In AccountSessionTest.freshTradeReceipt nach Warenkorbbestätigung und erster Tauschunterschrift die Wiederanschlussfrist ablaufen lassen. An derselben Adresse erneut anmelden und mit der ursprünglichen Figur eintreten. Ausdrückliche Belegabfragen mit ursprünglicher Kennung und beim Tausch mit ursprünglicher Revision verlangen. Mit je einem anderen Konto, Server oder einer anderen Figur wiederholen und beide Abfragen abweisen.
+JADV-111, A-81. Nach Paketbau scripts/check-database --economy starten. Zwei Schalter um ein Schwert konkurrieren lassen, Rabatt ändern, persönliches Limit ausschöpfen, neu starten und vor sowie bei Nachschub prüfen. Volles Inventar und fehlendes Erz testen. Beide App-Profile müssen ihr eigenes Brot einmal bestätigen. In MarketProbe.run den Beleg vor und nach Bestätigung lesen. Zuerst absent, danach die ursprüngliche Buchung erwarten. Für den Paketnachweis mit gepackten Clients wiederholen. Am Desktop `python3 -B scripts/check-accounts.py --trade` ausführen. Unbezahlbare Vorschau ablehnen, dann je Besucher genau ein kostenloses persönliches Brot. Neue Preise, Verbindungsausfall und nur lesende Klärung mit recoveredCart und ScrollableToolFormTest.changedQuote prüfen. In AccountSessionTest.freshTradeReceipt nach Warenkorbbestätigung und erster Tauschunterschrift die Wiederanschlussfrist ablaufen lassen. An derselben Adresse erneut anmelden und mit der ursprünglichen Figur eintreten. Ausdrückliche Belegabfragen mit ursprünglicher Kennung und beim Tausch mit ursprünglicher Revision verlangen. Mit je einem anderen Konto, Server oder einer anderen Figur wiederholen und beide Abfragen abweisen.
 
 ### P108 Persönlicher Rückkauf
 
@@ -762,7 +811,7 @@ JADV-112, A-82. scripts/check-database --economy ausführen. Nach Neustart benan
 
 ### P109 Direkter Spielertausch
 
-JADV-113, A-83. P12, scripts/check-database --economy PricesTest,PackingTest starten. Bei zwei vollen Inventaren tauschen. Nach Zustimmung ändern, alte Signatur wiederholen und Guthaben prüfen. Reservierung abbrechen, weitere ablaufen lassen und halben Stapel verschenken. Schwertübergabe aus zwei App-Profilen bestätigen. Eigenen reservierten Stapel vergeblich teilen. Nach einem fehlgeschlagenen Transfer die Revision erneut prüfen. Für den Paketnachweis mit gepackten Clients wiederholen. exchangeRevision und TradeFormTest.keyboard mit älterer Zustimmung und fremder Belegkennung prüfen. Luna bestätigt allein Revision zwei. Falk ändert das Angebot. In Revision drei fehlt die alte Zustimmung. Austreten, zurückkehren und dasselbe Schwert in einer neuen Vereinbarung mit zwei Zustimmungen übergeben. exchangeFirstSigner, exchangeAfterImmediateResume und expiredBuyback prüfen Belegidentität, unmittelbaren Wiederanschluss und Frist. Besitz in beiden Fenstern bestätigen.
+JADV-113, A-83. P12, scripts/check-database --economy PricesTest,PackingTest starten. Bei zwei vollen Inventaren tauschen. Nach Zustimmung ändern, alte Signatur wiederholen und Guthaben prüfen. Reservierung abbrechen, weitere ablaufen lassen und halben Stapel verschenken. Schwertübergabe aus zwei App-Profilen bestätigen. Eigenen reservierten Stapel vergeblich teilen. Nach einem fehlgeschlagenen Transfer die Revision erneut prüfen. Für den Paketnachweis mit gepackten Clients wiederholen. exchangeRevision und ScrollableToolFormTest.keyboard mit älterer Zustimmung und fremder Belegkennung prüfen. Luna bestätigt allein Revision zwei. Falk ändert das Angebot. In Revision drei fehlt die alte Zustimmung. Austreten, zurückkehren und dasselbe Schwert in einer neuen Vereinbarung mit zwei Zustimmungen übergeben. exchangeFirstSigner, exchangeAfterImmediateResume und expiredBuyback prüfen Belegidentität, unmittelbaren Wiederanschluss und Frist. Besitz in beiden Fenstern bestätigen.
 
 ### P110 Ausbildung und Sammeln
 
@@ -1068,7 +1117,7 @@ Geplanter Abnahmeweg für JADV-157. Im isolierten Kontospiel zwei Gruppen und ei
 
 Die Standardkapazität bis zur vollen Gruppe füllen und zusätzlich eine Map mit kleinerer Grenze prüfen. Einen Platz durch Weggehen freigeben. Ein nachträglich eingeladenes, noch ungebundenes Mitglied tritt ein. Die bereits gebundene Figur wird bei voller Instanz abgewiesen. Einen Verbindungsabbruch innerhalb und außerhalb der regulären Wiederverbindungsfrist prüfen. Vor Fristende bleibt der Platz belegt. Die wiederanschließende Figur verwendet ihre eigene Reservierung auch bei voller Instanz. Die getrennte Gruppenplatzfrist hält nach Ablauf der Spielsitzungsfrist keinen Instanzplatz frei. Nach Ablauf ist der Platz frei und die Bindung bleibt bestehen.
 
-Führe `scripts/check-database --instances` für die automatisierten Prüfungen mit beiden Datenbankprofilen aus. Dazu gehören die Bindung über Versionswechsel und erneutes Laden, die Ablehnung eines zweiten Platzes bei gleichzeitigem Zutritt sowie der tatsächliche Wiederanschluss. [PrivateRunsTest](../server/src/test/java/org/jadv/server/PrivateRunsTest.java).
+Führe `scripts/check-database --instances` für die automatisierten Prüfungen mit beiden Datenbankprofilen aus. Dazu gehören die Bindung über Versionswechsel und erneutes Laden, die Ablehnung eines zweiten Platzes bei gleichzeitigem Zutritt sowie der tatsächliche Wiederanschluss. [PrivateRunsTest](../server/src/test/java/org/jadv/server/travel/PrivateRunsTest.java).
 
 ### P155 Instanzende und Rückkehr prüfen
 
@@ -1076,7 +1125,7 @@ Geplanter Abnahmeweg für JADV-158. Zwei Figuren kommen aus unterschiedlichen Or
 
 Beide Figuren gehen vorübergehend hinaus. Den erhaltenen Durchlauf vor Ablauf der Stunde und das Ende nach Ablauf prüfen. Eine abweichende Leerlauffrist einrichten und den Ablauf während eines Serverausfalls abwarten. Bei der letzten Figur die Verbindung unterbrechen und eine kürzere Leerlauffrist als Wiederverbindungsfrist setzen. Der reservierte Platz verschiebt den Beginn der Leerlauffrist. Beim Neustart bereits verstrichene Fristen anrechnen. Mit noch verbundenem letztem Besucher den Server hart stoppen und erst nach Ablauf von Wiederverbindungs- und Leerlauffrist neu starten. Der Durchlauf muss beendet sein, obwohl der Trennungshandler nicht mehr lief. Bei erfolgreichem Abschluss einen neuen Zutritt abweisen und einen bereits gebundenen Rückkehrer bei freiem Platz zulassen. Seine Rückkehr verändert den gemeinsamen Termin nicht. Das Ende bei verfrüht leerem Durchlauf sowie den automatischen Ausstieg nach 15 Minuten und mit einer abweichenden Frist prüfen. Fehlschlag und ausdrücklich gesetztes Zeitlimit beenden den Durchlauf standardmäßig sofort. Den Ausfall während der Ausstiegsfrist und des Zeitlimits wiederholen. Noch gebundene Figuren werden beim Ende freigegeben. Eine beim Ende getrennte Figur erreicht beim nächsten Login ihren eigenen Eintrittsort, auch wenn ihre Platzreservierung schon abgelaufen war.
 
-Wiederhole den automatisierten Ablauf mit `scripts/check-database --lifecycle`. Er verwendet eine kontrollierte Uhr, lokale H2- und PostgreSQL-Testbestände sowie den tatsächlichen Transportwechsel. [RunLifetimeTest](../server/src/test/java/org/jadv/server/RunLifetimeTest.java) · [PeerTest](../server/src/test/java/org/jadv/server/PeerTest.java).
+Wiederhole den automatisierten Ablauf mit `scripts/check-database --lifecycle`. Er verwendet eine kontrollierte Uhr, lokale H2- und PostgreSQL-Testbestände sowie den tatsächlichen Transportwechsel. [RunLifetimeTest](../server/src/test/java/org/jadv/server/travel/RunLifetimeTest.java) · [PeerTest](../server/src/test/java/org/jadv/server/adapter/socket/PeerTest.java).
 
 ### P156 Etappenziele und erneuten Aufbau prüfen
 
@@ -1089,9 +1138,9 @@ Geplanter Abnahmeweg für JADV-161. Einen Wächter zusammen besiegen. Eine Figur
 
 Nach Entstehung des Anspruchs zwei Minuten tatsächliche persönliche Spielzeit mit kontrollierter Uhr verstreichen lassen. Die Uhr nach einem erzwungenen Stopp aus dem gespeicherten Zustand wieder aufnehmen. Nach einem Ausfall, einer Abmeldung, einem Aufenthalt im Auswahlmenü und einer Spielphase mit einer anderen Figur müssen jeweils 13 Minuten übrig sein. Die verbleibende Zeit mit der berechtigten Figur auf einer anderen Map laufen lassen. Geplanten Grenzzeitpunkt und Verfall prüfen. Einen noch gültigen Anspruch nach Ende der Instanz aus der persönlichen Abholung einlösen.
 
-Führe die automatisierten Belege mit `scripts/check-database --milestone-loot` aus. Die Aufrufe prüfen den gemeinsamen Buchungsabbruch und Wiederanlauf, die separate Spielzeit, den veralteten Aufenthaltsschreiber, die Abholung nach Instanzende und den erneuten Abruf desselben Belegs. [MilestoneLootTest](../server/src/test/java/org/jadv/server/MilestoneLootTest.java).
+Führe die automatisierten Belege mit `scripts/check-database --milestone-loot` aus. Die Aufrufe prüfen den gemeinsamen Buchungsabbruch und Wiederanlauf, die separate Spielzeit, den veralteten Aufenthaltsschreiber, die Abholung nach Instanzende und den erneuten Abruf desselben Belegs. [MilestoneLootTest](../server/src/test/java/org/jadv/server/reward/MilestoneLootTest.java).
 
-Starte zusätzlich `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` im Projektstamm. Der kombinierte Siegestest erzwingt einen Buchungsabbruch nach der Gegenstandsreservierung. Etappe, Anspruch, Questereignis, Erfahrung und Kupfer bleiben ungebucht. Derselbe bestätigte Versuch liefert nach Wiederholung genau einen Satz von Belohnungen. [MilestonesTest](../server/src/test/java/org/jadv/server/MilestonesTest.java)
+Starte zusätzlich `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` im Projektstamm. Der kombinierte Siegestest erzwingt einen Buchungsabbruch nach der Gegenstandsreservierung. Etappe, Anspruch, Questereignis, Erfahrung und Kupfer bleiben ungebucht. Derselbe bestätigte Versuch liefert nach Wiederholung genau einen Satz von Belohnungen. [MilestonesTest](../server/src/test/java/org/jadv/server/travel/MilestonesTest.java)
 
 ### P158 Persönliche Fundstellen prüfen
 
@@ -1103,15 +1152,15 @@ Robins Aufnahme mit demselben Auftrag bei verlorener Antwort und erneutem Klick 
 
 Für die Materialprobe ein Bauteil mit allen neun Bodenarten malen, speichern und erneut öffnen. Die Flächen im lokalen Spiel vergleichen. Im Welteditor **Wandbauteile** öffnen und gerade Wand, Ecke, offenen Durchgang, Türrahmen, Tür, Banner, Fackelhalter und Nische im Katalog prüfen.
 
-Für die Kantenprobe mit **Wandbauteile** zwei Wände entlang derselben Bodenreihe setzen, die nach Norden führende Ecke drehen und den Gang mit einem offenen Übergang versehen. Speichern und erneut öffnen. Die Kantenlinien am Raster und den freien Boden dazwischen prüfen. [FieldEdgeTest](../world/src/test/java/de/jadventure/world/FieldEdgeTest.java) prüft Bewegung und Sicht beidseitig, den Eckendpunkt und den Übergang bei Spalte 32. [MapReleaseTest](../server/src/test/java/org/jadv/server/MapReleaseTest.java) veröffentlicht einen Entwurf, betritt ihn im Konto und vergleicht die persönlich sichtbaren Kanten.
+Für die Kantenprobe mit **Wandbauteile** zwei Wände entlang derselben Bodenreihe setzen, die nach Norden führende Ecke drehen und den Gang mit einem offenen Übergang versehen. Speichern und erneut öffnen. Die Kantenlinien am Raster und den freien Boden dazwischen prüfen. [FieldEdgeTest](../world/src/test/java/de/jadventure/world/movement/FieldEdgeTest.java) prüft Bewegung und Sicht beidseitig, den Eckendpunkt und den Übergang bei Spalte 32. [MapReleaseTest](../server/src/test/java/org/jadv/server/content/release/MapReleaseTest.java) veröffentlicht einen Entwurf, betritt ihn im Konto und vergleicht die persönlich sichtbaren Kanten.
 
-**Kamerakürzung prüfen.** [WallSceneTest](../client/src/test/java/org/jadv/client/WallSceneTest.java) prüft getrennte Mesh-Grenzen, ein geöffnetes Türblatt und unveränderte Zielkoordinaten. Für den nativen Bildschirm nach dem Paketbau den Grafikbefehl aus P27 mit [WallSceneCheck](../client/src/test/java/org/jadv/client/WallSceneCheck.java) ausführen. Die Probe ändert die Fenstergröße, wechselt zur freien Kamera und speichert drei Bilder im Prüfprofil.
+**Kamerakürzung prüfen.** [WallSceneTest](../client/src/test/java/org/jadv/client/render/scene/WallSceneTest.java) prüft getrennte Mesh-Grenzen, ein geöffnetes Türblatt und unveränderte Zielkoordinaten. Für den nativen Bildschirm nach dem Paketbau den Grafikbefehl aus P27 mit [WallSceneCheck](../client/src/test/java/org/jadv/client/WallSceneCheck.java) ausführen. Die Probe ändert die Fenstergröße, wechselt zur freien Kamera und speichert drei Bilder im Prüfprofil.
 
 **Hofanlage lokal prüfen.** [hofanlage.json](examples/hofanlage.json) im Offline-Welteditor öffnen und eine Kopie speichern. `scripts/check-editor` prüft dabei auch die Schlüsseltürregel und beide persönlichen Fundstellen. Nach dem Paketbau `JADV_TEST_LEVEL=hof JADV_TEST_PORT=0 scripts/check-play` ausführen. Im Garten die Halle betreten. Danach `JADV_TEST_LEVEL=verlies JADV_TEST_PORT=0 scripts/check-play` ausführen. Den Bodenschlüssel aufheben, die Tür anklicken und die erste persönliche Blume nach dem Durchgang sammeln.
 
 Geplanter Abnahmeweg für JADV-163 bis JADV-165. Im Offline-Welteditor einen Hof mit Garten, Eingangshalle und zwei verbundenen Räumen aus dem vereinbarten Satz bauen, speichern und lokal spielen. Alle Bodenarten und Wandverzierungen prüfen. Den Entwurf ausdrücklich freigeben und im Kontospiel öffnen. Einen schmalen Gang zwischen Wänden auf Feldkanten durchlaufen. Eine Vorderwand wird beim Verdecken abgeschnitten. Figurenumgebung und nahe erlaubte Klickziele bleiben sichtbar. Bewegung und Sicht respektieren weiterhin geschlossene Kanten.
 
-Die Tür beobachten und aus der Sicht gehen. In der Karte die hellgraue Positionslinie prüfen. Die Live-Kante verschwindet. Mit derselben Figur wieder eintreten und die Positionsmarke erneut prüfen. Eine andere Instanz und ein entzogenes Fenster zeigen die Marke erst bei eigener Beobachtung. [CourtyardTest](../server/src/test/java/org/jadv/server/CourtyardTest.java) und [TerrainDeltaTest](../protocol/src/test/java/org/jadv/protocol/TerrainDeltaTest.java) prüfen diese Folgen.
+Die Tür beobachten und aus der Sicht gehen. In der Karte die hellgraue Positionslinie prüfen. Die Live-Kante verschwindet. Mit derselben Figur wieder eintreten und die Positionsmarke erneut prüfen. Eine andere Instanz und ein entzogenes Fenster zeigen die Marke erst bei eigener Beobachtung. [CourtyardTest](../server/src/test/java/org/jadv/server/travel/CourtyardTest.java) und [TerrainDeltaTest](../protocol/src/test/java/org/jadv/protocol/codec/TerrainDeltaTest.java) prüfen diese Folgen.
 
 Persönliche und gemeinsame Tür mit zwei Figuren auf einer offenen Map prüfen. Danach den gemeinsamen Standard in einer privaten Gruppeninstanz sowie den unabhängigen Zustand in einer zweiten Instanz prüfen. Je ein Schloss mit wiederverwendbarem und verbrauchbarem Schlüssel öffnen. Ein falscher Schlüssel, ein abgelehnter Versuch oder die Wiederholung einer bereits bestätigten Aktion darf kein zusätzliches Stück verbrauchen.
 
@@ -1129,7 +1178,7 @@ Für JADV-168 alle zehn Typen mit den Magierwerkzeugen in einer entbehrlichen Ko
 
 Je ein Stück in jeder der sechs Grundstufen als identifizierbaren Bodenfund, im Inventar und im Handel vergleichen. Name, römische Ziffer und Stufenfarbe müssen übereinstimmen. Eine Probe ohne Farbwahrnehmung muss die Stufen anhand von Name und Ziffer unterscheiden. An einer Waffe und einem Kleidungsstück verschiedene Qualitätsdetails im 3D-Modell vergleichen. Der Typ muss an seiner Grundform erkennbar bleiben.
 
-Für die automatisierten Nachweise zur Grundqualität führe `./mvnw -pl client,server -am -Dtest=ItemGradeTest,UpdatesTest,MeadowItemsTest,TradeFormTest -Dsurefire.failIfNoSpecifiedTests=false test` im Projekt aus. Der Lauf prüft die freigegebenen Ansichten mit persistierten Stücken, den Entzug der Stufe beim Ersetzen der Bodenzeile und die Farben in der Client-Zeichnung. Die kombinierte Prüfung im ausgelieferten Client bleibt Teil dieser Abnahme.
+Für die automatisierten Nachweise zur Grundqualität führe `./mvnw -pl client,server -am -Dtest=ItemGradeTest,UpdatesTest,MeadowItemsTest,ScrollableToolFormTest -Dsurefire.failIfNoSpecifiedTests=false test` im Projekt aus. Der Lauf prüft die freigegebenen Ansichten mit persistierten Stücken, den Entzug der Stufe beim Ersetzen der Bodenzeile und die Farben in der Client-Zeichnung. Die kombinierte Prüfung im ausgelieferten Client bleibt Teil dieser Abnahme.
 
 Für JADV-170 jede der sechs **Qualität**-Stufen mit **Dolch** und **Robe + Stiefel** in der Figurenwahl ausprobieren. Wicklungen und Einlagen am Dolch sowie aufgenähte Formen an der Robe vergleichen. Im voreingestellten Spielfeldzoom bestätigte Stücke am Boden und getragen an einer identifizierten Spielfigur vergleichen. Je ein Stück ohne Detail als Vergleich für die Grundform behalten. Prüfen, dass die Beschriftung mit `ItemGrade` übereinstimmt und unabhängig vom Modelldetail bleibt. `GradeDetailsTest` lässt den optionalen Stufenexport weg und prüft, dass Dolch und Robe sichtbar bleiben.
 
@@ -1137,9 +1186,179 @@ Für JADV-170 jede der sechs **Qualität**-Stufen mit **Dolch** und **Robe + Sti
 
 **Native Kontofenster.** Mit den lokalen Client- und Serverpaketen `python3 -B scripts/check-accounts.py --courtyard` ausführen. Die [Fensterprüfung](../client/src/test/java/org/jadv/client/CourtyardCheck.java) veröffentlicht die ursprüngliche Beispieldatei in einem frischen H2-Bestand. Zwei normale Kontofenster benutzen unterschiedliche Eingänge desselben Hofs, sehen die beiden Körperformen und Klassen und passieren dieselbe Tür, nachdem eine Figur den passenden Schlüssel eingesetzt hat. Beide sehen die bestätigte Etappe. Jede sammelt ihre eigene Blume in der Szene ein und sieht eine von zwei Blumen im Journal. Nur der Empfänger sieht den offenen Etappenanspruch.
 
-**Private Hofprobe im Konto.** [CourtyardTest](../server/src/test/java/org/jadv/server/CourtyardTest.java) veröffentlicht beide aus dem Editor ladbaren Level auf einer frischen Datenbank. Zwei Gruppen betreten getrennte Instanzen. Zwei Figuren mit unterschiedlicher Körperform und Klasse sehen sich gegenseitig. Eine Figur sammelt den Schlüssel ein und öffnet die Schlüsseltür für ihre Gruppe. Prüfe, dass die zweite Gruppe separat bleibt und dieselbe Blumenposition für jeden Teilnehmer eine eigene Kennung hat.
+**Private Hofprobe im Konto.** [CourtyardTest](../server/src/test/java/org/jadv/server/travel/CourtyardTest.java) veröffentlicht beide aus dem Editor ladbaren Level auf einer frischen Datenbank. Zwei Gruppen betreten getrennte Instanzen. Zwei Figuren mit unterschiedlicher Körperform und Klasse sehen sich gegenseitig. Eine Figur sammelt den Schlüssel ein und öffnet die Schlüsseltür für ihre Gruppe. Prüfe, dass die zweite Gruppe separat bleibt und dieselbe Blumenposition für jeden Teilnehmer eine eigene Kennung hat.
 
 Geplanter integrierter Abnahmeweg für JADV-157 bis JADV-170. Den im Offline-Editor erprobten Hof als freigegebene Map aus einem gewöhnlichen jMonkeyEngine-Spielclient besuchen. Zwei getrennte Gruppen nutzen getrennte Durchläufe des zugehörigen Verlieses. Eine davon geht mit zwei sichtbaren Körper- und Klassenvarianten durch eine Schlüsseltür und erhält an einer frühen Etappe einen persönlichen Beuteanspruch. Die Beute bleibt zunächst offen. Einen nötigen Weg mit verbrauchtem Schlüssel an den Etappenstand binden. Mit noch gültigem Durchlauf eine kompatible Map-Version freigeben, die Instanz nach einem Ausfall wieder aufbauen und Durchgang, Etappenstand und persönliche Blumen prüfen. Danach das letzte Pflichtziel erreichen und den Durchlauf beenden. Die Figuren kehren an zwei unterschiedliche Eintrittsorte zurück. Denselben vor dem Ausfall bestätigten Beuteanspruch außerhalb der beendeten Instanz einmalig einlösen und die Qualitätsanzeige prüfen. Lokale Wiese und vorhandene öffentliche Kontolevel getrennt als Vergleich ausführen. Datenbank, Paket, Grafikpfad, Revision und Scope des Durchlaufs im jeweiligen Nachweis erfassen.
+
+### P163 Weltordner lesen und speichern
+
+Prüfe JADV-179, JADV-180, JADV-183 und JADV-204 im Projektverzeichnis. Der Test legt vorübergehende JSON-Dateien ohne Datenbank, Spielkonten oder Modelle an.
+
+```sh
+./mvnw -B -ntp -pl world -am -Dtest=WorldProjectTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+[WorldProjectTest](../world/src/test/java/de/jadventure/world/content/WorldProjectTest.java) muss gleiche UUIDs unter verschiedenen Pfaden und falsche Werte mit ihrem Feld melden, eine Umbenennung anhand der UUID erkennen, Verweise nach Art auflösen und bei zweimaligem Speichern dieselben Bytes schreiben. Diese Prüfung umfasst die Bearbeitungsdateien. Laufende Welten verwenden eigene Formate.
+
+### P164 Vererbung und Verweise prüfen
+
+<!-- manual: JADV-179/B JADV-180/B -->
+
+Führe die Befehle für den mitgelieferten Entwurf im [Entwicklerhandbuch](DEVELOPMENT_de.md#weltdefinitionsdateien) aus. `show` muss bei `walkable` die Datei `Terrain/Path.json` ausweisen. `uses` muss `World.json balance` enthalten. Setze in einer Kopie `balance` auf `balancing:Missing`. Der Prüfer muss `World.json balance` melden, mit Status 1 enden und die Kopie erhalten.
+
+### P165 Inhaltspakete prüfen und vergleichen
+
+<!-- manual: JADV-180/C JADV-181/A -->
+
+Der Test erzeugt alle Eingaben in temporären Verzeichnissen. Prüfe, dass ein Teilpaket nur die ausgewählten Definitionen, ihre Abhängigkeiten und ausdrücklich freigegebene Laufzeitmedien enthält. Ändere einen einzelnen zugelassenen Wert in einem exportierten JSON ohne neues Manifest. Das Paket muss abgewiesen werden. Ändere in zwei Entwürfen zuerst verschiedene Felder und dann dasselbe Feld. Die erste Vorschau enthält beide Änderungen. Die zweite meldet drei Werte zum Konflikt. Prüfe, dass beim Teilpaket nicht gelieferte Definitionen erhalten bleiben. Beim Vollpaket führt die Bestätigung nur zu einer zulässigen Vorschau. Konkurrierende oder weiter verwendete Definitionen melden Konflikte.
+
+```sh
+./mvnw -B -ntp -pl world -am -Dtest=ContentExchangeTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### P166 H2-Weltbestand einrichten und auslesen
+
+<!-- manual: JADV-171/A -->
+
+Führe die Tests aus einer frischen lokalen Arbeitskopie aus. Sie erstellen die H2-Dateien unter temporären Verzeichnissen. Prüfe leeren Bestand und Bestand mit Administrator, gleichzeitige Aufrufe, Rollback nach Einfügen des Inhalts und erneuten Import. Starte die Befehle aus dem [Betriebshandbuch](OPERATIONS_de.md#import-eines-autorenstands-nach-h2) mit demselben Bestand. Der Export in eine neue Datenbank liefert dieselben JSON-Dateien. Eine Kontositzung für Mensch und Ork erhält jeweils die importierte Kartengröße und Startposition. Der bereitgestellte Ausschnitt enthält nur die betreffende Figur.
+
+```sh
+./mvnw -B -ntp -pl server -am -Dtest=WorldContentStoreTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### P167 Lokale Versuche und Testbetrieb prüfen
+
+<!-- manual: JADV-182/A JADV-203/A -->
+
+Verwende einen privaten leeren Ordner als `JADV_LOCAL_ROOT`. Starte JAdventure und setze nach dem Beenden denselben Versuch fort. Prüfe mit `--new` einen anderen Pfad. Wiederhole die Auswahl für Drachenwiese, Grenzland und Demo. Starte dann `scripts/world-local --test --new`, beende den Prozess und setze `TEST_ATTEMPT` auf den ausgegebenen Testpfad. Die beiden Läufe mit der [Bewegungsprobe](examples/local-test.json) verwenden dieselbe Zeitfolge, besitzen identische Bewegungsdaten und hinterlassen keine neue Spielfigur. Ohne das ausdrückliche Testkennzeichen scheitert der Befehl vor dem Lesen des Szenarios.
+
+```sh
+export JADV_MODE=STANDALONE JADV_DB_PROFILE=h2 JADV_ACCOUNT_LEVEL=jadventure
+export JADV_LOCAL_TEST=1 JADV_DB_PATH="$TEST_ATTEMPT/world"
+java -jar server/target/quarkus-app/quarkus-run.jar --run-local-test=docs/examples/local-test.json
+java -jar server/target/quarkus-app/quarkus-run.jar --run-local-test=docs/examples/local-test.json
+env -u JADV_LOCAL_TEST java -jar server/target/quarkus-app/quarkus-run.jar --run-local-test=docs/examples/local-test.json
+```
+
+### P168 Aktivierungsplan prüfen
+
+<!-- manual: JADV-181/B -->
+
+Exportiere die gespeicherte Fassung als Grundlage. Exportiere einen geänderten Entwurf mit dieser Grundlage über `--base`. Plane mit `--plan-world=PFAD` am Kontoserver. Die Ausgabe nennt Änderungen mit UUIDs und gemeinsamen Aktivierungszeitpunkten. Ein unabhängiger Gegenstand kann sofort wirken. Neuer Koch, Dialog und Auftrag teilen den vom Level vorgegebenen Zeitpunkt. Bewertungsfaktoren verlangen Neustart. Fehlt die Platzierung oder weicht die Ausgangsfassung ab, scheitert die Vorschau. Prüfe anschließend `WorldReleasesTest` und `WorldContentStoreTest`. Konkurrierende Magier bestätigen höchstens eine Vorschau. Entzogene Rechte und eine veraltete Basis verhindern die Bestätigung. Beim Laden eines anderen Levels bleibt die Gruppenfreigabe wartend. Nach Entladen und erneutem Betreten darf die geänderte Karte eintreten. Der Bewertungsfaktor bleibt bis zum Neustart alt. Eine inkompatible Änderung speichert ihre Ursache und erhält die letzte wirksame Fassung. Eine historische wirksame Fassung als Rücknahme vergleichen und mit neuer Revision bestätigen.
+
+### P169 Große Autorenkarten prüfen
+
+<!-- manual: JADV-180/D JADV-183/B -->
+
+Die Probe importiert eine Karte mit sechzehn Chunks. Prüfe begehbare Außenkanten, die Ablehnung einer fehlenden Seite und zwei getrennte Level mit demselben Terrain. Eine normale Bewegung über eine Chunkkante behält den Aufenthalt. Eine benannte Startposition kann eine Blickrichtung enthalten. Nach Export und erneutem Import bleiben alle Definitionen erhalten. Beim Ändern eines Chunks behält der unveränderte Nachbarchunk dieselbe gespeicherte Datei.
+
+```sh
+./mvnw -B -ntp -pl server -am -Dtest=AuthoredChunksTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### P170 Zwei Siedlungsthemen prüfen
+
+<!-- manual: JADV-174/A JADV-183/C -->
+
+Eine neue H2-Welt aus `content/JAdventure` einrichten. Erlenbrunn und Lehmspeer mit regulären Konten betreten. Beide Ansichten in normaler Spielhöhe vergleichen. Fachwerk und Brunnen von Hütte, Feuer und Palisade unterscheiden. Die Platzierungsdateien für sechs Häuser und sechs reservierte Dienste je Siedlung prüfen. Auf derselben Bodenart Bewegung und Sicht vergleichen. Zwei Spieler und ein Neustart müssen dieselbe Farbe an derselben Stelle sehen. Das explizit überschriebene Pflasterfeld prüfen. In einem Wegwerfentwurf ein fehlendes Modell sowie eine Datei ohne Herkunftsfreigabe referenzieren und die Ablehnung prüfen.
+
+### P171 Figurenstart und Wiederaufnahme prüfen
+
+<!-- manual: JADV-172/A JADV-172/B JADV-172/C -->
+
+`AuthoredBirthsTest` und `HeroStartsTest` ausführen. Für beide Körperformen jeder der fünf Klassen in jeder Rasse den Erstzutritt und eine erneute Anmeldung prüfen. Zwei Figuren am selben Punkt gezielt über ihre separaten Zielreferenzen auswählen. Vor der ersten Orkreise die Startzuordnung ändern und die Welt neu starten. Die vorhandene Figur behält ihren ersten Start, die neue Figur erhält den geänderten Start. Die Prüfung umfasst kurzzeitige NPC-Blockade, Ablehnung statischen Geländes und die Wiederaufnahme an einer zulässigen Ersatzposition.
+
+### P172 Siedlungsschutz und sichere Wege prüfen
+
+<!-- manual: JADV-184/A JADV-184/B JADV-184/C -->
+
+Einen Angriff von innen nach außen und von außen nach innen versuchen. Die Grenze sperrt beide Angriffe. Ein Verfolger beendet die Verfolgung der geschützten Figur. Ein bestehender Giftzustand wirkt weiter. Einen NPC am Rand in Richtung der Schutzzone bewegen. Sein Umriss darf nicht eindringen.
+
+Eine menschliche Figur mit belegtem Aufenthalt in Lehmspeer sterben lassen und am Wiederbelebungspunkt von Lehmspeer zurückholen. In einem Wegwerfentwurf den Wiederbelebungspunkt entfernen oder einen Näherungsgegner zu dicht an einen Übergang setzen. Prüfen, dass der Server Pfad und Position meldet und nur den ausdrücklich ausgenommenen Übergang bei zu kleinem Abstand zulässt. Mit `SettlementRoadTest` Geometrie und Abstand auf beiden ausgehenden Wegen prüfen.
+
+### P173 Übergang und Ankunftsruhe prüfen
+
+<!-- manual: JADV-185/A JADV-185/B JADV-186/A -->
+
+Erlenbrunn und Lehmspeer über ihren durchgehenden Pfad in beide Richtungen betreten. In einer Richtung gehen und in der anderen laufen. Das neue Gebiet erscheint mit seinem Namen und der benannten Blickrichtung. Eintritt, Teleport und Folgen lösen keinen Übergang aus. Gruppe und Chat bleiben mit der neuen Ansicht verfügbar. Bei einer Sperre erscheint ein Hinweis am tatsächlichen Ausgang auf der Quellseite. Nach Öffnen hinaus- und erneut hineingehen. Vor Empfang der Zielansicht die Verbindung trennen. Danach neu starten und den einen gebuchten Standort prüfen.
+
+`AuthoredTravelTest` und `JourneyMotionTest` prüfen kostenlose Buchung, bestätigte Ansicht, den begrenzten Ankunftszeitraum, frühes Ende durch eigenen Angriff oder wirksame Hilfe und die Sperre einer erneuten Ruhe innerhalb von 30 Sekunden. Eingetroffene Spielwirkungen werden im selben Schritt vor einer Reise abgewickelt. Bestehende periodische Wirkungen dürfen während der Ankunftsruhe weiterlaufen.
+
+### P174 Bewohner und Wiederkehr prüfen
+
+<!-- manual: JADV-173/A JADV-173/B JADV-181/F JADV-189/A JADV-189/B JADV-189/C JADV-189/D -->
+
+Erlenbrunn und Lehmspeer aus frischer Datenbank betreten. Die Levelprüfung erfasst je einen Händler, einen Koch, vier weitere geschützte Einwohner, 15 Hasen, 6 Ratten, 5 Wölfe und 2 Alphawölfe. Es erscheint kein Referenzdrache. Mit kontrolliertem Startwert die Stufenverteilung, Heimatpunkte, Abstände und freien Körpergrundflächen prüfen. Einen Bewohner besiegen oder bewegen. Andere Exemplare behalten ihren Zustand. Ein leeres Level vor und nach Ende der Leerlauffrist betreten und nach einem Dienstneustart wiederholen. Die neu erzeugten Exemplare haben frische Kennungen.
+
+Eine NPC-Definition im geprüften Paket umbenennen. Bei der nächsten passenden Erzeugung greift der neue Name. Bereits lebende Exemplare behalten ihre Kennung, ihre Stufe und den ursprünglichen Namen. Auf einen geeigneten freien Punkt für die Wiederkehr prüfen.
+
+Mit dem Startprofil Hase, Wolf und Alpha auf einer gesteuerten Uhr besiegen. Bei 299,95 Sekunden läuft die Grundfrist noch. Bei 300 Sekunden wird ein freier Hasen- oder Wolfsplatz neu besetzt. Eine belegte Heimat bleibt belegt und das Exemplar erscheint erst beim nächsten freien Schritt. Bei Sekunde 120 die Last von einer auf fünf aktiv allein jagende Figuren erhöhen. Nur der Hase kann vorzeitig wiederkehren. Die feste Wolfsfrist bleibt bei 300, die des Alphas bei 600 Sekunden. Die Jäger gruppieren und eine Einheit je aktiver Gruppe prüfen. Nach Vorrücken des Termins das Jagdgebiet verlassen und den verkürzten Termin erneut prüfen. Die Dynamik der Hasenplatzierung ausschalten und wiederholen.
+
+Mit [SpawnDemandTest](../world/src/test/java/de/jadventure/world/encounter/SpawnDemandTest.java) Zeiten, Gebietszugehörigkeit und aktuelle Gruppenkennung in der Simulation wiederholen. Ein neues Tier während seiner drei Sekunden Ruhe auswählen und mit einem ausgelösten Angriff die sofortige Gegenwehr prüfen. Mit [AuthoredPopulationTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredPopulationTest.java) eine Kontowelt vor einem ausstehenden Termin neu starten und den frischen Bestand prüfen. Die spätere Mehrgruppenprobe im Spiel verwendet unabhängige gewöhnliche Konten.
+
+### P175 Tiermodelle im Spiel prüfen
+
+<!-- manual: JADV-174/B JADV-174/C JADV-174/D -->
+
+In beiden Startgebieten ein Tier jeder Art persönlich erkennen. Sicht und Auswahl bleiben an das konkrete Exemplar gebunden. Aus Spielhöhe Hase, Ratte, Wolf und die größere Alphavariante durch Form, Größe und Bewegung unterscheiden. Ruhe, Gehen, Rennen, Angriff, Treffer, Tod und Endpose abspielen. Die Vorwärtsrichtung muss zur Blickrichtung passen. Die Animation bleibt am Boden, mit der Sprungphase des Hasen als Ausnahme. Einen Treffer während des Angriffs prüfen. Der Server bestimmt Auslösung und Schaden.
+
+Im Wegwerfprofil ein Tiermodell im Clientpaket beschädigen. Das erkannte Tier erhält eine Ersatzdarstellung. Einen Verbindungsverlauf ohne Ressourcenupload prüfen. Im Autorenbestand anschließend eine referenzierte GLB entfernen oder verändern. Der Export beziehungsweise die Freigabe muss scheitern. Ein Bestand vor Einführung der Modelle mit fehlendem Modellverweis bleibt lesbar.
+
+Für die wiederholbare native Probe [AnimalVisitProofTest](../server/src/test/java/org/jadv/server/session/facade/AnimalVisitProofTest.java) mit `-Djadventure.animal.proof=ORDNER` ausführen. [AnimalSceneCheck](../client/src/test/java/org/jadv/client/AnimalSceneCheck.java) im nativen Prüfaufruf aus P27 starten. Gib nacheinander den Ordner mit den Ansichten, einen neuen Ausgabeordner und den Modus `standard` an. Die Gegenproben `corrupt` und `missing` nutzen getrennte temporäre Profile. Für `missing` nur die Hasen-GLB aus einer Kopie des Client-JARs entfernen.
+
+### P176 Persönliche Gegnerauswahl prüfen
+
+<!-- manual: JADV-174/E JADV-174/F JADV-173/C -->
+
+Zwei Hasen und eine Figur namens Hase persönlich sehen und einzeln wählen. Liegen die Körper übereinander, im Auswahlmenü die eindeutige Beobachtung wählen. Die persönliche Auswahl bleibt vom roten Feindring eines sichtbaren Wolfs getrennt. Bei verdecktem Tier eine Ansicht ohne Art, Stufe und ausführbare Zielaktion prüfen.
+
+Stufenabstände −5, −4, −2, −1, +1, +2, +3 und +4 prüfen. Erwartet sind grau bis −5, grün von −4 bis −2, gelb von −1 bis +1, orange von +2 bis +3 und rot ab +4. Ein besiegtes Exemplar zeigt Tod und Endpose. Seine alte Zielreferenz wird unbrauchbar. Beim Verschwinden und Wiedererscheinen die Auswahl sowie die neue Referenz prüfen.
+
+[AnimalSelectionTest](../server/src/test/java/org/jadv/server/session/facade/AnimalSelectionTest.java) stellt die drei tatsächlich freigegebenen Namensvetter für [AnimalSelectionCheck](../client/src/test/java/org/jadv/client/AnimalSelectionCheck.java) bereit. In dessen kalibrierter Ansicht einen feindlichen Wolf ergänzen und nacheinander beide Hasen wählen. Prüfe, dass jeweils ein türkiser Ring erscheint und der rote Ring an derselben Stelle bleibt.
+
+### P177 Startausrüstung und normale Angriffe prüfen
+
+<!-- manual: JADV-187/A JADV-187/B JADV-193/A JADV-194/A JADV-194/B JADV-199/B -->
+
+Mit der geprüften Welt je eine Figur der fünf Klassen anlegen. Bestand und Ausrüstung auf Stufe 1 prüfen. Jede Figur startet mit null Kupfer, fünf Broten und den Tränken ihres Profils. Prüfe graue gebundene Ausrüstung auf Itemlevel 1, die Roben von Magier und Priester und beide Dolche, Bogen und 40 Pfeile beim Schurken. In den Handelswegen müssen die Startstücke und Vorräte gesperrt bleiben.
+
+Stab und Zauberstab bei leerem Manavorrat einsetzen und die freigegebene Wirkungsart vergleichen. Mit freier Waffenhand den Faustschlag prüfen. Mit dem Bogen die Vorbereitung abbrechen und die Stückzahl prüfen. Bei einem bestätigten Schuss genau einen Verlust erwarten. Mit dem letzten Pfeil schießen, erneut versuchen, die Wiederholung stoppen und zwischen zwei verschiedenen freigegebenen Zielen wechseln. Prüfe die Zielreferenz des noch laufenden Angriffs und die nächste bestätigte Auslösung. Vergleiche das genaue Budget der gebundenen Ausrüstung mit den Platzfaktoren des geprüften Profils.
+
+Mit [AuthoredStartKitTest](../server/src/test/java/org/jadv/server/account/AuthoredStartKitTest.java) und [AuthoredStartCombatTest](../server/src/test/java/org/jadv/server/account/AuthoredStartCombatTest.java) denselben Ablauf in einem frischen H2-Bestand wiederholen. Einen anderen Bewertungsbestand auswählen und mit [WorldActivationTest](../server/src/test/java/org/jadv/server/content/release/WorldActivationTest.java) die Neustartgrenze prüfen.
+
+### P178 Gegenwehr und Rudelhilfe prüfen
+
+<!-- manual: JADV-175/A JADV-175/B JADV-193/B JADV-197/A -->
+
+Einen Hasen beim Hoppeln und eine einzelne Ratte in der freigegebenen Jagdfläche beobachten. Erst wählen, dann einen Angriff vor der Auslösung abbrechen. Beide Tiere bleiben passiv. Einen zulässigen Fehlschlag auslösen. Das betroffene Tier verfolgt die angreifende Figur bis in Nahkampfreichweite. Ein weiteres Exemplar behält sein eigenes Ziel.
+
+Einem Wolf und dann einem Alphawolf außerhalb der Schutzzone nahe kommen. Neben dem zuerst reagierenden Tier höchstens einen beziehungsweise zwei geeignete Helfer in fünf Metern erwarten. Einen weiteren Wolf außerhalb der Reichweite des Rufenden und nahe einem Helfer als Gegenprobe nutzen. Beim Gang in die Siedlung muss die Verfolgung der geschützten Figur enden.
+
+Die Angreifer- und Verteidigerstufen 5 und 3 in beide Richtungen mit gleichem Grundschaden prüfen. Vor der Abwehr 110 und 90 Prozent erwarten. Danach dieselbe Rüstung verwenden und prüfen, dass der Server den Stufenfaktor nur einmal anwendet.
+
+[AuthoredAnimalCombatTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredAnimalCombatTest.java) verwendet zwei reguläre Konten und kontrollierte Würfe. Zwei in demselben Schritt ausgelöste Pfeile müssen beide bestätigt werden. [ResidentCombatTest](../world/src/test/java/de/jadventure/world/movement/ResidentCombatTest.java) prüft den Stufenfaktor mit festem Blockwert und Rüstung.
+
+### P179 Heimkehr und Positionskorrektur prüfen
+
+<!-- manual: JADV-188/A JADV-188/B JADV-188/C -->
+
+Ein Tier mit 10 von 100 Lebenspunkten bekämpfen, vergiften und verlangsamen. Das letzte gültige Ziel einige Meter vom Heimatpunkt entfernt entziehen. Die Effekte enden sofort. Auf freiem Gelände erreicht das Leben nach 20 Schritten 35. Das Exemplar auswählen und Schutzsymbol und Lebensanzeige prüfen. Während der Heimkehr Schaden, einen neuen Kontrolleffekt und einen Rudelruf versuchen. Es wird kein Lohn gebucht. Am Heimatpunkt sind alle Ressourcen vollständig, das Rückkehrsymbol verschwindet und das Tier greift drei Sekunden lang von sich aus niemanden an. Ein zulässiger Angriff in dieser Zeit löst sofort Gegenwehr aus.
+
+Einen aktiven Weg 19 Schritte blockieren und einen weiteren Schritt ausführen. Die Positionskorrektur darf erst nach dem zwanzigsten behinderten Versuch erscheinen. Mit möglichem Umweg, vorübergehend gefrorenem NPC, Pflichtstation, fehlendem Gelände, verschlossenem Zugang und einer Grenze wiederholen. Ist das genaue Ziel belegt, darf der Server einen freien zulässigen Nachbarpunkt wählen. Dasselbe persönlich erkannte Exemplar vor und nach der Korrektur beobachten. Identität, Auswahl und Animation bleiben beim unmittelbaren Ortswechsel erhalten.
+
+In der Magieransicht Korrekturen und fehlgeschlagene Platzierungen je Einmeterfeld, Bewegungsart und Minute prüfen. Ein Ergebnis für denselben NPC wiederholen. Die Zeile zeigt zwei Versuche und einen betroffenen NPC. Eine reguläre Figur sieht den persönlich erkennbaren Rückkehrschutz. Im Entwicklungsbericht stehen die verdichteten Ergebnisse beim aktiven Level.
+
+Den freien Weg und die blockierte Gasse in getrennten H2-Welten prüfen. Die eigenen Welttests decken den belegten Heimatpunkt, Umwege, nachgeladenes Gelände, verschlossene Zugänge und Grenzen ab. Der Clienttest prüft eine Korrektur unterhalb der normalen Interpolationsdistanz. [AuthoredReturnTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredReturnTest.java), [ResidentCombatTest](../world/src/test/java/de/jadventure/world/movement/ResidentCombatTest.java), [FieldEdgeTest](../world/src/test/java/de/jadventure/world/movement/FieldEdgeTest.java), [MotionTest](../client/src/test/java/org/jadv/client/exploration/MotionTest.java)
+
+### P180 Flucht und fortwirkende Effekte prüfen
+
+<!-- manual: JADV-190/A JADV-190/B JADV-190/C JADV-190/D -->
+
+Einen Alphawolf auf den Weg zum Siedlungsausgang locken. Bei gesperrtem Ziel einen Übergang versuchen. Quellaufenthalt und Verfolgung bleiben bestehen, ein Beleg fehlt. Das Ziel öffnen und den Ausgang erneut betreten. Der Wolf bleibt zurück, verfolgt die geflohene Figur nicht mehr und bricht den Kampf ab, sobald kein weiterer Gegner übrig ist. Eine vergiftete Figur verliert im geschützten Zielgebiet weiter Leben und erhält erneut fünf Sekunden Kampfnachlauf. Einen tödlichen Biss auf den Übergangsschritt legen. Den Tod im Quellgebiet und den fehlenden Reisebeleg prüfen.
+
+Während eines gewöhnlichen Kampfes den normalen Instanzausgang benutzen. Nach Gruppenaustritt steht ein eigener Rückteleport zur Verfügung, der das Kampfende verlangt. Bei ausdrücklich konfigurierter Bosssperre den gewöhnlichen Ausgang vor und nach dem ersten ausgelösten Angriff prüfen. Erst der aktive Versuch verweigert den Wechsel. Gewinnt ein bereits ausgelöster Treffer den Kampf im Wechselzeitpunkt, wird der Anspruch zuerst gebucht. Bereits angewandtes Gift auf einem weiterkämpfenden Gegner wirkt unabhängig vom geflohenen Urheber bis zum Ablauf oder Beginn der Heimkehr.
+
+Mit der Probe für bezahlte Übergänge die persönlichen Wirkungen vom Reisebeleg bis zum genauen Zielaufenthalt verfolgen. Eine unterbrochene Ankunft nachstellen und den Zielaufenthalt erneut übernehmen. Der erste erfolgreiche Sicherungspunkt löst die Verknüpfung zur Wiederaufnahme. Ein alter Sicherungspunkt oder wiederholter Reiseauftrag darf den gültigen Beleg weder verwerfen noch Wirkungen doppelt anwenden. [AuthoredTravelTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredTravelTest.java), [PrivateRunsTest](../server/src/test/java/org/jadv/server/travel/PrivateRunsTest.java), [FlightTest](../world/src/test/java/de/jadventure/world/combat/FlightTest.java), [JourneyAftermathTest](../server/src/test/java/org/jadv/server/travel/JourneyAftermathTest.java)
 
 ## Prüfung des automatischen Code-Reviews
 
@@ -1160,6 +1379,371 @@ Je Prüffall eine Zeile ausfüllen. Als Ergebnis bestanden, fehlgeschlagen oder 
 | Prüffall | Version, Rechner, Datum | Ausgangslage und Handlung | Soll / Ist | Beleg und Urteil |
 | --- | --- | --- | --- | --- |
 | | | | | |
+
+### P181 Persönliche Tierbeute prüfen
+
+<!-- manual: JADV-102/C JADV-176/A JADV-176/B JADV-176/C JADV-176/D JADV-193/C JADV-197/B -->
+
+Jage mit einer regulären Figur in einem isolierten Autorenwelt-Aufenthalt einen Hasen. Prüfe an den Wurfgrenzen 33 Prozent für ein Hasenfell und 1 Prozent für graue Rüstung. Beide Funde können zusammen auftreten. Vergleiche bei den vorgesehenen Gegnern die Grenzen zwischen grauer, weißer und grüner Rüstung und prüfe die passende Vorlage für jede der fünf Klassen. Beim Hasen bleiben Geldbeutel und Erzbestand unverändert.
+
+Prüfe die automatische Aufnahme mit ausreichend Platz. Fülle den Beutel und wiederhole den Sieg. Öffne am ausgewählten Tierkörper **Beute ansehen**. Nimm einen Einzelfund oder wähle **Alles nehmen**. Nach dem Verschwinden des Körpers öffne **Persönliche Abholung**. Dort bleiben die ursprünglichen Stücke erhalten.
+
+Unterbrich je einmal die Antwort nach der Sieg- und nach der Abholbuchung. Starte die isolierte H2-Welt neu. Prüfe die wiederholte Buchung und den Abholbeleg mit demselben Schlüssel. Vergleiche EP, Stückkennungen und Meldungen. Eine unbeteiligte Figur darf auch als Gruppenmitglied keine fremden Werte sehen.
+
+Ein direkter Klick auf den besiegten Marker öffnet die Beuteaktion. Ein neuer Körper übernimmt die Auswahl des alten Körpers nicht. [TargetsTest](../client/src/test/java/org/jadv/client/combat/TargetsTest.java)
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [OrdinaryVictoryTest](../world/src/test/java/de/jadventure/world/combat/model/OrdinaryVictoryTest.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+
+### P182 Örtliche Händler prüfen
+
+<!-- manual: JADV-177/A JADV-177/B JADV-196/A -->
+
+Betritt beide Orte mit regulären Konten. Wähle **Handel öffnen** bei den zwei erkannten Händlern. Kaufe für jede Klasse eine ab Stufe 2 tragbare Verbesserung bis zehn Kupfer. Vergleiche dasselbe Stück mit einer anderen Klasse oder Stufe. Bestätige einen ungeeigneten, aber handelbaren Kauf nach der Warnung. Verkaufe ein Hasenfell für genau ein Kupfer. Prüfe, dass Startstücke, ein durchlaufgebundenes Stück und ein einzelner gekaufter Standardpfeil abgewiesen werden. Unterbrich die Antwort einer bestätigten Buchung und prüfe den ursprünglichen Beleg. Eine parallele oder veraltete Bestätigung ändert Guthaben und Eigentum höchstens einmal.
+
+[AuthoredMarketTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredMarketTest.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+
+### P183 Köche und Questdurchlauf prüfen
+
+<!-- manual: JADV-178/A JADV-178/B JADV-191/A JADV-191/B JADV-191/C JADV-181/D -->
+
+Sprich den persönlich erkannten Koch in Erlenbrunn an. Lehne das Angebot ab und öffne es erneut. Wähle Annahme. Bestätige dieselbe Vorschau zweimal und frage nach Wiederanschluss den ursprünglichen Beleg ab. Reise auf der Straße nach Lehmspeer und prüfe dieselbe Durchlaufkennung beim zweiten Koch. Der alte Kontakt nach dem Entladen wird abgewiesen. Prüfe den örtlichen Text für das erfüllte Ziel und nach der bestätigten Abgabe aus P186. Prüfe den Angebots-, Arbeits- und Abgabehinweis nur bei der berechtigten Figur.
+
+Bestätige eine neue Dialogfassung im isolierten Kontoserver. Sie wartet bis zur passenden Gesprächseröffnung. Ein bereits geöffnetes, gültiges Angebot hält seine eigene Fassung. Eine erneute Annahme erzeugt keinen weiteren Durchlauf. Löse im Prüfauftrag ein typisiertes Fortschrittsereignis aus. Der Fortschritt erreicht das Ziel bei unverändertem Inventar. Wiederhole die bestehende Lieferprobe mit normalen Besitzregeln.
+
+[AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [StoryTest](../server/src/test/java/org/jadv/server/quest/StoryTest.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+
+### P184 Dauerhaften Rückkauf prüfen
+
+<!-- manual: JADV-177/C JADV-177/D JADV-199/C -->
+
+Verkaufe einen Teilstapel mit einer regulären Figur in Erlenbrunn. Prüfe Rest, ursprünglichen Verkaufsbeleg, Erlös und exakten abgespaltenen Teil. Probiere einen anderen Händler und eine andere Figur. Prüfe die Warnung beim Verkaufsversuch mit entnehmbarem Stein. Gib ein neues Preisprofil frei, starte die isolierte H2-Welt neu und lade beim ursprünglichen Händler. In Minute 59 gilt derselbe ursprüngliche Erlös für denselben Stapelteil. Wiederhole die Bestätigung und prüfe eine einzige Rückgabe. An der 60-Minuten-Grenze ist ein noch offenes Recht abgelaufen.
+
+[AuthoredMarketTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredMarketTest.java)
+
+
+### P185 Questfunde aufnehmen und bereinigen
+
+<!-- manual: JADV-176/E JADV-178/C JADV-178/D JADV-191/D JADV-191/E -->
+
+Besiege einen Hasen ohne den Auftrag. Es gibt keinen Ohrenfund. Nimm beim Koch an und prüfe je einen Mengenwurf unmittelbar vor und an der 75-Prozent-Grenze. Prüfe volle normale Taschen und offene Ohren bei acht aufgenommenen Ohren. Ein weiterer Sieg kann trotzdem neue Funde hinterlegen. Im Journal stehen unter **Questgegenstände** nur tatsächlich abgeholte Stücke.
+
+Nimm bei neun abgeholten Ohren zwei konkurrierende Zweierfunde auf. Genau eines zählt und bringt das Ziel auf zehn. Suche nach allen weiteren offenen Stücken des Ziels, auch hinter Position 100. Kontrolliere die Ansprüche anderer Ziele, Durchläufe und Figuren und den normalen Fellanspruch. Prüfe zusätzlich normalgewichtigen Besitz, Handel, Bank und Boden über die regulären Werkzeuge.
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+### P186 Questabgabe und Abbruch prüfen
+
+<!-- manual: JADV-178/E JADV-178/F JADV-191/F -->
+
+Brich mit einer regulären Figur bei fünf und erneut bei zehn gesammelten Ohren den genauen Auftrag über das Journal ab. Prüfe, dass seine abgeholten Stücke und offenen Funde gemeinsam verschwinden. Nimm danach beim Koch erneut an und prüfe null Ohren. Wiederhole eine alte Abholung und vergleiche andere Gegenstände.
+
+Bringe zehn aufgenommene Ohren über die öffentliche Straße zum Koch im jeweils anderen Ort. Bestätige die Abgabe. Prüfe einmalig 75 EP und zehn Kupfer sowie das Ende bei beiden Köchen. Stelle Abbruch und Abgabe gleichzeitig und lies den ursprünglichen Beleg nach unterbrochener Antwort. Prüfe genau einen Endzustand mit dem dazugehörigen Besitz und Guthaben.
+
+[AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+### P187 Persönliches Questbuch und Anheftung prüfen
+
+<!-- manual: JADV-123/C JADV-191/G JADV-191/H JADV-191/I JADV-191/J -->
+
+Öffne das Gespräch beim persönlich erkannten Koch. Prüfe gelbes Ausrufezeichen beim Angebot, graues Fragezeichen nach Annahme und gelbes Fragezeichen bei Abgabe. Prüfe bei acht aufgenommenen und zwei offenen Ohren im Journal den Auftraggeber, die Beschreibung, das Ziel und den Lohn. Der tatsächliche Fortschritt bleibt bei 8/10. Hefte den Auftrag an und prüfe **Ansicht → Angeheftet**. Melde dich erneut als dieselbe Figur an. Die Anheftung erscheint auf jeder Journalseite.
+
+Nimm die letzten zwei Ohren auf. Das kompakte Ziel zeigt 10/10 und weist auf die Rückkehr zum Koch hin. Die Abgabewahl hat Vorrang. Abbruchvorschau und Abgabe benötigen jeweils eine Bestätigung. Nach der Abgabe verschwinden Symbol und Anheftung. Prüfe mit einer zweiten Figur desselben Kontos, dass Auftrag, Fundmeldung, Fortschritt, Anheftung und Belege privat bleiben. Erwarte ein eigenes Angebot beim erkannten Koch.
+
+Prüfe 20 gleichzeitige Anheftungen und die freie Stelle nach Ablauf eines Auftrags.
+
+[AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java) · [TargetsTest](../client/src/test/java/org/jadv/client/combat/TargetsTest.java) · [QuestBookPinTest](../server/src/test/java/org/jadv/server/quest/QuestBookPinTest.java)
+
+### P188 Erste spielbare Welt abnehmen
+
+<!-- manual: JADV-172/D JADV-173/D JADV-174/G JADV-177/E JADV-178/G -->
+
+Importiere das geprüfte vollständige Paket in eine leere H2-Datenbank. Prüfe bei regulärer Anmeldung alle Kombinationen aus den zwei Rassen, fünf Klassen und jeweils zwei Körperformen. Vergleiche Ort, Blickrichtung und Körperform im übertragenen Spielbild. [AuthoredBirthsTest](../server/src/test/java/org/jadv/server/account/AuthoredBirthsTest.java)
+
+Beginne für jede Rasse und Klasse mit der gebundenen Startausrüstung und null Kupfer. Gewinne gegen zehn unversehrte Hasen der Stufe 1, nimm je ein Ohr auf und prüfe leere gewöhnliche Beute. Gib mit 50 EP und zehn Ohren ab. Wechsle bei mindestens einer Figur je Herkunft auf der bestätigten Straße zum anderen Koch. Nach der Abgabe stehen insgesamt 125 EP, Stufe 2 und zehn Kupfer zur Verfügung. Kaufe für höchstens zehn Kupfer eine passende Verbesserung und rüste sie aus. [M1ProgressionTest](../server/src/test/java/org/jadv/server/simulation/M1ProgressionTest.java)
+
+Sammle in einem getrennten Lauf fünf Ohren. Reise über die Straße, lasse die Figur im besuchten Gebiet im regulären Kampf sterben und belebe sie dort wieder. Verkaufe ein geeignetes Stück und bewahre den persönlichen Beleg. Öffne dieselbe H2-Datei in einem neuen Serveraufenthalt. Prüfe gespeicherten Ort und 5/10, neue NPC-Instanzen und das Rückkaufrecht beim ursprünglichen Händler. [AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java)
+
+Starte den nativen Client mit dem Kontodienst auf Loopback. Vergleiche beide Siedlungen, gezeichnete Tiere und Gefahrenringe. Öffne das eigene Questbuch, hefte einen Auftrag an und prüfe die Angebote am örtlichen Händler. Verwende ein eigenes Spielprofil für die Probe. [M1NativeCheck](../client/src/test/java/org/jadv/client/M1NativeCheck.java)
+
+### P189 Persönliche Gruppenrechte im Sieg prüfen
+
+<!-- manual: JADV-192/A JADV-192/B JADV-192/C JADV-192/D -->
+
+Greife mit einer Figur einer Fünfergruppe ein gewöhnliches Tier an und besiege es mit dem ersten wirksamen Treffer. Wähle eine veröffentlichte Tabelle mit persönlicher Näheberechtigung. Prüfe fünf eigene Würfe und dieselben fünf Empfänger der Erfahrung. Beobachte die Ansprüche auf getrennten Verbindungen. Beim Höchstabstand von 30 Metern zählt eine lebende verbundene Figur hinter einer Mauer. Vergleiche den Fall jenseits der Grenze und vollständigen Schutz am Koch.
+
+Lasse ein wirksam beteiligtes Mitglied vor dem Sieg sterben und ein weiteres die Verbindung verlieren. Prüfe jeweils den erhaltenen Beitrag. Eine vollzogene freiwillige Flucht schließt eine Figur auch nach schneller Rückkehr aus. Halte die Mitgliedschaft zur Zeit des Sieges fest und lasse ein weiteres Mitglied danach beitreten. Vergleiche die ursprünglichen Belege und den gespeicherten Empfängerkreis.
+
+Lasse eine zweite Gruppe im zulässigen Zeitfenster wirksam beitragen. Halte eine fremde Kontrollgruppe in Reichweite. Prüfe die beiden berechtigten Gruppen, die Kontrollgruppe und eine Figur, die den Kreis wechselt. Wiederhole die Buchung mit dem gleichen Versuch. Der ursprüngliche Beleg liefert jede berechtigte Figur genau einmal.
+
+Wechsle die Berechtigung der aktiven Beutetabelle und prüfe bereits erzeugte Tiere beim nächsten Sieg. Ändere zusätzlich den Profilradius. Prüfe, dass seine Freigabe auf den Neustart wartet und der laufende Sieg den bisher aktiven Radius verwendet.
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [ParticipationBoundaryTest](../world/src/test/java/de/jadventure/world/combat/model/ParticipationBoundaryTest.java) · [GroupProximityTest](../world/src/test/java/de/jadventure/world/combat/model/GroupProximityTest.java) · [AuthoredGroupReleaseTest](../server/src/test/java/org/jadv/server/content/release/AuthoredGroupReleaseTest.java)
+
+### P190 Gruppenquest und Jagdlast prüfen
+
+<!-- manual: JADV-176/F JADV-178/H JADV-189/E JADV-192/E -->
+
+Lasse fünf gewöhnliche Konten im selben Gebiet eine Gruppe bilden. Sammle vor dem gemeinsamen Sieg pro Figur unterschiedlich viele Ohren. Stelle die fünf Mengen 2, 1, 1, 2 und 1 ein. Prüfe sieben erzeugte Ohren, fünf persönliche Ansprüche und die gekürzten Abholungen bei der individuellen Zehnergrenze. Lehne gewöhnliche Beute ab und hole das Pflichtstück ab. Brich einen Lauf ab und bestätige das Ziel anderer Figuren auf getrennten Verbindungen. Vergleiche nach Verbindungsabbruch und Neustart den ursprünglichen Abholbeleg und die Zahl der Würfe.
+
+Lasse alle fünf Gruppenmitglieder im Hasengebiet angreifen. Die Gruppe zählt einmal. Eine sechste Figur nimmt den Auftrag an. Die Grundfrist von 300 Sekunden bleibt bestehen. Lasse sie die Quest aufgeben und als unabhängige Figur angreifen. Die laufende Frist verkürzt sich auf 150 Sekunden. Prüfe Wegzug und Ende des Aktivitätsfensters. Eine verkürzte Frist wird nicht verlängert. Erst der nächste freie Schritt zur bestätigten Frist ersetzt das Tier.
+
+Starte den gepackten Kontodienst auf Loopback. Verwende getrennte WebSocket-Verbindungen und echte Konten. Prüfe für dieselbe Niederlage persönliche Meldungen, Fundkennungen und Journalzustände auf jeder Verbindung. Eine nahe Kontrollfigur außerhalb der Gruppe bleibt ohne Anteil.
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [GroupHuntCheck](../client/src/test/java/org/jadv/client/GroupHuntCheck.java)
+
+### P191 Persönliche EP und Waffenübung prüfen
+
+<!-- manual: JADV-100/B JADV-177/F JADV-193/D JADV-193/E JADV-193/F -->
+
+Buche 25 Basis-EP für eine Begegnung auf Stufe 5 mit zwei Berechtigten der Stufen 3 und 7. Prüfe 18 und 12 EP. Vergleiche die Stufenabstände 5, 6 und 15 zur Spitze des eigenen Kreises. Ein Mitglied mit null EP bleibt im gemeinsamen Teiler. Wiederhole die Buchung und prüfe den einmaligen persönlichen Beleg.
+
+Lasse eine Gruppe mit allen fünf Startklassen acht gesunde Stufe-1-Hasen bezwingen und die Ohren aufnehmen. Jede Figur erhält zwei EP je Sieg und 75 EP sowie zehn Kupfer bei der Abgabe. Prüfe bei 91 EP die unveränderte Stufe 1, den bestätigten Kauf für Stufe 2 und die Ablehnung beim Anlegen. Figuren, die nur in Nähe waren, erhalten die EP und behalten ihren Waffenübungswert.
+
+Benutze Schwert, Dolch und Streitkolben mit ihren Anfangswerten von 15. Prüfe die Zehntel nur nach wirksamer Anwendung. Wiederhole gegen Hasen der Stufen 1 und 2 bis 17 und 19. Prüfe ausgewichen, ohne Lebensverlust, nach neuer Anmeldung und bei bereits höherem Wert. Im Fertigkeitenfenster steht der bestätigte Wert der gerade geführten Waffenart.
+
+[AuthoredExperienceTest](../server/src/test/java/org/jadv/server/account/AuthoredExperienceTest.java) · [AuthoredGroupProgressTest](../server/src/test/java/org/jadv/server/quest/AuthoredGroupProgressTest.java) · [AuthoredPracticeH2Test](../server/src/test/java/org/jadv/server/simulation/AuthoredPracticeH2Test.java)
+
+### P192 Verteilte Gegenstandswerte prüfen
+
+<!-- manual: JADV-70/B JADV-177/G JADV-187/C JADV-194/C JADV-194/D JADV-194/E -->
+
+Bewerte zwei Hosen auf Itemlevel 20 mit gleicher Nutzbarkeit und unterschiedlicher Qualität. Beide haben 160 Budgetpunkte. Berechne die Lebenspunkte der Referenzfigur aus der Konstitution und prüfe, dass die Folgewirkung keine zweite Kostenzeile erzeugt. Berechne die Stufe auch aus direkten Wunschwerten. Prüfe eine zu niedrige Angabe, eine unbekannte Eigenschaft und eine Definition ohne Kostensatz. Verwende lineare, interpolierte, relative und registrierte Kosten in getrennten Fällen.
+
+Vergleiche bei Itemlevel 200 das Gesamtbudget eines Zweihänders mit zwei Einhandstücken. Prüfe den gleichen Grundpreis bei identischem Tarif. Kaufe eine bewertete Hose regulär. Lege sie als Magier an und tausche sie danach mit einem Priester. Nach Anlegen durch den Priester tauschen die primären und sekundären Attributzuordnungen. Der feste Konstitutionsanteil bleibt gleich. Prüfe Kennung, Ursprung und Werteverteilung nach erneutem Start und die Ablehnung einer Freigabe mit fehlender Bewertungsgrundlage.
+
+Beginne eine Figur mit einer veröffentlichten Startwaffe. Vergleiche deren Itemlevel, Ursprung und gespeicherte Punkte mit dem Klassenpaket und die reguläre Anwendung in P177.
+
+[ItemBudgetTest](../world/src/test/java/de/jadventure/world/inventory/ItemBudgetTest.java) · [AuthoredItemBudgetH2Test](../server/src/test/java/org/jadv/server/content/release/AuthoredItemBudgetH2Test.java) · [AuthoredKitsTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredKitsTest.java)
+
+### P193 Verzauberungen und Sockel prüfen
+
+<!-- manual: JADV-195/A JADV-195/B JADV-195/C -->
+
+Prüfe für alle sechs Qualitäten Unter- und Obergrenzen bei der Erzeugung und die Zahl der ursprünglichen Verzauberungen. Verteile Punkte auf eine Attributsteigerung und eine abgesenkte Stufenanforderung. Versuche ein Exemplar anzulegen, dessen Hauptattributbedingung nur durch seine eigene Wirkung erfüllt wäre. Die Anforderung bleibt offen.
+
+Öffne **Werkstatt** bei einem persönlich erkannten örtlichen Händler mit freigegebenen Rezepten. Wähle **Zusatz verzaubern** und prüfe Gegenstand, verzaubernde Figur und Träger einzeln. Eine fehlende Gegenstands- oder Handwerkerbedingung sperrt den Auftrag. Wähle eine neue Verzauberung an einem Stück mit Zusatz. Vergleiche die bisherigen und die neuen Wirkungen und bestätige den Austausch. Bei zu niedriger Trägerstufe bleibt der alte Grundgegenstand mit seinen ursprünglichen Anforderungen tragbar. Der neue Zusatz ruht bis zur erfüllten Anforderung.
+
+Setze einen bewerteten Stein ein. Prüfe Grundwert, aktuellen und nutzbaren Wert. Ein Zusatz und der Stein können die ursprüngliche Obergrenze des erzeugten Stücks überschreiten. Prüfe denselben Dolch mit Giftauftrag und die temporäre Wirkung. Verkaufe die abgenommene bewertete Waffe mit dem eingesetzten bewerteten Stein nach ausdrücklicher Warnung. Starte die H2-Welt neu und kaufe beide Kennungen mit dem ursprünglichen Beleg zurück.
+
+[ItemUpgradesTest](../world/src/test/java/de/jadventure/world/inventory/ItemUpgradesTest.java) · [AuthoredItemImprovementH2Test](../server/src/test/java/org/jadv/server/character/AuthoredItemImprovementH2Test.java)
+
+### P194 Gegnerbudget und Beutewert prüfen
+
+<!-- manual: JADV-175/C JADV-176/G JADV-197/C JADV-197/D JADV-197/E -->
+
+Prüfe für jede freigegebene Gegnerstufe den passenden Referenzsatz. Verteile Anteile anders und erhöhe die Bewegung. Der Gesamtwert braucht einen Ausgleich. Prüfe zu niedrige und zu hohe Kombinationen, absolute Kampfwerte, nicht bewertete Fähigkeiten und zu viele Helfer. Erzeuge jeweils ein Exemplar der fünf Stufen und vergleiche die wirksamen Werte einschließlich Rudel, Reichweite und Schutz. Eine alternative gültige Hasendefinition kann 130 Lebenspunkte besitzen.
+
+Berechne für alle fünf Klassen den Erlenbrunner Hasenwert. 33 Prozent für ein Fell zu einem Kupfer und ein Prozent für ein Rüstungsteil zu drei Kupfer ergeben 0,36 Kupfer. Berücksichtige garantierte Mengen und Verzichtsboni bei Tabellen mit geeigneten Alternativen. Exklusive Hasenohren erhöhen den Wert nicht. Senke den erlaubten Einzelfund unter drei Kupfer. Die seltene Rüstung sperrt die Freigabe auch bei kleinem Erwartungswert.
+
+Öffne die berechtigte Servervorschau eines betroffenen Pakets. Der Hasenwert entspricht bei 300 Sekunden 4,32 und bei 60 Sekunden 21,6 Kupfer je Stunde und Platz. Feste Fristen ergeben gleiche Werte. Ein Ort ohne gewöhnliche Wiederkehr liefert keinen Stundenwert. Prüfe getrennte Verbindungen und die bestätigte Vorschaukennung.
+
+[NpcBudgetTest](../world/src/test/java/de/jadventure/world/encounter/NpcBudgetTest.java) · [AuthoredNpcBudgetTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredNpcBudgetTest.java) · [AuthoredLootValueTest](../server/src/test/java/org/jadv/server/reward/AuthoredLootValueTest.java) · [WorldReleaseChannelTest](../server/src/test/java/org/jadv/server/wizard/WorldReleaseChannelTest.java)
+
+### P195 Persönlichen Ausrüstungsvergleich prüfen
+
+<!-- manual: JADV-196/B JADV-196/C -->
+
+Vergleiche Ringe 2 und 5 mit 3 und prüfe einen freien Ringplatz. Vergleiche Itemlevel 200 mit 200 bei gleicher Handbelegung. Einhand 201 verbessert Zweihand 200. Erweitere beim Autorenbeispiel den Goldbereich ausdrücklich bis 201 und prüfe die Ablehnung im Grundprofil. Zweihand 200 verbessert 210 und 170, fällt aber hinter einem einzelnen Stück auf 210 zurück. Prüfe alle verdrängten Stücke und Plätze. Vergleiche intakten, verschlissenen und reparierten Zustand und einen Zusatz mit unerfüllter Trägerbedingung. Lies wirksame Werte, Potenzial, unabhängige Voraussetzungen und Originalqualität.
+
+Lege bei Magier und Krieger dieselbe nutzbare Stufe an. Prüfe sie im Inventar, beim Händler, im persönlichen Rückkauf, im gesicherten Tausch, beim Vorratswart, in der persönlichen Beute, in der Abgabevorschau beim Koch und über einer identifizierten Bodenbeschriftung. Dieselbe nutzbare Stufe hat kein Zeichen. Prüfe die Klassensperre für ein Schwert, reparierte Werte und die Verdeckung von Lager und Boden außerhalb der freigegebenen Sicht. Bestätige eine Abgabe, frage den Originalbeleg ab und hole den ursprünglichen Gegenstandslohn ab.
+
+[EquipmentComparisonTest](../world/src/test/java/de/jadventure/world/inventory/EquipmentComparisonTest.java) · [AuthoredEquipmentComparisonH2Test](../server/src/test/java/org/jadv/server/inventory/AuthoredEquipmentComparisonH2Test.java)
+
+### P196 Neubewertung vorhandener Ausrüstung prüfen
+
+<!-- manual: JADV-199/A JADV-199/D JADV-199/E -->
+
+Bereite in H2 gleich bewertete Stücke in Ausrüstung, Lager, offener Abholung und persönlichem Rückkauf vor. Halte ursprüngliche Belege und ein Stück mit belegtem Sockel fest. Prüfe ein Paket mit dem Blockfaktor 0,30 statt 0,25 und einer späteren Vorlage. Lies die tatsächlichen anonymen Zähler nach Bestand und Klasse, einschließlich der gekennzeichneten Altstücke. Vergleiche 20 Punkte mit fünf Prozentpunkten während der Wartezeit und sechs nach dem Neustart. Hole die ursprünglichen Stücke ab und kaufe sie zurück. Vergleiche alle Ladewege. Bestätige die früheren Faktoren als neue Freigabe, starte neu und prüfe wieder fünf.
+
+Entferne einen bewerteten Effekt und füge nach Bestätigung einen offenen Fund mit dieser Verteilung hinzu. Der Neustart lehnt die unverträgliche Freigabe ab und der bisherige Fingerabdruck bleibt aktiv. Vergleiche frühere Löhne, Zahlungen, Belege und belegte Sockel unabhängig von den aktuellen Werten.
+
+Prüfe den Eintritt in die Autorenwelt mit ausdrücklich gewähltem H2- und PostgreSQL-Einzelserver. Die Autorenwelt im Verbund wird abgewiesen. Prüfe PostgreSQL-Schreiber und bestätigten Neustart in [P205](#p205-lokales-compose-und-postgresql-wiederherstellung-prüfen).
+
+[AuthoredItemRevaluationTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredItemRevaluationTest.java) · [ServerSettingsTest](../server/src/test/java/org/jadv/server/config/ServerSettingsTest.java)
+
+
+### P197 Kampfsimulation und Freigabe prüfen
+
+<!-- manual: JADV-198/A JADV-198/B JADV-198/C JADV-198/D -->
+
+Baue den Server und simuliere den unveränderten Autorenordner zweimal. Vergleiche die JSON-Berichte. Prüfe pro Klasse Hase 1 und 2 gegen Stufe 1, Ratte 1 gegen Stufe 1, Wolf 3 und 4 gegen Stufe 3, Alpha 5 gegen Stufe 5 und gegen Stufe 1. Die Referenzläufe verwenden 92, 271 und 753173 als Startwerte. Prüfe zusätzlich die echten Startpakete gegen Hase 1 und Alpha 5, die Rudelrufe des Wolfs und des Alphas sowie den gemeinsamen Angriff aller Klassen. Lies Siege, Niederlagen, Zeitgrenze, Dauer, niedrigsten Lebensstand und verbleibende Lebenspunkte. Prüfe 0,36 Kupfer je Hasensieg, 4,32 Kupfer je Stunde bei normaler Wiederkehr und 21,6 bei Mindestwartezeit.
+
+Öffne eine kampfrelevante Vorschau mit einem berechtigten Konto. Prüfe, dass sie vor der Berechnung auf den Bericht wartet und ausschließlich beim eigenen Besuch zur aktuellen Ausgangsfassung gelesen werden kann. Bestätige eine gültige Fassung mit Warnungen. Entferne in einer Gegenprobe den Preis der Reichweite und setze in einer zweiten die zulässige Offensivkombination zu klein. Beide Pakete scheitern früh und lassen die aktive Fassung bestehen. Ein anderes Konto kann den Bericht nicht lesen.
+
+Prüfe mit kontrollierter monotoner Uhr, dass die 60-Sekunden-Grenze auch die Vorlaufphase erfasst. Eine beendete Proberechnung liefert einen Sperrgrund.
+
+[AuthoredCombatSimulationTest](../server/src/test/java/org/jadv/server/content/release/AuthoredCombatSimulationTest.java) · [WorldReleaseChannelTest](../server/src/test/java/org/jadv/server/wizard/WorldReleaseChannelTest.java) · [CombatReportsTest](../server/src/test/java/org/jadv/server/content/release/CombatReportsTest.java)
+
+### P198 Offline-Welteditor und bisherige Werkzeuge prüfen
+
+<!-- manual: JADV-200/A JADV-200/B JADV-200/C JADV-200/D -->
+
+Starte den Welteditor im eigenen Profil. Erstelle eine Welt, öffne sie über World.json, kopiere sie in einen neuen Ordner und öffne einen vollständigen Export als Arbeitsprojekt. Starte den Editor neu und öffne denselben Eintrag aus der Projektliste. Prüfe die Quellen nach dem Anlegen der Kopie und dem Exportöffnen.
+
+Öffne mehrere Definitionen in Reitern und ändere zwei gemeinsam. Wechsle Reiter, docke einen Seitenbereich an und ändere seine Größe. Nimm eine Änderung zurück und stelle sie wieder her. Speichere und öffne die Dokumente erneut. Ändere danach eine Datei außerhalb des Editors, während ein Entwurf offen ist. Der Editor meldet die betroffene Datei und erhält die ungespeicherten Bearbeitungen. Schließe das Fenster mit einem weiteren offenen Entwurf über die Fenstersteuerung und über die Programmbeendigung. Brich beide Nachfragen ab und speichere denselben Entwurf.
+
+Führe P10 und P11 weiter mit den vorhandenen JavaFX-Programmen aus. Prüfe die mitgelieferten Beispiele einschließlich Mühlenweg und Hofanlage. Vergleiche die belegten Bedienwege anhand der Entwicklungsanleitung.
+
+[WorldDocumentsTest](../world/src/test/java/de/jadventure/world/content/authoring/WorldDocumentsTest.java) · [ProjectEditorCheck](../client/src/test/java/org/jadv/client/ProjectEditorCheck.java) · [EditorCheck](../editor/src/test/java/org/jadv/editor/EditorCheck.java) · [RecentWorldProjectsTest](../client/src/test/java/org/jadv/client/authoring/RecentWorldProjectsTest.java)
+
+### P199 Definitionen und ihre Verwendungen prüfen
+
+<!-- manual: JADV-179/C JADV-180/E JADV-200/E -->
+
+Öffne eine Arbeitskopie von `content/JAdventure`. Trage für den Alphawolf den Wolf als Elternteil ein. Setze im Bereich **Felder** die Helferzahl auf zwei und übernimm sie. Prüfe den wirksamen Wert und die Alphawolf-Datei als Herkunft. Nach **Zurücksetzen** soll der Wert eins aus der Wolf-Datei gelten. Bearbeite eine Liste und prüfe eine fehlende Übersetzung für die Standardsprache.
+
+Öffne über die Verwendungen des Hasen beide Startlevel und den Suppenauftrag. Versuche, den Hasen zu löschen, und prüfe die Meldung. Benenne ihn im bestehenden Definitionsordner um. Speichere und öffne das Projekt erneut. Vergleiche die unveränderte UUID und die aktualisierten typisierten Verweise, einschließlich eines Level-Fragments in einer getrennten Probe.
+
+Erzeuge in Wegwerfkopien einen falschen Feldtyp, einen Vererbungszyklus und einen fehlenden Verweis. Vergleiche die Orte in den Editormeldungen mit der Inhaltsprüfung auf der Kommandozeile. Öffne anschließend **Einzelimport**, wähle den Alphawolf aus einem geprüften Export und überprüfe seine Abhängigkeiten vor der Übernahme in eine leere Testwelt. Nach dem Speichern bleiben deren World.json und die Quelldateien erhalten.
+
+[WorldEditorDefinitionsFlowTest](../world/src/test/java/de/jadventure/world/content/cli/WorldEditorDefinitionsFlowTest.java) · [DocumentMutationsTest](../world/src/test/java/de/jadventure/world/content/authoring/DocumentMutationsTest.java) · [WorldEditorDefinitionsCheck](../client/src/test/java/org/jadv/client/WorldEditorDefinitionsCheck.java)
+
+### P200 Kartenebenen und Platzierung prüfen
+
+<!-- manual: JADV-188/D JADV-200/F -->
+
+Öffne beide Startlevel über **Karte** im Autorenprojekt. Schalte Sichtbarkeit und Sperre für mindestens eine Ebene unabhängig voneinander. Prüfe feste Dienste, Dekoration, Kollision, Laufbarkeit, Aggression, Verfolgung, Schutz und Trigger. Verfolge beide Übergänge und prüfe alle zehn aufgelösten Klassenstarts. Entferne einen Rückweg in einer Arbeitskopie und prüfe den Befund am betroffenen Übergang.
+
+Bearbeite die Hasenfläche nacheinander als Kreis, Rechteck und Polygon. Prüfe 15 vorgeschlagene Plätze mit dem konfigurierten Mindestabstand. Zeichne einen unzulässigen Bereich und prüfe die Ursache. Male ein Geländefeld, speichere und vergleiche die Bytes der übrigen Chunks.
+
+Exportiere den Stundenbericht aus einem berechtigten Besuch der Autorenwelt. Lade ihn unter **Korrekturen** im Karteneditor. Prüfe die Summen pro Feld und Simulationsstunde sowie die deduplizierte Zahl betroffener NPCs im Level. Prüfe eine echte Korrektur im Bewegungsnachweis und den stundenübergreifenden Test.
+
+[WorldEditorLevelCheck](../client/src/test/java/org/jadv/client/WorldEditorLevelCheck.java) · [LevelTerrainRasterTest](../client/src/test/java/org/jadv/client/authoring/level/LevelTerrainRasterTest.java) · [NpcCorrectionsTest](../world/src/test/java/de/jadventure/world/encounter/NpcCorrectionsTest.java) · [WorldReleaseChannelTest](../server/src/test/java/org/jadv/server/wizard/WorldReleaseChannelTest.java)
+
+### P201 Questablauf und lokale Dialoge prüfen
+
+<!-- manual: JADV-178/I JADV-191/K JADV-200/G -->
+
+Öffne in einer Arbeitskopie den Suppenauftrag und wähle **Questablauf**. Starte die Probe, nimm das Angebot an, prüfe die Abgabesperre vor dem Sammelziel und schließe die Quest nach der Zielerfüllung ab. Starte neu und brich einen angenommenen Probelauf ab.
+
+Bearbeite die Angebotstexte für beide Köche und den Lohn. Prüfe bei einer falschen Quelle, einem unerreichbaren Gebiet und einem fehlenden Empfänger den Befund und die gesperrte Übernahme. Korrigiere den Entwurf, übernimm die Vorschau, speichere und öffne die Quest und beide Dialoge neu.
+
+Füge in einem isolierten H2-Bestand ein zweites Sammelziel hinzu. Schließe das Ohrziel ab, während Wolfszähne noch als persönliche Funde vorliegen. Prüfe, dass nur überzählige offene Ohren verschwinden, dass beide Ziele für die Abgabe erfüllt sein müssen und dass die reguläre Startwelt beim ursprünglichen Auftrag bleibt.
+
+[WorldEditorQuestCheck](../client/src/test/java/org/jadv/client/WorldEditorQuestCheck.java) · [QuestEditorH2Test](../server/src/test/java/org/jadv/server/quest/QuestEditorH2Test.java) · [QuestFlowTest](../world/src/test/java/de/jadventure/world/content/authoring/QuestFlowTest.java)
+
+### P202 Spielprobe und Tiermodelle prüfen
+
+<!-- manual: JADV-201/E JADV-201/F -->
+
+Ändere einen Startlevel in einer Arbeitskopie und lasse ihn ungespeichert. Wähle auf der Karte einen begehbaren Punkt und öffne **Hier spielen**. Stelle Rasse, Klasse, Stufe und Ausrüstung ein. Der reguläre Client tritt dem eigenen lokalen Dienst bei. Beende die Probe und kontrolliere, dass die Originaldatei bis zum ausdrücklichen Speichern dieselben Bytes hat und die Bearbeitung noch vorhanden ist.
+
+Prüfe für ein Originaltier die sieben Clipzustände. Ändere das Tempo, drehe und zoome. Betrachte den Angriff an seiner Trefferphase und in einzelnen Schritten mit Boden und Kollisionsgrenze. Wähle einen Clip in einer Modelldefinition und übernimm ihn als Entwurf. Wähle ein Modell ohne zugeordnetes GLB und dann einen blockierten Startpunkt. Prüfe jeweils die Ursache.
+
+[PreviewCharacterTest](../server/src/test/java/org/jadv/server/preview/PreviewCharacterTest.java) · [WorldEditorPreviewCheck](../client/src/test/java/org/jadv/client/WorldEditorPreviewCheck.java)
+
+### P203 Balancing-Entwurf und echten Bestand prüfen
+
+<!-- manual: JADV-201/A JADV-201/B JADV-201/C JADV-201/D -->
+
+Öffne in einer Arbeitskopie der Startwelt den Hasen. Sperre unter **Balancing** den Schaden bei 20 %. Ändere das Leben von 30 % auf 31 %. Prüfe nach dem Speichern genau 100 % insgesamt und weiterhin 20 % Schaden. Versuche anschließend 95 % Leben bei gesperrtem Schaden. Der Editor meldet, dass sich diese Werte nicht auf 100 % verteilen lassen. Biete der Freigabevorschau eine ungültige NPC-Verteilung an und prüfe die Abweisung.
+
+Ändere im Balancing-Profil den Blockfaktor von 0,25 auf 0,30. Vergleiche fünf Klassen mit je 20 festen Punkten für Blockchance und Hauptattribut. Die Blockchance steigt von 5 auf 6 Prozentpunkte. Der Magier verwendet Intellekt und der Priester Weisheit. Öffne **Bestand** vor dem Import einer Datei und prüfe, dass keine Zahlen angezeigt werden.
+
+Exportiere auf einer privaten Testwelt mit vorhandener Ausrüstung die anonymen Bestandszahlen eines vorbereiteten Vollpakets über den berechtigten Magierbefehl `preview-items`. Prüfe Ausgangs- und Kandidatenfassung, sieben Fundorte, fünf Klassen und die Referenz. Lade die Datei in den passenden Entwurf. Nach einer Änderung der Definitionen stehen die vorherigen Zahlen dort nicht mehr zur Verfügung. Prüfe, dass ein fremder Account abgewiesen wird und die Vorschau die aktive Fassung erhält.
+
+Wähle **Entwurf simulieren** in der geänderten Arbeitskopie. Vergleiche Gegnerbudget, zulässige und gezogene Itemlevel, Basis-EP, erwarteten Beutewert und Warnungen mit `--simulate-world` für denselben Stand. Prüfe, dass die Simulation selbst die ursprünglichen Projektdateien erhält.
+
+[WorldEditorBalanceCheck](../client/src/test/java/org/jadv/client/WorldEditorBalanceCheck.java) · [AuthoringBalanceTest](../world/src/test/java/de/jadventure/world/content/authoring/AuthoringBalanceTest.java) · [AuthoringNpcBudgetReportTest](../server/src/test/java/org/jadv/server/content/release/AuthoringNpcBudgetReportTest.java) · [AuthoredItemRevaluationTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredItemRevaluationTest.java)
+
+### P204 Private Weltfreigaben im Magiermodus prüfen
+
+<!-- manual: JADV-180/F JADV-181/G JADV-181/H JADV-200/H -->
+
+Starte eine private Autorenwelt und tritt ihr mit einem Magier bei. Exportiere unter **Weltfreigaben** die aktive Fassung in einen neuen Ordner. Öffne den Export im Offline-Editor als Arbeitskopie. Ändere deutschen Titel und Beschreibung des Suppenauftrags und speichere die Kopie. Behalte den ursprünglichen Export für **Basisexport zum Projekt**. Ein zweiter Magier veröffentlicht einen anderen deutschen und einen geänderten englischen Titel. Der lokale Speichervorgang lässt Serverfassung und Spielstand unverändert.
+
+Vergleiche den lokalen Ordner mit dem Server. Lies Ausgangswert, aktiven Wert und eingehenden Wert. Versuche, den ungelösten Vergleich zu übernehmen. Wähle den lokalen Titel und prüfe die neue Freigabevorschau und ihre Abhängigkeiten. Die aktive Revision ändert sich erst mit der Bestätigung. Kontrolliere den erhaltenen englischen Titel sowie aktive Definitionen, Ursachen und Abhängigkeiten wartender und fehlerhafter Gruppen im isolierten Freigabeprofil.
+
+Bereite eine Rücknahme auf die ursprüngliche Revision vor und bestätige sie. Die wiederhergestellte Definition erhält eine neue Revision. Gib den vorher angenommenen Suppenauftrag ab. Alter Text, Sammelziel und die einmalige Auszahlung von 75 EP und 10 Kupfer bleiben erhalten. Entziehe die Magierrolle bei offener Vorschau. Die privilegierte Ansicht schließt und verspätete Antworten können sie nicht wiederherstellen. Ein gewöhnliches Konto hat keinen Zugriff.
+
+[ReleaseComparisonTest](../server/src/test/java/org/jadv/server/content/release/ReleaseComparisonTest.java) · [AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [WizardWorldWindowCheck](../client/src/test/java/org/jadv/client/WizardWorldWindowCheck.java)
+
+### P205 Lokales Compose und PostgreSQL-Wiederherstellung prüfen
+
+<!-- manual: JADV-171/C JADV-182/B JADV-202/A JADV-202/B JADV-202/C -->
+
+Bereite ein neues Normalprofil vor und starte Compose mit leerer Datenbank. Verzögere die Datenbank und kontrolliere, dass das WebSocket-Upgrade des Spiels und der TLS-Handshake der Verwaltung bis zum Start der jeweiligen Dienste fehlschlagen. Rufe nach der Migration `initialize` ohne Terminal auf und prüfe die Ablehnung. Wiederhole den Befehl im echten Terminal und verwende das generierte Passwort über HTTPS. Kontrolliere, dass Zugangsdaten in den entkoppelten Protokollen und im Image fehlen.
+
+Biete zum Erstimport ein absichtlich ungültiges Weltpaket an. Prüfe Ablehnung und gesperrten Spielzugang. Korrigiere im gleichen Ordner und wiederhole den Import. Vergleiche H2- und PostgreSQL-Exporte derselben mitgelieferten Fassung. Die PostgreSQL-Anwendungsrolle hat keine Superuser-Rechte. Im Normalprofil besteht vor den ersten Registrierungen nur die regulär eingerichtete Verwaltung. Vergleiche ein getrenntes, bewusst vorbereitetes Testprofil.
+
+Sammle für denselben Auftrag genau fünf Ohren und verkaufe ein Fell für einen offenen persönlichen Rückkauf. Notiere Inhaltsfingerprint und Beziehungen von Figur und Stück. Ersetze beide Container mit vorhandenen Volumes. Melde dich erneut an und prüfe fünf Ohren, bisherige Rückkaufbedingungen und frische NPC-Inkarnationen. Spiele einen geprüften Satz in eine getrennte leere PostgreSQL-Datenbank zurück. Prüfe denselben Inhaltsfingerprint und Spielstand und bestätige den ursprünglichen Rückkauf einmal.
+
+[AuthoredPostgresTest](../server/src/test/java/org/jadv/server/account/AuthoredPostgresTest.java) · [check-compose-local](../scripts/check-compose-local.py) · [AuthoredPostgresContinuityTest](../server/src/test/java/org/jadv/server/adapter/jdbc/AuthoredPostgresContinuityTest.java)
+
+### P206 Beide Datenbanken und die M2-Welt prüfen
+
+<!-- manual: JADV-174/H JADV-178/J JADV-192/F JADV-199/F JADV-202/D JADV-202/E -->
+
+Starte H2 und das lokale Compose-PostgreSQL mit derselben geprüften Welt. Vergleiche den aktiven Inhaltsfingerabdruck. Personenbezogene Spielbuchungen werden anhand von Besitzer- und Auftragsbeziehungen verglichen. Die Testprofile erzeugen eigene Kennungen.
+
+Verwende im Compose-Profil `wss://127.0.0.1:PORT` und `--server-certificate=/absoluter/profilpfad/web.pem`. Bestätige eine echte Spielbegrüßung und den Zugang. Prüfe Klartext, ein fremdes Profilzertifikat und einen nicht passenden Servernamen als Ablehnungen.
+
+Führe `python3 -B scripts/check-m2-stores.py --out PRIVATER_ORDNER` aus. Spiele in jeder Datenbank alle zehn Rasse-Klassen-Wege. Prüfe je Weg zehn Siege gegen Hasen der Stufe eins, zehn abgeholte Ohren, insgesamt 125 EP auf Stufe zwei und zehn Kupfer nach der Abgabe. Kaufe eine nutzbare Verbesserung und lege sie an. Prüfe die Abgabe beim jeweils anderen Koch in beiden Richtungen. Vergleiche freigegebene Inhalte und bestätigten Fortschritt vor den gemessenen Kampfzeiten. Die beobachteten Fallmaxima lagen bei 7,30–19,90 Sekunden und 13–45 Prozent Lebensverlust. Sie überschritten die Warnwerte für Hasen der Stufe eins.
+
+Führe `python3 -B scripts/check-group-matrix.py --out GETRENNTER_PRIVATER_ORDNER` aus. Verbinde in jedem Profil sechs echte Konten über WebSockets. Prüfe fünf persönliche Ergebnisse und ein unbeteiligtes Kontrollkonto in der Nähe. Unterbrich vor dem letzten Angriff ein Mitglied nach einem eigenen Beitrag und prüfe aus der Gruppe die bestätigte Trennung. Prüfe nach dessen Wiederanmeldung persönlichen Fund und Beleg. Wiederhole die Unterbrechung für ein Mitglied mit bloßer Nähe. Vergleiche Fund-, EP- und Belegbeziehungen je Figur und erfasse natürliche Wurfmengen getrennt.
+
+Bearbeite eine lokale Arbeitskopie und vergleiche sie im Magiermodus. Bestätige eine gültige Faktoränderung und prüfe den wartenden Neustart. Öffne den gemeinsamen Server erneut und prüfe nach Aktivierung dieselben alten verteilten Punkte. Lehne eine veraltete oder ungültige Freigabe bei unverändertem Kopf ab. Bereite die früheren Faktoren als Rücknahme vor und bestätige sie getrennt. Prüfe nach Neustart die neue Revision, alte Gegenstandskennungen und Sockel, bestätigte Verkaufsbelege sowie fünf, sechs und fünf Prozentpunkte Blockchance für dieselben zwanzig Punkte. Wiederhole die Spielstands- und Belegfälle auf beiden Datenbanken.
+
+Führe `python3 -B scripts/check-m2-native.py --out NEUER_PRIVATER_ORDNER` in einer Desktopsitzung mit gepacktem Client aus. Prüfe Erlenbrunn und Lehmspeer bei Erstzutritt und nach erneutem Start. Vergleiche Kochdialog, wiederaufgenommenen Questpin, Händlerangebote, Ausrüstungsvergleich und rote Feindringe. Pro Profil liegen vier gewöhnlich autorisierte Ansichten unter `ordinary-frame-packets`. `calibrated-animal-poses` enthält je Profil 45 native Aufnahmen mit sämtlichen sieben Zuständen für alle vier Tiere sowie Richtung, Kontakt und Abbruch. Die Weltfingerabdrücke müssen übereinstimmen. Prüfe die Nachweise im Ausgabeordner mit `shasum -c evidence.sha256`. Verwende in `client/target` die Liste `client-runtime.sha256` aus dem Ausgabeordner, um das Clientpaket und seine Laufzeitdateien zu prüfen. Der PostgreSQL-Bericht nennt auch die exakte lokale Compose-Image-ID.
+
+Die 126 Standardläufe enthalten 91 Balancing-Warnungen. Alle fünfzehn Referenzstarts gegen Alpha Stufe fünf sowie die fünf Läufe mit ausgegebener Startausrüstung wurden gewonnen. Halte diese Kampfergebnisse im Bericht fest.
+
+Gleiche die Ergebnisse mit P188 bis P205 einschließlich der dokumentierten Balancing-Warnungen und der Prüfungen bisheriger Editoren ab. Halte die bereits offenen Produktprüfungen gesondert sichtbar. Die Abnahme verwendet private lokale Testprofile.
+
+
+
+### P207 Bossversuch, Zutritt und Rücksetzung prüfen
+
+<!-- manual: JADV-190/E JADV-204/B JADV-204/C JADV-204/D -->
+
+Verbinde zwei Figuren derselben Gruppe und eine unabhängige Figur mit einem unverbrauchten Testbestand. Betritt die private Autorenebene über einen eigenen Schritt durch ihren Ausgang. Vor dem bestätigten Angriff sind alle gewöhnlichen Zugänge frei. Prüfe offenen Zugang, die begrenzte Sperre und die Sperre des gesamten Durchlaufs.
+
+Die Sperre für den gesamten Durchlauf betrifft dessen eigene Zugänge. Eine unterbrochene Verbindung nimmt denselben Aufenthalt wieder auf. Ein anderes Gruppenprofil erhält einen unabhängigen Durchlauf. Bei der Bereichssperre bleibt der gewöhnliche Ausgang außerhalb des Bereichs nutzbar. Die persönliche Rückkehr nach Gruppenaustritt setzt weiterhin Kampf- und Sperrenende voraus.
+
+Lass im Bossbereich alle kampffähigen Figuren ausfallen. Ein lebender, abgeschnittener Spieler am Eingang hält den Versuch nicht offen. Prüfe eine erreichbare und zulässige interne Rettung. Trifft tödliches Gift bei Ablauf der Rettungsfrist, wird der Sieg verbucht. Prüfe den ernsten Abbruch getrennt. Zugänge öffnen, es gibt keinen Bosslohn und die Vorbereitung ist im Spiel sichtbar.
+
+Vergleiche beim Rücksetzen denselben Gegner auf seinem Heimweg, dieselben Körper im Ausgangszustand und neu erzeugte Körper derselben Platzierung. Öffne den Bestand mit bestätigter Etappe und separat während eines unvollständigen Versuchs erneut. Bestätigte Etappen bleiben erhalten. Aus einem unvollständigen Versuch entsteht keine Siegesbuchung.
+
+Durchquere aus der öffentlichen Karte zwei private Autorengebiete und kehre in das erste zurück. Nach Ablauf beider Durchläufe landest du am bestätigten öffentlichen Rückkehrort. Drei ursprüngliche Übergangsbelege bleiben erhalten.
+
+[AuthoredTravelTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredTravelTest.java) · [BossEncounterTest](../world/src/test/java/de/jadventure/world/encounter/BossEncounterTest.java) · [MilestonesTest](../server/src/test/java/org/jadv/server/travel/MilestonesTest.java)
+
+### P208 Beschwörungen und vollständige Neuerzeugung prüfen
+
+<!-- manual: JADV-197/F JADV-204/E JADV-204/F JADV-204/G -->
+
+Veröffentliche eine Begegnung mit zwei direkten und drei indirekten Beschwörungen, vorgegebenen Positionen, Zeitgebern, Hindernis und periodischer Fläche. Prüfe, dass ein Kind erst nach der tatsächlichen Erzeugung seines Elternkörpers erscheint.
+
+Brich einen Versuch mit `RECREATE` ab. Beobachte die fünf entfernten Helfer, den freien Raum und die beendeten Pulse. Spiele einen alten Angriff und einen zuvor fälligen Timer nach. Prüfe die neue Körper- und Versuchskennung bei gleicher Platzierung und Stufe. Ein bekannter gewöhnlicher Wolf folgt weiterhin seinen eigenen Regeln.
+
+Besiege einen beschworenen Helfer wiederholt. Bei `NONE` entsteht kein persönlicher Beleg. Bei `BUDGETED` kann sein wirksamer Beitrag erst im bestätigten Bossbeleg zählen. Prüfe denselben genehmigten Betrag, frühere Belege, verbrauchte Ressourcen und bestätigte Etappen.
+
+[AuthoredTravelTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredTravelTest.java) · [EncounterSummonsTest](../world/src/test/java/de/jadventure/world/encounter/EncounterSummonsTest.java) · [AuthoredEncountersTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredEncountersTest.java) · [MilestonesTest](../server/src/test/java/org/jadv/server/travel/MilestonesTest.java)
+
+### P209 Persönliche Questhinweise prüfen
+
+<!-- manual: JADV-205/A JADV-205/B JADV-205/C JADV-205/D JADV-205/E JADV-205/F JADV-205/G -->
+
+Verwende ein frisches Startgebiet und zwei gewöhnliche Spielfiguren. Nimm eine Sammelaufgabe an und wähle im **Journal** **Ziel anheften**. Öffne **Karte**, bevor du das Zielgebiet selbst gesehen hast. Prüfe den groben Richtungshinweis am Kartenrand. Er enthält weder eine Kartenposition noch eine Entfernung. Lass zunächst nur die zweite Figur das Gebiet erkunden. Ihre Entdeckung bleibt persönlich. Erkunde es dann mit der ersten Figur und prüfe die gelbe Raute auf bekanntem Gelände.
+
+Nähere dich einem persönlich erkannten Lieferanten, solange Bedarf besteht. Der gelbe Außenring kann zugleich mit dem roten Feindring und dem türkisen Auswahlring erscheinen. Bei einem sichtbaren Namensvetter, einer Silhouette und einem besiegten Körper fehlt der gelbe Ring. Das gilt auch für eine persönlich erkannte Beschwörung aus derselben Vorlage. Ein offener Fund lässt den gelben Ring und den Kartenhinweis bestehen. Hole das letzte benötigte Stück ab und prüfe, dass beide Hinweise für diese Figur verschwinden. Brich bei der zweiten Figur eine laufende Aufgabe ab. Hefte eine andere verfügbare Aufgabe an und prüfe den Hinweis auf deren Zielgebiet.
+
+Führe vom Projektverzeichnis `./mvnw -pl server,client -am -Dtest=QuestGuidanceWireTest,AuthoredQuestGuidanceTest,AnimalSelectionTest,SummonedQuestSupplierTest -Dsurefire.failIfNoSpecifiedTests=false -Djadventure.selection.proof=PRIVATE_FRAME_DIRECTORY package` aus. Verwende dann den nativen Aufruf aus [P27](#p27-figurenauswahl) mit `org.jadv.client.AnimalSelectionCheck PRIVATE_FRAME_DIRECTORY NEW_OUTPUT_DIRECTORY`. Die Prüfung verwendet reguläre H2-Beobachtungen und für die gemeinsamen Ringe ein kalibriertes Feindmodell. Erwarte `QUEST_GUIDANCE_NATIVE_OK` und prüfe die vier Dateien `quest-*.png`.
+
+Führe zusätzlich `./scripts/check-database --quest-guidance` mit einem installierten PostgreSQL 17.12 aus. Prüfe eine ältere Geländeseite nach der Migration, ausdrücklich übernommenes Gruppengelände nach einem Checkpoint und selbst gesehenes Gelände nach einem neuen Start. Geländeseiten ohne bestätigte eigene Sicht bleiben für den Positionshinweis gesperrt.
+
+[AuthoredQuestGuidanceTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredQuestGuidanceTest.java) · [QuestGuidanceWireTest](../protocol/src/test/java/org/jadv/protocol/codec/QuestGuidanceWireTest.java) · [AnimalSelectionCheck](../client/src/test/java/org/jadv/client/AnimalSelectionCheck.java)
+
+### P210 Paketgrenzen prüfen
+
+Im Projektverzeichnis `python3 scripts/check-packages.py` und danach `./mvnw -B -ntp clean package` ausführen. Mit dem Projekt-JDK im PATH auch `python3 scripts/check-packages.py --bytecode` aufrufen. Für Protokoll, Welt, Client, Editor und Geländedarstellung müssen null Pakete in Zyklen stehen. Im Servermodul darf keine zusätzliche Richtung in einem Zyklus entstehen. In einer temporären Kopie eine Regel aus dem Weltmodul in das falsche Verzeichnis verschieben. Die Prüfung muss den Pfad melden. Die Kopie verwerfen und den unveränderten Stand erneut prüfen. `BehaviorTest.registration` prüft alte Versionsschlüssel, abgelehnte Klassennamen und die Bindung an die richtige Fabrik.
+
+### P211 Klassendaten prüfen
+
+Führe P210 aus. Prüfe in ClassProfileTest die Reihenfolge der Freischaltung, Kosten und Fristen zusammen mit den Tests der einzelnen Klassen. Nach dem Wechsel von Pfad oder Fertigkeitsrang dürfen gesperrte Techniken nicht ausführbar sein. ClassGrowthTest vergleicht alle Stufen mit der Ursprungstabelle. In AuthoredKitsTest muss eine gültige Änderung im freigegebenen Startpaket stehen und eine ungültige Punktsumme die Freigabe verhindern. PartDraftTest prüft Auswahl, Ziehen von Gelände, Gegenstände und Hindernisse.
 
 ---
 

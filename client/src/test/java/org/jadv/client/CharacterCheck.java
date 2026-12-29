@@ -7,10 +7,11 @@ import java.nio.file.StandardOpenOption;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.protocol.Hero;
-import org.jadv.protocol.Roster;
-import org.jadv.protocol.Vocation;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.model.Hero;
+import org.jadv.protocol.model.Vocation;
 
 /** JADV-42/46–48/103. Exercise the game controller against a disposable account server without entering a world. */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)

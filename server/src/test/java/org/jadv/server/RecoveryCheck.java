@@ -1,7 +1,7 @@
 // JADV-43 JADV-66 · P60
 package org.jadv.server;
 
-import de.jadventure.world.Knowledge;
+import de.jadventure.world.perception.Knowledge;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -11,11 +11,23 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.AccountPacket;
-import org.jadv.protocol.Command;
-import org.jadv.protocol.Roster;
-import static org.jadv.protocol.Wizard.data;
+import org.jadv.protocol.codec.AccountPacket;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.message.Command;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.content.CatalogStore;
+import org.jadv.server.content.Frontier;
+import org.jadv.server.content.Releases;
+import org.jadv.server.content.Sandbox;
+import org.jadv.server.content.Scenarios;
+import org.jadv.server.content.model.Conditions;
+import org.jadv.server.quest.Conversations;
+import org.jadv.server.quest.Quests;
+import org.jadv.server.reward.Rewards;
+
+import static org.jadv.protocol.extension.Wizard.data;
 
 /** Process boundary probe for disposable stores created by the recovery runner. */
 public final class RecoveryCheck {
@@ -65,7 +77,7 @@ public final class RecoveryCheck {
                 accounts.create("Operator",SECRET,false,true,false);
                 for (String name:new String[]{"Guide","Visitor"}) {
                     var account=accounts.create(name,SECRET,false,false,name.equals("Guide"));
-                    var hero=accounts.heroes.create(account.id(),name,"human");
+                    var hero=accounts.getHeroes().create(account.id(),name,"human");
                     var claim=UUID.randomUUID();
                     if (account.wizard()) Files.writeString(TEMP.resolve("pending"),claim.toString());
                     if (account.wizard()) database.transaction(c->{
@@ -74,8 +86,8 @@ public final class RecoveryCheck {
                         var values=new java.util.TreeMap<>(Scenarios.DEFAULTS);
                         values.put("quest.copper","92");
                         Releases.publish(c,account.id(),new Sandbox.Bundle(Sandbox.SOURCE,0,java.util.Map.of(),new Scenarios(values)),1);
-                        var piece=new de.jadventure.world.ItemInstance(claim.toString(),"ore",null,null,
-                                hero.id().toString(),false,new de.jadventure.world.Packing.Lot(CatalogStore.current(c),1,"standard"));
+                        var piece=new de.jadventure.world.inventory.ItemInstance(claim.toString(),"ore",null,null,
+                                hero.id().toString(),false,new de.jadventure.world.inventory.Packing.Lot(CatalogStore.current(c),1,"standard"));
                         Rewards.reserve(c,hero.id(),new Rewards.Claim(piece,0));
                         return null;
                     });
@@ -84,7 +96,7 @@ public final class RecoveryCheck {
                 return;
             }
             var owner=accounts.authenticate("Guide",SECRET);
-            UUID id=accounts.heroes.list(owner.id()).getFirst().id();
+            UUID id=accounts.getHeroes().list(owner.id()).getFirst().id();
             var pending=UUID.fromString(Files.readString(TEMP.resolve("pending")));
             database.transaction(c->{
                 verify(Quests.open(c,id,Conversations.FARM).definition().copper()==75,"binding");
@@ -96,15 +108,15 @@ public final class RecoveryCheck {
                 }
                 return null;
             });
-            var items=accounts.possessions.load();
+            var items=accounts.getPossessions().load();
             String piece=Files.readString(TEMP.resolve("piece"));
             verify(id.toString().equals(items.pieces().get(piece).owner()),"persistent owner");
             verify(items.pieces().values().stream().filter(p->id.toString().equals(p.owner())).count()==1,"unique piece");
             boolean crash=phase.equals("killed");
             verify(owner.wizard()==crash,"role");
-            var point=accounts.positions.load(id).point();
+            var point=accounts.getPositions().load(id).point();
             verify(point.x()==(crash?300.5:400.5) && point.y()==15,"committed teleport");
-            var memory=new Knowledge(accounts.positions.memory(id,Frontier.ID));
+            var memory=new Knowledge(accounts.getPositions().memory(id,Frontier.ID));
             verify(memory.known(17,15)!='?',"known start");
             verify((memory.known(300,15)=='?')==crash,"memory checkpoint at 300,15");
             verify((memory.known(400,15)=='?')==crash,"memory checkpoint at 400,15");
@@ -221,7 +233,7 @@ public final class RecoveryCheck {
             }
             var enabled=player.wizard(data("action","enable"));
             verify(enabled.operation().equals("wizard"),"wizard");
-            var arrival=org.jadv.protocol.Wizard.text(enabled.special(),"arrival");
+            var arrival=org.jadv.protocol.extension.Wizard.text(enabled.special(),"arrival");
             var move=data("action","teleport","key",id.toString(),"arrival",arrival,"x",crash?300.5:400.5,"y",15);
             verify(player.wizard(move).operation().equals("wizard"),"teleport");
             if (!crash) {

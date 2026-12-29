@@ -27,6 +27,8 @@ Use a graphical desktop with OpenGL, JDK 25 and Python 3.11 or later. Follow [in
 
 **Former window layouts.** The prompt defaults to **Behalten**. [Your choice and future prompts](docs/USER_GUIDE.md#enter) apply to this OS user profile.
 
+**World projects.** Create or open an authoring project in the standalone world editor. [Edit local world projects](docs/OPERATIONS.md#edit-local-world-projects)
+
 **Separate programs.** Open [Editor.command](Editor.command) to [edit local worlds](docs/USER_GUIDE.md#world-editor). For the browser, [start the account server](docs/OPERATIONS.md#database-profiles) separately and change the initial password at `http://127.0.0.1:8788/`.
 
 [Guides](docs/README.md) · [Build and checks](docs/DEVELOPMENT.md#build) · [Rights and notices](docs/RIGHTS.md)

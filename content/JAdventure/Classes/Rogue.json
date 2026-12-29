@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000203",
+  "name": {
+    "de": "Schurke"
+  },
+  "primary": "DEXTERITY",
+  "revision": 1,
+  "secondary": [
+    "CONSTITUTION",
+    "STRENGTH"
+  ],
+  "start": {
+    "ammo": {
+      "item": "item:Starting/Arrow",
+      "quantity": 40
+    },
+    "bound": true,
+    "carriedGear": [
+      "item:Starting/Bow"
+    ],
+    "copper": 0,
+    "gear": [
+      "item:Starting/Chest",
+      "item:Starting/Dagger",
+      "item:Starting/Dagger",
+      "item:Starting/Legs",
+      "item:Starting/Boots"
+    ],
+    "level": 1,
+    "supplies": [
+      {
+        "item": "item:Starting/Bread",
+        "quantity": 5
+      },
+      {
+        "item": "item:Starting/Healing",
+        "quantity": 3
+      },
+      {
+        "item": "item:Starting/Poison",
+        "quantity": 1
+      }
+    ]
+  },
+  "vocation": "rogue"
+}

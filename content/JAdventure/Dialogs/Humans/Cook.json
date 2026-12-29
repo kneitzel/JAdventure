@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000006",
+  "revision": 1,
+  "quest": "quest:Kitchen/Soup",
+  "texts": {
+    "de": {
+      "greeting": "Schön, dass du am Dorfherd vorbeischaust.",
+      "offer": "Für den Suppentopf brauche ich zehn Hasenohren. Hilfst du mir?",
+      "accepted": "Dank dir. Hasen findest du jenseits der Siedlung.",
+      "declined": "Kein Problem. Frag mich später noch einmal.",
+      "active": "Der Suppentopf wartet noch auf deine Hasenohren.",
+      "ready": "Du hast alle zehn Hasenohren beisammen.",
+      "deliver": "Du kannst die Ohren bei einem der beiden Dorfköche abgeben.",
+      "done": "Die Suppe ist fertig. Danke für deine Hilfe!"
+    },
+    "en": {
+      "greeting": "Welcome to the village kitchen.",
+      "offer": "I need ten hare ears for the soup. Will you help?",
+      "accepted": "Thank you. Look for hares outside the village.",
+      "declined": "No trouble. Ask me again later.",
+      "active": "The soup still needs your hare ears.",
+      "ready": "You have collected all ten hare ears.",
+      "deliver": "You can deliver them to either village cook.",
+      "done": "The soup is ready. Thank you for helping!"
+    }
+  }
+}

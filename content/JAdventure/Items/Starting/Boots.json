@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000212",
+  "itemLevel": 1,
+  "name": {
+    "de": "Stiefel"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 0,
+  "slot": "BOOTS",
+  "tradable": false,
+  "type": "boots"
+}

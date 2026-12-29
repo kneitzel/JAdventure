@@ -52,6 +52,25 @@ GAME_MODELS = {
 
 KIT_ROOT = 'protocol/src/main/resources/'
 KIT_LOCK = 'legal/shared/build-kit.sha256'
+ANIMAL_LOCK = 'legal/animals/approved-animal-models.properties'
+ANIMAL_ASSETS = 'content/JAdventure/Assets/Animals/'
+ANIMAL_MODELS = 'models/animals/'
+
+
+def animal_manifest(read):
+    """Use the legal catalog that also supplies the trusted world and renderer checks."""
+    expected = {f'{family}.{extension}' for family in ('hare', 'rat', 'wolf', 'alpha')
+                for extension in ('glb', 'json')}
+    entries = {}
+    for line in read(ANIMAL_LOCK).decode().splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        name, code = line.split('=', 1)
+        require(name in expected and name not in entries and re.fullmatch(r'[a-f0-9]{64}', code),
+                'Invalid animal model approval: ' + name)
+        entries[name] = code
+    require(entries.keys() == expected, 'Incomplete animal model approvals')
+    return entries
 
 
 def kit_manifest(read):
@@ -107,6 +126,9 @@ def inputs(read, paths):
     require(set(expected) == actual, 'Changed input set: ' + str(sorted(set(expected) ^ actual)))
     for path, code in GAME_MODELS.items():
         require(path in paths and digest(read(path)) == code, 'Missing or changed game model: ' + path)
+    for name, code in animal_manifest(read).items():
+        path = (ANIMAL_ASSETS if name.endswith('.glb') else ANIMAL_MODELS) + name
+        require(path in paths and digest(read(path)) == code, 'Missing or changed game model: ' + path)
     kit = kit_manifest(read)
     included = {name.removeprefix(KIT_ROOT) for name in paths if name.startswith(KIT_ROOT + 'build-kit/')}
     require(included == kit.keys(), 'Changed build kit asset list')
@@ -141,10 +163,12 @@ def runtime(server=None):
     require(not (target/'app').exists(), 'Stale game image. Run a clean build.')
     clients = list(target.glob('client-[0-9]*.jar'))
     require(len(clients) == 1 and not clients[0].is_symlink(), 'Expected one game archive')
+    models = dict(GAME_MODELS)
+    models.update((ANIMAL_MODELS + name, code) for name, code in animal_manifest(lambda name: Path(name).read_bytes()).items())
     with ZipFile(clients[0]) as jar:
         require('org/jadv/client/Launcher.class' in jar.namelist(), 'Missing game launcher')
         entries = Counter(jar.namelist())
-        for path, code in GAME_MODELS.items():
+        for path, code in models.items():
             require(entries[path] == 1 and digest(jar.read(path)) == code,
                     'Missing, duplicate or changed packaged model: ' + path)
         for path in jar.namelist():
@@ -152,7 +176,7 @@ def runtime(server=None):
                 require(path.startswith('org/jadv/client/') and b'javafx/' not in jar.read(path),
                         'Unexpected game class: ' + path)
             else:
-                require(path in GAME_MODELS or path.endswith('/') or path.startswith('META-INF/'),
+                require(path in models or path.endswith('/') or path.startswith('META-INF/'),
                         'Unexpected game resource: ' + path)
     for module in ('world', 'protocol'):
         name = module + clients[0].name.removeprefix('client')

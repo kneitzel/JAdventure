@@ -22,13 +22,13 @@ def replace_once(text, target, replacement):
 def install(target, linear, roleplay, seconds, allocations=False):
     """Compile the deterministic NPC provider only into a temporary copy of the server."""
     shutil.copytree('server/target/quarkus-app', target)
-    source = Path('server/src/main/java/org/jadv/server/Possessions.java').read_text()
+    source = Path('server/src/main/java/org/jadv/server/inventory/Possessions.java').read_text()
     npc = target / 'Possessions.java'
     npc.write_text(source[:source.rindex('}')] + ("""
-    @Override public java.util.List<org.jadv.protocol.Point> residents() {
-        var list=new java.util.ArrayList<org.jadv.protocol.Point>();
-        for (int i=0;i<999;i++) list.add(i<6?new org.jadv.protocol.Point(10+3*i,12):
-                new org.jadv.protocol.Point(102.5+122*(i%32),102.5+122*(i/32)));
+    @Override public java.util.List<org.jadv.protocol.terrain.Point> residents() {
+        var list=new java.util.ArrayList<org.jadv.protocol.terrain.Point>();
+        for (int i=0;i<999;i++) list.add(i<6?new org.jadv.protocol.terrain.Point(10+3*i,12):
+                new org.jadv.protocol.terrain.Point(102.5+122*(i%32),102.5+122*(i/32)));
         return list;
     }
 }
@@ -39,12 +39,12 @@ def install(target, linear, roleplay, seconds, allocations=False):
         classes = target / path.stem
         classes.mkdir()
         compiler = ['-proc:none', '-cp', cp]
-        if path.name == 'Sight.java':
+        if 'lombok.' in path.read_text():
             # Use only the same compile-time processor as the packaged world. Never copy it into the test service.
             version = re.search(r'<lombok.version>([0-9.]+)</lombok.version>', Path('pom.xml').read_text())[1]
             jar = Path.home()/'.m2/repository/org/projectlombok/lombok'/version/f'lombok-{version}.jar'
             if hashlib.sha256(jar.read_bytes()).hexdigest() != '85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b':
-                raise ValueError('Check the approved Lombok processor before instrumenting Sight')
+                raise ValueError('Check the approved Lombok processor before instrumenting model classes')
             compiler = ['-processorpath', jar, '-cp', cp + os.pathsep + str(jar)]
         subprocess.run(['javac', *compiler, '-d', classes, path], check=True, timeout=90)
         subprocess.run(['jar','uf',next(target.glob(archive)),'-C',classes,'.'],check=True,timeout=90)
@@ -53,21 +53,21 @@ def install(target, linear, roleplay, seconds, allocations=False):
     if roleplay:
         # Only the disposable test copy includes the meadow meeting point and periodic effects.
         worlds = target / 'Worlds.java'
-        text = Path('server/src/main/java/org/jadv/server/Worlds.java').read_text()
+        text = Path('server/src/main/java/org/jadv/server/simulation/Worlds.java').read_text()
         text = replace_once(text, 'boolean smith() { return "drachenwiese".equals(level); }',
                             'boolean smith() { return original; }')
         text = replace_once(text, 'occupy(hero.id(),area,visit);', """
         occupy(hero.id(),area,visit);
-        var timed=accounts.possessions.effects(hero.id(),clock.millis());
+        var timed=accounts.getPossessions().effects(hero.id(),clock.millis());
         for (String kind:List.of("heal","group.position"))
-            timed.apply(new Effects.Rule(kind,1,kind,kind,Effects.Basis.INSTANCE,180000,
-                    kind.equals("heal")?1000:0,1,Effects.Repeat.REFRESH,Effects.Scope.PER_CASTER,
+            timed.apply(new org.jadv.server.character.Effects.Rule(kind,1,kind,kind,org.jadv.server.character.Effects.Basis.INSTANCE,180000,
+                    kind.equals("heal")?1000:0,1,org.jadv.server.character.Effects.Repeat.REFRESH,org.jadv.server.character.Effects.Scope.PER_CASTER,
                     1,false,true,false),hero.id(),hero.id());
         """)
         if seconds > 15:
-            text = replace_once(text, 'Effects.Basis.INSTANCE,180000,', f'Effects.Basis.INSTANCE,{(seconds+165)*1000},')
-        text = replace_once(text, 'if (target.party.population()>=capacity) throw new IllegalArgumentException("Gebiet voll.");',
-                            """if (target.party.population()>=capacity) {
+            text = replace_once(text, 'org.jadv.server.character.Effects.Basis.INSTANCE,180000,', f'org.jadv.server.character.Effects.Basis.INSTANCE,{(seconds+165)*1000},')
+        text = replace_once(text, 'if (run==null && target.party.population()>=capacity) throw new IllegalArgumentException("Gebiet voll.");',
+                            """if (run==null && target.party.population()>=capacity) {
             de.jadventure.world.LoadViews.refusal();
             throw new IllegalArgumentException("Gebiet voll.");
         }""")
@@ -86,41 +86,41 @@ def install(target, linear, roleplay, seconds, allocations=False):
             copy.write_text(source)
             compile_into(copy, archive)
 
-        instrument(world/'Sight.java', [
-            ('rays.increment();','rays.increment(); LoadViews.trace(1);'),
-            ('rays.add(result.rays());','rays.add(result.rays()); LoadViews.trace(result.rays());')], world_jar)
-        instrument(world/'Party.java', [
-            ('released(this,hit);', 'released(this,hit); LoadViews.strike();'),
+        instrument(world/'perception/model/Sight.java', [
+            ('rays.increment();','rays.increment(); de.jadventure.world.LoadViews.trace(1);'),
+            ('rays.add(result.rays());','rays.add(result.rays()); de.jadventure.world.LoadViews.trace(result.rays());')], world_jar)
+        instrument(world/'simulation/facade/Party.java', [
+            ('released(this,hit);', 'released(this,hit); de.jadventure.world.LoadViews.strike();'),
             ('var audience=self.audience;', """var audience=self.audience;
-        var history=geometry.regions.changes;
-        long endpoints=history.checked(), poses=history.poses;"""),
-            ('return new Updates.Observation(feedback,audience.advance()', """LoadViews.checks(history.checked()-endpoints,history.poses-poses);
+        var history=geometry.getRegions().getChanges();
+        long endpoints=history.checked(), poses=history.poses();"""),
+            ('return new Updates.Observation(feedback,audience.advance()', """de.jadventure.world.LoadViews.checks(history.checked()-endpoints,history.poses()-poses);
             return new Updates.Observation(feedback,audience.advance()"""),
             ('self.donors=grants;', """self.donors=grants;
-        LoadViews.checks(history.checked()-endpoints,history.poses-poses);"""),
+        de.jadventure.world.LoadViews.checks(history.checked()-endpoints,history.poses()-poses);"""),
             ('var floor=floor(self,audience!=null);', '''long priorCandidates=candidatesTested;
         var floor=floor(self,audience!=null);'''),
-            ('var local=itemsNear(self);', 'LoadViews.floor(); var local=itemsNear(self);'),
+            ('var local=itemsNear(self);', 'de.jadventure.world.LoadViews.floor(); var local=itemsNear(self);'),
             ('visible+=actors.size()+ground.size();', '''visible+=actors.size()+ground.size();
-        LoadViews.work(candidatesTested-priorCandidates,
+        de.jadventure.world.LoadViews.work(candidatesTested-priorCandidates,
                 stock.pieces().size()+walkers.size()+residents.size()+1+(beacon==null?0:1));''')], world_jar)
-        instrument(server/'LevelLoop.java', [
+        instrument(server/'simulation/LevelLoop.java', [
             ('admission.record(entered-start);', '''admission.record(entered-start);
                 de.jadventure.world.LoadViews.admitted(start,entered);''')], 'app/server-*.jar')
-        instrument(world/'Timings.java', [
+        instrument(world/'movement/Timings.java', [
             ('private long maximum;', '''private long maximum;
     /** Enable measurement after the first transaction report, before the start signal. */
     private boolean transactions;'''),
             ('var sorted=Arrays.copyOf(samples,', '''if (name.equals("Transaktionen")) transactions=true;
         var sorted=Arrays.copyOf(samples,'''),
             ('if (nanos>50_000_000) late++;', '''if (nanos>50_000_000) late++;
-        if (transactions) LoadViews.completed("transactions",nanos);''')], world_jar)
-        instrument(server/'Sessions.java', [
-            ('''if (!accepting() || accounts.database.fence!=null &&
-                                population()>=accounts.gameplay.capacity()-seats.size(clock.millis())) throw busy();''',
+        if (transactions) de.jadventure.world.LoadViews.completed("transactions",nanos);''')], world_jar)
+        instrument(server/'session/facade/Sessions.java', [
+            ('''if (!accepting() || accounts.getDatabase().fence()!=null &&
+                                population()>=accounts.getGameplay().capacity()-seats.size(clock.millis())) throw busy();''',
              '''if (!accepting()) throw busy();
-                        if (accounts.database.fence!=null &&
-                                population()>=accounts.gameplay.capacity()-seats.size(clock.millis())) {
+                        if (accounts.getDatabase().fence()!=null &&
+                                population()>=accounts.getGameplay().capacity()-seats.size(clock.millis())) {
                             de.jadventure.world.LoadViews.refusal();
                             throw busy();
                         }'''),
@@ -133,7 +133,7 @@ def install(target, linear, roleplay, seconds, allocations=False):
             ('binding.windowStay=worlds.stay(binding.selected);', '''de.jadventure.world.LoadViews.compare(view,window,observation.steady(),observation.expired());
         binding.windowStay=worlds.stay(binding.selected);''')], 'app/server-*.jar')
         actor = [('Thread.startVirtualThread(this::run);', 'Thread.ofPlatform().daemon().start(this::run);')] if allocations else []
-        instrument(server/'Peer.java', actor + [
+        instrument(server/'adapter/socket/Peer.java', actor + [
             ('try { return state.handle(request,sessions); }', '''try {
                 de.jadventure.world.LoadViews.clear();
                 allocation=de.jadventure.world.LoadViews.memory();
@@ -161,7 +161,7 @@ def install(target, linear, roleplay, seconds, allocations=False):
              'delivered.run(); window.sent(publication.delta,publication.size,System.nanoTime());')], 'app/server-*.jar')
     if linear:
         party = target / 'Party.java'
-        text = Path('world/src/main/java/de/jadventure/world/Party.java').read_text()
+        text = Path('world/src/main/java/de/jadventure/world/simulation/facade/Party.java').read_text()
         for method, result in [('residentsNear','residents'), ('itemsNear','stock.pieces().values().stream().filter(item->item.position()!=null).toList()')]:
             start = text.index('{', text.index(' '+method+'(Walker self)'))
             end = text.index('\n    }',start)

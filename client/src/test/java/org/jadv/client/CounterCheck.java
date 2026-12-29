@@ -5,9 +5,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Roster;
-import static org.jadv.protocol.Wizard.*;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
+
+import static org.jadv.protocol.extension.Wizard.*;
 
 /** JADV-111, JADV-112. Two network buyers and a fresh connection with only the original receipt key. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
@@ -26,7 +27,7 @@ final class CounterCheck {
             System.out.println("COUNTER_BOUGHT");
         } else if (args[1].equals("read")) {
             var approvals=java.nio.file.Files.readAllLines(keys);
-            if (approvals.size()!=2 || approvals.stream().anyMatch(k->!org.jadv.protocol.ItemOrder.canonical(k)))
+            if (approvals.size()!=2 || approvals.stream().anyMatch(k->!org.jadv.protocol.message.ItemOrder.canonical(k)))
                 throw new AssertionError("Invalid fixture keys");
             try (var first=login(endpoint,"Nord"); var second=login(endpoint,"Sued")) {
                 boolean won=receipt(first,approvals.get(0));
@@ -148,7 +149,7 @@ final class CounterCheck {
         var menu=data("action","market","mode","menu");
         var offer=rows(socket.belongings(menu).special(),"offers").stream()
                 .filter(row->text(row,"label").startsWith("Verkauf") && text(row,"id").length()==36)
-                .filter(row->text(row,"label").contains(org.jadv.protocol.Game.ACCOUNT_TYPES.get("potion").name())).findFirst().orElseThrow();
+                .filter(row->text(row,"label").contains(org.jadv.protocol.message.Game.ACCOUNT_TYPES.get("potion").name())).findFirst().orElseThrow();
         String id=text(offer,"id");
         purchase(socket,id);
         purchase(socket,"back/"+id);

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Keep the PostgreSQL bootstrap role separate from the Java application's role.
+set -euo pipefail
+
+case "${1:-init}" in
+    boot)
+        # Bind mounts belong to the operator. Copy the contents to runtime-only, restricted files.
+        install -d -o postgres -g postgres -m 0750 /run/jadv
+        install -o postgres -g postgres -m 0400 /run/jadv-secrets/postgres-admin /run/jadv/admin-password
+        install -o postgres -g postgres -m 0400 /run/jadv-secrets/postgres-app /run/jadv/app-password
+        export POSTGRES_PASSWORD_FILE=/run/jadv/admin-password
+        exec /usr/local/bin/docker-entrypoint.sh postgres
+        ;;
+    init)
+        export JADV_APP_BOOTSTRAP_PASSWORD
+        JADV_APP_BOOTSTRAP_PASSWORD=$(< /run/jadv/app-password)
+        psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
+\getenv app_password JADV_APP_BOOTSTRAP_PASSWORD
+CREATE ROLE jadventure_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
+CREATE DATABASE jadventure OWNER jadventure_app;
+REVOKE ALL ON DATABASE jadventure FROM PUBLIC;
+SQL
+        ;;
+    health)
+        [[ -s /run/jadv/app-password ]]
+        PGCONNECT_TIMEOUT=2 PGPASSWORD=$(< /run/jadv/app-password) \
+            psql --no-psqlrc --no-password --quiet --tuples-only --host=127.0.0.1 \
+                --username=jadventure_app --dbname=jadventure --command='SELECT 1' > /dev/null 2>&1
+        ;;
+    *)
+        printf '%s\n' 'Unbekannter PostgreSQL-Startschritt.' >&2
+        exit 2
+        ;;
+esac

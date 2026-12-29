@@ -1,0 +1,198 @@
+{
+  "format": 1,
+  "id": "0ae55775-95a5-5730-93e8-abb1c10b09ef",
+  "revision": 5,
+  "name": {
+    "de": "Erlenbrunn",
+    "en": "Alderwell"
+  },
+  "map": "map:Humans/StartingVillage",
+  "visibility": "PUBLIC",
+  "points": {
+    "Arrival": {
+      "position": [
+        24.5,
+        60.5
+      ],
+      "facing": 90
+    },
+    "Revival": [
+      22.5,
+      60.5
+    ],
+    "RoadArrival": {
+      "position": [
+        124.5,
+        63.5
+      ],
+      "facing": 270
+    }
+  },
+  "reviveAt": "Revival",
+  "services": [
+    {
+      "key": "Merchant",
+      "npc": "npc:Settlements/Merchant",
+      "vendor": "vendor:Settlements/Village",
+      "position": [
+        19.5,
+        61.5
+      ]
+    },
+    {
+      "key": "Cook",
+      "npc": "npc:Settlements/Cook",
+      "dialog": "dialog:Humans/Cook",
+      "position": [
+        29.5,
+        61.5
+      ]
+    },
+    {
+      "key": "Steward",
+      "npc": "npc:Settlements/Steward",
+      "position": [
+        19.5,
+        67.5
+      ]
+    },
+    {
+      "key": "Woodworker",
+      "npc": "npc:Settlements/Woodworker",
+      "position": [
+        22.5,
+        68.5
+      ]
+    },
+    {
+      "key": "Storekeeper",
+      "npc": "npc:Settlements/Storekeeper",
+      "position": [
+        27.5,
+        68.5
+      ]
+    },
+    {
+      "key": "Caretaker",
+      "npc": "npc:Settlements/Caretaker",
+      "position": [
+        29.5,
+        67.5
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "key": "HareGround",
+      "npc": "npc:Settlements/Hare",
+      "center": [
+        50.5,
+        54.5
+      ],
+      "radius": 7,
+      "count": 15,
+      "spacing": 3,
+      "confined": true,
+      "levels": [
+        {
+          "level": 1,
+          "weight": 70
+        },
+        {
+          "level": 2,
+          "weight": 30
+        }
+      ],
+      "respawn": {
+        "dynamic": true,
+        "seconds": 300,
+        "minSeconds": 60
+      }
+    },
+    {
+      "key": "RatGround",
+      "npc": "npc:Settlements/Rat",
+      "center": [
+        34.5,
+        77.5
+      ],
+      "radius": 3,
+      "count": 6,
+      "spacing": 1.5,
+      "confined": true,
+      "levels": [
+        1
+      ],
+      "respawn": {
+        "dynamic": true,
+        "seconds": 180,
+        "minSeconds": 60
+      }
+    },
+    {
+      "key": "WolfGround",
+      "npc": "npc:Settlements/Wolf",
+      "center": [
+        77.5,
+        104.5
+      ],
+      "radius": 13,
+      "count": 5,
+      "spacing": 3,
+      "confined": false,
+      "levels": [
+        3,
+        4
+      ],
+      "respawn": {
+        "dynamic": false,
+        "seconds": 300,
+        "minSeconds": 300
+      }
+    },
+    {
+      "key": "AlphaGround",
+      "npc": "npc:Settlements/Alpha",
+      "center": [
+        99.5,
+        110.5
+      ],
+      "radius": 7,
+      "count": 2,
+      "spacing": 4,
+      "confined": false,
+      "levels": [
+        5
+      ],
+      "respawn": {
+        "dynamic": false,
+        "seconds": 600,
+        "minSeconds": 600
+      }
+    }
+  ],
+  "safeArea": {
+    "rect": [
+      18,
+      58,
+      31,
+      71
+    ]
+  },
+  "arrivalClearance": 10,
+  "exit": {
+    "rect": [
+      126,
+      61,
+      128,
+      65
+    ],
+    "to": "level:Orcs/StartingVillage#RoadArrival",
+    "trigger": "OWN_ENTRY"
+  },
+  "arrivalQuiet": {
+    "waitMillis": 1000,
+    "durationMillis": 3000,
+    "cooldownMillis": 30000
+  }
+}

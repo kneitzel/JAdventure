@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-00000000001b",
+  "itemLevel": 3,
+  "name": {
+    "de": "Zweihänder",
+    "en": "Greatsword"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 6,
+  "slot": "TWO_HAND",
+  "tradable": true,
+  "type": "greatsword"
+}

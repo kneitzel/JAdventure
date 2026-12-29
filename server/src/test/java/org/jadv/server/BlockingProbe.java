@@ -6,12 +6,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import static de.jadventure.world.Events.*;
+import org.jadv.server.simulation.BehaviorTest;
+import org.jadv.server.simulation.GameEvents;
+
+import static de.jadventure.world.simulation.Events.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** The non-cooperative extension must run only in a disposable JVM. */
 @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PRIVATE)
-final class BlockingProbe implements Behavior {
+public final class BlockingProbe implements Behavior {
     /** Reports entry into the deliberately stuck handler. */
     private final CountDownLatch started;
     /** Isolate the fault to one deployment. */
@@ -45,7 +48,7 @@ final class BlockingProbe implements Behavior {
         var result=java.util.concurrent.CompletableFuture.runAsync(bad::decide,Thread::startVirtualThread);
         assertTrue(gate.await(3,TimeUnit.SECONDS));
         good.decide();
-        assertEquals(1,good.trace.snapshot().size());
+        assertEquals(1,good.getTrace().snapshot().size());
         assertFalse(good.stalled());
         assertThrows(java.util.concurrent.ExecutionException.class,()->result.get(2,TimeUnit.SECONDS));
         assertTrue(bad.stalled());

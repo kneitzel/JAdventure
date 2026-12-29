@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "c532c3e4-7c0c-5f17-91ca-2d0607994014",
+  "revision": 6,
+  "name": {
+    "de": "Wolf",
+    "en": "Wolf"
+  },
+  "behavior": "ROAM_MELEE",
+  "aggro": "PROXIMITY",
+  "radius": 10,
+  "roam": 12,
+  "chase": 30,
+  "range": 1.5,
+  "helpers": 1,
+  "callRadius": 5,
+  "relay": false,
+  "role": "WOLF",
+  "model": "Assets/Animals/wolf.glb",
+  "loot": "loot:Settlements/Wolf",
+  "allocationPercent": {
+    "health": 30,
+    "damage": 20,
+    "attackSpeed": 10,
+    "armor": 0,
+    "resistance": 0,
+    "movement": 15,
+    "dodge": 0,
+    "reach": 10,
+    "behavior": 15
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "combat": {
+    "cap": 0.3,
+    "damageStep": 0.05
+  },
+  "experience": {
+    "cap": 1.5,
+    "gapFree": 5,
+    "gapStep": 0.1,
+    "partyBonus": 0.2,
+    "perLevel": 5,
+    "step": 0.1
+  },
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000033",
+  "items": {
+    "additionalLimit": 1,
+    "blockPointsPerBudgetUnit": 0.25,
+    "effects": {
+      "ability": 1,
+      "armor": 1,
+      "charisma": 0.5,
+      "constitution": 0.5,
+      "cooldownReduction": 0.1,
+      "criticalChance": 0.25,
+      "damagePerSecond": 1,
+      "dexterity": 0.5,
+      "health": {
+        "kind": "RELATIVE",
+        "percentPerPoint": 1,
+        "reference": "averageLevelOneLife"
+      },
+      "intellect": 0.5,
+      "primaryAttribute": 0.5,
+      "regeneration": {
+        "kind": "CURVE",
+        "points": [
+          {
+            "points": 0,
+            "value": 0
+          },
+          {
+            "points": 10,
+            "value": 1
+          },
+          {
+            "points": 100,
+            "value": 5
+          },
+          {
+            "points": 4000,
+            "value": 25
+          }
+        ]
+      },
+      "requirementReduction": {
+        "factor": 1,
+        "kind": "REGISTERED",
+        "rule": "requirementReduction"
+      },
+      "secondaryAttribute1": 0.5,
+      "secondaryAttribute2": 0.5,
+      "socket": 1,
+      "strength": 0.5,
+      "wisdom": 0.5
+    },
+    "intrinsicCount": {
+      "BLUE": 2,
+      "GOLD": 4,
+      "GRAY": 0,
+      "GREEN": 1,
+      "SILVER": 3,
+      "WHITE": 0
+    },
+    "pointsPerLevel": 10,
+    "pricePerPoint": {
+      "bow": 0.4,
+      "dagger": 0.4,
+      "greatsword": 0.6,
+      "mace": 0.6,
+      "ring": 0.5,
+      "shield": 0.5,
+      "staff": 0.4,
+      "sword": 0.6,
+      "wand": 0.6
+    },
+    "references": {
+      "averageLevelOneLife": 162
+    },
+    "slotFactor": {
+      "BOOTS": 0.5,
+      "CHEST": 1,
+      "HEAD": 0.7,
+      "LEGS": 0.8,
+      "ONE_HAND": 1,
+      "RING": 0.4,
+      "SHIELD": 1,
+      "TWO_HAND": 2
+    }
+  },
+  "npcCombat": {
+    "axes": {
+      "armor": {
+        "max": 14,
+        "min": 0,
+        "referenceShare": 0,
+        "unitsPerPoint": 2
+      },
+      "attackSpeed": {
+        "max": 20,
+        "min": 3,
+        "referenceShare": 10,
+        "unitsPerPoint": 0.025
+      },
+      "behavior": {
+        "max": 20,
+        "min": 3,
+        "referenceShare": 12
+      },
+      "damage": {
+        "max": 37,
+        "min": 12,
+        "referenceShare": 20,
+        "unitsPerPoint": 0.04
+      },
+      "dodge": {
+        "max": 12,
+        "min": 0,
+        "referenceShare": 0,
+        "unitsPerPoint": 0.01
+      },
+      "health": {
+        "max": 44,
+        "min": 20,
+        "referenceShare": 33,
+        "unitsPerPoint": 4
+      },
+      "movement": {
+        "max": 23,
+        "min": 8,
+        "referenceShare": 15,
+        "unitsPerPoint": 0.03
+      },
+      "reach": {
+        "max": 18,
+        "min": 5,
+        "referenceShare": 10,
+        "unitsPerPoint": 0.03
+      },
+      "resistance": {
+        "max": 12,
+        "min": 0,
+        "referenceShare": 0,
+        "unitsPerPoint": 0.01
+      }
+    },
+    "behaviorCosts": {
+      "ROAM_MELEE": 1,
+      "acquisitionPerMetre": 0.1,
+      "callPerMetre": 0.1,
+      "chasePerMetre": 0.12,
+      "packHelper": 1,
+      "reachPerMetre": 1,
+      "roamPerMetre": 0.15
+    },
+    "combinations": {
+      "defence": {
+        "max": 1.65,
+        "min": 0.7
+      },
+      "engagement": {
+        "max": 2.4,
+        "min": 0.55
+      },
+      "offence": {
+        "max": 1.65,
+        "min": 0.65
+      }
+    },
+    "maxPackHelpers": {
+      "ALPHA": 2,
+      "WOLF": 1
+    },
+    "reference": {
+      "armor": 0,
+      "attackSpeed": 1,
+      "damage": 1,
+      "dodge": 0,
+      "health": 162,
+      "intervalSteps": 30,
+      "movement": 1,
+      "reach": 1,
+      "resistance": 0,
+      "runMetresPerSecond": 3,
+      "walkMetresPerSecond": 1.7
+    }
+  },
+  "npcLevels": {
+    "1": {
+      "expectedCopper": 1.02,
+      "maxItemCopper": 3,
+      "maxItemLevel": 1,
+      "maxItemQuality": "GRAY",
+      "strength": 100
+    },
+    "2": {
+      "expectedCopper": 1.02,
+      "maxItemCopper": 3,
+      "maxItemLevel": 1,
+      "maxItemQuality": "GRAY",
+      "strength": 100
+    },
+    "3": {
+      "expectedCopper": 1.11,
+      "maxItemCopper": 3,
+      "maxItemLevel": 1,
+      "maxItemQuality": "WHITE",
+      "strength": 100
+    },
+    "4": {
+      "expectedCopper": 1.11,
+      "maxItemCopper": 3,
+      "maxItemLevel": 1,
+      "maxItemQuality": "WHITE",
+      "strength": 100
+    },
+    "5": {
+      "expectedCopper": 1.72,
+      "maxItemCopper": 3,
+      "maxItemLevel": 3,
+      "maxItemQuality": "GREEN",
+      "strength": 100
+    }
+  },
+  "partyRadius": 30,
+  "returnHome": {
+    "blockedSeconds": 1,
+    "healthFractionPerSecond": 0.25
+  },
+  "revision": 5,
+  "spawn": {
+    "divisor": "HUNTING_UNITS",
+    "lookbackSeconds": 300,
+    "restSeconds": 3
+  },
+  "weaponPractice": {
+    "base": 15,
+    "cap": 100,
+    "perLevel": 2
+  }
+}

@@ -1,11 +1,15 @@
 package org.jadv.server;
 
-import de.jadventure.world.Participation;
+import de.jadventure.world.combat.model.Participation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.simulation.Worlds;
+import org.jadv.server.social.Groups;
 
 /** Prepare a disposable reward recipient and independent observer for the native window check. */
 public final class RewardFixture {
@@ -32,13 +36,13 @@ public final class RewardFixture {
             accounts.bootstrap(password -> { });
             var recipient = accounts.create("Robin", secret, false, false, false);
             var observer = accounts.create("Mira", secret, false, false, false);
-            var hero = accounts.heroes.create(recipient.id(), "Falk", "human", "mage");
-            accounts.heroes.create(observer.id(), "Luna", "human", "priest");
+            var hero = accounts.getHeroes().create(recipient.id(), "Falk", "human", "mage");
+            accounts.getHeroes().create(observer.id(), "Luna", "human", "priest");
             var clock = Clock.systemUTC();
             var groups = new Groups(clock, 6);
             var worlds = new Worlds(accounts, groups, clock, 8, 2);
             groups.enter(hero);
-            worlds.enter(hero, new org.jadv.protocol.Race("human", "Mensch", "", 180, 43, 100, 100, "human", true));
+            worlds.enter(hero, new org.jadv.protocol.model.Race("human", "Mensch", "", 180, 43, 100, 100, "human", true));
             var party = worlds.party(hero.id());
             party.abilities(hero.id()).adjust("Leben", -172_000, clock.millis());
             worlds.tick(true);
@@ -47,7 +51,7 @@ public final class RewardFixture {
             var fight = new Participation(UUID.randomUUID(), false);
             fight.credit(1, hero.id(), UUID.randomUUID(), "damage", 50, true);
             fight.death(hero.id());
-            accounts.rewards.book(fight.finish("dragon"), clock.millis());
+            accounts.getRewards().book(fight.finish("dragon"), clock.millis());
         } finally {
             database.release();
         }

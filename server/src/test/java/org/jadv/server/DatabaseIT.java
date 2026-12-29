@@ -1,6 +1,7 @@
 package org.jadv.server;
 
-import de.jadventure.world.Zone;
+import de.jadventure.world.simulation.facade.Party.Location;
+import de.jadventure.world.simulation.facade.Zone;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,19 +9,37 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.AccountPacket;
-import org.jadv.protocol.Roster;
-import org.jadv.protocol.Command;
-import org.jadv.protocol.Point;
-import de.jadventure.world.Party.Location;
+import org.jadv.protocol.codec.AccountPacket;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.message.Command;
+import org.jadv.protocol.terrain.Point;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.account.ActionProbe;
+import org.jadv.server.account.DialogueProbe;
+import org.jadv.server.account.Heroes;
+import org.jadv.server.account.PackingProbe;
+import org.jadv.server.account.StreamProbe;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.adapter.jdbc.ParallelProbe;
+import org.jadv.server.adapter.jdbc.PoolProbe;
+import org.jadv.server.adapter.jdbc.WorldSetup;
+import org.jadv.server.adapter.jdbc.schema.Migrations;
+import org.jadv.server.adapter.socket.SlowProbe;
+import org.jadv.server.content.Frontier;
+import org.jadv.server.content.Textures;
+import org.jadv.server.content.model.CatalogTest;
+import org.jadv.server.inventory.MigrationProbe;
+import org.jadv.server.inventory.Possessions;
+import org.jadv.server.session.facade.Sessions;
+import org.jadv.server.travel.Positions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.jadv.protocol.Wizard.*;
 
 /** Exercises both JDBC profiles via packaged server restarts and independent transactions. */
 @Tag("JADV-51") @Tag("JADV-77") @Tag("JADV-76") @Tag("JADV-73") @Tag("JADV-72") @Tag("JADV-71") @Tag("JADV-70") @Tag("JADV-48") @Tag("JADV-40") @Tag("JADV-42") @Tag("JADV-41") @Tag("JADV-37") @Tag("JADV-38") @Tag("JADV-39")
@@ -45,7 +64,7 @@ final class DatabaseIT {
      */
     @Test @Tag("JADV-166") void migrateForms() throws Exception {
         var database=new Database(Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("forms").toString()));
-        database.transaction(connection->Migrations.install(connection,41));
+        database.transaction(connection->WorldSetup.install(connection,41));
         var owner=new Accounts(database).create("oldhero","previous-schema-test-pass",false,false,false).id();
         UUID id=UUID.randomUUID();
         database.transaction(connection->{
@@ -60,7 +79,7 @@ final class DatabaseIT {
         });
         assertTrue(database.initialize());
         var heroes=new Heroes(database);
-        assertEquals(new org.jadv.protocol.Hero(id,"Mira","human"),heroes.require(owner,id));
+        assertEquals(new org.jadv.protocol.model.Hero(id,"Mira","human"),heroes.require(owner,id));
         assertTrue(database.initialize());
         assertEquals(2,heroes.races().size());
     }
@@ -219,11 +238,11 @@ final class DatabaseIT {
         var accounts = new Accounts(database);
         for (String name : java.util.List.of("claimA","claimB")) {
             var owner=accounts.create(name,"test-claim-secret",false,false,name.equals("claimA"));
-            var hero=accounts.heroes.create(owner.id(),name+"Hero","human");
-            accounts.positions.save(Map.of(hero.id(),new Location("drachenwiese",new Point(14.5,15))));
+            var hero=accounts.getHeroes().create(owner.id(),name+"Hero","human");
+            accounts.getPositions().save(Map.of(hero.id(),new Location("drachenwiese",new Point(14.5,15))));
         }
         StreamProbe.prepare(accounts);
-        var repo = accounts.possessions;
+        var repo = accounts.getPossessions();
         var original=repo.load();
         var missing=java.util.UUID.randomUUID();
         var proposed=original.take(original.pieces().values().iterator().next(),missing.toString(),1L);
@@ -302,7 +321,7 @@ final class DatabaseIT {
      */
     private static void deletion(Database db) {
         var accounts=new Accounts(db);
-        var repo=accounts.possessions;
+        var repo=accounts.getPossessions();
         var before=repo.load();
         // Only the contest winner equips the greatsword. Other characters wear their starter kits.
         var equipped=before.pieces().values().stream().filter(piece->piece.equipped() && piece.typeId().equals("greatsword"))
@@ -310,21 +329,21 @@ final class DatabaseIT {
         var id=java.util.UUID.fromString(equipped.owner());
         var a=accounts.authenticate("claimA","test-claim-secret").id();
         var b=accounts.authenticate("claimB","test-claim-secret").id();
-        boolean playerA=accounts.heroes.list(a).getFirst().id().equals(id);
+        boolean playerA=accounts.getHeroes().list(a).getFirst().id().equals(id);
         var owner=playerA?a:b;
         var other=playerA?b:a;
-        var hero=accounts.heroes.require(owner,id);
-        var unaffected=accounts.heroes.list(other);
-        var oldPosition=accounts.positions.load(id);
+        var hero=accounts.getHeroes().require(owner,id);
+        var unaffected=accounts.getHeroes().list(other);
+        var oldPosition=accounts.getPositions().load(id);
         assertNotNull(oldPosition);
-        assertFalse(accounts.positions.memory(id,oldPosition.level()).isEmpty());
-        assertTrue(accounts.positions.memory(id,"elsewhere").isEmpty());
+        assertFalse(accounts.getPositions().memory(id,oldPosition.level()).isEmpty());
+        assertTrue(accounts.getPositions().memory(id,"elsewhere").isEmpty());
         var groundOnly=new java.util.LinkedHashMap<>(before.pieces());
         groundOnly.values().removeIf(piece -> id.toString().equals(piece.owner()));
-        var expected=new de.jadventure.world.ItemStock(before.spawns(),groundOnly,before.vacant());
+        var expected=new de.jadventure.world.inventory.ItemStock(before.spawns(),groundOnly,before.vacant());
         assertThrows(IllegalArgumentException.class, () -> repo.delete(other,id,expected));
         assertEquals(before,repo.load());
-        assertEquals(oldPosition,accounts.positions.load(id));
+        assertEquals(oldPosition,accounts.getPositions().load(id));
         var s=new Sessions(accounts);
         var token=s.login(playerA?"claimA":"claimB","test-claim-secret",false).token();
         var confirmation=Roster.command(hero.name(),"",id);
@@ -334,16 +353,16 @@ final class DatabaseIT {
         s.roster(token,"prepareDelete",confirmation);
         assertThrows(IllegalArgumentException.class, () -> s.roster(token,"delete",Roster.command("wrong","",id)));
         assertEquals(before,repo.load());
-        assertEquals(hero,accounts.heroes.require(owner,id));
+        assertEquals(hero,accounts.getHeroes().require(owner,id));
         s.roster(token,"prepareDelete",confirmation);
         assertTrue(s.roster(token,"delete",confirmation).heroes().isEmpty());
         assertThrows(IllegalArgumentException.class, () -> s.roster(token,"enter",confirmation));
-        assertEquals(unaffected,accounts.heroes.list(other));
+        assertEquals(unaffected,accounts.getHeroes().list(other));
         assertEquals(expected,repo.load());
-        assertNull(accounts.positions.load(id));
-        assertTrue(accounts.positions.memory(id,oldPosition.level()).isEmpty());
-        assertFalse(accounts.heroes.overview().containsKey(owner));
-        var replacement=accounts.heroes.create(other,hero.name().toUpperCase(java.util.Locale.ROOT),"human");
+        assertNull(accounts.getPositions().load(id));
+        assertTrue(accounts.getPositions().memory(id,oldPosition.level()).isEmpty());
+        assertFalse(accounts.getHeroes().overview().containsKey(owner));
+        var replacement=accounts.getHeroes().create(other,hero.name().toUpperCase(java.util.Locale.ROOT),"human");
         assertNotEquals(id,replacement.id());
         assertTrue(db.initialize());
         assertEquals(expected,new Possessions(db).load());
@@ -364,7 +383,7 @@ final class DatabaseIT {
         var blocked = new Location("drachenwiese",new Point(0,0));
         var missing = new Location("missing",new Point(18,15));
         for (var test : java.util.List.of(good,blocked,missing)) {
-            accounts.positions.save(Map.of(id,test));
+            accounts.getPositions().save(Map.of(id,test));
             sessions.roster(token,"enter",command);
             sessions.roster(token,"leave",Roster.EMPTY);
             var expected = test==good ? good.point() : test==blocked ? new Point(.5,.5) : new Point(17.5,15);
@@ -386,6 +405,18 @@ final class DatabaseIT {
         db.transaction(connection -> {
             try (var sql = connection.createStatement()) {
                 // Recreate the version-two fixture before reinstalling every world migration.
+                sql.execute("DROP TABLE game_world.quest_abandon");
+                sql.execute("DROP TABLE game_world.quest_piece");
+                sql.execute("DROP TABLE game_world.quest_find");
+                sql.execute("DROP TABLE game_world.cook_answer");
+                sql.execute("DROP TABLE game_world.authored_loot_preference");
+                sql.execute("DROP TABLE game_world.victory_claim");
+                sql.execute("DROP TABLE game_world.journey_flight_head");
+                sql.execute("DROP TABLE game_world.journey_aftermath");
+                sql.execute("DROP TABLE game_world.own_entry_head");
+                sql.execute("DROP TABLE game_world.own_entry");
+                sql.execute("DROP TABLE game_world.hero_start");
+                sql.execute("DROP TABLE game_world.authored_palette_memory");
                 sql.execute("DROP TABLE game_world.known_doors");
                 sql.execute("DROP TABLE game_world.milestone_claim");
                 sql.execute("DROP TABLE game_world.milestone_play");
@@ -742,12 +773,12 @@ final class DatabaseIT {
                 if (saved==null) {
                     assertTrue(other.heroes().isEmpty());
                     other=stranger.send("create",Roster.command("Anni","orc",null).choose("paladin")
-                            .withForm(org.jadv.protocol.BodyForm.ORC_FEMALE)).roster();
+                            .withForm(org.jadv.protocol.model.BodyForm.ORC_FEMALE)).roster();
                 }
                 assertEquals(1,other.heroes().size());
                 visitor=other.heroes().getFirst().id();
                 assertEquals("Anni",other.heroes().getFirst().name());
-                assertSame(org.jadv.protocol.BodyForm.ORC_FEMALE,other.heroes().getFirst().form());
+                assertSame(org.jadv.protocol.model.BodyForm.ORC_FEMALE,other.heroes().getFirst().form());
                 if (saved!=null) assertEquals(saved.anni(),visitor);
                 stranger.send("enter",Roster.command("","",visitor).choose("paladin"));
                 var initial=stranger.send("frame").play();
@@ -757,9 +788,9 @@ final class DatabaseIT {
                 var joined=first.send("frame").play();
                 assertEquals(fresh.sequence(),joined.base());
                 assertEquals(5,joined.frame().actors().size());
-                assertTrue(joined.frame().actors().stream().anyMatch(a->a.name().equals(org.jadv.protocol.Game.FARMER)));
+                assertTrue(joined.frame().actors().stream().anyMatch(a->a.name().equals(org.jadv.protocol.message.Game.FARMER)));
                 assertEquals(5,two.actors().size());
-                assertEquals(org.jadv.protocol.Game.ACCOUNT_DRAGON,two.actors().getLast().name());
+                assertEquals(org.jadv.protocol.message.Game.ACCOUNT_DRAGON,two.actors().getLast().name());
                 assertEquals(17.5,two.actors().get(1).x());
                 assertEquals(15,two.actors().get(1).y());
                 first.play(new Command("move","first","",18,15));
@@ -778,7 +809,7 @@ final class DatabaseIT {
                 assertEquals(4,left.frame().actors().size());
                 var guest=joined.frame().actors().stream().filter(a->a.name().equals("Anni")).findFirst().orElseThrow();
                 assertEquals(java.util.List.of(guest.key()),left.removed());
-                assertSame(org.jadv.protocol.BodyForm.ORC_FEMALE,guest.form());
+                assertSame(org.jadv.protocol.model.BodyForm.ORC_FEMALE,guest.form());
                 assertNotEquals("Anni",guest.key());
             }
             assertEquals("offer",second.send("login","admin","changed-admin-test","","").operation());
@@ -909,12 +940,12 @@ final class DatabaseIT {
         assertThrows(IllegalStateException.class,() -> new Database(meadow).initialize());
         var accounts=new Accounts(db);
         var user=accounts.create("Explorer","explorer-secret",false,false,false);
-        var hero=accounts.heroes.create(user.id(),"Voyager","human");
-        accounts.positions.save(Map.of(hero.id(),new Location("drachenwiese",new Point(10,10))));
+        var hero=accounts.getHeroes().create(user.id(),"Voyager","human");
+        accounts.getPositions().save(Map.of(hero.id(),new Location("drachenwiese",new Point(10,10))));
         var sessions=new Sessions(accounts);
         var token=sessions.login("Explorer","explorer-secret",false).token();
         sessions.roster(token,"enter",Roster.command("","",hero.id()).choose("paladin"));
-        var updates=new org.jadv.protocol.Updates();
+        var updates=new org.jadv.protocol.sync.Updates();
         var frame=sessions.play(token,AccountPacket.command(1,"frame","","","",""),updates).frame();
         assertEquals(17.5,frame.actors().getFirst().x());
         assertTrue(updates.terrain().cells().charAt(15*96+64)=='?');
@@ -922,16 +953,16 @@ final class DatabaseIT {
         assertTrue(frame.types().containsValue("sword"));
         assertFalse(frame.types().containsValue("greatsword"));
         sessions.logout(token);
-        assertEquals(new Location("grenzland",new Point(17.5,15)),accounts.positions.load(hero.id()));
+        assertEquals(new Location("grenzland",new Point(17.5,15)),accounts.getPositions().load(hero.id()));
         var stored=new Positions(new Database(selected)).memory(hero.id(),"grenzland");
         assertFalse(stored.isEmpty());
-        assertEquals('?',new de.jadventure.world.Knowledge(stored).known(64,15));
-        var sibling=accounts.heroes.create(user.id(),"Sister","human");
-        assertTrue(accounts.positions.memory(sibling.id(),"grenzland").isEmpty());
+        assertEquals('?',new de.jadventure.world.perception.Knowledge(stored).known(64,15));
+        var sibling=accounts.getHeroes().create(user.id(),"Sister","human");
+        assertTrue(accounts.getPositions().memory(sibling.id(),"grenzland").isEmpty());
         var legacy=Map.of("JADV_DB_PROFILE","h2","JADV_DB_PATH",directory.resolve("version5").toString());
         var old=new Database(legacy);
         old.transaction(connection->{
-            assertEquals(5,Migrations.install(connection,5));
+            assertEquals(5,WorldSetup.install(connection,5));
             try (var sql=connection.createStatement()) {
                 sql.execute("INSERT INTO accounts.account (id,login,password_hash) VALUES (RANDOM_UUID(),'legacy','unused')");
                 sql.execute("INSERT INTO game_world.hero SELECT RANDOM_UUID(),id,'Nele','nele','human' FROM accounts.account");
@@ -955,25 +986,25 @@ final class DatabaseIT {
         db.initialize();
         var accounts=new Accounts(db);
         var user=accounts.create("Walker","walking-test-password",false,false,false);
-        var hero=accounts.heroes.create(user.id(),"River","human");
+        var hero=accounts.getHeroes().create(user.id(),"River","human");
         // The earlier bridge included a fourth row. Production terrain now has water at that row.
-        var old=new de.jadventure.world.ChunkMap(4096,128,
+        var old=new de.jadventure.world.terrain.ChunkMap(4096,128,
                 (x,y)->x>=62 && x<=65 && y==13?'=':Frontier.terrain(x,y));
-        var seen=new de.jadventure.world.Knowledge(Map.of());
-        var eyes=new de.jadventure.world.Sight(100);
+        var seen=new de.jadventure.world.perception.Knowledge(Map.of());
+        var eyes=new de.jadventure.world.perception.model.Sight(100);
         seen.observe(old,new Point(61.5,15.5),eyes);
         var village=new Point(24.5,15.5);
         seen.observe(old,village,eyes);
         assertEquals('=',seen.known(64,13));
         assertFalse(seen.current(64,13));
-        accounts.positions.save(Map.of(hero.id(),new Location(Frontier.ID,village)),Map.of(hero.id(),seen.changes()));
+        accounts.getPositions().save(Map.of(hero.id(),new Location(Frontier.ID,village)),Map.of(hero.id(),seen.changes()));
 
         var restart=new Database(settings);
         restart.initialize();
         var server=new Sessions(new Accounts(restart));
         var token=server.login("Walker","walking-test-password",false).token();
         server.roster(token,"enter",Roster.command("","",hero.id()).choose("paladin"));
-        var stream=new org.jadv.protocol.Updates();
+        var stream=new org.jadv.protocol.sync.Updates();
         var poll=AccountPacket.command(1,"frame","","","","");
         var previous=server.play(token,poll,stream);
         int index=13*96+64;
@@ -982,12 +1013,12 @@ final class DatabaseIT {
         assertFalse(previous.frame().ground().containsValue(new Point(64.5,13.5)));
         server.lost(token);
         var resumed=server.resume(token).token();
-        stream=new org.jadv.protocol.Updates();
+        stream=new org.jadv.protocol.sync.Updates();
         var again=server.play(resumed,poll,stream);
         assertEquals(previous.patch(),again.patch());
         var command=new Command("move","bank","",61.5,15.5);
         server.play(resumed,AccountPacket.command(2,"play","","","","")
-                .withPlay(org.jadv.protocol.Play.request(command,again.sequence())),stream);
+                .withPlay(org.jadv.protocol.codec.Play.request(command,again.sequence())),stream);
         for (int i=0;i<350;i++) server.tick();
         var now=server.play(resumed,poll,stream);
         assertEquals(61.5,now.frame().actors().getFirst().x());
@@ -996,7 +1027,7 @@ final class DatabaseIT {
         assertEquals('~',now.patch().cells().charAt(index));
         server.logout(resumed);
         var stored=new Positions(restart).memory(hero.id(),Frontier.ID);
-        assertEquals('~',new de.jadventure.world.Knowledge(stored).known(64,13));
+        assertEquals('~',new de.jadventure.world.perception.Knowledge(stored).known(64,13));
     }
 
     /**
@@ -1005,9 +1036,9 @@ final class DatabaseIT {
      */
     private static void interventions(Database db) throws Exception {
         var accounts=new Accounts(db);
-        var before=accounts.possessions.load();
+        var before=accounts.getPossessions().load();
         var user=accounts.create("Guide","guide-secret-test",false,false,true);
-        var hero=accounts.heroes.create(user.id(),"GuideHero","human");
+        var hero=accounts.getHeroes().create(user.id(),"GuideHero","human");
         var sessions=new Sessions(accounts);
         var token=sessions.login("Guide","guide-secret-test",false).token();
         sessions.roster(token,"enter",Roster.command("","",hero.id()).choose("paladin"));
@@ -1017,15 +1048,15 @@ final class DatabaseIT {
             assertThrows(IllegalArgumentException.class,()->sessions.wizard(token,
                     data("action",action,"key",held.id(),"x",19,"y",15,"type","shield")));
         }
-        var generation=new org.jadv.protocol.Updates();
-        var walk=AccountPacket.command(1,"play","","","","").withPlay(org.jadv.protocol.Play.request(
+        var generation=new org.jadv.protocol.sync.Updates();
+        var walk=AccountPacket.command(1,"play","","","","").withPlay(org.jadv.protocol.codec.Play.request(
                 new Command("move","moving","",20,15),0));
         assertNotNull(sessions.play(token,walk,generation).frame().actors().getFirst().target());
         var teleport=data("action","teleport","key",hero.id().toString(),"arrival",visit,"x",19,"y",15);
         assertThrows(IllegalArgumentException.class,()->sessions.wizard(token,
                 data("action","teleport","key",hero.id().toString(),"arrival",visit,"x",22.7,"y",10.3)));
         sessions.wizard(token,teleport);
-        assertEquals(new Point(19,15),accounts.positions.load(hero.id()).point());
+        assertEquals(new Point(19,15),accounts.getPositions().load(hero.id()).point());
         var frame=sessions.play(token,AccountPacket.command(2,"frame","","","",""),generation).frame();
         assertNull(frame.actors().getFirst().target());
         sessions.wizard(token,data("action","relocate","key","dragon","x",19,"y",8));
@@ -1044,20 +1075,20 @@ final class DatabaseIT {
         assertEquals(held,committed.pieces().get(held.id()));
         assertFalse(committed.vacant().containsKey("meadow-sword"));
         // Force an audit FK failure after the stock UPDATE.
-        assertThrows(IllegalStateException.class,()->accounts.possessions.intervene(java.util.UUID.randomUUID(),1,
-                new de.jadventure.world.Intervention("removeItem",key,null,null,"","",before)));
+        assertThrows(IllegalStateException.class,()->accounts.getPossessions().intervene(java.util.UUID.randomUUID(),1,
+                new de.jadventure.world.simulation.Intervention("removeItem",key,null,null,"","",before)));
         assertEquals(committed,new Possessions(db).load());
         var edit=data("action","editApply","base",0,"target","INSTANCE","description","Weg",
                 "restore",0,"cells",java.util.List.of(data("x",2,"y",2,"value","w")));
         assertEquals(1,index(sessions.wizard(token,edit),"version"));
         assertThrows(IllegalArgumentException.class,()->sessions.wizard(token,edit));
-        var stored=accounts.possessions.revisions().getFirst();
+        var stored=accounts.getPossessions().revisions().getFirst();
         assertEquals(user.id(),stored.author());
         assertTrue(stored.time()>0);
-        assertThrows(IllegalStateException.class,()->accounts.possessions.publish(
-                new de.jadventure.world.Editions.Revision(2,stored.target(),java.util.UUID.randomUUID(),
+        assertThrows(IllegalStateException.class,()->accounts.getPossessions().publish(
+                new de.jadventure.world.terrain.Editions.Revision(2,stored.target(),java.util.UUID.randomUUID(),
                         stored.time(),"rollback",stored.changes())));
-        assertEquals(java.util.List.of(stored),accounts.possessions.revisions());
+        assertEquals(java.util.List.of(stored),accounts.getPossessions().revisions());
         var swamp=data("action","define","id","swamp","name","Sumpf","description","Langsamer Boden",
                 "colour","#466738","texture","","walkable",true,"speed",50,"light",100,"height",0);
         var first=sessions.wizard(token,swamp);
@@ -1065,7 +1096,7 @@ final class DatabaseIT {
         assertEquals(1,index(first,"version"));
         assertEquals(2,index(second,"version"));
         assertNotEquals(index(first,"symbol"),index(second,"symbol"));
-        assertEquals(2,accounts.possessions.surfaces().size());
+        assertEquals(2,accounts.getPossessions().surfaces().size());
         sessions.logout(token);
         var restarted=new Sessions(new Accounts(db));
         var next=restarted.login("Guide","guide-secret-test",false).token();
@@ -1124,7 +1155,7 @@ final class DatabaseIT {
         var out=new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(image,"png",out);
         byte[] bytes=out.toByteArray();
-        String digest=org.jadv.protocol.Texture.digest(bytes);
+        String digest=org.jadv.protocol.terrain.Texture.digest(bytes);
         String content=java.util.Base64.getEncoder().encodeToString(bytes);
         for (String key:java.util.List.of("","unverified")) {
             assertThrows(IllegalArgumentException.class,()->world.wizard(token,data("action","upload",
@@ -1144,7 +1175,7 @@ final class DatabaseIT {
         int code=index(def,"symbol");
         var get=data("action","image","symbol",code);
         var request=AccountPacket.command(1,"frame","","","","");
-        var projection=new org.jadv.protocol.Updates();
+        var projection=new org.jadv.protocol.sync.Updates();
         world.play(token,request,projection);
         world.wizard(token,data("action","disable"));
         assertThrows(IllegalArgumentException.class,()->world.resource(token,get,projection));

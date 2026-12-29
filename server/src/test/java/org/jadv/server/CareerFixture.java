@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import org.jadv.protocol.Vocation;
+import org.jadv.protocol.model.Vocation;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.character.Progress;
 
 /** Prepare a disposable class roster without new administration features or permanent test privileges. */
 public final class CareerFixture {
@@ -36,8 +39,8 @@ public final class CareerFixture {
             var names = List.of("Klara", "Ida", "Thora", "Angela", "Dori");
             for (int i = 0; i < Vocation.HUMAN.size(); i++) {
                 var definition = Vocation.HUMAN.get(i);
-                var hero = accounts.heroes.create(owner.id(), names.get(i), "human", definition.key());
-                var state = accounts.classes.read(hero.id()).advance(EXPERIENCE[i], Progress.DEFAULT);
+                var hero = accounts.getHeroes().create(owner.id(), names.get(i), "human", definition.key());
+                var state = accounts.getClasses().read(hero.id()).advance(EXPERIENCE[i], Progress.DEFAULT);
                 database.transaction(connection -> {
                     Progress.store(connection, hero.id(), state);
                     return null;

@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-000000000024",
+  "name": {
+    "de": "Kleiner Manatrank",
+    "en": "Small mana potion"
+  },
+  "revision": 1,
+  "sellCopper": 1,
+  "stackBy": "type",
+  "tradable": true,
+  "type": "mana",
+  "weight": 250
+}

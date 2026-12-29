@@ -12,9 +12,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /** One disposable experiment, with the same admission bound for either type of worker. */
-final class Partitions implements AutoCloseable {
+public final class Partitions implements AutoCloseable {
     /** Test worker strategy. */
-    enum Mode {
+    public enum Mode {
         /** Run on the caller. */
         SERIAL,
         /** Bounded fixed pool. */
@@ -42,7 +42,7 @@ final class Partitions implements AutoCloseable {
      * @param mode worker strategy
      * @param limit positive maximum number of workers
      * @throws IllegalArgumentException on invalid capacity */
-    Partitions(Mode mode,int limit) {
+    public Partitions(Mode mode,int limit) {
         if (limit<1 || limit>16) throw new IllegalArgumentException();
         this.limit=mode==Mode.SERIAL?1:limit;
         permits=new Semaphore(this.limit);
@@ -91,7 +91,7 @@ final class Partitions implements AutoCloseable {
      * @param <R> immutable result
      * @return all results in admission order
      * @throws InterruptedException on shutdown */
-    <T,R> List<R> apply(List<T> input,Function<T,R> compute,long deadline) throws InterruptedException {
+    public <T,R> List<R> apply(List<T> input,Function<T,R> compute,long deadline) throws InterruptedException {
         if (pool==null) return input.stream().map(compute).toList();
         var chunks=new ArrayList<List<T>>();
         var tasks=new ArrayList<Future<List<R>>>();
@@ -147,7 +147,7 @@ final class Partitions implements AutoCloseable {
 
     /** Report the experiment without private input.
      * @return peak workers, backlog and number of caller replacements as CSV columns */
-    String counters() { return (pool==null?1:peak.get())+","+backlog+","+replaced; }
+    public String counters() { return (pool==null?1:peak.get())+","+backlog+","+replaced; }
 
     /** Stop only the disposable workers. */
     @Override public void close() {

@@ -1,14 +1,19 @@
 package org.jadv.client;
 
+import org.jadv.client.combat.CombatProbe;
 import java.net.URI;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.Point;
+import org.jadv.client.session.CareerView;
+import org.jadv.client.session.Commands;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.terrain.Point;
 
-import static org.jadv.client.AccountSession.Page.*;
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.client.session.facade.AccountSession.Page.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
 
@@ -36,13 +41,13 @@ public final class CareerCheck extends AccountWindowCheck {
             var account = connection.send("login", "Robin", secret, "", "");
             if (!"account".equals(account.operation()) || account.wizard())
                 throw new AssertionError("mage account permissions");
-            var roster = connection.send("roster", org.jadv.protocol.Roster.EMPTY).roster();
+            var roster = connection.send("roster", org.jadv.protocol.codec.Roster.EMPTY).roster();
             var mage = roster.heroes().stream().filter(hero -> hero.vocation().equals("mage")).findFirst().orElseThrow();
-            connection.send("select", org.jadv.protocol.Roster.command("", "", mage.id()));
-            connection.send("enter", org.jadv.protocol.Roster.command("", "", mage.id()));
+            connection.send("select", org.jadv.protocol.codec.Roster.command("", "", mage.id()));
+            connection.send("enter", org.jadv.protocol.codec.Roster.command("", "", mage.id()));
             if (!"error".equals(connection.wizard(data("action", "enable")).operation()))
                 throw new AssertionError("mage editor access");
-            connection.send("leave", org.jadv.protocol.Roster.EMPTY);
+            connection.send("leave", org.jadv.protocol.codec.Roster.EMPTY);
             connection.send("logout", "", "", "", "");
         }
         openEntry();
@@ -70,12 +75,12 @@ public final class CareerCheck extends AccountWindowCheck {
         await("class admitted", s -> s.world() != null && desk().camera() != null);
         run(s -> {
             var desk = desk();
-            desk.tools.hide(Tool.CHAT);
-            desk.tools.hide(Tool.GROUP);
-            desk.tools.hide(Tool.INVENTORY);
-            desk.tools.hide(Tool.EQUIPMENT);
-            desk.tools.dock(Tool.CAREER, Tools.Dock.RIGHT);
-            desk.tools.dock(Tool.SKILLS, Tools.Dock.LEFT);
+            desk.getTools().hide(Tool.CHAT);
+            desk.getTools().hide(Tool.GROUP);
+            desk.getTools().hide(Tool.INVENTORY);
+            desk.getTools().hide(Tool.EQUIPMENT);
+            desk.getTools().dock(Tool.CAREER, Tools.Dock.RIGHT);
+            desk.getTools().dock(Tool.SKILLS, Tools.Dock.LEFT);
             desk.releaseChanged();
         });
         await("class resources", s -> resources(s).contains(pool));
@@ -86,7 +91,7 @@ public final class CareerCheck extends AccountWindowCheck {
                 if (skill(s, entry.getValue()) != key.equals(entry.getKey()))
                     throw new AssertionError("mixed class grants");
         });
-        if (!rendered(() -> desk().visit.forms.combat.skills.shortcut()).isEmpty())
+        if (!rendered(() -> new CombatProbe(desk().visit().forms().getCombat()).shortcut()).isEmpty())
             throw new AssertionError("previous class shortcut");
     }
 
@@ -103,7 +108,7 @@ public final class CareerCheck extends AccountWindowCheck {
      * @return validation of the panel's path and attribute choice
      */
     private CareerView view(AccountSession session) {
-        return session.career(desk().visit.forms.career.panel.choice());
+        return session.career(desk().visit().forms().getCareer().choice());
     }
 
     /** List only the current character's matching skill.
@@ -142,7 +147,7 @@ public final class CareerCheck extends AccountWindowCheck {
      * @throws Exception on an incomplete route
      */
     private void walk(double x, double y) throws Exception {
-        run(s -> desk().visit.move(new Point(x, y), false));
+        run(s -> desk().visit().move(new Point(x, y), false));
         await("arrived", s -> s.world() != null && self(s.world()).target() == null
                 && Math.hypot(self(s.world()).x() - x, self(s.world()).y() - y) < .05);
     }
@@ -164,7 +169,7 @@ public final class CareerCheck extends AccountWindowCheck {
         if (waitForCombat) {
             walk(17.5, 15);
             open(Tool.EVENTS);
-            await("combat ended", s -> desk().visit.forms.combat.battle.status().contains("Friedlich"));
+            await("combat ended", s -> new CombatProbe(desk().visit().forms().getCombat()).status().contains("Friedlich"));
         }
         run(AccountSession::leave);
         await("departure", s -> s.page() == ROSTER);
@@ -203,11 +208,11 @@ public final class CareerCheck extends AccountWindowCheck {
                 && view(s).remaining() == 27 && skill(s, "Arkane Welle"));
         selectSkill("Arkane Welle");
         event(SDL_EVENT_KEY_DOWN, e -> e.key().key(SDLK_RETURN).down(true).mod((short) SDL_KMOD_SHIFT));
-        await("path skill assigned", s -> desk().visit.forms.combat.skills.shortcut().contains("Arkane Welle"));
+        await("path skill assigned", s -> new CombatProbe(desk().visit().forms().getCombat()).shortcut().contains("Arkane Welle"));
         open(Tool.CAREER);
         careerAction(2);
         await("obsolete rank cleared", s -> view(s) != null && view(s).current().isEmpty()
-                && s.skills() != null && desk().visit.forms.combat.skills.shortcut().equals("Rang nicht verfügbar"));
+                && s.skills() != null && new CombatProbe(desk().visit().forms().getCombat()).shortcut().equals("Rang nicht verfügbar"));
         leave(false);
     }
 
@@ -262,7 +267,7 @@ public final class CareerCheck extends AccountWindowCheck {
             var play = s.world();
             var piece = play.frame().inventory().stream().filter(id -> type.equals(play.frame().types().get(id)))
                     .findFirst().orElseThrow();
-            if (!s.item(Link.action("equip", piece), play)) throw new AssertionError("equip item");
+            if (!s.item(Commands.action("equip", piece), play)) throw new AssertionError("equip item");
         });
         await("item equipped", s -> s.world() != null && self(s.world()).equipped().stream()
                 .anyMatch(id -> type.equals(s.world().frame().types().get(id))));

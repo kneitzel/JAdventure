@@ -1,2 +1,2 @@
-/** Direct WebSocket sessions for one local JAdventure instance. */
+/** Server process entry point. */
 package org.jadv.server;

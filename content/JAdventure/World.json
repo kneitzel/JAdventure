@@ -1,0 +1,11 @@
+{
+  "balance": "balancing:Start",
+  "currency": "COPPER",
+  "defaultLocale": "de",
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000001",
+  "name": {
+    "de": "JAdventure"
+  },
+  "revision": 9
+}

@@ -1,5 +1,6 @@
 package org.jadv.editor;
 
+import java.nio.file.Path;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -11,13 +12,12 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import org.jadv.protocol.BuildKit;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Point;
+import org.jadv.editor.model.WorldDraft;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.BuildKit;
+import org.jadv.protocol.terrain.Point;
 
-import java.nio.file.Path;
-
-import static org.jadv.editor.WorldDraft.*;
+import static org.jadv.editor.model.WorldDraft.*;
 
 /** Offline workspace for a single world file. The editor never opens a game save or a socket. */
 public final class WorldEditor extends Application {
@@ -211,9 +211,9 @@ public final class WorldEditor extends Application {
         atlas.setOnMouseDragged(e -> hover(e.getX(),e.getY()));
         atlas.setOnMouseReleased(e -> {
             if (e.getButton()==MouseButton.SECONDARY) {
-                var door=atlas.hitEdge(e.getX(),e.getY());
-                if (door!=null && door.piece().equals(BuildKit.Piece.DOOR.id())) {
-                    var old=draft.map().doors().getOrDefault(door.id(),de.jadventure.world.DoorRule.DEFAULT);
+                var door=atlas.hitDoor(e.getX(),e.getY());
+                if (door!=null) {
+                    var old=draft.map().doors().getOrDefault(door.id(),de.jadventure.world.level.model.DoorRule.DEFAULT);
                     if (forms.door(old,rule->draft.updateDoor(door.id(),rule))) refresh();
                 }
                 return;
@@ -275,7 +275,7 @@ public final class WorldEditor extends Application {
                 var candidate = atlas.candidate(x,y);
                 if (candidate == null) return;
                 if (candidate.piece().equals(BuildKit.Piece.DOOR.id()))
-                    forms.door(de.jadventure.world.DoorRule.DEFAULT,rule->draft.placeEdge(candidate,rule));
+                    forms.door(de.jadventure.world.level.model.DoorRule.DEFAULT,rule->draft.placeEdge(candidate,rule));
                 else draft.placeEdge(candidate);
             }
             hover(x,y);
@@ -360,16 +360,16 @@ public final class WorldEditor extends Application {
 
     /** Updates all dependent controls after a document or tool change. */
     private void refresh() {
-        window.setTitle((draft.dirty()?"●  ":"")+(draft.file==null?"Vorlage":draft.file.getFileName())
+        window.setTitle((draft.dirty()?"●  ":"")+(draft.file()==null?"Vorlage":draft.file().getFileName())
                 +"   ·   JAdventure Welteditor");
-        back.setDisable(draft.undo.isEmpty());
-        forward.setDisable(draft.redo.isEmpty());
+        back.setDisable(!draft.canUndo());
+        forward.setDisable(!draft.canRedo());
         int cols=draft.map().layout().getFirst().size(), rows=draft.map().layout().size();
         dimensions.setText(draft.level().map()+"   ·   "+cols*draft.width()+" × "+rows*draft.height());
         String issue=draft.problem();
-        status.setText(issue.isEmpty()?"✓  Welt gültig    ·    "+draft.data.maps().size()
-                +(draft.data.maps().size()==1?" Karte":" Karten")+"    ·    "
-                +draft.data.levels().size()+" Level":"!  "+issue);
+        status.setText(issue.isEmpty()?"✓  Welt gültig    ·    "+draft.data().maps().size()
+                +(draft.data().maps().size()==1?" Karte":" Karten")+"    ·    "
+                +draft.data().levels().size()+" Level":"!  "+issue);
         status.setStyle(issue.isEmpty()?"":"-fx-text-fill: #ffad87");
         palette();
         inspector();
@@ -396,7 +396,7 @@ public final class WorldEditor extends Application {
     private void editPart(String key) {
         String result=new PartEditor(window,draft,key).open();
         if (result==null) return;
-        if (draft.fits(draft.data.parts().get(result))) select(result,null,null);
+        if (draft.fits(draft.data().parts().get(result))) select(result,null,null);
         else {
             select(null,null,null);
             hint.setText("Andere Größe · „Neue Karte“ mit "+result+" als Bauteil wählen");
@@ -407,7 +407,7 @@ public final class WorldEditor extends Application {
     private void palette() {
         var tiles=new GridPane(8,8);
         int i=0;
-        for (var entry:draft.data.parts().entrySet()) {
+        for (var entry:draft.data().parts().entrySet()) {
             String id=entry.getKey();
             var part=entry.getValue();
             if (!draft.fits(part)) continue;
@@ -428,7 +428,7 @@ public final class WorldEditor extends Application {
         var edit=new MenuButton("Bearbeiten …");
         edit.setId("edit-part");
         edit.setMaxWidth(Double.MAX_VALUE);
-        draft.data.parts().forEach((id,part) -> {
+        draft.data().parts().forEach((id,part) -> {
             var item=new MenuItem(id+"   ·   "+part.rows().getFirst().length()+" × "+part.rows().size());
             item.setOnAction(e -> editPart(id));
             edit.getItems().add(item);
@@ -468,12 +468,12 @@ public final class WorldEditor extends Application {
     private void inspector() {
         var levels=new ComboBox<String>();
         levels.setId("level");
-        levels.getItems().addAll(draft.data.levels().keySet());
-        levels.setValue(draft.active);
+        levels.getItems().addAll(draft.data().levels().keySet());
+        levels.setValue(draft.active());
         levels.setMaxWidth(Double.MAX_VALUE);
         levels.valueProperty().addListener((o,old,key) -> {
-            if (key==null || key.equals(draft.active)) return;
-            draft.active=key;
+            if (key==null || key.equals(draft.active())) return;
+            draft.selectLevel(key);
             magnification=1;
             select(null,null,null);
         });
@@ -603,7 +603,7 @@ public final class WorldEditor extends Application {
     private FileChooser chooser() {
         var chooser=new FileChooser();
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("JAdventure-Welt","*.json"));
-        if (draft!=null && draft.file!=null) chooser.setInitialDirectory(draft.file.toAbsolutePath().getParent().toFile());
+        if (draft!=null && draft.file()!=null) chooser.setInitialDirectory(draft.file().toAbsolutePath().getParent().toFile());
         return chooser;
     }
 
@@ -637,7 +637,7 @@ public final class WorldEditor extends Application {
     private boolean write(boolean copy) {
         try {
             if (!draft.problem().isEmpty()) throw new IllegalArgumentException(draft.problem());
-            Path path=draft.file;
+            Path path=draft.file();
             if (copy || path==null) {
                 var chooser=chooser();
                 chooser.setInitialFileName("welt.json");
@@ -648,7 +648,7 @@ public final class WorldEditor extends Application {
             if (isTemplate(path)) throw new IllegalArgumentException("Für die Vorlage einen neuen Dateinamen wählen.");
             draft.save(path);
             refresh();
-            status.setText("✓  Gespeichert   ·   "+draft.file);
+            status.setText("✓  Gespeichert   ·   "+draft.file());
             return true;
         } catch (RuntimeException | java.io.IOException ex) {
             error(ex);
