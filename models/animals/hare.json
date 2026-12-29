@@ -1,0 +1,19 @@
+{
+  "id": "hare",
+  "body": "animals",
+  "detail": "full",
+  "rig": "Settlement_hare",
+  "file": "hare.glb",
+  "forward": "-Z",
+  "groundOffset": 0,
+  "clips": {
+    "idle": "idle",
+    "walk": "walk",
+    "run": "run",
+    "attack": "attack",
+    "hit": "hit",
+    "death": "death",
+    "dead": "dead"
+  },
+  "attackContact": 0.5625
+}

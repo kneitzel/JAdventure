@@ -4,28 +4,36 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import static org.jadv.protocol.Wizard.text;
-import static org.jadv.server.MarketProbe.*;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.cluster.ClusterNode;
+import org.jadv.server.cluster.adapter.PeerKeys;
+import org.jadv.server.inventory.Possessions;
+import org.jadv.server.reward.Rewards;
+import org.jadv.server.session.facade.Sessions;
+
+import static org.jadv.protocol.extension.Wizard.text;
+import static org.jadv.server.trade.MarketProbe.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Two distinct market processes sharing only the PostgreSQL ledger and a test start signal. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
-final class CounterProbe {
+public final class CounterProbe {
     /** Race independent JVMs for the last sword and identify its owner after replay.
      * @param root isolated test directory
      * @param f restricted deployment
      * @param accounts test accounts on the booking profile
      * @throws Exception on a lost receipt or duplicated last unit */
-    static void compete(Path root,ZoneFixture f,Accounts accounts) throws Exception {
+    public static void compete(Path root,ZoneFixture f,Accounts accounts) throws Exception {
         var user=accounts.create("Traders","traders-test-only",false,false,false);
-        var a=accounts.heroes.create(user.id(),"Asta","human").id();
-        var b=accounts.heroes.create(user.id(),"Bruno","human").id();
+        var a=accounts.getHeroes().create(user.id(),"Asta","human").id();
+        var b=accounts.getHeroes().create(user.id(),"Bruno","human").id();
         for (var id:java.util.List.of(a,b)) {
-            accounts.database.transaction(c->Rewards.money(c,id,2000));
-            var proposal=accounts.market.respond(id,"smith",preview(line("ore",1)),200);
-            assertEquals("paid",text(accounts.market.respond(id,"smith",pay(proposal),300),"state"));
+            accounts.getDatabase().transaction(c->Rewards.money(c,id,2000));
+            var proposal=accounts.getMarket().respond(id,"smith",preview(line("ore",1)),200);
+            assertEquals("paid",text(accounts.getMarket().respond(id,"smith",pay(proposal),300),"state"));
         }
-        long before=accounts.database.transaction(c->Rewards.money(c,a,0)+Rewards.money(c,b,0));
+        long before=accounts.getDatabase().transaction(c->Rewards.money(c,a,0)+Rewards.money(c,b,0));
         var x=f.counter(f.meadow,a,"smith");
         var y=f.counter(f.frontier,b,"other");
         long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(18);
@@ -39,13 +47,13 @@ final class CounterProbe {
             assertEquals(0,child.exitValue());
         }
         assertNotEquals(Files.exists(root.resolve("smith.paid")),Files.exists(root.resolve("other.paid")));
-        var pieces=new Possessions(accounts.database).load().pieces().values();
+        var pieces=new Possessions(accounts.getDatabase()).load().pieces().values();
         var winner=Files.exists(root.resolve("smith.paid"))?a:b;
         var buyers=java.util.Set.of(a.toString(),b.toString());
         var owners=pieces.stream().filter(p->p.owner()!=null && buyers.contains(p.owner()) && p.typeId().equals("sword"))
                 .map(p->p.owner()).toList();
         assertEquals(java.util.List.of(winner.toString()),owners);
-        long after=accounts.database.transaction(c->Rewards.money(c,a,0)+Rewards.money(c,b,0));
+        long after=accounts.getDatabase().transaction(c->Rewards.money(c,a,0)+Rewards.money(c,b,0));
         assertEquals(1000,before-after);
     }
 
@@ -64,11 +72,11 @@ final class CounterProbe {
         db.retain();
         var accounts=new Accounts(db);
         var sessions=new Sessions(accounts);
-        try (var node=new ClusterNode(db,sessions)) {
+        try (var node=new ClusterNode(db,sessions,PeerKeys::new)) {
             node.load();
             sessions.start();
             node.publish();
-            var proposal=accounts.market.respond(hero,shop,preview(line("sword",1)),1000);
+            var proposal=accounts.getMarket().respond(hero,shop,preview(line("sword",1)),1000);
             var approval=pay(proposal);
             Files.createFile(root.resolve(shop));
             long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(18);
@@ -77,9 +85,9 @@ final class CounterProbe {
                 Thread.sleep(10);
             }
             try {
-                var response=accounts.market.respond(hero,shop,approval,2000);
+                var response=accounts.getMarket().respond(hero,shop,approval,2000);
                 assertEquals("paid",text(response,"state"));
-                assertEquals(response,accounts.market.respond(hero,shop,approval,2010));
+                assertEquals(response,accounts.getMarket().respond(hero,shop,approval,2010));
                 Files.createFile(root.resolve(shop+".paid"));
             } catch (IllegalArgumentException sold) { assertEquals("Vorrat erschöpft",sold.getMessage()); }
             node.drain();

@@ -1,11 +1,17 @@
 package org.jadv.server;
 
-import de.jadventure.world.Gear.Profession;
-import de.jadventure.world.Participation;
+import de.jadventure.world.combat.model.Participation;
+import de.jadventure.world.inventory.Gear.Profession;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.character.Progress;
+import org.jadv.server.content.CatalogStore;
+import org.jadv.server.reward.Rewards;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Isolated child processes terminate without a pool close immediately beside the commit. */
@@ -60,7 +66,7 @@ public final class RewardsCrash {
     /** @param settings isolated test database settings
      * @param hero dedicated character
      * @throws Exception on missing boundary evidence */
-    static void run(Map<String,String> settings,UUID hero) throws Exception {
+    public static void run(Map<String,String> settings,UUID hero) throws Exception {
         var key=UUID.randomUUID();
         for (String phase:new String[]{"before","after"}) {
             var launch=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
@@ -85,7 +91,7 @@ public final class RewardsCrash {
                             sql.setObject(1,hero);
                             try (var rows=sql.executeQuery()) {
                                 while (rows.next()) {
-                                    var item=CatalogStore.decode(rows.getString(3),de.jadventure.world.ItemInstance.class);
+                                    var item=CatalogStore.decode(rows.getString(3),de.jadventure.world.inventory.ItemInstance.class);
                                     claims.put(rows.getObject(1,UUID.class),new Rewards.Claim(item,rows.getLong(2)));
                                 }
                             }
@@ -97,15 +103,15 @@ public final class RewardsCrash {
                         var trial=new Participation(key,false);
                         trial.credit(10,hero,null,"damage",1,true);
                         var accounts=new Accounts(db);
-                        var prior=accounts.rewards.book(trial.finish("dragon"),2000);
+                        var prior=accounts.getRewards().book(trial.finish("dragon"),2000);
                         assertFalse(prior.fresh());
                         var share=prior.result().shares().getFirst();
                         assertEquals(hero,share.hero());
                         assertEquals(2,share.claims().size());
                         assertEquals(share.claims().stream().collect(java.util.stream.Collectors.toMap(
                                 claim->UUID.fromString(claim.piece().id()),claim->claim)),stored);
-                        accounts.rewards.respond(hero,org.jadv.protocol.Wizard.data("action","collect","item","all"),2001);
-                        var owned=accounts.possessions.load().pieces();
+                        accounts.getRewards().respond(hero,org.jadv.protocol.extension.Wizard.data("action","collect","item","all"),2001);
+                        var owned=accounts.getPossessions().load().pieces();
                         for (var claim:stored.values()) assertEquals(claim.piece(),owned.get(claim.piece().id()));
                     } else {
                         assertNull(state);

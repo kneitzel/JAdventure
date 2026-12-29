@@ -1,13 +1,12 @@
 package org.jadv.terrainfx;
 
-import de.jadventure.world.WorldCatalog.Part;
+import de.jadventure.world.adapter.file.WorldCatalog.Part;
+import java.util.EnumMap;
+import java.util.Map;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
-import org.jadv.protocol.BuildKit;
-
-import java.util.EnumMap;
-import java.util.Map;
+import org.jadv.protocol.terrain.BuildKit;
 
 /** Draws brush previews and the matching ground layer of a map. */
 public final class TerrainPaint {

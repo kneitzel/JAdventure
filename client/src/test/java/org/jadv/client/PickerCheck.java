@@ -2,9 +2,14 @@ package org.jadv.client;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import org.jadv.client.AccountSession.Page;
+import org.jadv.client.account.AccountForm;
+import org.jadv.client.account.AccountView;
+import org.jadv.client.account.CharacterPicker;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
 
-import static org.jadv.client.AccountForm.*;
+import static org.jadv.client.account.AccountForm.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
 
 /** Traverse the displayed character form against the temporary server before filling the roster. */

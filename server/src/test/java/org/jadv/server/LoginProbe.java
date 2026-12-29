@@ -9,8 +9,8 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Roster;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
 
 /** Concurrent loopback sign-ins against the packaged server while another player polls. */
 public final class LoginProbe {

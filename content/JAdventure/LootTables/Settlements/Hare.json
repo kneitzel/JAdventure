@@ -1,0 +1,27 @@
+{
+  "alternatives": [
+    {
+      "byClass": {
+        "paladin": "item:Loot/GrayPlate",
+        "rogue": "item:Loot/GrayLeather",
+        "warrior": "item:Loot/GrayMail"
+      },
+      "chanceBp": 100,
+      "count": 1,
+      "item": "item:Loot/GrayCloth"
+    }
+  ],
+  "copper": 0,
+  "eligibility": "GROUP_PROXIMITY",
+  "format": 1,
+  "id": "a1200000-0000-4000-8000-000000000032",
+  "independentRolls": [
+    {
+      "chanceBp": 3300,
+      "count": 1,
+      "item": "item:Loot/HareFur"
+    }
+  ],
+  "per": "CHARACTER",
+  "revision": 1
+}

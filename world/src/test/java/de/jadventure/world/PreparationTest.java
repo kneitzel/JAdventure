@@ -1,7 +1,8 @@
 package de.jadventure.world;
 
-import de.jadventure.world.Preparation.Version;
-import de.jadventure.world.Preparation.Work;
+import de.jadventure.world.movement.Preparation.Version;
+import de.jadventure.world.movement.Preparation.Work;
+import de.jadventure.world.movement.Preparation;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

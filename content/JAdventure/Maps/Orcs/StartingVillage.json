@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "f0bce5a2-27c3-5c43-acfd-58439c355753",
+  "revision": 1,
+  "size": [
+    128,
+    128
+  ],
+  "cellMeters": 1,
+  "chunkSize": 32,
+  "theme": "ORC",
+  "seed": 812917,
+  "chunks": [
+    "chunk:Orcs/StartingVillage/0-0",
+    "chunk:Orcs/StartingVillage/1-0",
+    "chunk:Orcs/StartingVillage/2-0",
+    "chunk:Orcs/StartingVillage/3-0",
+    "chunk:Orcs/StartingVillage/0-1",
+    "chunk:Orcs/StartingVillage/1-1",
+    "chunk:Orcs/StartingVillage/2-1",
+    "chunk:Orcs/StartingVillage/3-1",
+    "chunk:Orcs/StartingVillage/0-2",
+    "chunk:Orcs/StartingVillage/1-2",
+    "chunk:Orcs/StartingVillage/2-2",
+    "chunk:Orcs/StartingVillage/3-2",
+    "chunk:Orcs/StartingVillage/0-3",
+    "chunk:Orcs/StartingVillage/1-3",
+    "chunk:Orcs/StartingVillage/2-3",
+    "chunk:Orcs/StartingVillage/3-3"
+  ]
+}

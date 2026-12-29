@@ -1,2 +1,2 @@
-/** Authoritative single-writer rules and durable state of the Drachenwiese. */
+/** Authoritative simulation and offline world definitions. */
 package de.jadventure.world;

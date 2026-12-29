@@ -9,9 +9,13 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import javax.imageio.ImageIO;
-import org.jadv.protocol.Actor;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Point;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.render.model.Dragon;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.terrain.Point;
 import org.lwjgl.sdl.SDL_Event;
 
 import static org.lwjgl.sdl.SDLEvents.*;
@@ -61,8 +65,8 @@ public final class PlayCheck extends FrameCheck {
             var frame = rendered(() -> {
                 var desk = app.getDesk();
                 if (desk == null) return null;
-                last = desk.meadow.status();
-                var play = desk.meadow.world();
+                last = desk.meadow().status();
+                var play = desk.meadow().world();
                 return play == null ? null : play.frame();
             });
             if (frame != null && condition.test(frame)) return frame;
@@ -86,8 +90,8 @@ public final class PlayCheck extends FrameCheck {
                 var desk = app.getDesk();
                 var window = desktop.getSettings();
                 event.button().button((byte) 1).down(type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-                        .x((float) (x * window.getWindowWidth() / desk.width))
-                        .y((float) (y * window.getWindowHeight() / (desk.height + Desk.BAR)));
+                        .x((float) (x * window.getWindowWidth() / desk.width()))
+                        .y((float) (y * window.getWindowHeight() / (desk.height() + Desk.BAR)));
             }
             if (!SDL_PushEvent(event)) throw new IllegalStateException("SDL input");
         }
@@ -242,7 +246,7 @@ public final class PlayCheck extends FrameCheck {
             await(phase, f -> f.actors().stream().anyMatch(a -> Dragon.visible(a) && phase.equals(a.action())));
             rendered(() -> {
                 var desk = app.getDesk();
-                var dragon = desk.meadow.world().frame().actors().stream().filter(Dragon::visible).findFirst().orElseThrow();
+                var dragon = desk.meadow().world().frame().actors().stream().filter(Dragon::visible).findFirst().orElseThrow();
                 var rig = desk.camera();
                 rig.pan(dragon.x() - rig.centre().x(), dragon.y() - rig.centre().y());
                 return null;
@@ -293,7 +297,7 @@ public final class PlayCheck extends FrameCheck {
         await("Attack", f -> self(f).action().equals("attack"));
         capture("two-hands");
         rendered(() -> {
-            var tab = app.getDesk().controls.stream().filter(c -> c.action() == Desk.Action.NEXT).findFirst().orElseThrow().box();
+            var tab = app.getDesk().getControls().stream().filter(c -> c.action() == Tools.Action.NEXT).findFirst().orElseThrow().box();
             click(tab.x() + 10, tab.y() + Desk.BAR + 10);
             return null;
         });
@@ -390,7 +394,7 @@ public final class PlayCheck extends FrameCheck {
         var entry = new Point(9.5,9.5);
         aim(entry);
         await("Courtyard hall",f -> arrived(f,entry));
-        boolean wall = rendered(() -> app.getDesk().meadow.world().patch().edges().stream()
+        boolean wall = rendered(() -> app.getDesk().meadow().world().patch().edges().stream()
                 .anyMatch(edge -> edge.id().equals("halleneingang")));
         if (!wall) throw new AssertionError("Courtyard edge grant missing");
     }
@@ -411,7 +415,7 @@ public final class PlayCheck extends FrameCheck {
             return null;
         });
         await("Consumed key", f -> !f.inventory().contains(key));
-        boolean opened = rendered(() -> app.getDesk().meadow.world().patch().edges().stream()
+        boolean opened = rendered(() -> app.getDesk().meadow().world().patch().edges().stream()
                 .anyMatch(edge -> edge.id().equals("verliestuer") && !edge.blocksMovement() && !edge.blocksSight()));
         if (!opened) throw new AssertionError("Opened door not reflected in the local frame");
         var beyond = new Point(12.5,7.5);
@@ -419,7 +423,7 @@ public final class PlayCheck extends FrameCheck {
         await("Door crossing",f -> arrived(f,beyond));
         var flower = new Point(13.5,7.5);
         await("Personal flower", f -> f.ground().entrySet().stream().anyMatch(row -> flower.equals(row.getValue())
-                && org.jadv.protocol.QuestFlower.TYPE.equals(f.types().get(row.getKey()))));
+                && org.jadv.protocol.model.QuestFlower.TYPE.equals(f.types().get(row.getKey()))));
         aim(flower);
         await("Flower gathered",f -> f.ground().values().stream().noneMatch(flower::equals));
     }

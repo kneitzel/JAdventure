@@ -2,7 +2,7 @@
 
 # Betriebshandbuch
 
-Die lokale Wiese unterstützt Einzel- und Doppelstart mit einem JSON-Spielstand. Für das Kontoabenteuer einen eigenen Server mit Datenbank betreiben. Die [Nachweise](VERIFICATION_de.md) nennen die Grenzen des privaten Quellbaus. Last- und Dauertests sind ausgesetzt.
+Die lokale Wiese unterstützt Einzel- und Doppelstart mit einem JSON-Spielstand. Für das Kontoabenteuer einen eigenen Server mit Datenbank betreiben. Die [Nachweise](VERIFICATION_de.md) nennen die Grenzen des privaten Quellbaus. Last- und Dauertests des Servers sind ausgesetzt.
 
 Die [Lizenzhinweise](RIGHTS_de.md) gelten auch für Testpakete. Das geprüfte Spiel enthält seine Desktopbibliotheken. Zum Start der App ist Homebrew entbehrlich. Spiel, Editor und Server bis zur gesonderten Freigabe nur lokal verwenden.
 
@@ -18,6 +18,8 @@ Die [Lizenzhinweise](RIGHTS_de.md) gelten auch für Testpakete. Das geprüfte Sp
 8. [Datenbankprofile](#datenbankprofile)
 9. [Überwachung und Wiederherstellung](#überwachung-und-wiederherstellung)
 10. [Vorhandene Präsentationsdaten auswerten](#vorhandene-präsentationsdaten-auswerten)
+11. [Private Weltfreigaben](#private-weltfreigaben)
+12. [Compose-Welt lokal betreiben](#compose-welt-lokal-betreiben)
 
 ## Installation
 
@@ -216,7 +218,7 @@ Jeweils Status 0 erwarten. Bei Fehlern Terminalausgabe prüfen und den betroffen
 
 ## Spielstand und Wiederherstellung
 
-`drachenwiese.json` enthält den gültigen Stand. `drachenwiese.lock` ist die Sperrdatei und kann nach regulärem Ende liegen bleiben. Ihre Existenz allein bedeutet keine aktive Sperre. `drachenwiese.tmp` ist ein laufender Schreibvorgang. Diese Datei nicht an die Stelle des Spielstands setzen und die Sperrdatei nicht zum Umgehen eines zweiten Schreibers löschen. [SaveStore](../world/src/main/java/de/jadventure/world/SaveStore.java) schreibt die temporäre Datei auf den Datenträger und benennt sie im gleichen Ordner atomar um. Ein beschreibbares lokales Dateisystem mit Dateisperren und atomarem Umbenennen verwenden.
+`drachenwiese.json` enthält den gültigen Stand. `drachenwiese.lock` ist die Sperrdatei und kann nach regulärem Ende liegen bleiben. Ihre Existenz allein bedeutet keine aktive Sperre. `drachenwiese.tmp` ist ein laufender Schreibvorgang. Diese Datei nicht an die Stelle des Spielstands setzen und die Sperrdatei nicht zum Umgehen eines zweiten Schreibers löschen. [SaveStore](../world/src/main/java/de/jadventure/world/adapter/file/SaveStore.java) schreibt die temporäre Datei auf den Datenträger und benennt sie im gleichen Ordner atomar um. Ein beschreibbares lokales Dateisystem mit Dateisperren und atomarem Umbenennen verwenden.
 
 Der Anfangsstand wird sofort gespeichert. Änderungen an Stücken, Antworten, fällige Termine, Abmeldung und Stoppen lösen Sicherungen aus. Bei Absturz droht ein Rücksprung seit der letzten Sicherung. Platz für wachsende Antwortdaten überwachen. Vor dem ersten Wechsel Server stoppen und Verzeichnis sichern. Beim Öffnen eines gültigen [Wiesenspielstands](ARCHITECTURE_de.md#speicherformat) mit Standardfunden bei Schema 1 oder passenden Fundstellen bei Schema 2 bewahrt der Server das Original vor dem Wechsel zu Schema 3 als `drachenwiese.schema1.json` oder `drachenwiese.schema2.json` auf. Eine abweichende Sicherung stoppt die Umstellung. Zur Rückkehr das Original als `drachenwiese.json` in einen frischen Ordner kopieren und den alten Bau verwenden. Spätere Änderungen fehlen dann.
 
@@ -540,6 +542,84 @@ Eine feste Zone teilt den Buchungspool bei gleicher URL, Kennung und gleichem Pa
 
 Passende Server- und Clientstände zusammen einsetzen. Grenzland nur im vertrauten Testnetz betreiben. Jedes Fenster verwendet nun persönliches Kartenwissen. Den lokalen Profildienst getrennt halten. Er überträgt eine vollständige Karte ohne Erkundungsfilter.
 
+### Import eines Autorenstands nach H2
+
+Verwende für die Ersteinrichtung eine neue lokale H2-Datei in einem eigenen Testverzeichnis. Richte den Administrator im interaktiven Terminal ein und bewahre das Einmalpasswort sicher auf. Führe die Befehle im Projektverzeichnis aus. Vor der Übernahme müssen die Weltdefinition, beide Rassenstarts, ihre öffentlichen Level, ihre kleinen Karten und die referenzierten Inhalte geprüft sein. Übernimm ein Vollpaket oder einen Autorenordner. Sind Laufzeitmedien erforderlich, setze `JADV_WORLD_MEDIA_APPROVALS` auf die separat geprüfte JSON-Datei mit Pfaden und Prüfsummen.
+
+```sh
+export JADV_MODE=STANDALONE JADV_DB_PROFILE=h2 JADV_ACCOUNT_LEVEL=jadventure
+export JADV_DB_PATH=/tmp/jadv-first-import/world
+java -jar server/target/quarkus-app/quarkus-run.jar --migrate
+java -jar server/target/quarkus-app/quarkus-run.jar --initialize
+java -jar server/target/quarkus-app/quarkus-run.jar --import-world=/tmp/jadv-world-package
+java -jar server/target/quarkus-app/quarkus-run.jar --check-world
+java -jar server/target/quarkus-app/quarkus-run.jar --check-ready
+java -jar server/target/quarkus-app/quarkus-run.jar --export-world=/tmp/jadv-world-restored
+```
+
+Lege die Elternverzeichnisse für Datenbank und Export vorher an. `--check-world` prüft die gespeicherte Inhaltsfassung. Ein identischer erneuter Import bestätigt die bestehende Fassung. Bei Fehlern erst die Quellen prüfen und korrigieren, dann den Import wiederholen. Der Export übernimmt die gespeicherten Dateibytes und hält Konten und Spielstände getrennt. Nutze `content/JAdventure` für die mitgelieferte Probe. Nach erfolgreicher Bereitschaftsprüfung starte den Server mit denselben Variablen und ohne Argumente. Menschen und Orks betreten die zwei importierten flachen Testlevel. Tierplatzierungen und Zonenübergänge folgen getrennt.
+
+### Lokale Autorenprojekte bearbeiten
+
+Baue den Client mit `./mvnw -pl client -am -DskipTests package` und starte `scripts/world-editor`. Öffne einen Projektordner oder dessen `World.json`. Lege bei Bedarf eine neue Welt oder eine getrennte Arbeitskopie an. Für einen freigegebenen Voll-Export wählst du den Export und einen neuen Arbeitsordner. Die Projektliste im Editorprofil führt die letzten zehn noch erreichbaren Projekte.
+
+Öffne mehrere Dateien im Projektbaum. Ihre Kennzeichnung zeigt ausstehende Änderungen. Wechsle zwischen den Reitern, um Definitionen gemeinsam zu bearbeiten. Rückgängig und Wiederholen gelten im gesamten Projekt. Prüfe Probleme vor dem Speichern. Bei externer Änderung während eigener Eingaben zeigt der Editor die betroffenen Pfade an. Vergleiche zuerst den Dateistand mit den Entwürfen. Lade nur dann neu, wenn du deine lokalen Bearbeitungen verwerfen möchtest. Die bisherigen Welt- und Bauteileditoren bleiben unter [Editor.command](../Editor.command) erreichbar.
+
+Wähle eine Definition und öffne **Felder**. Das Feld zeigt den wirksamen Wert und die Herkunft. Gib einen lokalen JSON-Wert ein und wähle **Übernehmen**. Bei einer Liste gibst du die Werte in der gewünschten Reihenfolge ein. Übersetzungen kannst du pro Sprache bearbeiten. Prüfe insbesondere den Text der Standardsprache. Entferne einen lokalen Wert über **Zurücksetzen**, um wieder die Vererbung oder den Grundwert zu verwenden. Die Suche findet Felder und Verwendungen. Ein Eintrag **Verwendet in** öffnet die Quelldefinition.
+
+Wähle für **Umbenennen** einen vollständigen Projektpfad in derselben Definitionsart, etwa `NPCs/Settlements/Hase.json`. Prüfe vor dem Speichern die aktualisierten Verweise. Bei **Löschen** sperrt der Editor eine Definition, die eine andere Datei verwendet.
+
+Wähle unter **Einzelimport** ein geprüftes Exportverzeichnis und eine Definition über ihren Pfad oder ihre UUID. Gib die geprüften Prüfsummen für zusätzliche Medien ein. Prüfe die Vorschau der Abhängigkeiten und eventuelle Konflikte. Nach dem Übernehmen gehört die Auswahl zum gemeinsamen Entwurf. Speichere, um die Definitionsdateien und benötigten Medien zu übernehmen. [P199](ACCEPTANCE_de.md#p199-definitionen-und-ihre-verwendungen-prüfen).
+
+### Kartenebenen und NPC-Korrekturen bearbeiten
+
+Öffne einen Levelreiter und wähle **Karte**. Auge und Schloss pro Ebene schalten Sichtbarkeit und Bearbeitbarkeit unabhängig. Wähle eine Gegnerfläche, Form und Platzierungswerte. Die Karte zeichnet die vorgeschlagenen Plätze. Prüfe die Befunde und übernimm eine gültige Vorschau in den Entwurf. Der Geländepinsel bearbeitet das gewählte Feld im zugehörigen Chunk. Speichere wie bei den übrigen Projektdokumenten.
+
+Betritt für einen Stundenbericht den betreffenden Autorenlevel mit einer Magierfigur. Führe `scripts/world-content release ADRESSE LOGIN FIGUR corrections BERICHT.json` im Terminal aus. Öffne den Bericht im Bereich **Korrekturen** der Karte. Die Stunden beginnen bei null und folgen der Simulationszeit der laufenden Aktivierung. Der Bericht hält die laufende und vorige Stunde fest. Summen pro Feld und Stunde zählen gelungene Korrekturen. Die Zahl der NPCs eines Levels dedupliziert Wiederholungen und zählt keine Kennungen auf.
+
+### Questabläufe prüfen und bearbeiten
+
+Öffne im Quest-Reiter **Questablauf**. Der Ablauf zeigt den aktuellen Probezustand im geöffneten Reiter. Nimm das Angebot an, markiere die Sammelziele für die Probe als erfüllt und prüfe Abgabe oder Abbruch. Unter **Ziele**, **Gespräche** und **Lohn** bearbeitest du die Quellen, die lokalen Dialogtexte und den Lohn. Schicke geänderte Felder mit **In Vorschau** in den lokalen Entwurf.
+
+Prüfe die Vorschau und wähle **Übernehmen** erst nach erfolgreichen Prüfungen. Quest und Dialogdateien werden gemeinsam übernommen. **Rückgängig** stellt alle betroffenen Entwürfe gemeinsam wieder her. Erst **Speichern** schreibt den gemeinsam übernommenen Entwurf in das Projekt.
+
+### Eine Spielprobe aus dem Entwurf starten
+
+Wähle in der Levelkarte einen Punkt und klicke **Hier spielen**. Stelle Rasse, Klasse, Stufe und die Startausrüstung ein. Die Probe öffnet die aktuelle Entwurfskopie mit einem eigenen lokalen Kontobestand und einem gewöhnlichen Spielfenster. Schließe das Spielfenster oder wähle **Spielprobe beenden**. Der Editor hält den Entwurf geöffnet.
+
+Wähle **Modellvorschau** in einem NPC- oder Modellreiter. Die Vorschau zeigt die Zustand-Clips, das Terrainreferenzniveau, die Kollisionsgrenze und den Trefferzeitpunkt. Mit **Trefferphase** und den Einzelschritten prüfst du eine Pose. Bei Modelldefinitionen übernimmt **Zuordnung übernehmen** deine Clipauswahl in den Projektentwurf.
+
+### Einen Weltbestand im laufenden Kontodienst freigeben
+
+Exportiere die aktive Fassung bei angehaltenem lokalen H2-Dienst. Erzeuge daraus die vollständige Paketfassung mit `scripts/world-content export` und dem Export als `--base`. Baue den Server mit dem zum Client passenden Stand und starte den Dienst. Melde dich über einen vorhandenen Charakter mit Magierrecht an. Das Terminal fragt das Passwort interaktiv ab. `publish` zeigt zunächst die Vorschau. Bestätige im Terminal mit `freigeben`. Vorgeschlagene Entfernungen brauchen zusätzlich `entfernen`.
+
+Für die gebündelte Startwelt sind die vier Tier-GLBs an ihre geprüften Pfade und Prüfsummen gebunden. Die Vorschau weist fehlende oder veränderte Dateien ab. Neue passende Exemplare verwenden die wirksame Fassung. Bereits lebende Exemplare behalten ihre Daten. Medien anderer Autorenwelten benötigen ihre eigene Freigabe. Die Clientdateien werden mit dem Clientpaket bereitgestellt.
+
+```sh
+scripts/world-content release 127.0.0.1:8787 wizard CHARACTER status
+scripts/world-content release 127.0.0.1:8787 wizard CHARACTER publish PACKAGE
+scripts/world-content release 127.0.0.1:8787 wizard CHARACTER rollback REVISION
+```
+
+Ersetze Konto, Charakter, Paketpfad und Revisionsnummer durch die Werte deiner Welt. Lies im Status die wirksame Revisionsnummer für die Rücknahme. Bei einer veralteten Basis exportiere die neue aktive Fassung und prüfe den Entwurf erneut. Freigegebene Karten wechseln erst beim nächsten sicheren Laden. Eine bereits geladene Karte wird weiter in ihrer gewählten Fassung verwendet. Der gemeinsame Neustart übernimmt freigegebene Bewertungsfaktoren. Die [Aktivierungsprobe](ACCEPTANCE_de.md#p168-aktivierungsplan-prüfen) verwendet einen H2-Testbestand.
+
+Lies bei einer Faktorfreigabe die Folgen für Ausrüstung vor der Bestätigung. Das Terminal zeigt tatsächliche Bestände nach Ort, geänderte Werte nach Klasse und getrennt Altstücke ohne Punktdaten. Lies die Blockreferenz und die Jagderträge bei der Vorschau derselben Paketfassung. Die bestätigten Faktoren warten auf den gemeinsamen Neustart. Der derzeit unterstützte H2-Stand hält dafür einen Einzelserver je Datenbank. Beim Start prüft der Server die Verträglichkeit mit dem aktuellen Bestand erneut. Ist das Paket unverträglich, prüfe die Vorschau gegen den neuen Stand. Bestätige zur Rücknahme die ursprüngliche Revision und starte mit der neuen Rücknahmefassung.
+
+Simuliere unveränderte Autorenquellen mit `java -jar server/target/quarkus-app/quarkus-run.jar --simulate-world=content/JAdventure`. Das Programm gibt einen JSON-Bericht aus und verwendet weder eine Kontodatenbank noch eine Spielsitzung. Im Magierkanal zeigt `scripts/world-content release 127.0.0.1:8787 wizard CHARACTER preview-fights PACKAGE` den Bericht zu einem zu prüfenden Paket. `publish` liest den fertigen Bericht einer kampfrelevanten Fassung vor der Bestätigung. Warte bei der Vorschau auf die Auswertung und prüfe die Warnungen. Der Bericht kann auch während einer vorübergehenden Wartezeit des Spieltakts abgerufen werden. Die Bestätigung erfolgt erst im laufenden Spiel. Eine Sperre enthält die Ursache und lässt die bisherige Fassung wirksam.
+
+### Lokale Versuche starten
+
+Gehe im Terminal in das Projektverzeichnis. Der [Starter](../scripts/world-local) verwendet für jede Welt und für das Testprofil getrennte Verzeichnisse. Ohne Argumente setzt er den letzten JAdventure-Versuch fort. Für einen frischen Bestand verwende `--new`. Der Starter zeigt den verwendeten Pfad. Der Client verbindet sich für JAdventure mit `127.0.0.1:8787`. Wähle im Client den Kontospielmodus. Verwende für die isolierte Testwelt `127.0.0.1:18787`. Wähle `--world=drachenwiese`, `--world=grenzland` oder `--world=demo` für die bisherigen Profile.
+
+```sh
+scripts/world-local
+scripts/world-local --new
+scripts/world-local --world=grenzland
+scripts/world-local --test --new
+```
+
+Der ausdrücklich vorbereitete Versuch enthält sechs Spielerkonten ohne Figuren, ein Administratorkonto und ein separates Konto mit Bearbeitungsrechten. Die Einmalerzeugung der Zugangsdatei `access.json` erfolgt im privaten Versuchsordner. Halte den Server an, bevor du den [isolierten Szenariolauf](ACCEPTANCE_de.md#p167-lokale-versuche-und-testbetrieb-prüfen) startest. Eine wiederaufgenommene Testwelt verwendet ihre vorhandenen Konten.
+
 ## Überwachung und Wiederherstellung
 
 [Aktionen und Bedingungen](#aktionen-und-bedingungen) · [Inventar und Effekte](#inventar-und-effekte) · [Gruppen und Bewegung](#gruppen-und-bewegung) · [Kampf und Gegner](#kampf-und-gegner) · [Wiederbelebung und Vergütung](#wiederbelebung-und-vergütung) · [Charakterentwicklung](#charakterentwicklung) · [Wirtschaft und Handwerk](#wirtschaft-und-handwerk) · [Ruf und Aufträge](#ruf-und-aufträge) · [Inhaltsbearbeitung](#inhaltsbearbeitung) · [Referenzspiel und Prüfungen](#referenzspiel-und-prüfungen) · [Server betreiben](#server-betreiben)
@@ -598,7 +678,9 @@ Nach drei Fehlern oder einem Aufruf über 50 ms verliert die Zuordnung ihre Weck
 
 **Fristen privater Durchläufe.** Die Veröffentlichung übernimmt Leerlauf, Ausstieg und optionales Zeitlimit in Minuten. Lässt du die Felder frei, gelten eine Stunde Leerlauf und 15 Minuten Ausstieg ohne Zeitlimit. Neue Werte gelten für danach eröffnete Durchläufe. Leerlauf beginnt, wenn der letzte aktive oder zur Wiederverbindung reservierte Platz frei ist. Diese Fristen laufen in Echtzeit weiter, auch wenn der Dienst nicht erreichbar ist.
 
-**Private Map freigeben.** Unter **Offline-Map freigeben** die Zugangsart **Private Durchläufe** wählen. Das freie Platzfeld verwendet die konfigurierte volle Gruppengröße. Eine eingetragene positive Anzahl gilt für neu eröffnete Durchläufe. Öffentliche und private Zugänge benötigen getrennte stabile Map-Kennungen. Die Prüfung vor Freigabe zeigt Zugangsart und Kapazität. [MapReleases](../server/src/main/java/org/jadv/server/MapReleases.java).
+**Private Map freigeben.** Unter **Offline-Map freigeben** die Zugangsart **Private Durchläufe** wählen. Das freie Platzfeld verwendet die konfigurierte volle Gruppengröße. Eine eingetragene positive Anzahl gilt für neu eröffnete Durchläufe. Öffentliche und private Zugänge benötigen getrennte stabile Map-Kennungen. Die Prüfung vor Freigabe zeigt Zugangsart und Kapazität. [MapReleases](../server/src/main/java/org/jadv/server/content/release/MapReleases.java).
+
+**JADV-204 · Private Autorenbegegnung prüfen.** Veröffentliche den geprüften `Levels.encounters`-Verweis mit der Platzierung des Bosses. Ein Autorengebiet mit `visibility: PRIVATE` benötigt einen geprüften eigenen Übergang. Der Durchlauf verwendet die konfigurierte Gruppengröße. Eine aktive Bereichs- oder Instanzsperre betrifft genau die konfigurierte Stelle. Derselbe reservierte Aufenthalt kann wieder verbunden werden. Prüfe bei einem fehlenden Sieg die bestätigten Etappenbelege und den gegenwärtigen Versuch separat. [P207](ACCEPTANCE_de.md#p207-bossversuch-zutritt-und-rücksetzung-prüfen)
 
 **JADV-84 · Abenteuergruppen.** JADV_GROUP_SIZE vor dem Serverstart setzen. Werte außerhalb von 2 bis 6 verhindern den Start. Bei abgewiesenem Beitritt Sitzungszeit, Leitung, laufende Angebote, aktiven Austritt und alte Kampfsperren prüfen. Im Einzelbetrieb verwirft ein Neustart alle Gruppen. In CLUSTER entfallen beim Abgleich die Mitglieder abgelaufener Aktivierungen. Gruppen überlebender Server mit mindestens zwei Mitgliedern bleiben bestehen. Nach vollständigem Ausfall keine Gruppen wiederherstellen. JADV_GROUP_SIZE auf allen Prozessen gleich setzen. Vor Änderung alle Spieler abmelden, alle Schreiber beenden und deren Fristen abwarten. Sobald keine der alten Aktivierungen mehr gilt, darf die neue Größe den leeren Stand ersetzen.
 
@@ -613,6 +695,22 @@ Im Projektstamm in einer grafischen Sitzung `./mvnw -DskipTests package` und `py
 **JADV-134 · Leere Gebiete (A-105).** In der Konfigurationsdatei der Kontowelt JADV_IDLE_SECONDS=15 setzen und den isolierten Dienst neu starten. Zulässig sind 1 bis 86400 Sekunden. Ein Umgebungswert hat Vorrang. Den Eintrag an beiden Stellen entfernen und für die Vorgabe von 60 Sekunden neu starten. Im Serverbericht Aktivierungen, Aufenthalte, Inventare, Levelversionen, Bereiche, Timer und Abonnements vor und nach der letzten Abreise vergleichen. Vor Eingriffen Reise offen und Belege offen prüfen. Speicherung wiederherstellen und Bestätigung abwarten. Bei Zeitüberschreitung keine Freigabe erzwingen. Vor einem Befund zu gehaltenem Speicher mehrere gleiche Runden gemäß P130 vergleichen. JADV_EXPLORATION_PAGES legt die Zahl gesicherter Seiten je Aufenthalt zwischen 16 und 16384 fest (Vorgabe 128, A-106). Erkundungsseiten ist die Summe über alle Aufenthalte und reservierten Ankünfte. Einzelne Besuche können bis zur erfolgreichen Sicherung über der Grenze liegen. Das Nachladen wartet derzeit auf die Datenbank.
 
 **JADV-153 · Ein überlastetes Level untersuchen.** Im Levelbericht Laststufe, CPU ns und Messungen zusammen lesen. Schritte ohne CPU-Uhr des Threads zählen nicht mit. Eingangsalter ns beschreibt den ältesten jetzt wartenden Auftrag. Maximum bei Schritt ns gibt das größte an einer Eingabegrenze beobachtete Alter an. Schrittdauer mit Startverzug vergleichen. Eine langsame Verbindung verwendet ihr eigenes Kontingent. Vor einer Änderung der Threadzahl Wartezeit und Aufbauzeit dieses Gastes vergleichen. Eine große Welle kann die Wartezeit trotz kurzer Berechnung erhöhen. Auch Startverzug und Pausen prüfen. Nur zwei Ansichten je Schreiber konkurrieren unmittelbar um die Sperre.
+
+**JADV-188 · Wiederholte Positionskorrekturen prüfen.** Die Magieransicht für das betroffene Level öffnen. Ort, Bewegung und Ergebnis aus der laufenden und der vorherigen Simulationsminute vergleichen. Eine hohe Zahl bei einem einzelnen NPC zeigt wiederholte Versuche in demselben Feld. Der Entwicklungsbericht zeigt die entsprechenden Zeilen je Level ohne einzelne NPC-Kennungen. Eine fehlgeschlagene Platzierung mit der Karte und den Zugangsregeln derselben Aktivierung nachstellen.
+
+**JADV-176 · Persönliche Tierbeute prüfen.** Bei Platzmangel in **Persönliche Abholung** denselben Stückanspruch weiterverwenden. Bei Antwortverlust den ursprünglichen Auftrag über die Belegabfrage prüfen. Ein danach verschwundener Tierkörper kann abgeholte Gegenstände weder zurücksetzen noch neue Ansprüche erzeugen. Bei einer Störung Empfang und Buchung anhand des Siegversuchs und der laufenden Figur prüfen. Persönliche Werte werden nur im eindeutig zugeordneten Spielkonto angezeigt.
+
+**JADV-192 · Privaten Siegbeleg prüfen.** Nutze die Versuchskennung und die betroffene Figur. Der Siegbeleg hält die Empfänger des Todeszeitpunkts fest. Prüfe bei offener Reklamation den ursprünglichen Beleg, die veröffentlichte Berechtigung und die bestätigte Lage im Gebiet.
+
+**JADV-177 · Örtliche Händlerbuchung prüfen.** Bei unterbrochener Bestätigung den ursprünglichen Beleg über **Buchung prüfen** abrufen. Ist eine neue Vorschau nötig, den konkreten örtlichen Händler erneut ansprechen. Die Anzeige zur Eignung gilt für die Figur, die das Angebot geöffnet hat.
+
+**JADV-181 · Dialogfreigabe prüfen.** Öffne nach der bestätigten Freigabe mit einem regulären Konto ein neues Gespräch beim betroffenen Koch. Der passende Status wechselt von wartend auf wirksam. Gehaltene Angebote behalten ihre ursprüngliche Fassung. Verwende die beiden Aufenthalte aus [P183](ACCEPTANCE_de.md#p183-köche-und-questdurchlauf-prüfen).
+
+**JADV-178 · Questentscheidung abgleichen.** Den ursprünglichen Beleg im Journal oder Gespräch abrufen. Dafür dieselbe Figur und dieselbe Entscheidungskennung verwenden. Prüfen, dass der Durchlauf einmal beendet wurde und dass Guthaben und Erfahrung dem bestätigten Ergebnis entsprechen. [P186](ACCEPTANCE_de.md#p186-questabgabe-und-abbruch-prüfen)
+
+**JADV-191 · Angeheftetes Ziel wiederfinden.** Melde dieselbe Figur erneut an und öffne **Ansicht → Angeheftet**. Vergleiche den Zähler mit den tatsächlich abgeholten Stücken im Journal. Beim Figurenwechsel muss die alte Anheftung verschwinden. [P187](ACCEPTANCE_de.md#p187-persönliches-questbuch-und-anheftung-prüfen)
+
+**Erste spielbare Welt prüfen.** Starte einen leeren H2-Spielstand mit der mitgelieferten Fassung. Wiederhole die Rollen-, Kontinuitäts- und Clientproben aus [P188](ACCEPTANCE_de.md#p188-erste-spielbare-welt-abnehmen). Starte die lokale native Probe über `python3 scripts/check-accounts.py --m1-native /tmp/jadv-m1-evidence`.
 
 Die Lastgrenze betrifft neue Eintritte. Gebuchte Ankunft und Erstattung prüfen weiter Zuständigkeit und Sicherheit. Vor dem Stopp Inventar offen und das Alter des ältesten Schreibauftrags prüfen. Bei verlorener Bestätigung die Reservierung erhalten. Mit demselben Schlüssel erneut den Beleg prüfen. Vor einem Rückbau offene Aufträge abschließen. Ein Bestandskonflikt kann eine weitere synchrone Änderung vorübergehend abweisen. Nach Abschluss der ersten Buchung erneut versuchen. Todesbuchung und Nachschub erhalten nach anhaltenden Konflikten Vorrang. Ein fehlender Inventarzähler nutzt das gemeinsame Lesekontingent. Er kann zwei Sekunden auf Annahme und acht Sekunden auf sein Ergebnis warten. Auch in der Sicherungspause holt der Server ausstehende Todesbuchungen nach. Erst weiterspielen, wenn Buchung und Sicherung abgeschlossen sind.
 
@@ -658,7 +756,7 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-93 · Zauberauslösung.** Erlernte Quelle und Echtzeitfrist prüfen, danach Bewegung während der Vorbereitung, Schweigen und Wirkungslinie. Der sichtbare Einschlag braucht keine weitere Nachricht. Vorübergehende Begleiter aus dem dauerhaften Figurenstand heraushalten.
 
-**JADV-94 · Kampfbeteiligung.** Bei abgewiesenem Verlassen die letzte Kampfhandlung prüfen. Im Kampf verlangt reguläres Verlassen zehn ruhige Sekunden. Verbindungsverlust beendet freiwillige Bewegung. Nach den 30 Sekunden zur Wiederaufnahme bleibt die kämpfende Figur bis zum Ende des Nachlaufs oder bis zum Tod erhalten. Eine neue Anmeldung darf übernehmen. Bei gesperrtem Platz die ursprüngliche Leitung prüfen.
+**JADV-94 · Kampfbeteiligung.** Bei abgewiesenem Übergang den Ausgang, eine aktive Sperre und das Ziel prüfen. Gewöhnliche Ausgänge bleiben im Kampf benutzbar. Die zehn Sekunden Wartezeit gelten für die Abmeldung. Der besondere Rückteleport nach Gruppenaustritt verlangt das Ende des Kampfstatus. Verbindungsverlust beendet freiwillige Bewegung. Nach den 30 Sekunden zur Wiederaufnahme bleibt die kämpfende Figur bis zum Ende des Nachlaufs oder bis zum Tod erhalten. Eine neue Anmeldung darf übernehmen. Bei gesperrtem Platz die ursprüngliche Leitung prüfen.
 
 **JADV-95 · NPC und Bedrohung.** Bei Verfolgung aktive Beteiligte und Ausgangspunkt prüfen. Anonyme Geräusche und gewöhnliche Passanten hinterlassen keine Historie. Der NPC führt keine dauerhafte Spielerakte. Frühere Gegner begründen keinen Belohnungsanspruch.
 
@@ -702,7 +800,7 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-111 · Warenkorb beim Händler.** Schema 26 ergänzt merchant_stock. Vor Aktualisierung gesamte Datenbank sichern. Ein gemeinsames Schwert und fünf Pfeile werden bis zur Höchstmenge um eins pro Minute ergänzt. Händlergeld ist unbegrenzt. Fehlende Bestätigung mit demselben Schlüssel nachprüfen. Für Rückkehr passende Sicherung einspielen. Vor einem weiteren Warenkorb bei der ursprünglichen Figur **Buchung prüfen** verwenden. Vor der Prüfung von Bestand oder Guthaben den Abschluss der Buchung abwarten.
 
-**JADV-112 · Persönlicher Rückkauf.** Schema 27 ergänzt buyback. Bestand und Ansprüche gemeinsam sichern. Ein Neustart verlängert die 60 echten Minuten nicht. Bei fehlenden Angeboten dauerhafte Händlerkennung und Verkäufer prüfen.
+**JADV-112 · Persönlicher Rückkauf.** Schema 27 ergänzt buyback. Bestand und Ansprüche gemeinsam sichern. Ein Neustart verlängert die 60 echten Minuten nicht. Bei fehlenden Angeboten dauerhafte Händlerkennung und Verkäufer prüfen. Beim örtlichen Händler den Rückkaufanspruch über ursprünglichen Verkaufsbeleg, stabilen Händler und verkaufende Figur nachvollziehen. Vor einer Preisanpassung die Zeitgrenze mit [P184](ACCEPTANCE_de.md#p184-dauerhaften-rückkauf-prüfen) wiederholen.
 
 **JADV-113 · Direkter Spielertausch.** Anschauen verlängert die Inaktivitätsfrist von 60 Sekunden nicht. Trennung, Abgang oder Kampf verwirft den laufenden Vorschlag. Nach Wiederverbindung Spielertausch für den letzten Beleg öffnen. Hält der Client noch die ursprüngliche Kennung, fragt **Tauschbeleg prüfen** genau diese Vereinbarung ab. Pending bedeutet, dass die Vereinbarung noch läuft. Absent liefert keinen Zahlungsbeleg für diese Kennung. Bei unklarem Ergebnis beide persönlichen Guthaben und Stück-IDs abgleichen.
 
@@ -746,7 +844,7 @@ Im Projektstamm in einer grafischen Sitzung `./mvnw -DskipTests package` und dan
 
 ### Vorhandene Präsentationsdaten auswerten
 
-Für den später gesondert freizugebenden Gerätevergleich pro Rechner, Figurenzahl, Modus und Wiederholung einen eigenen Mitschnitt und ein eigenes Geräteprotokoll führen. Nutze dieselbe Ausgangsszene und dieselbe Kamerafahrt. Erfasse nach 30 Sekunden Aufwärmen drei Durchgänge zu 120 Sekunden mit festen ausgewogenen Profilen und drei mit Automatik und denselben Obergrenzen. Auflösung in physischen Pixeln 1920 × 1080, mindestens 60 Hz tatsächliche Bildwiederholung und 60 FPS Begrenzung einstellen. Abweichende Aufbauten gesondert ausweisen. Trenne Referenzzustände und den späteren Vergleich mit einem echten Server.
+Für einen gesondert freigegebenen Gerätevergleich pro Rechner, Figurenzahl, Modus und Wiederholung einen eigenen Mitschnitt und ein eigenes Geräteprotokoll führen. Nutze dieselbe Ausgangsszene und dieselbe Kamerafahrt. Erfasse nach 30 Sekunden Aufwärmen drei Durchgänge zu 120 Sekunden mit festen ausgewogenen Profilen und drei mit Automatik und denselben Obergrenzen. Auflösung in physischen Pixeln 1920 × 1080, mindestens 60 Hz tatsächliche Bildwiederholung und 60 FPS Begrenzung einstellen. Abweichende Aufbauten gesondert ausweisen. Trenne Referenzzustände und den späteren Vergleich mit einem echten Server.
 
 1. Fülle die [Gerätevorlage](examples/presentation-device-template.json) mit Betriebssystem, CPU, GPU, RAM, Treiber, Grafikpfad, Version, Build, Profilgrenzen, Monitor, tatsächlicher Frequenz und VSync aus. Ergänze Mitschnittwerkzeug, Quelle der Präsentationsuhr, Revision der Referenzszene und die Durchgangsnummer 1–3. Verwende den Modus `fixed-balanced` oder `automatic-balanced`. Bei `live-server` ergänze `server_location`, `server_revision` und `network_conditions`. Setze `complete_capture` nur nach Prüfung aller Präsentationsereignisse auf `true`.
 2. Weise jeden Zeitpunkt in der CSV der realen Bildschirmausgabe zu, sofern das Werkzeug sie belegen kann. Zeitstempel sind ganze Nanosekunden relativ zum Szenenstart nach dem Aufwärmen. Verwende die Spalten `timestamp_ns,source,event,focused,visible,uncovered,change`. `source` bleibt pro Datei gleich. `presentation` mit `presented` bedeutet nachgewiesene Ausgabe. `render-callback` mit `callback` hält nur einen Render-Rückruf fest. `synthetic` kennzeichnet alle Testdaten. Verwende `missing` für eine bekannte Datenlücke und `window` für eine Fensterbeobachtung. Die drei Zustände enthalten `yes`, `no` oder `unknown`. `change` kann den Grund eines Stufenwechsels festhalten.
@@ -796,6 +894,33 @@ Für die Wiederherstellungsübung eine saubere Shell verwenden. Geerbte Dienst-,
 Falls die Datenbank eine Anfrage nicht bedienen kann, meldet die Weboberfläche HTTP 503. Bei Überlastung kann auch die Betriebsanzeige fehlen. Den Zugriff über eine gesonderte Datenbanksitzung prüfen. P60 prüft nach jedem Neustart beider Testprofile die eingestellte Grenze von zwei Plätzen.
 
 Bei einem fehlgeschlagenen Gruppentest die erste Fehlermeldung und beide Prozessenden getrennt prüfen. Ein Fehler beim Beenden kann den ursprünglichen Fehler verdecken. Rohe VM-Berichte wegen möglicher Kontodaten und Umgebungseinstellungen lokal halten. P65 prüft diesen Pfad mit einem temporären Profil. Dafür kein produktives Konto verwenden.
+
+### Balancing und private Bestandsberichte
+
+Baue den lokalen Server mit `./mvnw -B -ntp -pl server -am -DskipTests package`. Öffne aus einer Balancing-, Gegenstands- oder NPC-Definition **Balancing**. **Kampfbericht → Entwurf simulieren** prüft eine temporäre Kopie des aktuellen Entwurfs. Derselbe Bericht erscheint mit `java -jar server/target/quarkus-app/quarkus-run.jar --simulate-world=PROJEKT`.
+
+Exportiere für eine Bestandsprobe im Kontoeinzelserver ein Vollpaket zur aktuell aktiven Ausgangsfassung. Rufe in einem interaktiven Terminal als Magier `scripts/world-content release ADRESSE LOGIN FIGUR preview-items PAKET DATEI` auf. Gib eine neue lokale Zieldatei an. Medienfreigaben entsprechen der normalen Freigabevorschau. Lade diese Datei im passenden Projekt unter **Bestand**. Der Export identifiziert Ausgangs- und Kandidatenfassung und enthält zusammengefasste Orte, Klassen und die feste Referenz. Die Zahlen gelten zum Zeitpunkt der Bestandsabfrage. Wiederhole den Export bei geändertem Kandidaten oder für aktuelle Bestandszahlen. [P203](ACCEPTANCE_de.md#p203-balancing-entwurf-und-echten-bestand-prüfen).
+
+## Private Weltfreigaben
+
+Öffne im Magiermodus **Weltfreigaben**. Exportiere die aktive Fassung in einen neuen Ordner. Öffne ihn als Arbeitskopie im eigenständigen Welteditor und behalte den ursprünglichen Export. Gib im Magiermodus die Arbeitskopie als **Paket oder Projekt** und das Original als **Basisexport zum Projekt** an. Für ein fertiges Vergleichspaket genügt dessen Ordner. Wähle für jeden Konflikt einen Wert und bestätige jede gewünschte Entfernung. Übernimm den Vergleich für die reguläre Freigabevorschau. Prüfe vor dem Bestätigen aktive Fassung, betroffene Gruppen und Abhängigkeiten. Eine Rücknahme öffnet zuerst dieselbe Vorschau. Der bearbeitete Ordner bleibt lokal.
+
+Der Magier-Upload akzeptiert bis zu 4 MiB JSON mit Base64-Dateiinhalten. Für Offlinevergleiche gelten dieselben Paket-, Medien- und Aktivierungsprüfungen.
+
+Nach Rollenentzug oder Besuchsende öffnest du die Ansicht mit einem aktuellen Magierbesuch erneut. In den Statusdetails stehen die wirksame Revision, die Aktivierungsgrenze und mögliche Fehlerursachen. [P204](ACCEPTANCE_de.md#p204-private-weltfreigaben-im-magiermodus-prüfen)
+
+## Compose-Welt lokal betreiben
+
+Verwende Docker Engine mit Compose, Python 3 und die Java-Version des Projekts in einer Linux- oder macOS-Shell mit lokaler Docker-Verbindung. Führe im Projektordner `scripts/world-compose prepare` und danach `scripts/world-compose up -d` aus. Die Vorbereitung erzeugt ein privates Profil mit generierten Datenbank- und TLS-Zugangsdaten, einem eigenen Bauordner und dem Zertifikat `web.pem`. Der gewählte Weltordner ist im Dienst schreibgeschützt. Wähle bei Bedarf mit `--world ORDNER` einen anderen geprüften Weltordner. Stelle dessen getrennte Medienfreigaben mit `--media-approvals DATEI` bereit. Die lokalen Standardports sind 8787 für das Spiel und 8788 für die HTTPS-Verwaltung. Wähle bei belegten Ports ein anderes Paar während der Vorbereitung.
+
+Mit `scripts/world-compose ps` und `scripts/world-compose logs game` prüfst du den Startzustand. Führe nach der Migration in einem interaktiven Terminal `scripts/world-compose exec game /opt/jadv/game-entrypoint initialize` aus. Bewahre das einmalige Administratorkennwort geschützt auf. Führe `scripts/world-compose exec game /opt/jadv/game-entrypoint import-world` und danach `scripts/world-compose exec game /opt/jadv/game-entrypoint check` aus. Starte den Client mit `./Spielen.command --server=wss://127.0.0.1:8787 --server-certificate=/absoluter/profilpfad/web.pem`. Verwende die öffentliche Datei `web.pem` aus der Vorbereitung des gewählten Profils. Der Client verwendet sie nur für diese Spieladresse. Öffne `https://127.0.0.1:8788` mit demselben Zertifikat und ändere das Einmalpasswort in der Kontoverwaltung. Der PostgreSQL-Port ist nur im internen Compose-Netz erreichbar.
+
+Bei langsamem Datenbankstart warte auf die Bereitschaftsprüfung. Lehnt der Erstimport eine Definition oder ihre Medien ab, korrigiere den Quellordner und wiederhole `import-world` im gleichen Profil. Der Server wartet ohne Spielzutritt. Bearbeite nach dem Erstimport weitere Fassungen per regulärer Magierfreigabe. Der Wiederholungsimport identischer Eingaben erhält die aktive Fassung. Behalte die Volumes bei `up -d --force-recreate`.
+
+Für entsorgbare Testkonten verwende `scripts/world-compose --test prepare` und führe dieselben Befehle mit `--test` aus. Verwende `test-accounts` anstelle von `initialize`. Lies die generierte Zugangsdatei nur im geschützten Testprofil. Die Standardports für dieses Profil sind 18787 und 18788. Nutze getrennte Volumes für normales Spiel und Test. Eine Testdatenbank ist für den gewöhnlichen Dienst gesperrt.
+
+Plane für eine Sicherung die [Wartung im Datenbankprofil](#datenbankprofile) über die Verwaltung und warte, bis `game` bestätigt gesichert und beendet ist. Lass `db` laufen. Bewahre die Wartungsplan-UUID zum erneuten Öffnen des ursprünglichen Bestands nach der Prüfung auf. Führe `scripts/world-compose run --rm --no-deps game recovery backup /var/lib/jadv/backup/SATZ` aus. Gib die Administratorzugänge im vertrauenswürdigen Terminal ein. Bewahre den vollständigen Satz aus Manifest, Laufzeit und Datenbankarchiv zusammen auf. Das Archiv enthält aktiven Weltkopf, Inhaltsfassungen und Konten. Bereite zum Rückspielen ein getrenntes privates Profil mit leerer Datenbank vor. Lies im Quellprofil die lokale Image-ID mit `scripts/world-compose image-id`. Setze `JADV_COMPOSE_ROOT` für ein neues privates Profil und verwende `scripts/world-compose prepare --reuse-image IMAGE_ID` mit freien lokalen Ports. Dabei entstehen neue Datenbank- und TLS-Zugangsdaten, während dieselben Laufzeitbytes verwendet werden. Ein Neubau derselben Revision kann andere Archivbytes erzeugen. In diesem Fall verweigert die Wiederherstellungsprüfung das Öffnen des Satzes. Führe in diesem Zielprofil `scripts/world-compose up -d --wait db` und `scripts/world-compose create --no-build game` aus. Kopiere den vollständigen Satz nach `/var/lib/jadv/backup` des Zielcontainers und erhalte die Eigentümer. Übertrage ihn beispielsweise aus dem gestoppten Quellcontainer mit `docker cp QUELLE:/var/lib/jadv/backup/SATZ -` und in den getrennten Zielcontainer mit `docker cp -a - ZIEL:/var/lib/jadv/backup`. Verwende denselben Offlineaufruf mit `verify-set`, `restore` und anschließend `approve`. Prüfe den isolierten Satz und bestätige zur Freigabe seine UUID. Kontrolliere nach der Freigabe und `scripts/world-compose up -d --no-build` die Bereitschaft, die aktive Weltfassung und die wiederhergestellte Figur mit ihren Stücken. Um den ursprünglichen Bestand wieder zu öffnen, rufe davor offline `recovery reopen PLAN_UUID` mit dem aufgezeichneten Wartungsplan auf. [P205](ACCEPTANCE_de.md#p205-lokales-compose-und-postgresql-wiederherstellung-prüfen)
+
 
 ---
 

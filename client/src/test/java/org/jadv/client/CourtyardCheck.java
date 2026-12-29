@@ -1,15 +1,17 @@
 package org.jadv.client;
 
 import java.nio.file.Files;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.BodyForm;
-import org.jadv.protocol.FieldEdge;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Point;
-import org.jadv.protocol.QuestFlower;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.model.BodyForm;
+import org.jadv.protocol.model.QuestFlower;
+import org.jadv.protocol.terrain.FieldEdge;
+import org.jadv.protocol.terrain.Point;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 
 /** P162. The published courtyard through two ordinary account views on one isolated server. */
@@ -167,7 +169,7 @@ public final class CourtyardCheck extends StoryCheck {
      * @throws Exception when a common game move cannot reach the expected point
      */
     private void move(Point target) throws Exception {
-        run(s -> desk().visit.move(target, false));
+        run(s -> desk().visit().move(target, false));
         await("movement", s -> s.world() != null && s.world().frame().actors().stream()
                 .filter(a -> a.observation() == 0 && a.target() == null)
                 .anyMatch(a -> Math.hypot(a.x() - target.x(), a.y() - target.y()) < .15));
@@ -188,8 +190,8 @@ public final class CourtyardCheck extends StoryCheck {
             var pixel = camera.screen(point.x(), point.y(), height);
             if (!camera.box().contains((int) pixel.x(), (int) pixel.y())) throw new AssertionError("offscreen target");
             var settings = app.getContext().getSettings();
-            float x = (float) (pixel.x() * settings.getWindowWidth() / desk().width);
-            float y = (float) (pixel.y() * settings.getWindowHeight() / (desk().height + Desk.BAR));
+            float x = (float) (pixel.x() * settings.getWindowWidth() / desk().width());
+            float y = (float) (pixel.y() * settings.getWindowHeight() / (desk().height() + Desk.BAR));
             try (var event = org.lwjgl.sdl.SDL_Event.calloc()) {
                 event.type(SDL_EVENT_MOUSE_BUTTON_DOWN).button().x(x).y(y).button((byte) 1).down(true);
                 app.getAccount().workspace(event);

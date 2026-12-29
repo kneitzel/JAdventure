@@ -2,12 +2,16 @@ package org.jadv.client;
 
 import com.google.protobuf.Struct;
 import java.nio.file.Files;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Point;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.ScrollableToolForm;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.terrain.Point;
 import org.lwjgl.sdl.SDL_Event;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 
 /** JADV-119–121, JADV-123. Two real windows with private choices and shared discovery. */
@@ -64,8 +68,8 @@ public class StoryCheck extends AccountWindowCheck {
      */
     final void approach() throws Exception {
         var target = new Point(leader ? 17.8 : 18.2, 15.5);
-        run(s -> desk().visit.move(target, false));
-        await("farmer contact", s -> s.world() != null && org.jadv.protocol.AccountConnection.storyContact(s.world(), false) != null
+        run(s -> desk().visit().move(target, false));
+        await("farmer contact", s -> s.world() != null && org.jadv.protocol.connection.AccountConnection.storyContact(s.world(), false) != null
                 && s.world().frame().actors().stream().anyMatch(a -> a.observation() == 0 && a.target() == null
                 && Math.hypot(a.x() - target.x(), a.y() - target.y()) < .1));
     }
@@ -183,8 +187,8 @@ public class StoryCheck extends AccountWindowCheck {
         open(tool);
         run(s -> {
             var desk = desk();
-            for (var tab : Tool.values()) if (tab != tool) desk.tools.hide(tab);
-            desk.tools.dock(tool, Tools.Dock.RIGHT);
+            for (var tab : Tool.values()) if (tab != tool) desk.getTools().hide(tab);
+            desk.getTools().dock(tool, Tools.Dock.RIGHT);
             desk.releaseChanged();
         });
         open(tool);
@@ -199,23 +203,27 @@ public class StoryCheck extends AccountWindowCheck {
     final void click(Tool tool, String action, String key) throws Exception {
         run(s -> {
             for (int i = 0; i < 128; i++) form(tool).scroll(-1);
-            desk().dirty = true;
+            desk().redraw();
         });
         for (int i = 0; i < 128; i++) {
             boolean hit = rendered(() -> {
                 var session = app.getAccount().getSession();
-                if (tool == Tool.WORKSHOP ? session.workshop().busy() : session.story().busy()) return false;
+                if (switch (tool) {
+                    case MARKET -> session.cartBusy();
+                    case WORKSHOP -> session.workshop().busy();
+                    default -> session.story().busy();
+                }) return false;
                 var form = form(tool);
                 var bounds = form.bounds(action, key);
                 if (bounds == null) {
                     form.scroll(1);
-                    desk().dirty = true;
+                    desk().redraw();
                     return false;
                 }
                 var settings = app.getContext().getSettings();
-                float x = (bounds.x() + bounds.width() * .5f) * settings.getWindowWidth() / desk().width;
+                float x = (bounds.x() + bounds.width() * .5f) * settings.getWindowWidth() / desk().width();
                 float y = (Desk.BAR + bounds.y() + bounds.height() * .5f) * settings.getWindowHeight()
-                        / (desk().height + Desk.BAR);
+                        / (desk().height() + Desk.BAR);
                 try (var event = SDL_Event.calloc()) {
                     event.type(SDL_EVENT_MOUSE_BUTTON_DOWN).button().x(x).y(y).button((byte) 1).down(true);
                     app.getAccount().workspace(event);
@@ -229,11 +237,15 @@ public class StoryCheck extends AccountWindowCheck {
         throw new AssertionError("missing story control " + action);
     }
     /** Find the active form used for the same native click path.
-     * @param tool selected story or workshop tool
+     * @param tool selected story or trade tool
      * @return form handling the published control
      */
-    private TradeForm form(Tool tool) {
-        var forms = desk().visit.forms;
-        return tool == Tool.WORKSHOP ? forms.workshop : forms.story.get(tool);
+    private ScrollableToolForm form(Tool tool) {
+        var forms = desk().visit().forms();
+        return switch (tool) {
+            case MARKET -> forms.getCart();
+            case WORKSHOP -> forms.getWorkshop();
+            default -> forms.getStory().get(tool);
+        };
     }
 }

@@ -4,8 +4,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import org.jadv.protocol.BodyForm;
-import org.jadv.protocol.Point;
+import org.jadv.protocol.model.BodyForm;
+import org.jadv.protocol.terrain.Point;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.session.facade.Sessions;
 
 /** Prepare ordinary accounts and publish the editable courtyard for the native window check. */
 public final class CourtyardFixture {
@@ -37,8 +40,8 @@ public final class CourtyardFixture {
             accounts.create("Hofmeister", password, false, false, true);
             var first = accounts.create("Robin", password, false, false, false);
             var second = accounts.create("Mira", password, false, false, false);
-            accounts.heroes.create(first.id(), "Robin", "human", "mage", BodyForm.HUMAN_FEMALE);
-            accounts.heroes.create(second.id(), "Mira", "orc", "warrior", BodyForm.ORC_MALE);
+            accounts.getHeroes().create(first.id(), "Robin", "human", "mage", BodyForm.HUMAN_FEMALE);
+            accounts.getHeroes().create(second.id(), "Mira", "orc", "warrior", BodyForm.ORC_MALE);
             var sessions = new Sessions(accounts);
             String token = sessions.login("Hofmeister", password, true).token();
             release(sessions, token, plan, "hof", "hof", "drachenwiese", new Point(17.5, 20), false);

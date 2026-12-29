@@ -1,0 +1,50 @@
+{
+  "sharedVariants": true,
+  "practice": {
+    "Stab": 50,
+    "Dolch": 50,
+    "Ausweichen": 50,
+    "Leichte Rüstung": 50,
+    "Feuer": 100,
+    "Frost": 100,
+    "Arkan": 100,
+    "Zauberstab": 100
+  },
+  "ranks": [
+    {"title": "Feuerball 1", "effect": "FIREBALL", "practice": 10, "mana": 10, "base": 15, "maximum": 25, "range": 25},
+    {"title": "Feuerball 2", "effect": "FIREBALL", "practice": 25, "mana": 18, "base": 30, "maximum": 45, "range": 25},
+    {"title": "Feuerball 3", "effect": "FIREBALL", "practice": 50, "mana": 30, "base": 55, "maximum": 80, "range": 25},
+    {"title": "Feuerball 4", "effect": "FIREBALL", "practice": 75, "mana": 45, "base": 90, "maximum": 130, "range": 25},
+    {"title": "Feuerball 5", "effect": "FIREBALL", "practice": 100, "mana": 65, "base": 140, "maximum": 200, "range": 25}
+  ],
+  "basic": [
+    {"title": "Zauberstab", "level": 1, "pool": "Mana", "price": 0, "seconds": 2},
+    {"title": "Frostpfeil", "level": 2, "pool": "Mana", "price": 12, "seconds": 0},
+    {"title": "Arkanstoß", "level": 3, "pool": "Mana", "price": 14, "seconds": 4},
+    {"title": "Barriere", "level": 4, "pool": "Mana", "price": 20, "seconds": 25},
+    {"title": "Frostkreis", "level": 5, "pool": "Mana", "price": 18, "seconds": 18},
+    {"title": "Meditation", "level": 6, "pool": "Mana", "price": 0, "seconds": 30},
+    {"title": "Gegenzauber", "level": 7, "pool": "Mana", "price": 15, "seconds": 20},
+    {"title": "Flammenfeld", "level": 8, "pool": "Mana", "price": 24, "seconds": 12},
+    {"title": "Blinzeln", "level": 9, "pool": "Mana", "price": 18, "seconds": 15},
+    {"title": "Verwandlung", "level": 10, "pool": "Mana", "price": 22, "seconds": 20},
+    {"title": "Arkanstrahl", "level": 12, "pool": "Mana", "price": 6, "seconds": 0},
+    {"title": "Elementargeist", "level": 15, "pool": "Mana", "price": 30, "seconds": 90},
+    {"title": "Geist folgt", "level": 15, "pool": "Mana", "price": 0, "seconds": 0},
+    {"title": "Geist greift an", "level": 15, "pool": "Mana", "price": 0, "seconds": 0},
+    {"title": "Geist hält inne", "level": 15, "pool": "Mana", "price": 0, "seconds": 0},
+    {"title": "Magie lösen", "level": 20, "pool": "Mana", "price": 18, "seconds": 8},
+    {"title": "Zeitgewinn", "level": 30, "pool": "Mana", "price": 25, "seconds": 90}
+  ],
+  "paths": {
+    "Feuermagier": [
+      {"title": "Flammenstoß", "level": 15, "pool": "Mana", "price": 22, "seconds": 12}
+    ],
+    "Frostmagier": [
+      {"title": "Eislanze", "level": 15, "pool": "Mana", "price": 15, "seconds": 6}
+    ],
+    "Arkanist": [
+      {"title": "Arkane Welle", "level": 15, "pool": "Mana", "price": 20, "seconds": 10}
+    ]
+  }
+}

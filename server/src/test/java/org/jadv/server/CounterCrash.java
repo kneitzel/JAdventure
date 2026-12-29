@@ -4,13 +4,20 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import static org.jadv.protocol.Wizard.*;
-import static org.jadv.server.MarketProbe.*;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.adapter.jdbc.LostReply;
+import org.jadv.server.reward.Rewards;
+import org.jadv.server.trade.Followups;
+import org.jadv.server.trade.Market;
+
+import static org.jadv.protocol.extension.Wizard.*;
+import static org.jadv.server.trade.MarketProbe.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** JADV-141. Terminate fresh PostgreSQL clients on the exact sides of both commits. */
 @lombok.NoArgsConstructor(access=lombok.AccessLevel.PRIVATE)
-final class CounterCrash {
+public final class CounterCrash {
     /** Exit code only reachable from the matching insert in this child. */
     private static final int STOPPED=79;
 
@@ -18,16 +25,16 @@ final class CounterCrash {
      * @param settings verified disposable cluster
      * @param db controller connection
      * @throws Exception on test failure */
-    static void run(Map<String,String> settings,Database db) throws Exception {
+    public static void run(Map<String,String> settings,Database db) throws Exception {
         var accounts=new Accounts(db);
         var user=accounts.create("Crash","crash-test-only",false,false,false);
         long now=System.currentTimeMillis()+100000;
         for (var point:java.util.List.of("source-after","target-before","target-after","source-before")) {
             now+=120000;
-            var hero=accounts.heroes.create(user.id(),point,"human").id();
+            var hero=accounts.getHeroes().create(user.id(),point,"human").id();
             db.transaction(c->Rewards.money(c,hero,2000));
-            var ore=accounts.market.respond(hero,"smith",preview(line("ore",1)),now);
-            accounts.market.respond(hero,"smith",pay(ore),now);
+            var ore=accounts.getMarket().respond(hero,"smith",preview(line("ore",1)),now);
+            accounts.getMarket().respond(hero,"smith",pay(ore),now);
             long balance=db.transaction(c->Rewards.money(c,hero,0));
             interrupt(settings,hero,now,point);
             verify(db,hero,now,balance,point);
@@ -61,7 +68,7 @@ final class CounterCrash {
      * @param point exact process stop
      * @throws Exception on inconsistent evidence */
     private static void verify(Database db,UUID hero,long now,long balance,String point) throws Exception {
-        var market=new Accounts(db).market;
+        var market=new Accounts(db).getMarket();
         boolean paid=!point.equals("source-before");
         var sword=Market.shared("sword");
         var key=db.transaction(c->{
@@ -78,7 +85,7 @@ final class CounterCrash {
         var request=data("mode","receipt","key",key.toString());
         assertEquals(paid?"paid":"absent",text(market.respond(hero,"smith",request,now),"state"));
         assertEquals(balance-(paid?1000:0),(long)db.transaction(c->Rewards.money(c,hero,0)));
-        assertEquals(paid?1:0,market.repo.load().pieces().values().stream()
+        assertEquals(paid?1:0,market.getRepo().load().pieces().values().stream()
                 .filter(p->hero.toString().equals(p.owner()) && p.typeId().equals("sword")).count());
         var waiting=db.transaction(Followups::next);
         assertEquals(paid,waiting!=null);
@@ -86,9 +93,9 @@ final class CounterCrash {
         var prior=db.transaction(c->Market.supply(c,sword,hero,now+600000));
         assertEquals(point.equals("target-after")?0:1,prior.held());
         assertThrows(IllegalArgumentException.class,()->market.respond(hero,"other",preview(line("sword",1)),now));
-        market.deliveries.poll();
+        market.getDeliveries().poll();
         assertNull(db.transaction(Followups::next));
-        if (paid) market.deliveries.send(waiting);
+        if (paid) market.getDeliveries().send(waiting);
         var later=db.transaction(c->Market.supply(c,sword,hero,now+600000));
         assertEquals(paid?1:0,later.units());
         assertEquals(paid?0:1,later.held());
@@ -105,7 +112,7 @@ final class CounterCrash {
         long now=Long.parseLong(args[1]);
         var db=new Database(env);
         db.retain();
-        var market=new Accounts(db).market;
+        var market=new Accounts(db).getMarket();
         var proposal=market.respond(hero,"smith",preview(line("sword",1)),now);
         var fault=new LostReply(db,args[2].startsWith("source")?"cart_delivery":"cart_received",0);
         Runnable stop=()->Runtime.getRuntime().halt(STOPPED);

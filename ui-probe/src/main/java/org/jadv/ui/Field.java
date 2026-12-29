@@ -42,6 +42,14 @@ interface Field {
     /** Select the whole field. */
     void select();
 
+    /** Observe the selection used by the candidate adapter.
+     * @return whether the field has a nonempty selection
+     */
+    boolean selected();
+
+    /** Drop the selection without editing the field. */
+    void clearSelection();
+
     /** Copy the selection to the test buffer. */
     void copy();
 
@@ -143,6 +151,7 @@ interface Field {
             widget = secret ? new PasswordField("") : new TextField("");
             widget.setFontSize(16);
             widget.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 1));
+            widget.setBackground(null);
         }
 
         @Override
@@ -171,6 +180,16 @@ interface Field {
         @Override
         public void select() {
             selected = true;
+        }
+
+        @Override
+        public boolean selected() {
+            return selected && !value().isEmpty();
+        }
+
+        @Override
+        public void clearSelection() {
+            selected = false;
         }
 
         @Override
@@ -240,6 +259,16 @@ interface Field {
         @Override
         public void select() {
             logic.selectAll();
+        }
+
+        @Override
+        public boolean selected() {
+            return logic.hasSelection() && logic.getSelectionLength() > 0;
+        }
+
+        @Override
+        public void clearSelection() {
+            logic.resetSelection();
         }
 
         @Override

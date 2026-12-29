@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "7e08bb26-d267-57aa-8791-7b09d1285c4e",
+  "revision": 1,
+  "walkable": true,
+  "speedFactor": 1,
+  "blocksVision": false,
+  "noise": 1,
+  "surface": "ROCK",
+  "allowedDecoration": [
+    "PEBBLE"
+  ]
+}

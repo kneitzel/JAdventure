@@ -5,7 +5,7 @@ import java.time.ZoneId;
 
 /** Shared test time for visit and idle deadlines, independent of the worker retry clock. */
 @lombok.RequiredArgsConstructor(access=lombok.AccessLevel.PRIVATE)
-final class VisitClock extends Clock {
+public final class VisitClock extends Clock {
     /** UTC wall time shared by all zone views. */
     private final java.util.concurrent.atomic.AtomicLong now;
     /** Local display zone. */
@@ -13,13 +13,13 @@ final class VisitClock extends Clock {
 
     /** Begin a test visit in UTC.
      * @param millis initial epoch milliseconds */
-    VisitClock(long millis) {
+    public VisitClock(long millis) {
         this(new java.util.concurrent.atomic.AtomicLong(millis),java.time.ZoneOffset.UTC);
     }
 
     /** Move to the next lifecycle boundary.
      * @param millis elapsed milliseconds */
-    void advance(long millis) { now.addAndGet(millis); }
+    public void advance(long millis) { now.addAndGet(millis); }
 
     @Override public ZoneId getZone() { return zone; }
     @Override public Clock withZone(ZoneId zone) { return new VisitClock(now,java.util.Objects.requireNonNull(zone)); }

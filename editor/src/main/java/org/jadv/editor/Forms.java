@@ -1,20 +1,20 @@
 package org.jadv.editor;
 
-import de.jadventure.world.WorldCatalog.Offer;
-import de.jadventure.world.WorldCatalog.Placement;
+import de.jadventure.world.adapter.file.WorldCatalog.Offer;
+import de.jadventure.world.adapter.file.WorldCatalog.Placement;
+import de.jadventure.world.level.model.Milestone;
+import java.util.Collection;
+import java.util.List;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.stage.Window;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Point;
-import de.jadventure.world.Milestone;
+import org.jadv.editor.model.WorldDraft;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.Point;
 
-import java.util.Collection;
-import java.util.List;
-
-import static org.jadv.editor.WorldDraft.*;
+import static org.jadv.editor.model.WorldDraft.*;
 
 /** Small modal forms keep incomplete numeric input separate from the world. */
 final class Forms {
@@ -102,8 +102,8 @@ final class Forms {
      * @return whether the document changed
      */
     boolean create(boolean newMap) {
-        var maps=draft.data.maps();
-        var id=field("level-id",free(draft.data.levels(),"level-"));
+        var maps=draft.data().maps();
+        var id=field("level-id",free(draft.data().levels(),"level-"));
         var title=field("title","Neues Level");
         if (!newMap) {
             var map=choose(maps.keySet(),draft.level().map(),"map-id");
@@ -111,7 +111,7 @@ final class Forms {
                     map.getValue(),null,0,0),"Karte",map,"Level-ID",id,"Titel",title);
         }
         var name=field("map-id",free(maps,"karte-"));
-        var parts=draft.data.parts();
+        var parts=draft.data().parts();
         var fill=choose(parts.keySet(),parts.containsKey("wiese")?"wiese":parts.keySet().iterator().next(),"fill");
         var width=field("columns","6");
         var height=field("rows","4");
@@ -160,11 +160,11 @@ final class Forms {
     /** @param old previous rule or the automatic default
      * @param accept writer for the complete confirmed rule
      * @return true when the door was configured */
-    boolean door(de.jadventure.world.DoorRule old,java.util.function.Consumer<de.jadventure.world.DoorRule> accept) {
-        var scopes=java.util.Map.of("Standard nach Map",de.jadventure.world.DoorRule.Scope.DEFAULT,
-                "Persönlich",de.jadventure.world.DoorRule.Scope.PERSONAL,"Gemeinsam",de.jadventure.world.DoorRule.Scope.SHARED);
-        var keys=java.util.Map.of("Ohne Schlüssel","","Einfacher Schlüssel",de.jadventure.world.DoorRule.PLAIN,
-                "Verzierter Schlüssel",de.jadventure.world.DoorRule.ORNATE);
+    boolean door(de.jadventure.world.level.model.DoorRule old,java.util.function.Consumer<de.jadventure.world.level.model.DoorRule> accept) {
+        var scopes=java.util.Map.of("Standard nach Map",de.jadventure.world.level.model.DoorRule.Scope.DEFAULT,
+                "Persönlich",de.jadventure.world.level.model.DoorRule.Scope.PERSONAL,"Gemeinsam",de.jadventure.world.level.model.DoorRule.Scope.SHARED);
+        var keys=java.util.Map.of("Ohne Schlüssel","","Einfacher Schlüssel",de.jadventure.world.level.model.DoorRule.PLAIN,
+                "Verzierter Schlüssel",de.jadventure.world.level.model.DoorRule.ORNATE);
         var scope=choose(List.of("Standard nach Map","Persönlich","Gemeinsam"),scopes.entrySet().stream()
                 .filter(row->row.getValue()==old.scope()).map(java.util.Map.Entry::getKey).findFirst().orElseThrow(),"door-scope");
         var key=choose(List.of("Ohne Schlüssel","Einfacher Schlüssel","Verzierter Schlüssel"),keys.entrySet().stream()
@@ -172,7 +172,7 @@ final class Forms {
         var consumed=new CheckBox("Schlüssel beim Öffnen verbrauchen");
         consumed.setId("door-consume");
         consumed.setSelected(old.consumes());
-        return form("Tür und Schloss",()->accept.accept(new de.jadventure.world.DoorRule(scopes.get(scope.getValue()),
+        return form("Tür und Schloss",()->accept.accept(new de.jadventure.world.level.model.DoorRule(scopes.get(scope.getValue()),
                 keys.get(key.getValue()),consumed.isSelected())),"Türzustand",scope,"Schloss",key,"",consumed);
     }
 
@@ -273,9 +273,9 @@ final class Forms {
             seconds.disableProperty().bind(personal.selectedProperty());
             return form("Fundstelle",() -> {
                 if (personal.isSelected()) {
-                    var condition=new de.jadventure.world.PersonalSite.Requirement(quest.getText().strip(),
+                    var condition=new de.jadventure.world.level.model.PersonalSite.Requirement(quest.getText().strip(),
                             phase.getText().strip(),action.getText().strip());
-                    draft.set(key.get(),position.get(),new Offer(org.jadv.protocol.QuestFlower.TYPE,null,null,condition),null);
+                    draft.set(key.get(),position.get(),new Offer(org.jadv.protocol.model.QuestFlower.TYPE,null,null,condition),null);
                     return;
                 }
                 String text=seconds.getText().strip();

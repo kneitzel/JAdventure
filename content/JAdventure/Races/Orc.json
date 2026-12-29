@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000023",
+  "name": {
+    "de": "Ork"
+  },
+  "revision": 2,
+  "start": {
+    "default": "level:Orcs/StartingVillage#Arrival"
+  }
+}

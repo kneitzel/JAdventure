@@ -3,10 +3,10 @@ package org.jadv.server;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
-import org.jadv.protocol.AccountConnection;
+import org.jadv.protocol.connection.AccountConnection;
 
 /** Shared result deadline and bounded cleanup for competing test workers. */
-final class ProbeTasks implements AutoCloseable {
+public final class ProbeTasks implements AutoCloseable {
     /** Virtual workers never keep the test process alive. */
     private final ExecutorService pool=Executors.newVirtualThreadPerTaskExecutor();
     /** All workers, including outstanding requests after a failure. */
@@ -22,19 +22,19 @@ final class ProbeTasks implements AutoCloseable {
      * @throws AssertionError on timeout without the expected state
      * @throws InterruptedException on cancelled coordination
      */
-    static void until(java.util.function.BooleanSupplier condition) throws InterruptedException {
+    public static void until(java.util.function.BooleanSupplier condition) throws InterruptedException {
         long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
         while (!condition.getAsBoolean() && end-System.nanoTime()>0) Thread.sleep(1);
         if (!condition.getAsBoolean()) throw new AssertionError("Missing admission");
     }
 
     /** @param clients optional clients to interrupt on failure */
-    ProbeTasks(AccountConnection... clients) { this.clients=List.of(clients); }
+    public ProbeTasks(AccountConnection... clients) { this.clients=List.of(clients); }
 
     /** @param action race operation
      * @param <T> result type
      * @return tracked operation */
-    <T> Future<T> submit(Callable<T> action) {
+    public <T> Future<T> submit(Callable<T> action) {
         Future<T> next=pool.submit(()->{
             var value=action.call();
             if (System.nanoTime()-deadline>0) throw new TimeoutException("Probe completion");
@@ -48,7 +48,7 @@ final class ProbeTasks implements AutoCloseable {
      * @param <T> result type
      * @return result within the remaining interval
      * @throws Exception on timeout or worker failure */
-    <T> T read(Future<T> result) throws Exception {
+    public <T> T read(Future<T> result) throws Exception {
         try {
             return result.get(Math.max(0,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);
         } catch (ExecutionException failed) {

@@ -18,8 +18,14 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-
-import org.jadv.protocol.*;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Command;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.message.Message;
+import org.jadv.protocol.message.Welcome;
+import org.jadv.protocol.terrain.Obstacle;
+import org.jadv.protocol.terrain.Point;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

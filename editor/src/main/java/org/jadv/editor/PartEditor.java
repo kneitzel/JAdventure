@@ -1,7 +1,10 @@
 package org.jadv.editor;
 
-import de.jadventure.world.ItemSpawn;
-import de.jadventure.world.WorldCatalog.Part;
+import de.jadventure.world.adapter.file.WorldCatalog.Part;
+import de.jadventure.world.inventory.ItemSpawn;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -13,14 +16,13 @@ import javafx.scene.layout.*;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import org.jadv.protocol.Game;
+import org.jadv.editor.model.PartDraft;
+import org.jadv.editor.model.Brush;
+import org.jadv.editor.model.WorldDraft;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.Obstacle;
+import org.jadv.protocol.terrain.Point;
 import org.jadv.terrainfx.GroundBrushes;
-import org.jadv.protocol.Obstacle;
-import org.jadv.protocol.Point;
-
-import java.util.List;
-import java.util.Map;
-import java.util.function.Consumer;
 
 import static org.jadv.editor.Forms.*;
 import static org.jadv.editor.WorldEditor.*;
@@ -78,8 +80,8 @@ final class PartEditor {
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
         stage.setTitle("Bauteileditor · JAdventure");
-        draft=new PartDraft(original==null?PartDraft.blank(world.width(),world.height()):world.data.parts().get(original));
-        name=field("part-id",original==null ? WorldDraft.free(world.data.parts(),"teil-") : original);
+        draft=new PartDraft(original==null?PartDraft.blank(world.width(),world.height()):world.data().parts().get(original));
+        name=field("part-id",original==null ? WorldDraft.free(world.data().parts(),"teil-") : original);
         forms=new Forms(stage,world);
         canvas=new PartCanvas(draft);
     }
@@ -118,7 +120,7 @@ final class PartEditor {
         brushes.selectedToggleProperty().addListener((o,old,value) -> {
             move=null;
             hint.setText(value==null?"Werkzeug wählen oder Eintrag rechts bearbeiten":
-                    ((ToggleButton)value).getText()+(tool().length()==1?" · Klicken oder ziehen":" · Feld anklicken"));
+                    ((ToggleButton)value).getText()+(tool().continuous()?" · Klicken oder ziehen":" · Feld anklicken"));
         });
         brushes.selectToggle(brushes.getToggles().getFirst());
         canvas.setOnMouseMoved(e -> {
@@ -130,7 +132,7 @@ final class PartEditor {
             if (e.getButton()==MouseButton.PRIMARY) use(canvas.cell(e.getX(),e.getY()));
         });
         canvas.setOnMouseDragged(e -> {
-            if (e.isPrimaryButtonDown() && tool().length()==1) use(canvas.cell(e.getX(),e.getY()));
+            if (e.isPrimaryButtonDown() && tool().continuous()) use(canvas.cell(e.getX(),e.getY()));
         });
         canvas.setOnMouseReleased(e -> draft.endStroke());
         scene.setOnKeyPressed(e -> {
@@ -142,11 +144,10 @@ final class PartEditor {
         return applied;
     }
 
-    /** Returns the current brush code.
-     * @return empty for selection
-     */
-    private String tool() {
-        return brushes.getSelectedToggle()==null?"":(String)brushes.getSelectedToggle().getUserData();
+    /** @return active operation */
+    private Brush tool() {
+        var choice=brushes.getSelectedToggle();
+        return choice==null?Brush.Selection.ONLY:(Brush)choice.getUserData();
     }
 
     /** Cancels brush or movement mode. */
@@ -157,19 +158,16 @@ final class PartEditor {
     }
 
     /** Creates a visual tool, painting real terrain in the swatch.
-     * @param key brush code
+     * @param key persistent identifier
+     * @param tool operation to perform
      * @param title German label
      * @param sample optional preview
      * @return grouped toggle
      */
-    private ToggleButton brush(String key,String title,Part sample) {
+    private ToggleButton brush(Brush tool,String key,String title,Part sample) {
         var button=new ToggleButton(title);
-        button.setId("brush-"+switch(key) {
-            case "~" -> "water";
-            case "=" -> "bridge";
-            default -> key.replace("+","item-");
-        });
-        button.setUserData(key);
+        button.setId((tool instanceof Brush.Item?"brush-item-":"brush-")+key);
+        button.setUserData(tool);
         button.setToggleGroup(brushes);
         button.setMaxWidth(Double.MAX_VALUE);
         if (sample!=null) {
@@ -182,7 +180,7 @@ final class PartEditor {
             button.setAlignment(Pos.CENTER_LEFT);
             button.getStyleClass().add("item-brush");
             var icon=new Canvas(22,22);
-            Atlas.loot(icon.getGraphicsContext2D(),key.substring(1),11,11,10);
+            Atlas.loot(icon.getGraphicsContext2D(),key,11,11,10);
             button.setGraphic(icon);
             button.setGraphicTextGap(10);
         }
@@ -193,17 +191,17 @@ final class PartEditor {
      * @return left toolbox
      */
     private VBox palette() {
-        var ground=GroundBrushes.palette(brushes);
+        var ground=GroundBrushes.palette(brushes,Brush.Ground::new);
         var solids=new GridPane(8,7);
         int i=0;
         for (String kind:List.of("pine","rock","stump","pond","marker")) {
             var sample=new Part(List.of("gg"),List.of(new Obstacle(kind,1,.5,.4)));
-            solids.add(brush(kind,SCENERY.get(kind),sample),i%2,i/2);
+            solids.add(brush(new Brush.Scenery(kind),kind,SCENERY.get(kind),sample),i%2,i/2);
             i++;
         }
         var box=new VBox(5,label("Boden","heading"),ground,label("Hindernisse","heading"),solids,
                 label("Fundstücke","heading"));
-        Game.ITEM_TYPES.forEach((key,type) -> box.getChildren().add(brush("+"+key,type.name(),null)));
+        Game.ITEM_TYPES.forEach((key,type) -> box.getChildren().add(brush(new Brush.Item(key),key,type.name(),null)));
         return box;
     }
 
@@ -213,16 +211,13 @@ final class PartEditor {
     private void use(Point p) {
         if (p==null) return;
         canvas.hover=p;
-        String key=tool();
+        var current=tool();
         try {
             if (move!=null) {
                 move.accept(p);
                 clearTool();
-            } else if (key.isEmpty()) return;
-            else if (key.length()==1) draft.paint(p,key.charAt(0));
-            else if (key.startsWith("+")) {
-                draft.item(WorldDraft.free(draft.part.items(),"fund-"),new ItemSpawn(key.substring(1),p,null));
-            } else draft.obstacle(-1,new Obstacle(key,p.x(),p.y(),.45));
+            } else if (current==Brush.Selection.ONLY) return;
+            else current.apply(draft,p);
             refresh();
         } catch (IllegalArgumentException ex) { warn(ex); }
     }
@@ -233,7 +228,7 @@ final class PartEditor {
             scope.setText("Neues Bauteil · in der Welt speichern");
             return;
         }
-        long count=world.data.maps().values().stream().flatMap(m -> m.layout().stream())
+        long count=world.data().maps().values().stream().flatMap(m -> m.layout().stream())
                 .flatMap(List::stream).filter(original::equals).count();
         scope.setText(count+" Kartenplätze · neue ID für Kopie");
     }
@@ -242,7 +237,7 @@ final class PartEditor {
     private void apply() {
         String id=name.getText().strip();
         try {
-            world.applyPart(original,id,draft.part);
+            world.applyPart(original,id,draft.part());
             applied=id;
             stage.close();
         } catch (IllegalArgumentException ex) { warn(ex); }
@@ -282,16 +277,16 @@ final class PartEditor {
         var bounds=viewport.getViewportBounds();
         canvas.fit(bounds.getWidth(),bounds.getHeight());
         dimensions.setText(draft.width()+" × "+draft.height()+" Felder");
-        undo.setDisable(draft.undo.isEmpty());
-        redo.setDisable(draft.redo.isEmpty());
+        undo.setDisable(!draft.canUndo());
+        redo.setDisable(!draft.canRedo());
         updateScope();
         try {
-            draft.part.validateSites();
+            draft.part().validateSites();
             status.setStyle("");
             status.setText("✓  Bauteil gültig");
         } catch (IllegalArgumentException ex) { warn(ex); }
-        var items=draft.part.items();
-        var solids=draft.part.obstacles();
+        var items=draft.part().items();
+        var solids=draft.part().obstacles();
         entries.getChildren().setAll(label("Platzierungen","heading"),label("FUNDSTÜCKE   "+items.size(),"tag"));
         items.forEach((id,item) -> entries.getChildren().add(line("item-"+id,
                 Game.ITEM_TYPES.get(item.typeId()).name(),item.position(),

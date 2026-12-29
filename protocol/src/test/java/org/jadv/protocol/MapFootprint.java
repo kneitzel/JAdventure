@@ -4,11 +4,25 @@ import com.google.protobuf.ByteString;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
+import org.jadv.protocol.codec.AccountPacket;
+import org.jadv.protocol.codec.Wire;
+import org.jadv.protocol.connection.Capacity;
+import org.jadv.protocol.connection.Transfers;
+import org.jadv.protocol.extension.Wizard;
+import org.jadv.protocol.map.Patch;
+import org.jadv.protocol.map.PersonalMap;
+import org.jadv.protocol.message.Actor;
+import org.jadv.protocol.message.Frame;
+import org.jadv.protocol.sync.TerrainSurvey;
+import org.jadv.protocol.sync.Updates;
+import org.jadv.protocol.sync.ViewWindow;
+import org.jadv.protocol.terrain.Point;
+import org.jadv.protocol.terrain.Surface;
 
 /** Standalone test agent measuring reachable map, sender and receive objects. */
 public final class MapFootprint {

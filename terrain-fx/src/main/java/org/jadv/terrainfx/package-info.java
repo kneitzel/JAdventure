@@ -1,2 +1,2 @@
-/** Terrain previews and brushes shared by JavaFX authoring tools. */
+/** Shared JavaFX ground brushes and terrain painting. */
 package org.jadv.terrainfx;

@@ -1,0 +1,5 @@
+# Use with the separately prepared test environment and project name.
+services:
+  game:
+    environment:
+      JADV_LOCAL_TEST: "1"

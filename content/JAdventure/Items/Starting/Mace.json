@@ -1,0 +1,17 @@
+{
+  "allocationPercent": {
+    "damagePerSecond": 100
+  },
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000216",
+  "itemLevel": 1,
+  "name": {
+    "de": "Streitkolben"
+  },
+  "quality": "GRAY",
+  "revision": 2,
+  "sellCopper": 0,
+  "slot": "ONE_HAND",
+  "tradable": false,
+  "type": "mace"
+}

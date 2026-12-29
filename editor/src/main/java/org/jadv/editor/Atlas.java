@@ -1,6 +1,6 @@
 package org.jadv.editor;
 
-import de.jadventure.world.WorldCatalog.Part;
+import de.jadventure.world.adapter.file.WorldCatalog.Part;
 import javafx.geometry.Point2D;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -8,15 +8,16 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
-import org.jadv.protocol.BuildKit;
-import org.jadv.protocol.FieldEdge;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Point;
+import org.jadv.editor.model.WorldDraft;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.BuildKit;
+import org.jadv.protocol.terrain.FieldEdge;
+import org.jadv.protocol.terrain.Point;
 
 import static java.lang.Math.*;
+import static org.jadv.editor.model.WorldDraft.*;
 import static org.jadv.terrainfx.TerrainPaint.disc;
 import static org.jadv.terrainfx.TerrainPaint.ground;
-import static org.jadv.editor.WorldDraft.*;
 
 /** Top-down map preview. World Y increases upward, just as in the game camera. */
 final class Atlas extends Canvas {
@@ -118,10 +119,26 @@ final class Atlas extends Canvas {
      * @return nearest placed edge, favouring the topmost when models overlap
      */
     FieldEdge hitEdge(double x, double y) {
+        return hitEdge(x,y,false);
+    }
+
+    /** Finds the door behind a decorative frame in the secondary edit action.
+     * @param x local horizontal pixel
+     * @param y local vertical pixel
+     * @return nearest placed door, if any
+     */
+    FieldEdge hitDoor(double x, double y) {
+        return hitEdge(x,y,true);
+    }
+
+    /** @param x local horizontal pixel @param y local vertical pixel @param doorsOnly exclude all other pieces
+     * @return nearest eligible edge, favouring the topmost when models overlap */
+    private FieldEdge hitEdge(double x, double y, boolean doorsOnly) {
         double u = (x-left)/unit, v = (bottom-y)/unit;
         double best = min(.35, 12/unit);
         FieldEdge hit = null;
         for (var edge : draft.map().edges()) {
+            if (doorsOnly && !edge.piece().equals(BuildKit.Piece.DOOR.id())) continue;
             for (var segment : edge.segments()) {
                 double distance = hypot(u-clamp(u,segment.x(),segment.right()), v-clamp(v,segment.y(),segment.top()));
                 if (distance <= best) { best = distance; hit = edge; }
@@ -284,13 +301,13 @@ final class Atlas extends Canvas {
         for (int j=0;j<layout.size();j++) {
             var strip=layout.get(j);
             for (int i=0;i<strip.size();i++) {
-                ground(g,draft.data.parts().get(strip.get(i)),left+i*w,bottom-(j+1)*h,unit);
+                ground(g,draft.data().parts().get(strip.get(i)),left+i*w,bottom-(j+1)*h,unit);
             }
         }
         for (int j=0;j<layout.size();j++) {
             var strip=layout.get(j);
             for (int i=0;i<strip.size();i++) {
-                scenery(g,draft.data.parts().get(strip.get(i)),left+i*w,bottom-(j+1)*h,unit);
+                scenery(g,draft.data().parts().get(strip.get(i)),left+i*w,bottom-(j+1)*h,unit);
             }
         }
         g.setFont(Font.font("Menlo",11));
@@ -315,7 +332,7 @@ final class Atlas extends Canvas {
             double y=bottom-(1+floor(hover.y()/draft.height()))*h;
             if (brush!=null) {
                 g.setGlobalAlpha(.72);
-                tile(g,draft.data.parts().get(brush),x,y,unit);
+                tile(g,draft.data().parts().get(brush),x,y,unit);
                 g.setGlobalAlpha(1);
                 g.setStroke(Color.web("#ffe09a"));
                 g.setLineWidth(3);
@@ -373,7 +390,7 @@ final class Atlas extends Canvas {
             symbol=o.visible()?"◆":"⊘";
         } else if (pin.kind()==Kind.SITE) {
             String type=draft.level().spawns().get(name).typeId();
-            name=org.jadv.protocol.QuestFlower.TYPE.equals(type)?org.jadv.protocol.QuestFlower.DISPLAY.name()
+            name=org.jadv.protocol.model.QuestFlower.TYPE.equals(type)?org.jadv.protocol.model.QuestFlower.DISPLAY.name()
                     :Game.ITEM_TYPES.get(type).name();
             symbol="✦";
             color="#ffcc65";

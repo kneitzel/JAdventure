@@ -1,0 +1,20 @@
+{
+  "additional": true,
+  "format": 1,
+  "id": "a1200000-0000-4000-8000-000000000240",
+  "name": {
+    "de": "Schutzzeichen",
+    "en": "Warding mark"
+  },
+  "points": {
+    "blockChance": 20
+  },
+  "requires": {
+    "artisanLevel": 2,
+    "itemLevel": 1,
+    "primary": 0,
+    "training": 0,
+    "wearerLevel": 2
+  },
+  "revision": 1
+}

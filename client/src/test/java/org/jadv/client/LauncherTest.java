@@ -1,12 +1,12 @@
 package org.jadv.client;
 
+import java.util.HashMap;
+import java.util.Map;
+import org.jadv.client.menu.StartMenu;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import static org.jadv.client.StartMenu.Page.*;
+import static org.jadv.client.menu.StartMenu.Page.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** The game entry separates local profiles from account access. */
@@ -91,5 +91,17 @@ final class LauncherTest {
             assertFalse(error.getMessage().contains(invalid));
             assertNull(error.getCause());
         }
+    }
+
+    /** A local trust override cannot be used on cleartext, a remote address or without an explicit port. */
+    @Test void certificateRequiresLocalWssWithPort() {
+        for (String endpoint : new String[]{"ws://127.0.0.1:8787", "wss://example.org:8787", "wss://127.0.0.1"}) {
+            var rejected=assertThrows(IllegalArgumentException.class, () -> StartMenu.Options.parse(
+                    "--server="+endpoint,"--server-certificate=/no-certificate"));
+            assertEquals("Lokales Zertifikat erfordert wss://127.0.0.1 mit Port.",rejected.getMessage());
+        }
+        var absent=assertThrows(IllegalArgumentException.class, () -> StartMenu.Options.parse(
+                "--server=wss://127.0.0.1:8787","--server-certificate=missing.pem"));
+        assertEquals("Absoluten Pfad zum lokalen Serverzertifikat angeben.",absent.getMessage());
     }
 }

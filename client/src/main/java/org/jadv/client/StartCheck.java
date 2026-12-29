@@ -1,12 +1,17 @@
 package org.jadv.client;
 
+import java.nio.ByteBuffer;
+import java.util.List;
+import org.jadv.client.account.AccountView;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.window.GameWindow;
+import org.jadv.client.window.LayoutPrompt;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.sdl.SDL_Event;
 
-import java.nio.ByteBuffer;
-import java.util.List;
-
-import static org.jadv.client.StartMenu.Page.*;
+import static org.jadv.client.menu.StartMenu.Page.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
 import static org.lwjgl.sdl.SDLScancode.*;
@@ -117,11 +122,11 @@ final class StartCheck {
         int row = page == HOME && options.meadow() ? 1 : page == PROFILES ? options.profile() : 0;
         if (menu.getPage() != page || menu.getSelection() != row) throw new IllegalStateException("Startauswahl");
         if (page == MEADOW) {
-            if (desk == null || desk.tools.groups().isEmpty() || desk.dirty) {
+            if (desk == null || desk.getTools().groups().isEmpty() || desk.dirty()) {
                 throw new IllegalStateException("Fehlende Werkzeuge");
             }
             if (Boolean.getBoolean("jadventure.check.liveLocal") && !localReported) {
-                if (desk.meadow == null || desk.meadow.world() == null) return;
+                if (desk.meadow() == null || desk.meadow().world() == null) return;
                 localReported = true;
                 System.out.println("PACKAGE_MEADOW_OK");
             }
@@ -174,26 +179,26 @@ final class StartCheck {
      * @throws IllegalStateException for missing controls or failed mode changes
      */
     private boolean workspace(Desk desk, GameWindow display, int width, int height) {
-        float sx = (float) width / desk.width;
-        float sy = (float) height / (desk.height + Desk.BAR);
+        float sx = (float) width / desk.width();
+        float sy = (float) height / (desk.height() + Desk.BAR);
         // The amber two-unit divider belongs to the overlay, not the world viewport.
         int[] vp = new int[4];
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, vp);
         var pixel = ByteBuffer.allocateDirect(4);
-        GL11.glReadPixels(vp[2] / 2, vp[3] - 1 - (int) (41f * vp[3] / (desk.height + Desk.BAR)),
+        GL11.glReadPixels(vp[2] / 2, vp[3] - 1 - (int) (41f * vp[3] / (desk.height() + Desk.BAR)),
                 1, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixel);
         if ((pixel.get(0) & 255) < 205 || (pixel.get(1) & 255) < 145 || (pixel.get(2) & 255) > 168) {
             throw new IllegalStateException("Fehlende Menüleiste");
         }
         switch (stage) {
             case OPEN -> {
-                System.out.printf("LAYOUT_OPEN %s %s %d %d %d%n", desk.name, display.fullscreen(), width, height, display.scale());
+                System.out.printf("LAYOUT_OPEN %s %s %d %d %d%n", desk.getName(), display.fullscreen(), width, height, display.scale());
                 if (options.pair() || !display.fullscreen()) return report(desk, display, width, height);
                 drag(desk, sx, sy);
                 stage = Stage.FOCUS;
             }
             case FOCUS -> {
-                if (desk.preview == null) throw new IllegalStateException("Ziehen fehlt");
+                if (desk.preview() == null) throw new IllegalStateException("Ziehen fehlt");
                 push(SDL_EVENT_WINDOW_FOCUS_LOST, 0, 0, 0);
                 push(SDL_EVENT_MOUSE_BUTTON_UP, 0, 200, 200);
                 stage = Stage.BEFORE_MODE;
@@ -204,7 +209,7 @@ final class StartCheck {
                 stage = Stage.MODE;
             }
             case MODE -> {
-                if (desk.preview == null) throw new IllegalStateException("Ziehen vor Moduswechsel fehlt");
+                if (desk.preview() == null) throw new IllegalStateException("Ziehen vor Moduswechsel fehlt");
                 push(SDL_EVENT_KEY_DOWN, SDLK_RETURN, 0, 0);
                 push(SDL_EVENT_MOUSE_BUTTON_UP, 0, 200, 200);
                 stage = Stage.SETTINGS;
@@ -216,13 +221,13 @@ final class StartCheck {
                 stage = Stage.SCALE;
             }
             case SCALE -> {
-                if (desk.popup != Desk.Action.OPTIONS) throw new IllegalStateException("Oberfläche fehlt");
+                if (desk.popup() != Tools.Action.OPTIONS) throw new IllegalStateException("Oberfläche fehlt");
                 click(150 * sx, 96 * sy);
                 stage = Stage.TAB;
             }
             case TAB -> {
                 if (display.scale() != 125) throw new IllegalStateException("Skalierung fehlt");
-                click((desk.width - 90) * sx, 58 * sy);
+                click((desk.width() - 90) * sx, 58 * sy);
                 stage = Stage.DONE;
             }
             case DONE -> {
@@ -249,7 +254,7 @@ final class StartCheck {
      * @throws IllegalStateException if a cancelled gesture changed the layout
      */
     private static void unchanged(Desk desk) {
-        if (desk.preview != null || desk.held != null || desk.tools.groups().size() != 1
+        if (desk.preview() != null || desk.held() != null || desk.getTools().groups().size() != 1
                 || desk.group(Tools.Tool.INVENTORY).dock() != Tools.Dock.RIGHT) {
             throw new IllegalStateException("Abbruch hat Anordnung verändert");
         }
@@ -263,8 +268,8 @@ final class StartCheck {
      * @return true to leave this workspace
      */
     private static boolean report(Desk desk, GameWindow display, int width, int height) {
-        var group = desk.tools.groups().getFirst();
-        System.out.printf("LAYOUT_OK %s %s %d %d %d %s%n", desk.name, display.fullscreen(), width, height,
+        var group = desk.getTools().groups().getFirst();
+        System.out.printf("LAYOUT_OK %s %s %d %d %d %s%n", desk.getName(), display.fullscreen(), width, height,
                 display.scale(), group.active());
         return true;
     }

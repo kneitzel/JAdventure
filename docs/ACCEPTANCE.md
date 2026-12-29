@@ -2,7 +2,7 @@
 
 # Test the shared world
 
-**27 December 2026.** Start with P18 and P21–P23. Use the current verification record for which actions have passed on the desktop. Continue checking server, web, editor and isolated probes independently. Load and endurance runs remain suspended.
+**27 December 2026.** Start with P18 and P21–P23. Use the current verification record for which actions have passed on the desktop. Continue checking server, web, editor and isolated probes independently. Server load and endurance runs remain suspended. Foreground graphics measurements require separate approval under P128.
 
 ## Preparation
 
@@ -172,6 +172,55 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 160. [P160 Check four bodies and five class features](#p160-check-four-bodies-and-five-class-features)
 161. [P161 Check equipment models and item grades](#p161-check-equipment-models-and-item-grades)
 162. [P162 Rehearse the combined courtyard scenario](#p162-rehearse-the-combined-courtyard-scenario)
+163. [P163 Read and save an authoring directory](#p163-read-and-save-an-authoring-directory)
+164. [P164 Check inheritance and references](#p164-check-inheritance-and-references)
+165. [P165 Check and compare content packages](#p165-check-and-compare-content-packages)
+166. [P166 Initialize and read H2 world contents](#p166-initialize-and-read-h2-world-contents)
+167. [P167 Check local attempts and test mode](#p167-check-local-attempts-and-test-mode)
+168. [P168 Check the activation plan](#p168-check-the-activation-plan)
+169. [P169 Check large authoring maps](#p169-check-large-authoring-maps)
+170. [P170 Check both settlement themes](#p170-check-both-settlement-themes)
+171. [P171 Check character starts and resumption](#p171-check-character-starts-and-resumption)
+172. [P172 Check settlement protection and safe routes](#p172-check-settlement-protection-and-safe-routes)
+173. [P173 Check crossings and arrival grace](#p173-check-crossings-and-arrival-grace)
+174. [P174 Check inhabitants and respawn](#p174-check-inhabitants-and-respawn)
+175. [P175 Check animal models in play](#p175-check-animal-models-in-play)
+176. [P176 Check personal target selection](#p176-check-personal-target-selection)
+177. [P177 Check starter gear and ordinary attacks](#p177-check-starter-gear-and-ordinary-attacks)
+178. [P178 Check retaliation and pack assistance](#p178-check-retaliation-and-pack-assistance)
+179. [P179 Check NPC return and movement correction](#p179-check-npc-return-and-movement-correction)
+180. [P180 Check flight and continued effects](#p180-check-flight-and-continued-effects)
+181. [P181 Check personal animal loot](#p181-check-personal-animal-loot)
+182. [P182 Check local merchants](#p182-check-local-merchants)
+183. [P183 Check cooks and quest runs](#p183-check-cooks-and-quest-runs)
+184. [P184 Check durable buyback](#p184-check-durable-buyback)
+185. [P185 Collect quest finds and clear surplus](#p185-collect-quest-finds-and-clear-surplus)
+186. [P186 Check quest delivery and abandonment](#p186-check-quest-delivery-and-abandonment)
+187. [P187 Check private quest details and pins](#p187-check-private-quest-details-and-pins)
+188. [P188 Rehearse the first playable world](#p188-rehearse-the-first-playable-world)
+189. [P189 Check personal group rights at defeat](#p189-check-personal-group-rights-at-defeat)
+190. [P190 Check private group quests and hunting demand](#p190-check-private-group-quests-and-hunting-demand)
+191. [P191 Check personal experience and weapon practice](#p191-check-personal-experience-and-weapon-practice)
+192. [P192 Check allocated equipment budgets](#p192-check-allocated-equipment-budgets)
+193. [P193 Check enchantments and sockets](#p193-check-enchantments-and-sockets)
+194. [P194 Check opponent budgets and loot value](#p194-check-opponent-budgets-and-loot-value)
+195. [P195 Check personal equipment comparisons](#p195-check-personal-equipment-comparisons)
+196. [P196 Check revaluation of stored equipment](#p196-check-revaluation-of-stored-equipment)
+197. [P197 Check combat simulation and release](#p197-check-combat-simulation-and-release)
+198. [P198 Check the offline world editor and existing tools](#p198-check-the-offline-world-editor-and-existing-tools)
+199. [P199 Check definitions and their uses](#p199-check-definitions-and-their-uses)
+200. [P200 Check map layers and placement](#p200-check-map-layers-and-placement)
+201. [P201 Check the quest workflow and local dialogue](#p201-check-the-quest-workflow-and-local-dialogue)
+202. [P202 Check play previews and animal models](#p202-check-play-previews-and-animal-models)
+203. [P203 Check balancing draft and real stock](#p203-check-balancing-draft-and-real-stock)
+204. [P204 Check private wizard world releases](#p204-check-private-wizard-world-releases)
+205. [P205 Check local Compose and PostgreSQL recovery](#p205-check-local-compose-and-postgresql-recovery)
+206. [P206 Check both databases and the M2 world](#p206-check-both-databases-and-the-m2-world)
+207. [P207 Check boss attempts, access and reset](#p207-check-boss-attempts-access-and-reset)
+208. [P208 Check summons and full recreation](#p208-check-summons-and-full-recreation)
+209. [P209 Check personal quest guidance](#p209-check-personal-quest-guidance)
+210. [P210 Check package boundaries](#p210-check-package-boundaries)
+211. [P211 Check class data](#p211-check-class-data)
 
 ### P1 Connection
 
@@ -191,7 +240,7 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 
 **Model · A-145.** Run the [hatchling checks](DEVELOPMENT.md#animations) and `./mvnw -pl client -am -Dtest=DragonTest,ZoneTest,PatrolTest,ProjectionTest -Dsurefire.failIfNoSpecifiedTests=false package`. On macOS run the P27 graphics command with `DragonCheck` instead of `HumanPreviewCheck`. Expect `DRAGON_OK` and `mismatch=0` in both returning views. Check `shaderSkinning` on each visible sample. False means software skinning. Compare both views for walk, run, flight, landing and fire. Hiding must leave zero visible pixels. Re-entry at 1.5 s must restore the same sparks. Compare the separate local meadow exercise below.
 
-- [ ] **JADV-11, 12 · A-03, 04.** Observe at least one full cycle, about 22 seconds with the zone occupied. Cross its path with both actors, including during flight. Expect a detour, wait or cancellation. Fire causes no damage. Visual wing overlap is allowed. Use [ZoneTest](../world/src/test/java/de/jadventure/world/ZoneTest.java) for exact separation between ticks.
+- [ ] **JADV-11, 12 · A-03, 04.** Observe at least one full cycle, about 22 seconds with the zone occupied. Cross its path with both actors, including during flight. Expect a detour, wait or cancellation. Fire causes no damage. Visual wing overlap is allowed. Use [ZoneTest](../world/src/test/java/de/jadventure/world/simulation/facade/ZoneTest.java) for exact separation between ticks.
 
 ### P4 Competing pickup
 
@@ -232,11 +281,11 @@ Use [isolated worlds](OPERATIONS.md#fresh-world). Start P1–P3 in world A, P4 i
 ### P8 Respawn
 
 - [ ] **JADV-25–27 · A-06, A-09, A-10.** Start the [two-shield example](OPERATIONS.md#fresh-world) with an empty directory. Collect the western shield twice, waiting three seconds. Compare the two inventory rows and their IDs. Equip each in turn. The other returns to inventory. Mira sees one equipped shield and no private inventory. The eastern offer stays empty once taken.
-- [ ] Use [ItemTest](../world/src/test/java/de/jadventure/world/ItemTest.java) for loose-item CRUD, failed writes, migration and restart.
+- [ ] Use [ItemTest](../world/src/test/java/de/jadventure/world/inventory/ItemTest.java) for loose-item CRUD, failed writes, migration and restart.
 
 ### P9 Mill road
 
-- [ ] **JADV-28–30 · A-11, A-12.** Check [LevelTest](../world/src/test/java/de/jadventure/world/LevelTest.java). In `gesperrt` require a detour to the bridge at (15, 12.5) and the shield after five seconds. In `frei` require direct passage on the same path.
+- [ ] **JADV-28–30 · A-11, A-12.** Check [LevelTest](../world/src/test/java/de/jadventure/world/movement/LevelTest.java). In `gesperrt` require a detour to the bridge at (15, 12.5) and the shield after five seconds. In `frei` require direct passage on the same path.
 
 ### P10 World editor
 
@@ -253,7 +302,7 @@ scripts/check-editor
 
 - [ ] **JADV-34–36 · A-15, A-16.** Open [Editor.command](../Editor.command). Choose **＋ Neu** under **Bauteile**, name a 5 × 5 part `waldsteg` and paint a stream across grass. Undo and redo the stroke. Put a path and a bridge across the stream. Add a pine, a one-time sword and a shield with a twelve-second delay.
 - [ ] Move the shield into the water. Confirm the warning and move it back onto the path. Apply and place the part twice, clear of the starts. Save a copy and reopen it. Check the two swords and shields. Change the part under its own ID, undo once and check both uses. Repeat under a new ID and verify the original stays intact. Cancel another change.
-- [ ] Run both checks after building. [PartDraftTest](../editor/src/test/java/org/jadv/editor/PartDraftTest.java) checks pickup, independent restocking across a restart and preservation of the file when a neighbouring part blocks a site.
+- [ ] Run both checks after building. [PartDraftTest](../editor/src/test/java/org/jadv/editor/model/PartDraftTest.java) checks pickup, independent restocking across a restart and preservation of the file when a neighbouring part blocks a site.
 
 ```sh
 ./mvnw -pl editor -am test -Dgroups=JADV-34,JADV-35,JADV-36
@@ -653,8 +702,8 @@ Check preview focus and dragging in P22. JADV-88, A-58. Run chatFocus with synth
 
 **Separate input probe · A-131.** For JADV-37, JADV-83, JADV-86 and JADV-88 run the [input comparison](DEVELOPMENT.md#checks). Require `FIELDS_OK`, `INVENTORY_OK`, `UI_OK`, `UI_CLOSED` for both candidates and exit zero. With the disposable desktop option require `SDL_CLIPBOARD_OK` as well. A dragged inventory title must receive clicks above a covered name field. The game checks P18, P79, P82 and P84 remain separate.
 
-1. Choose a German layout on a test device. Run `python3 ui-probe/check.py --manual Lemur`, then repeat with `--manual Nifty` (Windows `python`). Use invented data only. The title names the focused field. The first three rows are name, password and chat. Only the test characters are provided.
-2. Enter `äöüß@é` using AltGr+Q for @ (Option+L on German Mac) and the acute dead key then e. Select all and copy with Ctrl+A/C or Command+A/C. Tab to the password. Type `w12`, delete the last character and expect two stars. Select all and copy. Shift+Tab returns to the name. Tab twice, paste with Ctrl+V or Command+V and check the original name. Only the test buffer is used.
+1. Choose a German layout on a test device. Run `python3 ui-probe/check.py --manual Lemur`, then repeat with `--manual Nifty` (Windows `python`). Use invented data only. The first three rows are labelled Name, Kennwort and Chat. The active row has a highlighted outline and the title names it. The probe font covers German letters, digits and common punctuation.
+2. Enter `äöüß@é` using AltGr+Q for @ (Option+L on German Mac) and the acute dead key then e. Select all with Ctrl+A or Command+A and check the visible selection background. Cut the selection with Ctrl+X or Command+X. Check that the field is empty and paste the text back. Select all again, copy with Ctrl+C or Command+C and tab to the password. Type `w12`, delete the last character and expect two stars. Select both stars and try Copy and Cut. Both stars remain, and the saved name is still available for paste. Shift+Tab returns to the name. Type `!` and check that it appears after the name. Tab twice, paste with Ctrl+V or Command+V and check the original name from the saved copy. Only the test buffer is used.
 3. In chat, try an input method that provides a preview for é. Cancel one composition, commit the next. Check for one insertion. Type w and press Enter. Require one submission and zero movement starts in the title. Record unavailable composition separately.
 4. Tab to inventory. Use Right then Enter to confirm slot 2. Drag the blue title and cancel with Escape. Drag a green slot to the other, switch focus away and back before releasing. The confirmed slot must stay unchanged. Repeat without interruption from 2 to 1 and expect slot 1. Enlarge the window. Repeat on the relocated slots. A click on empty space followed by w must now start movement. Close the window and record OS, layout and pass or failure per case without entering or saving personal data.
 
@@ -716,7 +765,7 @@ JADV-101, A-71. Run LootTest, CraftTest and GearTest. Verify 1040 gold marks for
 
 ### P98 Victory and collection
 
-JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and both chat summaries. If a contributor falls in the packaged group test, retain the claims, accept the return to the level start and check weakness before collecting. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue. In AccountSessionTest.rewardReceipt lose a collection reply. Expect the same request and selector in one read after reconnect. RewardsProbe checks a fresh repository view, a foreign character, changed selector and unchanged inventory revision on replay. Run `python3 -B scripts/check-accounts.py --rewards` after a full local build. Two windows enter a disposed H2 scenario with a saved death and personal reward. The returned recipient collects once and the observer receives no claim. The scripted death and return leave no real save files.
+JADV-102, A-72. Run P64. With claims still listed, a background read must preserve the reminder and a successful collection reporting no continuation must clear it. An empty list always clears it. With 102 claims, collect the last by uppercase UUID, then collect all once. Expect 91 remaining and a continuation notice. Run scripts/check-database --roleplay LootTest,PerceptionTest,SettlementTest and the packaged account check. Halt separate test processes before and after commit. Replay the decision after reopening both databases. Distribute 101 to four, one absent and one dead. Check forty occupied spaces, foreign collection, duplicates, expiry, private minimum and the credited character’s own notice. Check that group chat reveals no personal reward. If a contributor falls in the packaged group test, retain the claims, accept the return to the level start and check weakness before collecting. Also run P80. SessionsTest.deliverAgain loses a successful commit response and fails the first notification. Expect one payment, one completed delivery and an empty pending queue. In AccountSessionTest.rewardReceipt lose a collection reply. Expect the same request and selector in one read after reconnect. RewardsProbe checks a fresh repository view, a foreign character, changed selector and unchanged inventory revision on replay. Run `python3 -B scripts/check-accounts.py --rewards` after a full local build. Two windows enter a disposed H2 scenario with a saved death and personal reward. The returned recipient collects once and the observer receives no claim. The scripted death and return leave no real save files.
 
 ### P99 Choosing a class
 
@@ -754,7 +803,7 @@ JADV-110, A-80. Run scripts/check-database --economy PricesTest,ConditionsTest w
 
 ### P107 Merchant cart
 
-JADV-111, A-81. Run scripts/check-database --economy. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking. Repeat with packaged clients before closing the package evidence. On a desktop run `python3 -B scripts/check-accounts.py --trade`. Require refusal of an unaffordable preview, then one free personal loaf per visitor. Exercise recoveredCart and TradeFormTest.changedQuote for repricing, disconnect and exact read-only recovery. In AccountSessionTest.freshTradeReceipt let the reconnect window expire after sending a cart confirmation and a first exchange signature. Sign in again on the same endpoint, then enter the original character. Require deliberate read-only requests with the original key, and the original revision for the exchange. Repeat while changing only the account, endpoint or character and reject both lookups.
+JADV-111, A-81. Run scripts/check-database --economy. Race two counters for one sword, change the discount, exhaust the personal quota, restart and test just before and at refill. Try a full inventory and missing ore. Both app profiles must confirm their own bread once. Check receipt before and after confirmation in MarketProbe.run. Expect absent and then the original booking. Repeat with packaged clients before closing the package evidence. On a desktop run `python3 -B scripts/check-accounts.py --trade`. Require refusal of an unaffordable preview, then one free personal loaf per visitor. Exercise recoveredCart and ScrollableToolFormTest.changedQuote for repricing, disconnect and exact read-only recovery. In AccountSessionTest.freshTradeReceipt let the reconnect window expire after sending a cart confirmation and a first exchange signature. Sign in again on the same endpoint, then enter the original character. Require deliberate read-only requests with the original key, and the original revision for the exchange. Repeat while changing only the account, endpoint or character and reject both lookups.
 
 ### P108 Personal buyback
 
@@ -762,7 +811,7 @@ JADV-112, A-82. Run scripts/check-database --economy. After restart buy back the
 
 ### P109 Direct exchange
 
-JADV-113, A-83. Run P12, scripts/check-database --economy PricesTest,PackingTest. Exchange items with both backpacks full. Edit after signing, retry the obsolete signature and verify balances. Cancel a reservation, expire another and gift half a stack. Confirm a sword transfer from two application profiles. Reject an internal split of a reserved item. Check the revision again after a failed transfer. Repeat with packaged clients before closing the package evidence. Exercise exchangeRevision and TradeFormTest.keyboard with an older signature and a foreign receipt key. Have Luna alone sign revision two. Falk changes the offer. Confirm the loss of consent in revision three. Leave, re-enter and send the same sword with two signatures on a new agreement. exchangeFirstSigner, exchangeAfterImmediateResume and expiredBuyback cover receipt identity, immediate reconnection and leases. Confirm ownership in both windows.
+JADV-113, A-83. Run P12, scripts/check-database --economy PricesTest,PackingTest. Exchange items with both backpacks full. Edit after signing, retry the obsolete signature and verify balances. Cancel a reservation, expire another and gift half a stack. Confirm a sword transfer from two application profiles. Reject an internal split of a reserved item. Check the revision again after a failed transfer. Repeat with packaged clients before closing the package evidence. Exercise exchangeRevision and ScrollableToolFormTest.keyboard with an older signature and a foreign receipt key. Have Luna alone sign revision two. Falk changes the offer. Confirm the loss of consent in revision three. Leave, re-enter and send the same sword with two signatures on a new agreement. exchangeFirstSigner, exchangeAfterImmediateResume and expiredBuyback cover receipt identity, immediate reconnection and leases. Confirm ownership in both windows.
 
 ### P110 Training and gathering
 
@@ -858,7 +907,7 @@ Check both cells (300,15) and (400,15) independently. Expect both unknown after 
 
 **Short functional graphics reference check · A-158.** From the project root run `./mvnw -B -ntp -pl client -am -Dtest=GraphicsReferenceTest -Dsurefire.failIfNoSpecifiedTests=false test` and `python3 -B scripts/test-presentation-review.py`. The Java test jumps to selected releases and checks all three actor counts, weapons, flight, fire, landing, camera movement, and separate grouping and visibility cases. The Python test covers FPS, p95, missing presentation data, occlusion, focus loss and exactly 33.3 ms. Run `python3 -B scripts/presentation_review.py docs/examples/presentation-synthetic.csv`. Expect one interval exactly at the boundary and one above it. The report is synthetic and excluded from hardware comparison.
 
-**Short functional adaptive graphics check · A-157.** From the project root run `./mvnw -B -ntp -pl client,server -am -Dtest=AdaptiveGraphicsTest,GpuFramesTest -Dsurefire.failIfNoSpecifiedTests=false package`. Synthetic times check a single hitch, two slow seconds, three seconds of observation, ten seconds with reserve and excluded phases. CPU and GPU pressure lower only the corresponding tier. No tier changes without evidence. Then run `scripts/check-graphics` on a local display. Two disposable launches exercise defaults, the toggle, diagnostic dock, UI scale and restart. This short check leaves the separate foreground measurements suspended.
+**Short functional adaptive graphics check · A-157.** From the project root run `./mvnw -B -ntp -pl client,server -am -Dtest=AdaptiveGraphicsTest,GpuFramesTest -Dsurefire.failIfNoSpecifiedTests=false package`. Synthetic times check a single hitch, two slow seconds, three seconds of observation, ten seconds with reserve and excluded phases. CPU and GPU pressure lower only the corresponding tier. No tier changes without evidence. Then run `scripts/check-graphics` on a local display. Two disposable launches exercise defaults, the toggle, diagnostic dock, UI scale and restart. The short check exercises the controls. Foreground measurements require separate approval.
 
 **Short functional geometry check · A-152.** Run `./mvnw -B -ntp -pl client -am -Dtest=ModelQualityTest -Dsurefire.failIfNoSpecifiedTests=false package`, then `scripts/check-model-quality` on a local display. Expect six frames and `DETAIL_OK` for each of the hardware and forced software paths. Verify `shader=true/true` for hardware and `shader=false/false` for software. Silhouettes remain visible at ordinary viewing size and restoring full reproduces the full image. ModelQualityTest.cameraFlight follows the same 150% → 50% → 150% camera route for all profiles with a 2600 × 1940 framebuffer. Check each body’s mesh changes in the expected order, including short reversals inside both hysteresis bands. ModelQualityTest.thresholds checks the precise pixel boundaries independently. The functional check leaves foreground measurements to the separately authorised procedure.
 
@@ -872,9 +921,9 @@ Run LoadCheckTest.reasons and pollResult. Expect five skipped slots for a 250 ms
 
 **Server acceptance under JADV-65 and JADV-132, A-102.** Evaluate 10 and 50 players separately on one server for each database. Compare both against every timing limit in JADV-132. Report action latency from schedule and dispatch for each driver, sample count and missed slots. Keep local observations separate. A 100-player stress run supplies diagnostic timings only. At all three tiers fail on unexpected disconnects, unbounded backlog, missing recovery, permission leaks or lost or duplicated confirmed actions. Exclude planned disconnects and explicit capacity refusals from unexpected failures. Investigate the traffic and heap thresholds at every tier. Keep cluster results separate.
 
-**JADV-51 · suspended.** Compare fixed balanced settings with automatic adjustment on identical hardware at 1920 × 1080 and 60 Hz or more. Record actual presentation intervals, scene, GPU, drivers, focus and refresh rate. For 10 and 50 visible figures prefer 60 FPS on average and at most 1% of intervals over 33.3 ms. Use 100 for diagnosis. Report deviations and correct avoidable work where simple. A number alone cannot block acceptance. Lost focus invalidates the run.
+**JADV-51 · separate approval required.** Compare fixed balanced settings with automatic adjustment on identical hardware at 1920 × 1080 and 60 Hz or more. Record actual presentation intervals, scene, GPU, drivers, focus and refresh rate. For 10 and 50 visible figures prefer 60 FPS on average and at most 1% of intervals over 33.3 ms. Use 100 for diagnosis. Report deviations and correct avoidable work where simple. A number alone cannot block acceptance. Lost focus invalidates the run.
 
-For a separately authorised future comparison, use the [device template](examples/presentation-device-template.json) and [existing presentation record procedure](OPERATIONS.md#evaluate-existing-presentation-data). The template contains no measured device data. Traces with render-callback timestamps, missing events or unknown occlusion stay outside the comparison.
+For an authorised comparison, use the [device template](examples/presentation-device-template.json) and [existing presentation record procedure](OPERATIONS.md#evaluate-existing-presentation-data). The template contains no measured device data. Traces with render-callback timestamps, missing events or unknown occlusion stay outside the comparison.
 
 Test slow reading and pool exhaustion in DatabaseIT and simultaneous logins with --logins. Also run SessionsTest.gate. Hold a frame at the output handoff and require independent simulation progress before release. Run LoadCheckTest.cadence for an overrun, an exact slot and clock wrap. Require the next future slot in every case. For counter rates use the reported monotonic interval between the two metrics responses. Validate the selected character after resume and include equipped pieces in the ownership check. simulatedWinners counts only the simulated devices competing for the sword. Guest0 is the visible desktop participant. Reject a task completed after the common deadline even when its result is ready at collection.
 
@@ -1068,7 +1117,7 @@ Planned acceptance for JADV-157. Start two groups and one ungrouped character on
 
 Fill the default full-group capacity and try a map with a smaller limit. Free a place by leaving. A newly invited, unbound member enters. The previously bound character is refused if the instance is full. Check a disconnect before and after the regular reconnect deadline. Before the deadline the place remains occupied. The reconnecting character uses their own reservation even when the run is full. The separate group-seat grace period does not hold a place after the game-session period expires. Afterwards it is free and the binding remains.
 
-Run `scripts/check-database --instances` for the automated checks on both database profiles. These cover binding across releases and reloads, refusal of a second seat during concurrent admission, and the actual reconnection flow. [PrivateRunsTest](../server/src/test/java/org/jadv/server/PrivateRunsTest.java).
+Run `scripts/check-database --instances` for the automated checks on both database profiles. These cover binding across releases and reloads, refusal of a second seat during concurrent admission, and the actual reconnection flow. [PrivateRunsTest](../server/src/test/java/org/jadv/server/travel/PrivateRunsTest.java).
 
 ### P155 Check instance ending and return
 
@@ -1076,7 +1125,7 @@ Planned acceptance for JADV-158. Two characters enter from different locations, 
 
 Both characters step outside. Verify the retained run before the hour expires and its end afterwards. Set a different idle period and let it expire during a server outage. Disconnect the last character and configure an idle period shorter than the reconnect period. The reserved place defers the start of the idle period. Preserve elapsed deadlines across restart. Force the server to stop with the last visitor still connected and restart after both the reconnect and idle periods elapse. The run must end even though disconnect handling did not run. After success, refuse a new visitor and permit a bound visitor to return if space is available. That entry must not move the shared deadline. Check early termination when empty and automatic exit after 15 minutes and with a different period. Failure and an explicitly set time limit end the run immediately by default. Repeat with an outage during the exit period and during a time limit. Remaining bindings are released on termination. A character disconnected at the end returns to their own entry location on their next login, even if their place reservation had already expired.
 
-Repeat the automated scenario with `scripts/check-database --lifecycle`. It uses a controlled clock, disposable local H2 and PostgreSQL stores, and the actual transport transition. [RunLifetimeTest](../server/src/test/java/org/jadv/server/RunLifetimeTest.java) · [PeerTest](../server/src/test/java/org/jadv/server/PeerTest.java).
+Repeat the automated scenario with `scripts/check-database --lifecycle`. It uses a controlled clock, disposable local H2 and PostgreSQL stores, and the actual transport transition. [RunLifetimeTest](../server/src/test/java/org/jadv/server/travel/RunLifetimeTest.java) · [PeerTest](../server/src/test/java/org/jadv/server/adapter/socket/PeerTest.java).
 
 ### P156 Check milestones and reconstruction
 
@@ -1089,9 +1138,9 @@ Planned acceptance for JADV-161. Defeat a guard together. One character makes an
 
 After the claim is earned, accrue two actual minutes of personal play time under a controlled clock. Resume the clock from stored state after a forced stop. After an outage, time logged out, time in character selection and play with another character must each leave 13 minutes. Spend the remaining time on another map with the eligible character. Verify the deadline and expiry. Redeem a still-valid claim through personal collection after the instance ends.
 
-Run the automated evidence with `scripts/check-database --milestone-loot`. The checks cover transaction interruption and restart, independent play time, delayed visit writers, collection after the run ends and retrieval of the same receipt. [MilestoneLootTest](../server/src/test/java/org/jadv/server/MilestoneLootTest.java).
+Run the automated evidence with `scripts/check-database --milestone-loot`. The checks cover transaction interruption and restart, independent play time, delayed visit writers, collection after the run ends and retrieval of the same receipt. [MilestoneLootTest](../server/src/test/java/org/jadv/server/reward/MilestoneLootTest.java).
 
-Also run `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` from the project root. The combined victory test forces a failure after the item reservation. The milestone, claim, quest event, experience and copper all roll back. After confirmation, replay yields one set of rewards. [MilestonesTest](../server/src/test/java/org/jadv/server/MilestonesTest.java)
+Also run `./mvnw -pl server -am -Dtest=MilestonesTest -Dsurefire.failIfNoSpecifiedTests=false test` from the project root. The combined victory test forces a failure after the item reservation. The milestone, claim, quest event, experience and copper all roll back. After confirmation, replay yields one set of rewards. [MilestonesTest](../server/src/test/java/org/jadv/server/travel/MilestonesTest.java)
 
 ### P158 Check personal quest sites
 
@@ -1103,9 +1152,9 @@ Repeat Robin's collection with the same request after a lost response and with a
 
 For the material check, paint all nine surface types in a part, save it and reopen it. Compare the surfaces in the local game. In the world editor, open **Wandbauteile** and check the straight wall, corner, open passage, doorframe, door, banner, torch holder and niche in the catalogue.
 
-For the edge check, use **Wandbauteile** to set two walls along one row of floor tiles, rotate the north-facing corner and add an open exit. Save and reopen the map. Check that the wall lines align with the grid and the floor between them remains open. [FieldEdgeTest](../world/src/test/java/de/jadventure/world/FieldEdgeTest.java) checks movement and sight on both sides, the corner endpoint and the boundary at column 32. [MapReleaseTest](../server/src/test/java/org/jadv/server/MapReleaseTest.java) releases an authored map, enters it with an account and checks personally visible edges.
+For the edge check, use **Wandbauteile** to set two walls along one row of floor tiles, rotate the north-facing corner and add an open exit. Save and reopen the map. Check that the wall lines align with the grid and the floor between them remains open. [FieldEdgeTest](../world/src/test/java/de/jadventure/world/movement/FieldEdgeTest.java) checks movement and sight on both sides, the corner endpoint and the boundary at column 32. [MapReleaseTest](../server/src/test/java/org/jadv/server/content/release/MapReleaseTest.java) releases an authored map, enters it with an account and checks personally visible edges.
 
-**Check the camera cutaway.** [WallSceneTest](../client/src/test/java/org/jadv/client/WallSceneTest.java) checks separate mesh bounds, an open door leaf and the original target coordinates. After packaging, run the P27 graphics command with [WallSceneCheck](../client/src/test/java/org/jadv/client/WallSceneCheck.java) for the native display. The check resizes the window, switches to the free camera and saves three images in the test profile.
+**Check the camera cutaway.** [WallSceneTest](../client/src/test/java/org/jadv/client/render/scene/WallSceneTest.java) checks separate mesh bounds, an open door leaf and the original target coordinates. After packaging, run the P27 graphics command with [WallSceneCheck](../client/src/test/java/org/jadv/client/WallSceneCheck.java) for the native display. The check resizes the window, switches to the free camera and saves three images in the test profile.
 
 **Check the courtyard locally.** Open [hofanlage.json](examples/hofanlage.json) in the offline editor and save a copy. `scripts/check-editor` also checks the door rule and both personal sites. After packaging, run `JADV_TEST_LEVEL=hof JADV_TEST_PORT=0 scripts/check-play`. Walk from the garden into the hall. Then run `JADV_TEST_LEVEL=verlies JADV_TEST_PORT=0 scripts/check-play`. Pick up the key, click the door and gather the first personal flower after crossing.
 
@@ -1113,7 +1162,7 @@ Planned acceptance for JADV-163 through JADV-165. Build a courtyard offline with
 
 Test a personal and a shared door with two characters on an open map. Then test the shared default in a private group instance and its independent state in a second instance. Open a lock with a reusable key and a lock with a consumable key. A mismatched key, refused attempt or replay of a confirmed action must not consume an extra piece.
 
-Observe a door and move out of sight. Check for its light grey position line in the map. The live edge disappears. Re-enter as the same character and check that the mark is still present. A different instance or a withdrawn window leaves visibility to a new personal observation. [CourtyardTest](../server/src/test/java/org/jadv/server/CourtyardTest.java) and [TerrainDeltaTest](../protocol/src/test/java/org/jadv/protocol/TerrainDeltaTest.java) check this sequence.
+Observe a door and move out of sight. Check for its light grey position line in the map. The live edge disappears. Re-enter as the same character and check that the mark is still present. A different instance or a withdrawn window leaves visibility to a new personal observation. [CourtyardTest](../server/src/test/java/org/jadv/server/travel/CourtyardTest.java) and [TerrainDeltaTest](../protocol/src/test/java/org/jadv/protocol/codec/TerrainDeltaTest.java) check this sequence.
 
 ### P160 Check four bodies and five class features
 
@@ -1129,7 +1178,7 @@ For JADV-168, place all ten types via the wizard tools in a disposable account w
 
 Compare one piece of each of the six base grades as an identified ground find, in the inventory and in trade. Name, Roman numeral and grade colour must match. A test without colour perception must distinguish the grades by name and numeral. Compare 3D quality details on one weapon and one garment. The base shape must still identify the item type.
 
-To run the automated base grade checks, run `./mvnw -pl client,server -am -Dtest=ItemGradeTest,UpdatesTest,MeadowItemsTest,TradeFormTest -Dsurefire.failIfNoSpecifiedTests=false test` in the project. This covers released views of persisted items, grade withdrawal when the ground row is replaced, and client paint colours. This acceptance case still includes the combined check in the packaged client.
+To run the automated base grade checks, run `./mvnw -pl client,server -am -Dtest=ItemGradeTest,UpdatesTest,MeadowItemsTest,ScrollableToolFormTest -Dsurefire.failIfNoSpecifiedTests=false test` in the project. This covers released views of persisted items, grade withdrawal when the ground row is replaced, and client paint colours. This acceptance case still includes the combined check in the packaged client.
 
 For JADV-170, try each of the six **Qualität** choices with **Dolch** and **Robe + Stiefel** in the character preview. Compare wraps and inlays on the dagger and stitched shapes on the robe. At default world zoom, compare confirmed pieces on the ground and equipped by an identified player. Keep one item unmarked in the comparison to verify its base shape. Check that the selected labels match `ItemGrade` and remain independent of model detail. `GradeDetailsTest` removes the optional grade mesh and checks that the dagger and robe remain visible.
 
@@ -1137,9 +1186,179 @@ For JADV-170, try each of the six **Qualität** choices with **Dolch** and **Rob
 
 **Native account windows.** With the local client and server packages, run `python3 -B scripts/check-accounts.py --courtyard`. The [window check](../client/src/test/java/org/jadv/client/CourtyardCheck.java) publishes the original fixture in a disposable H2 store. Two ordinary account windows use different entrances on the same courtyard, see the two body forms and classes, and pass the same door after one character uses the original key. Both see the confirmed milestone. Each collects their own flower through the scene and sees one of two flowers in their journal. Only the recipient sees the outstanding milestone claim.
 
-**Private courtyard in account play.** [CourtyardTest](../server/src/test/java/org/jadv/server/CourtyardTest.java) releases both editor-ready levels on a fresh database. Two groups enter different instances. Two characters with different bodies and classes see each other. One character collects the key and opens the locked door for their group. Check that the other group remains separate and each participant has a separate reference for the same flower position.
+**Private courtyard in account play.** [CourtyardTest](../server/src/test/java/org/jadv/server/travel/CourtyardTest.java) releases both editor-ready levels on a fresh database. Two groups enter different instances. Two characters with different bodies and classes see each other. One character collects the key and opens the locked door for their group. Check that the other group remains separate and each participant has a separate reference for the same flower position.
 
 Planned integrated acceptance for JADV-157 through JADV-170. Visit the released courtyard tested in the offline editor with an ordinary jMonkeyEngine client. Two groups use separate runs of its dungeon. One group goes through a locked door with two visible body and class variants and earns a personal loot claim at an early milestone. Leave the claim outstanding. Tie a necessary passage with a consumed key to the milestone state. While the run remains valid, release a compatible map version, rebuild it after an outage, and check the passage, milestones and personal flowers. Then reach the last required milestone and end the run. The characters return to two different entry locations. Redeem the same claim confirmed before the outage exactly once outside the ended instance and check its grade label. Run the local meadow and existing public account levels separately as regression cases. Record the database, package, graphics path, revision and verification scope with the evidence.
+
+### P163 Read and save an authoring directory
+
+Check JADV-179, JADV-180, JADV-183 and JADV-204 from the project directory. The test creates temporary JSON files without a database, player accounts or models.
+
+```sh
+./mvnw -B -ntp -pl world -am -Dtest=WorldProjectTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+[WorldProjectTest](../world/src/test/java/de/jadventure/world/content/WorldProjectTest.java) must report duplicate UUIDs across paths and invalid values with their field, recognize a rename by UUID, resolve references by kind and produce identical bytes on a repeated save. This check covers the authoring files. Running worlds use their own formats.
+
+### P164 Check inheritance and references
+
+<!-- manual: JADV-179/B JADV-180/B -->
+
+Run the supplied project commands in the [developer guide](DEVELOPMENT.md#world-definition-files). For `walkable`, `show` must identify `Terrain/Path.json`. The output from `uses` must include `World.json balance`. In a copy, set `balance` to `balancing:Missing`. The checker must report `World.json balance`, exit with status 1 and preserve the copy.
+
+### P165 Check and compare content packages
+
+<!-- manual: JADV-180/C JADV-181/A -->
+
+The test constructs its inputs in temporary directories. Check that the partial package includes only the selected definition, its dependencies and explicitly approved runtime media. Change a single valid value in exported JSON while retaining the manifest. The package must be refused. Change separate fields in two drafts and then the same field. The first preview contains both changes. The second reports three values for the conflict. Check that a partial package omission preserves the existing definition. Confirm a removal from a full package preview. It must report competing edits or a reference that still requires the definition.
+
+```sh
+./mvnw -B -ntp -pl world -am -Dtest=ContentExchangeTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### P166 Initialize and read H2 world contents
+
+<!-- manual: JADV-171/A -->
+
+Run the tests from a fresh local checkout. They create H2 files under temporary directories. Check an empty store and a store with an administrator, concurrent first imports, rollback after insertion and repeated import. Run the [operator commands](OPERATIONS.md#import-an-authoring-edition-into-h2) using the same data. The export can initialize another database with identical JSON files. A human and an orc account session each receive the imported map size and starting position. The projected frame contains the player character.
+
+```sh
+./mvnw -B -ntp -pl server -am -Dtest=WorldContentStoreTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### P167 Check local attempts and test mode
+
+<!-- manual: JADV-182/A JADV-203/A -->
+
+Select an empty private directory for `JADV_LOCAL_ROOT`. Start JAdventure, stop it and resume the same attempt. Check that `--new` uses another path. Repeat the world selection for Drachenwiese, Grenzland and Demo. Then run `scripts/world-local --test --new`, stop the process and set `TEST_ATTEMPT` to the printed test path. Both runs with the [movement scenario](examples/local-test.json) use the same timeline and produce identical movement data without leaving another character. Without the explicit test setting the command fails before reading the scenario.
+
+```sh
+export JADV_MODE=STANDALONE JADV_DB_PROFILE=h2 JADV_ACCOUNT_LEVEL=jadventure
+export JADV_LOCAL_TEST=1 JADV_DB_PATH="$TEST_ATTEMPT/world"
+java -jar server/target/quarkus-app/quarkus-run.jar --run-local-test=docs/examples/local-test.json
+java -jar server/target/quarkus-app/quarkus-run.jar --run-local-test=docs/examples/local-test.json
+env -u JADV_LOCAL_TEST java -jar server/target/quarkus-app/quarkus-run.jar --run-local-test=docs/examples/local-test.json
+```
+
+### P168 Check the activation plan
+
+<!-- manual: JADV-181/B -->
+
+Export the stored edition as a base. Export a changed draft with that base selected by `--base`. Run the account server with `--plan-world=PATH`. Its output lists definition UUIDs and shared activation boundaries. An independent item can take effect immediately. The new cook, dialogue and quest share the level boundary. Balancing factors wait for a restart. Missing placement or stale base prevents a preview. Then run `WorldReleasesTest` and `WorldContentStoreTest`. Competing wizards confirm at most one preview. Revoked authority and a stale base prevent confirmation. Loading an unrelated level leaves the group waiting. After the affected level retires and is entered again, it can use the changed map. The balancing factor remains old until restart. An incompatible change records its cause and retains the last active edition. Compare a historical active edition as a rollback and confirm it with a new revision.
+
+### P169 Check large authoring maps
+
+<!-- manual: JADV-180/D JADV-183/B -->
+
+The check imports a map with sixteen chunks. Verify traversable perimeter cells, refusal of a missing page and two separate levels sharing the same terrain. Normal movement across a chunk edge retains the visit. A named start point can carry a heading. Export and import preserve every definition. Changing one chunk retains the same stored file data for its unchanged neighbour.
+
+```sh
+./mvnw -B -ntp -pl server -am -Dtest=AuthoredChunksTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+### P170 Check both settlement themes
+
+<!-- manual: JADV-174/A JADV-183/C -->
+
+Initialize a new H2 world from `content/JAdventure`. Enter Alderwell and Clayspear using ordinary accounts and compare their normal game views. Identify the timber house and well, and the hut, fire and palisade. Check each definition for six buildings and six reserved services. Compare movement and sight on the same ground type. Two players and a restart must give the same visible colour at the same place. Check the explicitly overridden square tile. In a disposable draft, reference a missing model and a file without media approval and verify the refusal.
+
+### P171 Check character starts and resumption
+
+<!-- manual: JADV-172/A JADV-172/B JADV-172/C -->
+
+Run `AuthoredBirthsTest` and `HeroStartsTest`. Enter and return with both body forms of every class and race. Select two characters at the same point by their separate references. Change the orc start and restart the world before the first orc journey. The existing character keeps the first assignment and a new character uses the changed start. Check the bounded NPC wait, refusal of unsuitable static terrain and resumption at an authorized fallback.
+
+### P172 Check settlement protection and safe routes
+
+<!-- manual: JADV-184/A JADV-184/B JADV-184/C -->
+
+Try attacking across the boundary from each side. Both attacks fail. A pursuing enemy gives up the protected target. An existing poison keeps ticking. Move a hostile NPC towards the boundary and verify that its footprint stays outside.
+
+Record an authorized visit to Clayspear by a human character, cause their death and recover at Clayspear's revival point. In a disposable draft remove the revival point or place a proactive opponent too close to an arrival. Verify that the server diagnoses the affected position and only admits insufficient clearance for an explicitly excepted passage. Run `SettlementRoadTest` to check geometry and clearance along both outgoing roads.
+
+### P173 Check crossings and arrival grace
+
+<!-- manual: JADV-185/A JADV-185/B JADV-186/A -->
+
+Take the continuous road between Alderwell and Clayspear in both directions. Walk one way and run the other. The destination appears with its name and named heading. Login, teleport and following never trigger a crossing. Group and chat remain available in the new visit. Lock the target and check that the traveller stays in the source with a notice. Reopen the target, leave the trigger and enter it again. Disconnect before the destination view arrives, restart and verify the single confirmed location.
+
+`AuthoredTravelTest` and `JourneyMotionTest` check a free receipt, view confirmation, the bounded arrival window, early cancellation by attacking or actively supporting combat and the 30-second limit on a second grace grant. The turn settles effects before travel. Arrival grace allows existing periodic effects to continue.
+
+### P174 Check inhabitants and respawn
+
+<!-- manual: JADV-173/A JADV-173/B JADV-181/F JADV-189/A JADV-189/B JADV-189/C JADV-189/D -->
+
+Enter Alderwell and Clayspear with a fresh database. Each level has one merchant, one cook, four other protected residents, 15 hares, 6 rats, 5 wolves and 2 alpha wolves. Neither level has a reference dragon. Use a controlled seed to verify level draws, home locations, spacing and clear body footprints. Defeat or move an individual and check that the other inhabitants retain their state. Return before and after the idle-retirement deadline and repeat after restarting. Newly created NPCs have fresh incarnation identifiers.
+
+Rename an NPC definition in a checked package. The next matching spawn uses the new name. Existing living bodies keep their identifier, level and original name. Check that a respawn needs a free placement.
+
+With the standard profile, defeat a hare, a wolf and an alpha on a controlled clock. At 299.95 seconds the ordinary base wait has not expired. At 300 seconds a free hare or wolf slot refills. A blocked home stays occupied and the replacement waits for the next free step. At second 120, add four new active solo hunters to one previous hunter. Only the hare can return early. A fixed wolf remains at 300 seconds and an alpha at 600 seconds. Group the hunters to verify one unit per active group. Once a deadline advances, leave the ground and recheck that the earlier deadline is retained. Switch off demand on the hare placement and repeat.
+
+Use [SpawnDemandTest](../world/src/test/java/de/jadventure/world/encounter/SpawnDemandTest.java) to repeat the timings, area membership and current group identity in the simulation. Select the fresh animal during its three seconds of quiet, then release an attack to verify immediate retaliation. Use [AuthoredPopulationTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredPopulationTest.java) to restart a real account world while a timer is pending and verify the fresh population. The later multi-group field run uses independent ordinary accounts.
+
+### P175 Check animal models in play
+
+<!-- manual: JADV-174/B JADV-174/C JADV-174/D -->
+
+Personally recognize an animal of each species in the starting areas. Appearance and selection stay attached to the individual. At gameplay camera height distinguish hare, rat, wolf and the larger alpha by shape, size and movement. Play idle, walk, run, attack, hit, death and the final pose. Facing must align with the mesh. The animation stays at ground level, with the hare's bound as the exception. Check a hit during the attack. The server decides when attacks resolve and what damage they do.
+
+Damage an animal model in the client archive of a disposable profile. A recognized animal uses a fallback. Check that the session sends no resource upload. In the authoring tree, remove or alter a referenced GLB. Export or release must fail. An older edition with no model reference remains readable.
+
+For a repeatable native check run [AnimalVisitProofTest](../server/src/test/java/org/jadv/server/session/facade/AnimalVisitProofTest.java) with `-Djadventure.animal.proof=FOLDER`. Use the native invocation from P27 with [AnimalSceneCheck](../client/src/test/java/org/jadv/client/AnimalSceneCheck.java). Pass the frame folder, a new output folder and `standard`. Use separate temporary profiles for `corrupt` and `missing`. For `missing`, remove only the hare GLB from a copy of the client JAR.
+
+### P176 Check personal target selection
+
+<!-- manual: JADV-174/E JADV-174/F JADV-173/C -->
+
+Personally see and select two hares and a character called Hare one at a time. When the bodies overlap, select the intended observation in the chooser. A visible hostile wolf keeps its red ring independently of personal selection. Conceal an animal and verify that the limited view withholds species, level and an executable targeted action.
+
+Check level differences of −5, −4, −2, −1, +1, +2, +3 and +4. Expect grey through −5, green from −4 to −2, yellow from −1 to +1, orange from +2 to +3 and red from +4. A defeated body shows collapse and its final pose. Its old target reference expires. Check selection and the new reference after withdrawal and reappearance.
+
+[AnimalSelectionTest](../server/src/test/java/org/jadv/server/session/facade/AnimalSelectionTest.java) supplies the three actual namesakes to [AnimalSelectionCheck](../client/src/test/java/org/jadv/client/AnimalSelectionCheck.java). The calibrated view adds a hostile wolf and selects each hare in turn. Check that one turquoise ring appears each time and the red ring stays at the same place.
+
+### P177 Check starter gear and ordinary attacks
+
+<!-- manual: JADV-187/A JADV-187/B JADV-193/A JADV-194/A JADV-194/B JADV-199/B -->
+
+Create one character of each class using the reviewed world. Check the level 1 stock and equipment. Every character starts with zero copper, five loaves and their class potions. Check bound grey gear at item level 1, both robes, and the rogue's two daggers, bow and 40 arrows. Trade must refuse the starter gear and supplies.
+
+Use staff and wand with an empty mana pool and compare their released damage types. Try an unarmed strike with an empty weapon loadout. Cancel a bow windup and check the stack. Expect one spent arrow at confirmed release. Fire the last arrow, try again, stop repetition and switch between two independently released targets. Check the target reference of the strike in progress and the next confirmed attack. Compare the exact equipment budget with the slot factors in the reviewed profile.
+
+Repeat the flow in a fresh H2 store with [AuthoredStartKitTest](../server/src/test/java/org/jadv/server/account/AuthoredStartKitTest.java) and [AuthoredStartCombatTest](../server/src/test/java/org/jadv/server/account/AuthoredStartCombatTest.java). Select a different balancing definition and verify the restart boundary with [WorldActivationTest](../server/src/test/java/org/jadv/server/content/release/WorldActivationTest.java).
+
+### P178 Check retaliation and pack assistance
+
+<!-- manual: JADV-175/A JADV-175/B JADV-193/B JADV-197/A -->
+
+Observe a bounding hare and a solitary rat in the released hunting area. Select each and stop an attack before release. Both animals stay passive. Trigger a valid miss. The affected animal pursues the attacker into melee range. A separate animal keeps its own target.
+
+Approach a wolf, then an alpha, outside settlement protection. The first attacker can add at most one or two eligible helpers respectively within five metres. Place a further wolf outside the caller's radius and near a helper. As the traveller enters the settlement, pursuit of that character ends.
+
+Use attacker and defender levels of 5 and 3 in both directions with identical base damage. Expect 110 and 90 percent before defence. With the same armour, verify that the server applies the level factor once.
+
+[AuthoredAnimalCombatTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredAnimalCombatTest.java) uses two ordinary accounts and controlled rolls. Two arrows released in one turn must both be confirmed. [ResidentCombatTest](../world/src/test/java/de/jadventure/world/movement/ResidentCombatTest.java) checks the level factor with a fixed block value and armour.
+
+### P179 Check NPC return and movement correction
+
+<!-- manual: JADV-188/A JADV-188/B JADV-188/C -->
+
+Engage an animal with 10 of 100 life, poison it and slow it. Remove the last valid opponent while the home remains several metres away. Check that the effects end immediately and life reaches 35 after 20 steps on open ground. Select the returning NPC and verify the recovery indicator and rising life. Try damage, a new control effect and a pack call while the animal returns. Check that no reward is credited. At home verify full resources, absence of the return indicator and three seconds without an unsolicited attack. A valid attack during that rest provokes immediate retaliation.
+
+Block an active route for 19 steps, then take one more step. Check that a correction is visible only after the twentieth obstructed attempt. Repeat with a viable detour, a temporarily frozen actor, a mandatory waypoint, missing terrain, a closed doorway and a boundary. A free lawful neighbour is allowed when the exact goal is occupied. Inspect the same personally recognized actor before and after the correction. Its identity, selection and animation can continue while its position changes immediately.
+
+Open wizard inspection. Check correction and failed placement counts by metre cell, movement and minute. Repeat an outcome for one NPC and check that its row counts both attempts and one affected NPC. Check a regular player's view for the personal recovery indicator without the wizard totals. In the developer report read the same outcomes under the active level.
+
+Run the free path and obstructed lane in isolated H2 worlds. The separate world tests cover the occupied home, detour, terrain loading, closed access and boundaries. The client test checks a correction shorter than the ordinary interpolation distance. [AuthoredReturnTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredReturnTest.java), [ResidentCombatTest](../world/src/test/java/de/jadventure/world/movement/ResidentCombatTest.java), [FieldEdgeTest](../world/src/test/java/de/jadventure/world/movement/FieldEdgeTest.java), [MotionTest](../client/src/test/java/org/jadv/client/exploration/MotionTest.java)
+
+### P180 Check flight and continued effects
+
+<!-- manual: JADV-190/A JADV-190/B JADV-190/C JADV-190/D -->
+
+Draw an alpha wolf onto the path to the settlement exit. Attempt a crossing with the destination locked. The source visit and active opposition remain and there is no receipt. Open the destination and enter again. The wolf stays in the source, stops pursuing the traveller and abandons the fight when there are no other opponents. A personally poisoned traveller loses life in the protected destination and receives five more seconds of combat recovery. Align a lethal bite to the crossing step and check the recorded death in the source and absence of a journey receipt.
+
+Use the ordinary exit from an unsealed private encounter during a fight. Leaving the group offers a separate return that requires combat to end. In the configured boss fixture, try the ordinary exit before and after the first released attack. The active lock denies the later request. Verify that a committed hit that wins the encounter in the crossing step settles its claim first. Let an applied poison on a remaining opponent pulse independently of its departed caster and verify that it expires when the opponent actually starts home recovery.
+
+Use the paid receipt probe to follow a portable effect from booking to the exact destination visit. Simulate an interrupted arrival, claim the destination again and check that the first successful checkpoint clears its recovery link. A stale checkpoint and a repeated request cannot erase the current recovery link or duplicate the effect. [AuthoredTravelTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredTravelTest.java), [PrivateRunsTest](../server/src/test/java/org/jadv/server/travel/PrivateRunsTest.java), [FlightTest](../world/src/test/java/de/jadventure/world/combat/FlightTest.java), [JourneyAftermathTest](../server/src/test/java/org/jadv/server/travel/JourneyAftermathTest.java)
 
 ## Contributor check for automated review
 
@@ -1160,6 +1379,371 @@ Use one row per check. Mark it passed, failed or not run. An open question belon
 | Test case | Version, host, date | Initial state and action | Expected / observed | Evidence and verdict |
 | --- | --- | --- | --- | --- |
 | | | | | |
+
+### P181 Check personal animal loot
+
+<!-- manual: JADV-102/C JADV-176/A JADV-176/B JADV-176/C JADV-176/D JADV-193/C JADV-197/B -->
+
+Hunt a hare with an ordinary character in an isolated authored-world visit. Check the boundaries at 33 percent for hare fur and 1 percent for grey armour. The same victory can produce both. Check the boundaries between grey, white and green armour for the relevant animals and the corresponding item for each of the five classes. A hare leaves the wallet and ore count unchanged.
+
+Confirm automatic collection with enough room. Fill the bag and repeat the victory. Select the defeated animal and open **Beute ansehen**. Take a single item or choose **Alles nehmen**. Once the body has disappeared, open **Persönliche Abholung** and verify that it retains the original pieces.
+
+Interrupt the replies after the victory and after collection. Restart the isolated H2 world. Repeat the booking and retrieve the collection receipt with its original key. Compare XP, piece identities and messages. An uninvolved character must not see the recipient’s values, even in the same group.
+
+The target overlay accepts a direct click on a defeated marker for loot and clears it when a new body replaces that observation. [TargetsTest](../client/src/test/java/org/jadv/client/combat/TargetsTest.java)
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [OrdinaryVictoryTest](../world/src/test/java/de/jadventure/world/combat/model/OrdinaryVictoryTest.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+
+### P182 Check local merchants
+
+<!-- manual: JADV-177/A JADV-177/B JADV-196/A -->
+
+Visit both settlements using ordinary accounts. Choose **Handel öffnen** at each recognized merchant. Buy an improvement usable from level 2 for at most ten copper for each class. Compare the same item as another class or level. Confirm a tradeable but unsuitable purchase after the warning. Sell a hare fur for exactly one copper. Check that the merchant refuses starter equipment, a run-bound item and one arrow from a bought bundle. Lose a confirmed purchase reply and read the original receipt. Concurrent or stale confirmation changes the purse and custody at most once.
+
+[AuthoredMarketTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredMarketTest.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+
+### P183 Check cooks and quest runs
+
+<!-- manual: JADV-178/A JADV-178/B JADV-191/A JADV-191/B JADV-191/C JADV-181/D -->
+
+Open a conversation with the recognized cook in Alderwell. Decline the offer and reopen it. Choose acceptance. Confirm the same preview twice and retrieve its original receipt after reconnecting. Travel to Clayspear by the road and check the same run with the second cook. An old contact is refused after retirement. Check the second cook’s local lines at the achieved objective and after confirmed delivery in P186. Check offer, ongoing and ready markers in the appropriate character’s personal view.
+
+Confirm a new dialogue edition on the isolated account server. It waits until a matching conversation opens. An existing valid menu retains its edition. Repeated acceptance leaves one run. In a separate test task, trigger the typed progress event. The objective becomes ready with unchanged inventory. Repeat the existing delivery test with ordinary inventory rules.
+
+[AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [StoryTest](../server/src/test/java/org/jadv/server/quest/StoryTest.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+
+### P184 Check durable buyback
+
+<!-- manual: JADV-177/C JADV-177/D JADV-199/C -->
+
+Sell a partial stack with an ordinary character in Alderwell. Check the remainder, original sale receipt, proceeds and the exact split lot. Try another merchant and a different character. Check the warning when attempting to sell an item with a removable stone. Release a revised price profile, restart the isolated H2 world and open the original merchant. At minute 59 the same lot costs exactly the initial payment. Repeat the confirmation and check a single return of the lot. At the 60-minute cutoff another remaining claim has expired.
+
+[AuthoredMarketTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredMarketTest.java)
+
+
+### P185 Collect quest finds and clear surplus
+
+<!-- manual: JADV-176/E JADV-178/C JADV-178/D JADV-191/D JADV-191/E -->
+
+Defeat a hare before accepting the task. There is no ear find. Accept from the cook and check each side of the 75 percent quantity threshold. Check a full ordinary bag and pending ears with eight ears already collected. Another eligible victory can still reserve a new find. The **Questgegenstände** section of the journal displays only collected pieces.
+
+With nine ears collected, race collection of two separate two-ear claims. Exactly one ear counts and takes the objective to ten. Search for any remaining pending pieces for that exact goal, including outside the first 100 rows. Check claims for different goals, runs and heroes and the ordinary fur claim. Also exercise carried weight, trade, bank and the ground through ordinary tools.
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+### P186 Check quest delivery and abandonment
+
+<!-- manual: JADV-178/E JADV-178/F JADV-191/F -->
+
+With an ordinary character, abandon the exact task from the journal at five and again at ten collected ears. Check that the run loses its collected pieces and pending finds together. Accept again and verify zero ears. Replay a previous collection and compare unrelated holdings.
+
+Take ten collected ears along the public road to the other settlement’s cook and confirm delivery. Check one award of 75 XP and ten copper and the completed run at both cooks. Race an abandonment against delivery and retrieve the original receipt after losing the reply. Verify one terminal result and its matching holdings and balance.
+
+[AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java)
+
+### P187 Check private quest details and pins
+
+<!-- manual: JADV-123/C JADV-191/G JADV-191/H JADV-191/I JADV-191/J -->
+
+Open the conversation at the personally recognized cook. Check the yellow offer mark, the grey active mark and the yellow ready mark. With eight ears collected and two pending, check the giver, description, objective and reward in the journal. Actual progress stays at 8/10. Pin the task and open **Ansicht → Angeheftet**. Sign in again as the same character. The pin appears on each journal page.
+
+Collect the final two ears. The compact objective shows 10/10 and directs you back to a cook. Delivery takes priority. Confirm abandonment or delivery separately from its preview. After delivery the marker and pin disappear. Use a second character on the same account to check that the task, find notice, progress, pin and receipts stay private. Expect the new character’s own offer at the recognized cook.
+
+Check the 20 active pins and the available slot after a task expires.
+
+[AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java) · [TargetsTest](../client/src/test/java/org/jadv/client/combat/TargetsTest.java) · [QuestBookPinTest](../server/src/test/java/org/jadv/server/quest/QuestBookPinTest.java)
+
+### P188 Rehearse the first playable world
+
+<!-- manual: JADV-172/D JADV-173/D JADV-174/G JADV-177/E JADV-178/G -->
+
+Import the checked full bundle into an empty H2 database. Through ordinary account admission, check the two races, five classes and two body forms per race. Compare the location, heading and body form in the transmitted frame. [AuthoredBirthsTest](../server/src/test/java/org/jadv/server/account/AuthoredBirthsTest.java)
+
+Start one character for each race and class with bound starter equipment and zero copper. Defeat ten full-health level-one hares, collect one ear from each and check the empty ordinary drop. Deliver after earning 50 XP and collecting ten ears. For at least one character from each settlement, follow the confirmed road to the other cook. Delivery brings the lifetime total to 125 XP, level two and ten copper. Buy a suitable upgrade for at most ten copper and equip it. [M1ProgressionTest](../server/src/test/java/org/jadv/server/simulation/M1ProgressionTest.java)
+
+In a separate run collect five ears. Follow the road, let the character die in an ordinary fight in the visited settlement and revive there. Sell an eligible piece and keep its personal receipt. Reopen the same H2 file for a new server visit. Check the saved location, 5/10, new NPC incarnations and buyback rights at the original merchant. [AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java)
+
+Start the native client with the account service on loopback. Compare both settlements, rendered animals and threat rings. Open the personal journal, pin a task and check the local merchant’s offers. Use a disposable client profile for this check. [M1NativeCheck](../client/src/test/java/org/jadv/client/M1NativeCheck.java)
+
+### P189 Check personal group rights at defeat
+
+<!-- manual: JADV-192/A JADV-192/B JADV-192/C JADV-192/D -->
+
+Defeat an ordinary animal with the first effective hit from one of five group members. Use a published loot table that grants proximity rights. Check five distinct private rolls and the same five experience recipients. Read the resulting claims on separate sessions. A living connected group member exactly 30 metres away behind a wall qualifies. Compare a position across the boundary and one in full protection at the cook.
+
+Let one effective participant die before the victory and let another disconnect. Verify the earned shares. A successful voluntary escape excludes the character even after a quick return. Capture membership at defeat and admit someone to the team afterwards. Compare the original receipts and the sealed recipient set.
+
+Have a second group contribute effectively within the admission window. Keep a third uninvolved group nearby. Check the two eligible groups, the third group and a character switching circles. Replay the original victory. The receipt includes each qualifying character once.
+
+Change the active loot table’s eligibility and check a previously spawned animal at the next defeat. Change the profile radius. Verify that it waits for restart and that the running game uses the active radius for the victory.
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [ParticipationBoundaryTest](../world/src/test/java/de/jadventure/world/combat/model/ParticipationBoundaryTest.java) · [GroupProximityTest](../world/src/test/java/de/jadventure/world/combat/model/GroupProximityTest.java) · [AuthoredGroupReleaseTest](../server/src/test/java/org/jadv/server/content/release/AuthoredGroupReleaseTest.java)
+
+### P190 Check private group quests and hunting demand
+
+<!-- manual: JADV-176/F JADV-178/H JADV-189/E JADV-192/E -->
+
+Form a group in one area using five ordinary accounts. Give the characters different collected ear totals before their shared victory. Set the five drops to 2, 1, 1, 2 and 1. Check seven ears, five personal claims and collection up to each character’s limit of ten. Decline ordinary loot and collect the required quest find. Abandon one run and reach the objective on other connections. Reconnect and reopen the database to compare the original collection receipt and the number of draws.
+
+Have all five group members attack in the hare territory. They count as one hunting unit. A sixth character accepts the task and the base wait remains 300 seconds. Have the character abandon the quest and attack independently. The existing wait drops to 150 seconds. Check departure and expiry of the recent activity window. The shortened wait stays in effect. Check for one new identity on the next free step at the deadline.
+
+Start the packaged account service on loopback with separate WebSocket connections and ordinary accounts. Compare personal reward notices, find identifiers and journal states for the same victory on each connection. A nearby character outside the group receives no share.
+
+[AuthoredLootH2Test](../server/src/test/java/org/jadv/server/content/projection/AuthoredLootH2Test.java) · [GroupHuntCheck](../client/src/test/java/org/jadv/client/GroupHuntCheck.java)
+
+### P191 Check personal experience and weapon practice
+
+<!-- manual: JADV-100/B JADV-177/F JADV-193/D JADV-193/E JADV-193/F -->
+
+Settle 25 base XP for a level-five opponent with two entitled characters at levels three and seven. Check 18 and 12 XP. Compare gaps of five, six and fifteen to the highest level in the same circle. A character awarded zero XP still counts in the shared divisor. Replay settlement and check the original personal receipt.
+
+Have all five starting classes defeat eight full-health level-one hares as a group and collect the ears. Each character earns two XP per victory and 75 XP plus ten copper at delivery. At 91 total XP, check level one, an approved purchase for level two and the equip refusal. Characters present through proximity earn XP and keep their original weapon practice.
+
+Use a sword, dagger and mace with the corresponding starting skills of 15. Check a tenth after effective use. Repeat on level-one and level-two hares up to 17 and 19. Check a dodge, no life loss, a fresh sign-in and an already higher skill value. The skills tool shows the confirmed value of the currently held weapon family.
+
+[AuthoredExperienceTest](../server/src/test/java/org/jadv/server/account/AuthoredExperienceTest.java) · [AuthoredGroupProgressTest](../server/src/test/java/org/jadv/server/quest/AuthoredGroupProgressTest.java) · [AuthoredPracticeH2Test](../server/src/test/java/org/jadv/server/simulation/AuthoredPracticeH2Test.java)
+
+### P192 Check allocated equipment budgets
+
+<!-- manual: JADV-70/B JADV-177/G JADV-187/C JADV-194/C JADV-194/D JADV-194/E -->
+
+Value two pairs of trousers at item level 20 with equal eligibility and different grades. Both have 160 budget points. Use the reference health calculation to check the effect of constitution and confirm the induced change consumes no separate budget. Calculate a minimum level from direct values. Check an understated level, an unknown effect and a missing effect price. Exercise linear, interpolated, relative and registered costs independently.
+
+At item level 200, compare the total budget of a two-handed weapon and two one-handed pieces. Check their equal base price at comparable rates. Buy valued trousers, equip them as a mage and trade them to a priest. On equipping, swap the primary and secondary attributes and preserve the fixed constitution contribution. Reopen H2 to check the original identifier, template binding and allocation. Check release rejection with a missing valuation or price.
+
+Start a character with a released weapon. Compare its item level, identity and stored points with the starter kit. Use its ordinary attack as in P177.
+
+[ItemBudgetTest](../world/src/test/java/de/jadventure/world/inventory/ItemBudgetTest.java) · [AuthoredItemBudgetH2Test](../server/src/test/java/org/jadv/server/content/release/AuthoredItemBudgetH2Test.java) · [AuthoredKitsTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredKitsTest.java)
+
+### P193 Check enchantments and sockets
+
+<!-- manual: JADV-195/A JADV-195/B JADV-195/C -->
+
+Check both creation limits and the number of intrinsic enchantments for all six grades. Allocate points to an attribute bonus and a lowered level requirement. Attempt to equip a piece whose primary attribute requirement would be met only by its own effect. It remains ineligible.
+
+Open **Werkstatt** near a personally identified merchant with released recipes. Select an addition and check the item, the artisan and the wearer separately. A failed item or artisan check prevents confirmation. Select a different addition for the same item. Compare the old and new effects and explicitly confirm replacement. A wearer below the new addition’s level keeps the base item and its original requirements. The additional effect stays dormant until the condition is satisfied.
+
+Insert a valued gem and compare the base, current and usable levels. An addition and gem can raise the level past the creation range. Apply a temporary coating to the same dagger. Compare the unchanged permanent valuation. With the new valued item unequipped, confirm sale together with its valued gem after the warning. Reopen H2 and buy back both identifiers under the original receipt.
+
+[ItemUpgradesTest](../world/src/test/java/de/jadventure/world/inventory/ItemUpgradesTest.java) · [AuthoredItemImprovementH2Test](../server/src/test/java/org/jadv/server/character/AuthoredItemImprovementH2Test.java)
+
+### P194 Check opponent budgets and loot value
+
+<!-- manual: JADV-175/C JADV-176/G JADV-197/C JADV-197/D JADV-197/E -->
+
+Check the matching reference values for every released opponent level. Increase movement and offset it elsewhere in the allocation. Exercise underpowered and overpowered combinations, direct absolute values, unpriced abilities and excess pack assistance. Spawn opponents across all five levels and check effective combat values, reach and protected areas. An alternative legal hare profile can spawn an opponent with 130 life.
+
+Calculate the Alderwell hare value for all five classes. A 33 percent chance of a one-copper pelt and a one percent chance of three-copper armor produce 0.36 copper. Include guaranteed counts and preference bonuses when suitable alternatives exist. Exclusive hare ears add zero ordinary value. Lower the individual ceiling below three copper and check that the rare armor blocks release despite the small expected value.
+
+Open the authorized server preview for a relevant package. A hare slot at 300 seconds gives 4.32 copper per hour and at 60 seconds gives 21.6. A fixed wait produces equal figures. A source without a scheduled return has no hourly estimate. Verify the preview’s authorization on a separate connection.
+
+[NpcBudgetTest](../world/src/test/java/de/jadventure/world/encounter/NpcBudgetTest.java) · [AuthoredNpcBudgetTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredNpcBudgetTest.java) · [AuthoredLootValueTest](../server/src/test/java/org/jadv/server/reward/AuthoredLootValueTest.java) · [WorldReleaseChannelTest](../server/src/test/java/org/jadv/server/wizard/WorldReleaseChannelTest.java)
+
+### P195 Check personal equipment comparisons
+
+<!-- manual: JADV-196/B JADV-196/C -->
+
+Compare rings 2 and 5 against 3 and test a vacant ring slot. Check item level 200 against 200 in equal hands. A one-handed 201 beats a two-handed 200. Expand the gold creation range to 201 for the authored example and check that the default range rejects it. A two-handed 200 beats 210 and 170 but falls short of a sole 210. Verify each displaced piece and slot. Compare an intact, worn or repaired piece and an addition whose wearer requirement is unmet. Read the actual and potential values, independent eligibility and the original grade.
+
+For a mage and a warrior, wear the same usable level and inspect it in inventory, at a merchant, in a personal buyback, in a secured trade, at the storekeeper, in personal loot, in the cook’s delivery preview, and over an identified ground label. The same usable level has no sign. Test the sword’s class restriction, the repaired values, and the concealed or out-of-range ground and bank views. Confirm the delivery and recover its original receipt. Collect the original item reward.
+
+[EquipmentComparisonTest](../world/src/test/java/de/jadventure/world/inventory/EquipmentComparisonTest.java) · [AuthoredEquipmentComparisonH2Test](../server/src/test/java/org/jadv/server/inventory/AuthoredEquipmentComparisonH2Test.java)
+
+### P196 Check revaluation of stored equipment
+
+<!-- manual: JADV-199/A JADV-199/D JADV-199/E -->
+
+In a prepared H2 inventory keep equivalent awarded items in equipment, storage, pending collection and a personal merchant buyback. Keep the original receipts and a piece with its exact socket attachment. Preview a package changing block chance from 0.25 to 0.30 per point and introducing a later template. Read the actual anonymous counts by store and class, including the separately marked legacy cases. Compare 20 points at five percentage points while the release waits and six after restarting. Collect and buy back the original pieces and compare all load routes. Confirm the earlier factors as a new release, restart and verify five again.
+
+Remove a priced effect and then add an awaiting piece carrying that allocation after confirmation. The new start declines the incompatible release and preserves the active fingerprint. Verify the prior payouts, prices, receipt links and exact sockets independently of the valuation.
+
+Check that explicit H2 and PostgreSQL standalone profiles admit the authored realm. An authored cluster configuration is refused. Rehearse the PostgreSQL writer and a verified restart in [P205](#p205-check-local-compose-and-postgresql-recovery).
+
+[AuthoredItemRevaluationTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredItemRevaluationTest.java) · [ServerSettingsTest](../server/src/test/java/org/jadv/server/config/ServerSettingsTest.java)
+
+
+### P197 Check combat simulation and release
+
+<!-- manual: JADV-198/A JADV-198/B JADV-198/C JADV-198/D -->
+
+Build the server and simulate the unchanged authoring directory twice. Compare both JSON reports. For every class exercise hare levels 1 and 2 against level 1, rat 1 against level 1, wolves 3 and 4 against level 3, and alpha 5 against levels 5 and 1. The reference runs use seeds 92, 271 and 753173. Check the actual starter kits against hare 1 and alpha 5, direct pack calls by a wolf and alpha, and a joint attack by all classes. Read wins, losses, timeouts, duration, lowest life and remaining life. Check 0.36 copper per hare defeat, 4.32 copper per hour at normal respawn and 21.6 at minimum wait.
+
+Open a combat-relevant preview on an authorized account. Check that it waits for the report and that the current base and owning visit control the report. Confirm an otherwise valid edition that produces warnings. Remove the reach cost in a separate package and set the allowed offense combination too low in another. Both packages fail early and preserve the active edition. Another account cannot read the report.
+
+Use the controlled monotonic clock to check that the 60-second compute allowance also covers preparation. An interrupted simulation reports a blocking reason.
+
+[AuthoredCombatSimulationTest](../server/src/test/java/org/jadv/server/content/release/AuthoredCombatSimulationTest.java) · [WorldReleaseChannelTest](../server/src/test/java/org/jadv/server/wizard/WorldReleaseChannelTest.java) · [CombatReportsTest](../server/src/test/java/org/jadv/server/content/release/CombatReportsTest.java)
+
+### P198 Check the offline world editor and existing tools
+
+<!-- manual: JADV-200/A JADV-200/B JADV-200/C JADV-200/D -->
+
+Start the world editor in its separate profile. Create a world, open it through World.json, make a copy in a new directory and open a full export as a working project. Restart the editor and reopen the same project from recent entries. Check the original sources after copying and opening the export.
+
+Open several definitions in tabs and edit two together. Switch tabs, dock a panel and resize it. Undo an edit and redo it. Save and reopen the documents. Next change a file outside the editor while an unsaved draft is open. The editor reports the affected file and preserves the local edits. Close with a further unsaved draft using the native window control and the application quit command. Cancel both prompts and save the same draft.
+
+Run P10 and P11 through the existing JavaFX tools. Check the bundled examples including Mühlenweg and Hofanlage. Compare the verified workflows in the development guide.
+
+[WorldDocumentsTest](../world/src/test/java/de/jadventure/world/content/authoring/WorldDocumentsTest.java) · [ProjectEditorCheck](../client/src/test/java/org/jadv/client/ProjectEditorCheck.java) · [EditorCheck](../editor/src/test/java/org/jadv/editor/EditorCheck.java) · [RecentWorldProjectsTest](../client/src/test/java/org/jadv/client/authoring/RecentWorldProjectsTest.java)
+
+### P199 Check definitions and their uses
+
+<!-- manual: JADV-179/C JADV-180/E JADV-200/E -->
+
+Open a working copy of `content/JAdventure`. Set the wolf as the alpha's parent. In **Felder**, set the number of helpers to two and apply it. Check the effective value and the alpha file as its origin. After **Zurücksetzen**, the value is one from the wolf file. Edit a list and check a missing translation for the default language.
+
+Open both starting levels and the soup quest from the hare's uses. Try to delete the hare and check the diagnostic. Rename it in the same definition kind. Save and reopen the project. Compare the retained UUID and updated typed references, including a level fragment in a separate case.
+
+Use disposable copies to introduce a wrong field type, an inheritance cycle and a missing reference. Compare the locations in the editor diagnostics with the command-line content check. Then open **Einzelimport**, select the alpha from a checked export and review its dependencies before confirming import into an empty test world. After saving, the destination's World.json and the source files remain intact.
+
+[WorldEditorDefinitionsFlowTest](../world/src/test/java/de/jadventure/world/content/cli/WorldEditorDefinitionsFlowTest.java) · [DocumentMutationsTest](../world/src/test/java/de/jadventure/world/content/authoring/DocumentMutationsTest.java) · [WorldEditorDefinitionsCheck](../client/src/test/java/org/jadv/client/WorldEditorDefinitionsCheck.java)
+
+### P200 Check map layers and placement
+
+<!-- manual: JADV-188/D JADV-200/F -->
+
+Open both starting levels in **Karte** in the authoring project. Toggle the visibility and lock of a layer independently. Check fixed services, decoration, collision, walkability, aggression, pursuit, protection and triggers. Follow both passages and check all ten resolved class starts. Remove a return route in a working copy and check the warning at the affected passage.
+
+Edit the hare area using a circle, a rectangle and a polygon. Check 15 proposed homes at the configured minimum separation. Draw an invalid area and read the cause. Paint one ground cell, save and compare the bytes in the other chunks.
+
+Export the hourly report from an authorised visit to the authored world. Load it under **Korrekturen** on the map. Check totals for each cell and simulation hour and the distinct NPC count for the level. Check the real movement correction and the hour boundary test.
+
+[WorldEditorLevelCheck](../client/src/test/java/org/jadv/client/WorldEditorLevelCheck.java) · [LevelTerrainRasterTest](../client/src/test/java/org/jadv/client/authoring/level/LevelTerrainRasterTest.java) · [NpcCorrectionsTest](../world/src/test/java/de/jadventure/world/encounter/NpcCorrectionsTest.java) · [WorldReleaseChannelTest](../server/src/test/java/org/jadv/server/wizard/WorldReleaseChannelTest.java)
+
+### P201 Check the quest workflow and local dialogue
+
+<!-- manual: JADV-178/I JADV-191/K JADV-200/G -->
+
+Open the soup quest in a working copy and choose **Questablauf**. Start the trial, accept the offer, check that delivery stays blocked before collection and complete the quest once the goal is satisfied. Restart the trial and abandon an accepted quest.
+
+Edit the offer text for both cooks and the reward. Check diagnostics and blocked application for a wrong source, unreachable area and missing recipient. Correct the draft, apply its preview, save and reopen the quest and both dialogue files.
+
+Add a second collection objective in an isolated H2 world. Finish the ear objective while wolf teeth remain as personal finds. Check that the cleanup clears only surplus pending ears, that delivery requires both objectives and that the ordinary starting world keeps its original quest.
+
+[WorldEditorQuestCheck](../client/src/test/java/org/jadv/client/WorldEditorQuestCheck.java) · [QuestEditorH2Test](../server/src/test/java/org/jadv/server/quest/QuestEditorH2Test.java) · [QuestFlowTest](../world/src/test/java/de/jadventure/world/content/authoring/QuestFlowTest.java)
+
+### P202 Check play previews and animal models
+
+<!-- manual: JADV-201/E JADV-201/F -->
+
+Change a starting level in a working copy and leave it unsaved. Select a walkable point on the map and open **Hier spielen**. Select race, vocation, rank and equipment. The regular client joins its own local server. Close the preview and verify that the source file still has the same bytes and that the draft survives until an explicit save.
+
+Check the seven clip states for an original animal. Change speed, rotate and zoom. Compare the attack at contact and at individual frames with the ground and collision boundary visible. Choose another clip in a model definition and apply it as a draft. Select a model without a GLB and then a blocked start point. Check the two diagnostics.
+
+[PreviewCharacterTest](../server/src/test/java/org/jadv/server/preview/PreviewCharacterTest.java) · [WorldEditorPreviewCheck](../client/src/test/java/org/jadv/client/WorldEditorPreviewCheck.java)
+
+### P203 Check balancing draft and real stock
+
+<!-- manual: JADV-201/A JADV-201/B JADV-201/C JADV-201/D -->
+
+Open the hare in a working copy of the bundled world. In **Balancing**, lock damage at 20%. Change health from 30% to 31%. Save and confirm that the shares total 100% and damage is 20%. Try 95% health while damage is locked. The editor reports that these values cannot total 100%. Offer an invalid authored NPC distribution to the release preview and verify that it cannot be accepted.
+
+In the balancing profile, change the block factor from 0.25 to 0.30. Compare five classes and the reference with 20 fixed block points and 20 primary-attribute points. Block chance changes from 5 to 6 percentage points. The mage's primary attribute is intellect and the priest's is wisdom. Start with **Bestand** before importing a report and confirm that counts are unavailable.
+
+On a private test world with existing equipment, use the authorised wizard's `preview-items` command to export the prepared full package's anonymous stock counts. Check the base and candidate, all seven places, all five classes and the reference. Load the file into the matching draft. Change a definition and observe that the earlier figures are unavailable. Confirm the peer denial and that exporting the preview leaves the active edition unchanged.
+
+Run **Entwurf simulieren** with the edited working copy. Compare the NPC budget, legal and generated item levels, base XP, expected loot value and warnings with the reports from the same directory through `--simulate-world`. Confirm that the simulation itself leaves the original authoring files intact.
+
+[WorldEditorBalanceCheck](../client/src/test/java/org/jadv/client/WorldEditorBalanceCheck.java) · [AuthoringBalanceTest](../world/src/test/java/de/jadventure/world/content/authoring/AuthoringBalanceTest.java) · [AuthoringNpcBudgetReportTest](../server/src/test/java/org/jadv/server/content/release/AuthoringNpcBudgetReportTest.java) · [AuthoredItemRevaluationTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredItemRevaluationTest.java)
+
+### P204 Check private wizard world releases
+
+<!-- manual: JADV-180/F JADV-181/G JADV-181/H JADV-200/H -->
+
+Start a private authored world and join it with a wizard. Use **Weltfreigaben** to export the active edition into a new local folder. Open the export in the offline editor as a working copy. Edit the German soup quest title and description and save the working copy. Keep the original export for **Basisexport zum Projekt**. Have another wizard release a different German title and a changed English title. The local save leaves the server edition and game state unchanged.
+
+Compare the local folder with the server. Read the base, current and incoming values. Try to continue with the conflict unresolved. Select the local title and inspect the new release preview and its dependencies. Check that the active revision changes only after confirmation and that the independent English change survives. Review active definitions and the reason and dependencies for waiting and failed groups in an isolated release fixture.
+
+Propose a rollback to the original revision, then confirm it. The restored definition receives a new revision. Deliver the soup quest accepted earlier. The original text, collection target and one payment of 75 XP and 10 copper are preserved. Revoke the wizard role while a preview is open. The privileged view closes and delayed responses cannot restore it. An ordinary account cannot open this view.
+
+[ReleaseComparisonTest](../server/src/test/java/org/jadv/server/content/release/ReleaseComparisonTest.java) · [AuthoredCookH2Test](../server/src/test/java/org/jadv/server/quest/AuthoredCookH2Test.java) · [WizardWorldWindowCheck](../client/src/test/java/org/jadv/client/WizardWorldWindowCheck.java)
+
+### P205 Check local Compose and PostgreSQL recovery
+
+<!-- manual: JADV-171/C JADV-182/B JADV-202/A JADV-202/B JADV-202/C -->
+
+Prepare a new normal profile. Start Compose with an empty database. Delay the database and verify that the game WebSocket upgrade and the administration TLS handshake fail until the corresponding services start. Once migration completes, invoke `initialize` without a terminal and record the refusal. Run it in a real terminal and use the generated password through HTTPS. Confirm that detached logs and the image omit the passwords.
+
+Offer a deliberately invalid initial world. Verify refusal and closed game access. Correct the same directory and retry. Compare normalized H2 and PostgreSQL exports of the same bundled world. Read the PostgreSQL profile role and check that it has no superuser authority. A normal profile has only the correctly bootstrapped administration account before any player registration. Compare it with a separate explicitly prepared test profile.
+
+In a private world collect exactly five ears and sell a fur to create an open personal buyback. Record the world fingerprint and selected character/item relationships. Replace both containers while keeping their volumes. Sign in again and check five ears, original buyback terms and renewed NPC incarnations. Recover a verified backup into a separate empty PostgreSQL database. Check the same world fingerprint and game state and complete the original buyback exactly once.
+
+[AuthoredPostgresTest](../server/src/test/java/org/jadv/server/account/AuthoredPostgresTest.java) · [check-compose-local](../scripts/check-compose-local.py) · [AuthoredPostgresContinuityTest](../server/src/test/java/org/jadv/server/adapter/jdbc/AuthoredPostgresContinuityTest.java)
+
+### P206 Check both databases and the M2 world
+
+<!-- manual: JADV-174/H JADV-178/J JADV-192/F JADV-199/F JADV-202/D JADV-202/E -->
+
+Start H2 and local Compose PostgreSQL from the same checked world. The comparison uses the active world fingerprint. It compares personal ledger outcomes through their ownership and request relationships, since test profiles generate their own identifiers.
+
+Use `wss://127.0.0.1:PORT` and `--server-certificate=/absolute/profile/path/web.pem` for Compose. Confirm ordinary account negotiation and entry. Check rejection with plaintext, an unrelated profile certificate and a mismatched server name.
+
+Run `python3 -B scripts/check-m2-stores.py --out PRIVATE_DIRECTORY`. In each database run all ten race and class paths. Verify ten level-one hare victories and ten collected ears, 125 total XP at level two and ten copper after delivery. Buy and equip a suitable improvement. Check ordinary delivery in both directions. Compare the released content and confirmed progression before comparing tactical timing measurements. Observed case maxima ranged from 7.30 to 19.90 seconds and 13 to 45 percent of health lost. They exceeded the level-one hare warning thresholds.
+
+Run `python3 -B scripts/check-group-matrix.py --out SEPARATE_PRIVATE_DIRECTORY`. Use six real account WebSockets in each backend. Verify five personal rewards and a nearby unrelated control account. Interrupt a contributor before the final attack, confirm its missing connection as an ordinary group member, then collect its own result after reconnection. Repeat with a disconnected member relying only on proximity. Compare per-character fund, XP and receipt relationships. Record natural draw quantities separately.
+
+Edit a local world copy and compare the candidate as a wizard. Confirm the valid factor change and see the restart boundary wait. Reopen the common server and inspect the same older stored allocations after activation. Refuse an obsolete or invalid candidate while keeping the effective head. Prepare the historical factors as a rollback and confirm it separately. After restart check the new revision, older item identities, sockets and confirmed sales, and the block reference of five, six and five percentage points for the same twenty points. Repeat the persistence and receipt cases with both backends.
+
+Run `python3 -B scripts/check-m2-native.py --out NEW_PRIVATE_DIRECTORY` on a desktop using the packaged client. Inspect Alderwell and Clayspear at first entry and after reopening. Check the cook, the restored personal quest pin, merchant offers, equipment comparison and red danger rings. Four ordinary authorized observations per backend are under `ordinary-frame-packets`. The 45 calibrated captures per backend in `calibrated-animal-poses` show all seven states for each of the four animals plus contact timing, interruption and heading. The world fingerprints must agree. Verify the files with `shasum -c evidence.sha256` in the output directory. In `client/target`, verify `client-runtime.sha256` from that directory against the packaged client and its runtime files. The PostgreSQL report also records the exact local Compose image ID.
+
+The 126 standard simulations include 91 balancing warnings. All fifteen reference starts against alpha level five and the five runs with issued starting equipment won. Retain these combat results in the report.
+
+Compare the reports with P188 through P205, including the recorded combat balance warnings and earlier editor compatibility checks. Keep incomplete product coverage separately identified. This local acceptance does not publish an application package.
+
+
+
+### P207 Check boss attempts, access and reset
+
+<!-- manual: JADV-190/E JADV-204/B JADV-204/C JADV-204/D -->
+
+Join a fresh test world with two characters in the same group and an independent character. Walk through the own-entry exit into the authored private level. Ordinary routes are available before a confirmed attack. Exercise open access, a bounded area and a whole-run lock.
+
+A whole-run lock affects the entrances of that run. Resume a disconnected character in the same stay and admit the independent group to a separate run. Under an area lock, the ordinary exit outside the area remains usable. A personal return after leaving the group requires the fight and the applicable lock to end.
+
+Remove the ability to fight from the participants in the boss room. A living character cut off at the entrance cannot sustain the attempt. Confirm a reachable authorized internal rescue. When poison is lethal at the end of the rescue window, settle the victory. Rehearse a failed attempt separately. Access opens, no boss reward is issued and preparation is visible.
+
+On reset, compare a body returning home, the same bodies restored to their original state and new bodies at the configured placements. Reopen one store with a confirmed stage and one incomplete attempt. The previously confirmed stage survives. The interrupted fight supplies no victory booking.
+
+Enter two nested private authored levels from a public level and then return to the first. After both runs expire, resume at the confirmed public origin with all three original travel receipts.
+
+[AuthoredTravelTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredTravelTest.java) · [BossEncounterTest](../world/src/test/java/de/jadventure/world/encounter/BossEncounterTest.java) · [MilestonesTest](../server/src/test/java/org/jadv/server/travel/MilestonesTest.java)
+
+### P208 Check summons and full recreation
+
+<!-- manual: JADV-197/F JADV-204/E JADV-204/F JADV-204/G -->
+
+Release an encounter with two direct summons and three descendants, configured placements, timers, an obstacle and a pulsing area. Each descendant appears only after its parent spawns.
+
+Abort an attempt with `RECREATE`. Check all five removed helpers, the cleared path and the stopped pulses. Replay an old attack and a previously scheduled timer. Compare the new body and attempt with the original placement and level. The existing ordinary wolf follows its own rules.
+
+Defeat a summon repeatedly. `NONE` produces no personal receipt. Under `BUDGETED`, its effective contribution counts only in the confirmed boss receipt. Check the original approved reward, older receipts, consumed resources and confirmed stages.
+
+[AuthoredTravelTest](../server/src/test/java/org/jadv/server/session/facade/AuthoredTravelTest.java) · [EncounterSummonsTest](../world/src/test/java/de/jadventure/world/encounter/EncounterSummonsTest.java) · [AuthoredEncountersTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredEncountersTest.java) · [MilestonesTest](../server/src/test/java/org/jadv/server/travel/MilestonesTest.java)
+
+### P209 Check personal quest guidance
+
+<!-- manual: JADV-205/A JADV-205/B JADV-205/C JADV-205/D JADV-205/E JADV-205/F JADV-205/G -->
+
+Use a fresh authored settlement and two ordinary characters. Accept a collection task and choose **Ziel anheften** in **Journal**. Open **Karte** before personally seeing the target area. Verify a broad direction in the map margin. A direction has no map point or distance. Let only the second character explore the area. Its discovery must remain private. Explore the area with the first character and verify a yellow diamond for remembered ground.
+
+Approach a personally recognised supplier with unmet need. The outside yellow ring can appear together with the red enemy ring and the turquoise selection ring. A visible namesake, a silhouette and a defeated body have no yellow ring. This also applies to a personally identified summon from the same blueprint. A pending find leaves the yellow ring and map guide active. Collect the last required unit and verify that both disappear for that character. For the second character, abandon an active task. Pin another eligible task and verify that the map then follows its target area.
+
+From the project root run `./mvnw -pl server,client -am -Dtest=QuestGuidanceWireTest,AuthoredQuestGuidanceTest,AnimalSelectionTest,SummonedQuestSupplierTest -Dsurefire.failIfNoSpecifiedTests=false -Djadventure.selection.proof=PRIVATE_FRAME_DIRECTORY package`. Then use the native invocation from [P27](#p27-character-picker) with `org.jadv.client.AnimalSelectionCheck PRIVATE_FRAME_DIRECTORY NEW_OUTPUT_DIRECTORY`. The check uses the ordinary H2 actor observations and a calibrated hostile model for the combined rings. Expect `QUEST_GUIDANCE_NATIVE_OK` and inspect the four `quest-*.png` files.
+
+Also run `./scripts/check-database --quest-guidance` with an installed PostgreSQL 17.12. Check an older terrain page after migration, explicitly shared terrain after a checkpoint, and personally seen terrain after a cold reopen. A terrain page requires evidence of direct sight to support a quest position.
+
+[AuthoredQuestGuidanceTest](../server/src/test/java/org/jadv/server/content/projection/AuthoredQuestGuidanceTest.java) · [QuestGuidanceWireTest](../protocol/src/test/java/org/jadv/protocol/codec/QuestGuidanceWireTest.java) · [AnimalSelectionCheck](../client/src/test/java/org/jadv/client/AnimalSelectionCheck.java)
+
+### P210 Check package boundaries
+
+From the project root run `python3 scripts/check-packages.py` followed by `./mvnw -B -ntp clean package`. With the project JDK on PATH also run `python3 scripts/check-packages.py --bytecode`. Expect zero packages in cycles for protocol, world, client, editor and terrain rendering. No additional direction may enter a cycle on the server. In a disposable copy move a world rule to a mismatched directory. The check must identify its path. Discard the copy and check the unchanged sources again. `BehaviorTest.registration` checks old version keys, rejected class names and binding to the correct factory.
+
+### P211 Check class data
+
+Run P210. Use ClassProfileTest together with the individual class tests to check unlock order, cost and deadlines. Changing paths or proficiency must revoke locked choices. ClassGrowthTest compares every level with the original table. AuthoredKitsTest must retain a valid change in the released kit and reject invalid point totals. PartDraftTest covers selection, dragging terrain, items and obstacles.
 
 ---
 

@@ -1,0 +1,42 @@
+{
+  "sharedVariants": true,
+  "practice": {
+    "Einhandtechnik": 100,
+    "Zwei Waffen": 100,
+    "Bogen": 100,
+    "Leichte Rüstung": 100,
+    "Schleichen": 100,
+    "Dolch": 150,
+    "Ausweichen": 150
+  },
+  "ranks": [],
+  "basic": [
+    {"title": "Schneller Schnitt", "level": 1, "pool": "Energie", "price": 25, "seconds": 0},
+    {"title": "Abschlussstoß", "level": 1, "pool": "Energie", "price": 25, "seconds": 0},
+    {"title": "Schleichen", "level": 2, "pool": "Energie", "price": 0, "seconds": 0},
+    {"title": "Hinterhalt", "level": 3, "pool": "Energie", "price": 35, "seconds": 0},
+    {"title": "Gezielter Schuss", "level": 4, "pool": "Energie", "price": 25, "seconds": 0},
+    {"title": "Köcher nachladen", "level": 4, "pool": "Energie", "price": 0, "seconds": 0},
+    {"title": "Tritt", "level": 5, "pool": "Energie", "price": 15, "seconds": 15},
+    {"title": "Fluchtsprung", "level": 6, "pool": "Ausdauer", "price": 20, "seconds": 12},
+    {"title": "Giftauftrag", "level": 7, "pool": "Energie", "price": 10, "seconds": 0},
+    {"title": "Fesseltritt", "level": 8, "pool": "Energie", "price": 20, "seconds": 10},
+    {"title": "Schlingenfalle", "level": 9, "pool": "Energie", "price": 25, "seconds": 15},
+    {"title": "Finte", "level": 10, "pool": "Energie", "price": 20, "seconds": 30},
+    {"title": "Blutung", "level": 12, "pool": "Energie", "price": 25, "seconds": 0},
+    {"title": "Rauchbombe", "level": 15, "pool": "Energie", "price": 30, "seconds": 90},
+    {"title": "Pfeilfächer", "level": 20, "pool": "Energie", "price": 35, "seconds": 12},
+    {"title": "Konzentration", "level": 30, "pool": "Energie", "price": 0, "seconds": 90}
+  ],
+  "paths": {
+    "Assassine": [
+      {"title": "Giftklinge", "level": 15, "pool": "Energie", "price": 20, "seconds": 20}
+    ],
+    "Duellant": [
+      {"title": "Riposte", "level": 15, "pool": "Energie", "price": 15, "seconds": 4}
+    ],
+    "Waldläufer": [
+      {"title": "Waldläufermarke", "level": 15, "pool": "Energie", "price": 15, "seconds": 20}
+    ]
+  }
+}

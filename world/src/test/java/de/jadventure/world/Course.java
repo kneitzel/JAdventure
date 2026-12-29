@@ -1,10 +1,10 @@
 package de.jadventure.world;
 
 import java.util.List;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Obstacle;
-import org.jadv.protocol.Point;
-import org.jadv.protocol.Terrain;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.Obstacle;
+import org.jadv.protocol.terrain.Point;
+import org.jadv.protocol.terrain.Terrain;
 
 /** Fully remembered synthetic ground for comparisons with the original planner.
  * @param name test case

@@ -1,15 +1,16 @@
 package org.jadv.client;
 
+import org.jadv.client.combat.CombatProbe;
 import com.google.protobuf.Struct;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Game;
-import org.jadv.protocol.Point;
-
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.protocol.message.Game;
+import org.jadv.protocol.terrain.Point;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.SDL_EVENT_KEY_DOWN;
 import static org.lwjgl.sdl.SDLEvents.SDL_EVENT_KEY_UP;
 import static org.lwjgl.sdl.SDLKeycode.*;
@@ -137,7 +138,7 @@ public final class AdventureCheck extends StoryCheck {
      * @throws Exception if the route did not complete
      */
     private void arrive(Point point) throws Exception {
-        run(s -> desk().visit.move(point, false));
+        run(s -> desk().visit().move(point, false));
         await("native route", s -> s.world() != null && s.world().frame().actors().stream()
                 .anyMatch(actor -> actor.observation() == 0 && actor.target() == null
                         && Math.hypot(point.x() - actor.x(), point.y() - actor.y()) < .12));
@@ -235,12 +236,12 @@ public final class AdventureCheck extends StoryCheck {
         selectSkill("Feuerball 1");
         event(SDL_EVENT_KEY_DOWN, e -> e.key().key(SDLK_RETURN).down(true).mod((short) SDL_KMOD_SHIFT));
         event(SDL_EVENT_KEY_UP, e -> e.key().key(SDLK_RETURN).down(false));
-        await("fireball bound", s -> desk().visit.forms.combat.skills.shortcut().contains("Feuerball"));
+        await("fireball bound", s -> new CombatProbe(desk().visit().forms().getCombat()).shortcut().contains("Feuerball"));
         keys(SDLK_ESCAPE, SDLK_ESCAPE);
         selectDragon();
         for (int attempt = 0; attempt < 6; attempt++) {
             run(s -> {
-                desk().visit.forms.combat.quick();
+                desk().visit().forms().getCombat().quick();
                 if (!s.casting()) throw new AssertionError("dragon cast dispatch");
             });
             await("dragon cast accepted", s -> {
@@ -279,7 +280,7 @@ public final class AdventureCheck extends StoryCheck {
             }
             if (targets().target() == null || !Game.ACCOUNT_DRAGON.equals(targets().target().name()))
                 throw new AssertionError("dragon target");
-            desk().tools.hide(Tool.SURROUNDINGS);
+            desk().getTools().hide(Tool.SURROUNDINGS);
             desk().releaseChanged();
         });
     }

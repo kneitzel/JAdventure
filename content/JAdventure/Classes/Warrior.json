@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000036",
+  "name": {
+    "de": "Krieger"
+  },
+  "primary": "STRENGTH",
+  "revision": 2,
+  "secondary": [
+    "CONSTITUTION",
+    "DEXTERITY"
+  ],
+  "start": {
+    "bound": true,
+    "copper": 0,
+    "gear": [
+      "item:Starting/Chest",
+      "item:Starting/Sword",
+      "item:Starting/Shield",
+      "item:Starting/Legs",
+      "item:Starting/Boots"
+    ],
+    "level": 1,
+    "supplies": [
+      {
+        "item": "item:Starting/Bread",
+        "quantity": 5
+      },
+      {
+        "item": "item:Starting/Healing",
+        "quantity": 3
+      }
+    ]
+  },
+  "vocation": "warrior"
+}

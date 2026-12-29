@@ -1,8 +1,13 @@
 package org.jadv.server;
 
-import java.util.Set;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.reward.MilestoneLoot;
+import org.jadv.server.reward.Rewards;
+import org.jadv.server.travel.PrivateRuns;
 
 /** A disposable worker terminates on each side of the milestone transaction boundary. */
 public final class MilestoneLootCrash {
@@ -29,8 +34,8 @@ public final class MilestoneLootCrash {
             return null;
         });
         var accounts=new Accounts(db);
-        var visit=accounts.positions.claim(hero,accounts.possessions,1000);
-        accounts.milestoneLoot.played(Map.of(hero,visit),1,120_000);
+        var visit=accounts.getPositions().claim(hero,accounts.getPossessions(),1000);
+        accounts.getMilestoneLoot().played(Map.of(hero,visit),1,120_000);
         Runtime.getRuntime().halt(32);
     }
 }

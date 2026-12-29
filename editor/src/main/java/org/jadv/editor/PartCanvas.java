@@ -5,7 +5,8 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
-import org.jadv.protocol.Point;
+import org.jadv.editor.model.PartDraft;
+import org.jadv.protocol.terrain.Point;
 
 /** Cell grid using the same painter and orientation as map slots and thumbnails. */
 final class PartCanvas extends Canvas {
@@ -70,7 +71,7 @@ final class PartCanvas extends Canvas {
         g.beginPath();
         g.rect(left,top,right-left,bottom-top);
         g.clip();
-        Atlas.tile(g,draft.part,left,top,unit);
+        Atlas.tile(g,draft.part(),left,top,unit);
         g.restore();
         g.setFont(Font.font("Menlo",12));
         g.setTextAlign(TextAlignment.CENTER);

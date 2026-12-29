@@ -1,22 +1,23 @@
 // JADV-65 JADV-132 · P59 P128
 package org.jadv.client;
 
+import com.google.protobuf.Struct;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.UUID;
-import org.jadv.protocol.AccountPacket;
-import com.google.protobuf.Struct;
-import static org.jadv.client.PollWindow.PERIOD;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Command;
-import org.jadv.protocol.Frame;
-import org.jadv.protocol.Roster;
-import static org.jadv.protocol.Wizard.*;
+import org.jadv.protocol.codec.AccountPacket;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.message.Command;
+import org.jadv.protocol.message.Frame;
+
+import static org.jadv.client.PollWindow.PERIOD;
+import static org.jadv.protocol.extension.Wizard.*;
 
 /** Paced, concurrent clients. Guest zero is the visible application. */
 public final class LoadCheck {
@@ -78,7 +79,7 @@ public final class LoadCheck {
     /** Exclude failed or incomplete messages from successful flow.
      * @param reply ordinary poll or movement reply
      * @return validated full frame, before counting the sample */
-    static Frame requireFrame(org.jadv.protocol.AccountPacket reply) {
+    static Frame requireFrame(org.jadv.protocol.codec.AccountPacket reply) {
         if (!"frame".equals(reply.operation()) || reply.play()==null || reply.play().frame()==null)
             throw new AssertionError("Invalid poll response: "+reply.operation()+" "+diagnostic(reply));
         return reply.play().frame();
@@ -320,7 +321,7 @@ public final class LoadCheck {
          * @param command command awaiting a visible result or null while idle
          * @return validated matching update
          * @throws InterruptedException if the measured device stops */
-        private org.jadv.protocol.AccountPacket confirmed(Command command) throws InterruptedException {
+        private org.jadv.protocol.codec.AccountPacket confirmed(Command command) throws InterruptedException {
             long until=System.nanoTime()+5_000_000_000L;
             while (!socket.inputClosed() && System.nanoTime()-until<0) {
                 var response=socket.latest();
@@ -409,7 +410,7 @@ public final class LoadCheck {
                     if (COMBAT && index==FIGHTER && action==seconds/3-2)
                         command=new Command("move","approach","",16.25,15);
                     if (COMBAT && index==FIGHTER && action==seconds/3-1) {
-                        var smith=view.actors().stream().filter(a->a.name().equals(org.jadv.protocol.Game.SMITH)
+                        var smith=view.actors().stream().filter(a->a.name().equals(org.jadv.protocol.message.Game.SMITH)
                                 && a.reference()>0).findFirst().orElseThrow(()->new AssertionError("Missing merchant"));
                         command=new Command("once","duel",Long.toString(smith.reference()),0,0);
                     }

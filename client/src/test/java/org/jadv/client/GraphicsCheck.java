@@ -3,6 +3,13 @@ package org.jadv.client;
 import com.jme3.system.lwjgl.LwjglWindow;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import org.jadv.client.menu.StartMenu;
+import org.jadv.client.render.quality.AdaptiveGraphics;
+import org.jadv.client.render.quality.AnimationQuality;
+import org.jadv.client.render.quality.ModelQuality;
+import org.jadv.client.window.GameWindow;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools;
 import org.lwjgl.sdl.SDL_Event;
 
 import static org.lwjgl.sdl.SDLEvents.*;
@@ -35,10 +42,10 @@ public final class GraphicsCheck extends FrameCheck {
     private void exercise() {
         int exit = 0;
         try {
-            await(desk -> desk.meadow != null && desk.meadow.world() != null);
+            await(desk -> desk.meadow() != null && desk.meadow().world() != null);
             rendered(() -> {
                 var desk = app.getDesk();
-                desk.tools.show(Tools.Tool.GRAPHICS);
+                desk.getTools().show(Tools.Tool.GRAPHICS);
                 desk.releaseChanged();
                 return null;
             });
@@ -54,10 +61,10 @@ public final class GraphicsCheck extends FrameCheck {
                 await(desk -> desk.diagnostics().contains("Automatik an · 60 FPS")
                         && desk.diagnostics().contains("Modelle · Ausgewogen → Ausgewogen")
                         && desk.diagnostics().contains("Animation · Ausgewogen → Ausgewogen"));
-                change(Desk.Action.MODEL_QUALITY);
-                change(Desk.Action.ANIMATION_QUALITY);
-                change(Desk.Action.GRAPHICS_AUTO);
-                change(Desk.Action.LARGER);
+                change(Tools.Action.MODEL_QUALITY);
+                change(Tools.Action.ANIMATION_QUALITY);
+                change(Tools.Action.GRAPHICS_AUTO);
+                change(Tools.Action.LARGER);
                 await(desk -> desk.diagnostics().contains("Automatik aus · 60 FPS")
                         && desk.diagnostics().contains("Modelle · Einfach → Einfach")
                         && desk.diagnostics().contains("Animation · Einfach → Einfach"));
@@ -92,23 +99,23 @@ public final class GraphicsCheck extends FrameCheck {
      * @param action visible display command
      * @throws Exception on a missing or unresponsive control
      */
-    private void change(Desk.Action action) throws Exception {
-        rendered(() -> { click(Desk.Action.OPTIONS); return null; });
-        await(desk -> desk.popup == Desk.Action.OPTIONS);
+    private void change(Tools.Action action) throws Exception {
+        rendered(() -> { click(Tools.Action.OPTIONS); return null; });
+        await(desk -> desk.popup() == Tools.Action.OPTIONS);
         rendered(() -> { click(action); return null; });
-        await(desk -> desk.popup == null);
+        await(desk -> desk.popup() == null);
     }
 
     /** Queue both halves of a native click on a painted control.
      * @param action exact chosen control
      */
-    private void click(Desk.Action action) {
+    private void click(Tools.Action action) {
         var desk = app.getDesk();
-        var box = desk.controls.stream().filter(control -> control.action() == action).findFirst().orElseThrow().box();
+        var box = desk.getControls().stream().filter(control -> control.action() == action).findFirst().orElseThrow().box();
         var context = (LwjglWindow) app.getContext();
         var window = context.getSettings();
-        float x = (box.x() + box.width() * .5f) * window.getWindowWidth() / desk.width;
-        float y = (Desk.BAR + box.y() + box.height() * .5f) * window.getWindowHeight() / (desk.height + Desk.BAR);
+        float x = (box.x() + box.width() * .5f) * window.getWindowWidth() / desk.width();
+        float y = (Desk.BAR + box.y() + box.height() * .5f) * window.getWindowHeight() / (desk.height() + Desk.BAR);
         for (int type : new int[]{SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
             try (var event = SDL_Event.calloc()) {
                 event.type(type).window().windowID(context.getWindowId());

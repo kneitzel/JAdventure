@@ -18,6 +18,16 @@
         </dependency>
     </dependencies>
     <build>
+        <resources>
+            <resource>
+                <directory>${project.basedir}/src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../legal/animals</directory>
+                <targetPath>content</targetPath>
+                <includes><include>approved-animal-models.properties</include></includes>
+            </resource>
+        </resources>
         <testResources>
             <testResource>
                 <directory>../server/src/main/resources</directory>

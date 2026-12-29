@@ -2,7 +2,7 @@
 
 # Operations manual
 
-The local meadow supports one or two players with a JSON save. Run a separate database server for account play. See [evidence](VERIFICATION.md) for the limits of the private source build. Load and endurance testing is suspended.
+The local meadow supports one or two players with a JSON save. Run a separate database server for account play. See [evidence](VERIFICATION.md) for the limits of the private source build. Server load and endurance testing is suspended.
 
 The [third-party notices](RIGHTS.md) apply to test packages too. The tested game includes its desktop libraries. Homebrew is unnecessary for running it. Keep game, editor and server local pending separate clearance.
 
@@ -18,6 +18,8 @@ The [third-party notices](RIGHTS.md) apply to test packages too. The tested game
 8. [Database profiles](#database-profiles)
 9. [Monitoring and restore](#monitoring-and-restore)
 10. [Evaluate existing presentation data](#evaluate-existing-presentation-data)
+11. [Private world releases](#private-world-releases)
+12. [Run the Compose world locally](#run-the-compose-world-locally)
 
 ## Installation
 <!-- doc: id=install.troubleshooting kind=troubleshooting audience=operator -->
@@ -228,7 +230,7 @@ Expect exit status 0 for each command. On failure check terminal output and repe
 <!-- doc: id=restore.troubleshooting kind=troubleshooting audience=operator -->
 <!-- relates: JADV-15 JADV-16 JADV-17 JADV-29 -->
 
-`drachenwiese.json` is the committed state. `drachenwiese.lock` is the lock file and can remain after a clean exit. File existence alone does not mean the lock is held. `drachenwiese.tmp` is a pending write. Do not rename it into place or delete the lock to bypass another writer. [SaveStore](../world/src/main/java/de/jadventure/world/SaveStore.java) forces the temporary file to disk and atomically renames it in the same directory. Use a writable local file system supporting file locks and atomic moves.
+`drachenwiese.json` is the committed state. `drachenwiese.lock` is the lock file and can remain after a clean exit. File existence alone does not mean the lock is held. `drachenwiese.tmp` is a pending write. Do not rename it into place or delete the lock to bypass another writer. [SaveStore](../world/src/main/java/de/jadventure/world/adapter/file/SaveStore.java) forces the temporary file to disk and atomically renames it in the same directory. Use a writable local file system supporting file locks and atomic moves.
 
 The initial state is saved immediately. Item changes, replies, timer expiry, departure and shutdown write checkpoints. A crash can lose movement since the last write. Monitor space for growing reply history. Before the first upgrade stop the server and back up the directory. On opening a valid [meadow save](ARCHITECTURE.md#save-format) with default sites for schema 1 or matching sites for schema 2, the server preserves the original as `drachenwiese.schema1.json` or `drachenwiese.schema2.json` before switching to schema 3. A conflicting backup stops conversion. For rollback use the old build and copy that original to `drachenwiese.json` in a fresh directory. Later progress will be absent.
 
@@ -556,6 +558,84 @@ A fixed zone shares the booking pool for the same URL, user and password. Budget
 
 Deploy matching server and client builds together. Use Grenzland only on a trusted test network. Each viewport now uses personal terrain. Keep the legacy profile service separate. Its full-map protocol has no exploration filter.
 
+### Import an authoring edition into H2
+
+Initialize a new local H2 file in a dedicated test directory. Run the administrator setup in an interactive terminal and retain its one-time password securely. Run the commands from the project directory. Before import the world definition, both race starts, their public levels, their small maps and referenced content have to pass validation. Provide a complete package or an authoring directory. For runtime media set `JADV_WORLD_MEDIA_APPROVALS` to the separately reviewed JSON file with paths and digests.
+
+```sh
+export JADV_MODE=STANDALONE JADV_DB_PROFILE=h2 JADV_ACCOUNT_LEVEL=jadventure
+export JADV_DB_PATH=/tmp/jadv-first-import/world
+java -jar server/target/quarkus-app/quarkus-run.jar --migrate
+java -jar server/target/quarkus-app/quarkus-run.jar --initialize
+java -jar server/target/quarkus-app/quarkus-run.jar --import-world=/tmp/jadv-world-package
+java -jar server/target/quarkus-app/quarkus-run.jar --check-world
+java -jar server/target/quarkus-app/quarkus-run.jar --check-ready
+java -jar server/target/quarkus-app/quarkus-run.jar --export-world=/tmp/jadv-world-restored
+```
+
+Create the database and export parent directories first. `--check-world` checks the stored content edition. A repeated identical import confirms the existing edition. After a failure, check and correct the source, then retry. The export recovers the stored file bytes and keeps accounts and saves separate. Use `content/JAdventure` for the supplied trial. After a successful readiness check, start the server with the same variables and no arguments. Humans and orcs start on the two imported flat test levels. Animal placement and travel follow in separate stages.
+
+### Edit local world projects
+
+Build the client with `./mvnw -pl client -am -DskipTests package` and launch `scripts/world-editor`. Open a project folder or its `World.json`. You can create a world or make a separate working copy. To open a checked full export, choose the export and a new working directory. The editor profile keeps the ten most recent projects that are still accessible.
+
+Open several files in the tree. Each tab marks pending edits. Switch tabs to edit definitions together. Undo and redo apply across the project. Check diagnostics before saving. When an external change conflicts with your edits, the editor shows the affected paths. Compare the disk version with your drafts before reloading. The existing world and part editors remain available through [Editor.command](../Editor.command).
+
+Select a definition and open **Felder**. The field shows its effective value and origin. Enter a local JSON value and choose **Übernehmen**. Enter list values in their intended order. Edit translated text by language and check the default language. Choose **Zurücksetzen** to remove a local value and restore inheritance or the default. Search for fields and uses. Select a **Verwendet in** entry to open its source definition.
+
+For **Umbenennen**, supply a complete project path in the same definition kind, such as `NPCs/Settlements/Hare.json`. Review the updated references before saving. **Löschen** refuses a definition that another file uses.
+
+In **Einzelimport**, choose a checked export directory and select a definition by path or UUID. Enter approved checksums for additional media. Review the dependency preview and resolve any conflicts. Confirmation adds the selection to the shared draft. Save to install the definition files and required media. [P199](ACCEPTANCE.md#p199-check-definitions-and-their-uses).
+
+### Edit map layers and read NPC corrections
+
+Open a level tab and choose **Karte**. The eye and lock controls independently govern visibility and editing. Select a creature area, its shape and placement values. The map shows proposed homes. Review diagnostics and apply a valid preview to the draft. The terrain brush edits one cell in its owning chunk. Save as for other project documents.
+
+For an hourly report, enter the authored level with a wizard character. Run `scripts/world-content release ADDRESS LOGIN CHARACTER corrections REPORT.json` in a terminal. Open the report under **Korrekturen** on the map. Hours start at zero and follow the current activation's simulation clock. The report retains the current and previous hour. Cell and hour totals count successful corrections. The level total deduplicates affected NPCs and lists no identities.
+
+### Check and edit quest workflows
+
+In a quest tab choose **Questablauf**. The graph shows the current trial state in the open tab. Accept the offer, mark collection goals complete for the trial and check delivery or abandonment. Edit sources, local dialogue and rewards in **Ziele**, **Gespräche** and **Lohn**. Send an edited field to the local draft with **In Vorschau**.
+
+Check the preview and choose **Übernehmen** only after it passes. One undo action restores the quest and its edited dialogues. **Speichern** writes the approved draft to the project.
+
+### Play the current draft
+
+Select a point on the level map and click **Hier spielen**. Choose the race, vocation, rank and equipment profile. The trial opens the current draft copy with its own local account store and ordinary game window. Close the game window or choose **Spielprobe beenden**. The editor keeps the draft open.
+
+Choose **Modellvorschau** in an NPC or model tab. The preview shows the clips, ground level, collision boundary and contact time. Use **Trefferphase** and frame stepping to inspect a pose. In model definitions, **Zuordnung übernehmen** transfers your clip assignment into the project draft.
+
+### Release world contents on the running account server
+
+Export the active edition while the local H2 service is stopped. Create the complete package edition with `scripts/world-content export` and the export as `--base`. Build the server from the matching client revision and start the service. Sign in with an existing character on a wizard account. The terminal prompts for the password. `publish` opens the preview. Type `freigeben` to confirm. Proposed removals also require `entfernen`.
+
+The bundled starting world pins four animal GLBs to their reviewed paths and digests. Preview rejects missing or altered files. New matching instances use the effective edition. Living instances retain their data. Media from another authored world need separate approval. The client resources arrive in the client archive.
+
+```sh
+scripts/world-content release 127.0.0.1:8787 wizard CHARACTER status
+scripts/world-content release 127.0.0.1:8787 wizard CHARACTER publish PACKAGE
+scripts/world-content release 127.0.0.1:8787 wizard CHARACTER rollback REVISION
+```
+
+Substitute the account, character, package path and revision from your world. Use the effective revision number from status as the rollback target. If the base is stale, export the new active edition and review the draft again. Confirmed maps switch at the next safe load. A loaded map continues in its selected edition. The common restart adopts confirmed balancing factors. The [activation check](ACCEPTANCE.md#p168-check-the-activation-plan) uses a disposable H2 store.
+
+Before confirming a factor release, read the equipment impact in the terminal. The preview groups actual pieces by location and changed values by class, and separately counts old pieces without points. Read the block reference and the hunting yield while inspecting the same package. Approved factors wait for a common restart. The supported H2 profile uses one standalone process per world database. The server tests compatibility again at startup against the current holdings. In case of incompatibility, inspect the preview again against the current state. Confirm a rollback using the original revision, then restart into the new rollback revision.
+
+Use `java -jar server/target/quarkus-app/quarkus-run.jar --simulate-world=content/JAdventure` for unchanged authoring sources. It returns a JSON report independently of an account database and play session. In the Wizard channel, `scripts/world-content release 127.0.0.1:8787 wizard CHARACTER preview-fights PACKAGE` displays the report for a proposed package. The `publish` command reads the finished review for a combat-relevant change before confirmation. Wait for the analysis and inspect any warnings. The report remains accessible during a temporary simulation step delay. Confirm once the game is running again. A blocker explains why the active edition remains in place.
+
+### Launch local attempts
+
+Open a terminal in the project directory. The [launcher](../scripts/world-local) uses separate directories for each world and for the test profile. Run it without arguments to resume the last JAdventure attempt. Pass `--new` to create a fresh store. The launcher prints the selected directory. Choose account play in the client and connect to `127.0.0.1:8787` for JAdventure. Use `127.0.0.1:18787` for the isolated test world. Select `--world=drachenwiese`, `--world=grenzland` or `--world=demo` for the existing profiles.
+
+```sh
+scripts/world-local
+scripts/world-local --new
+scripts/world-local --world=grenzland
+scripts/world-local --test --new
+```
+
+An explicitly prepared attempt contains six empty player accounts, an administrator and a separate account with editing rights. The generated `access.json` stays in the private attempt directory. Stop the server before running the [isolated scenario](ACCEPTANCE.md#p167-check-local-attempts-and-test-mode). A resumed test world uses its existing accounts.
+
 ## Monitoring and restore
 <!-- doc: id=monitor.troubleshooting kind=troubleshooting audience=operator -->
 <!-- relates: JADV-43 JADV-65 JADV-66 JADV-67 JADV-68 JADV-69 JADV-73 JADV-74 JADV-75 JADV-76 JADV-77 JADV-78 JADV-79 JADV-80 JADV-81 JADV-82 JADV-83 JADV-84 JADV-85 JADV-86 JADV-87 JADV-88 JADV-89 JADV-90 JADV-91 JADV-92 JADV-93 JADV-94 JADV-95 JADV-96 JADV-97 JADV-98 JADV-99 JADV-100 JADV-101 JADV-102 JADV-103 JADV-104 JADV-105 JADV-106 JADV-107 JADV-108 JADV-109 JADV-110 JADV-111 JADV-112 JADV-113 JADV-114 JADV-115 JADV-116 JADV-117 JADV-118 JADV-119 JADV-120 JADV-121 JADV-122 JADV-123 JADV-124 JADV-125 JADV-126 JADV-127 JADV-128 JADV-129 JADV-130 JADV-131 JADV-132 JADV-133 JADV-134 JADV-135 JADV-136 JADV-137 JADV-147 JADV-148 JADV-149 JADV-150 JADV-151 JADV-152 JADV-153 -->
@@ -616,7 +696,9 @@ After three faults or a single callback over 50 ms the assignment loses its alar
 
 **Private run deadlines.** Publication records the idle timeout, exit deadline and optional time limit in minutes. Blank fields use one hour of idle time and a 15-minute exit window with no time limit. Changes apply to runs opened afterwards. Idle time starts when the last active or reconnect-reserved seat becomes free. These deadlines continue in real time while the service is offline.
 
-**Publish a private map.** Under **Offline-Map freigeben**, choose **Private Durchläufe**. Leaving the seat field blank uses the configured full group size. A positive value applies to newly opened runs. Public and private access use separate stable map keys. The preview shows the access policy and capacity. [MapReleases](../server/src/main/java/org/jadv/server/MapReleases.java).
+**Publish a private map.** Under **Offline-Map freigeben**, choose **Private Durchläufe**. Leaving the seat field blank uses the configured full group size. A positive value applies to newly opened runs. Public and private access use separate stable map keys. The preview shows the access policy and capacity. [MapReleases](../server/src/main/java/org/jadv/server/content/release/MapReleases.java).
+
+**JADV-204 · Check a private authored encounter.** Release the checked `Levels.encounters` reference with the boss placement. An authored `visibility: PRIVATE` level uses a checked own-entry passage and the configured full group size. The active area or run restriction follows the declared scope. A connection can resume the same reserved stay. If a victory is missing, check durable stage receipts and the live attempt separately. [P207](ACCEPTANCE.md#p207-check-boss-attempts-access-and-reset)
 
 **JADV-84 · Adventure groups.** Set JADV_GROUP_SIZE before server start. A value outside 2 through 6 prevents startup. Check session time, current leadership, outstanding offers, explicit exit and old combat reservations if admission fails. A standalone restart clears all groups. In CLUSTER, reconciliation removes members of expired activations. Groups with at least two members on surviving servers remain. Do not restore groups after complete loss of the deployment. Set JADV_GROUP_SIZE identically on all nodes. Before changing it, sign everyone out, stop all writers and wait for their grants to expire. Once all earlier activations are gone the new size may replace the empty roster.
 
@@ -631,6 +713,22 @@ From the project root, run `./mvnw -DskipTests package` and `python3 -B scripts/
 **JADV-134 · Empty levels (A-105).** In the account configuration file set JADV_IDLE_SECONDS=15 and restart the isolated service. Valid values are 1 to 86400 seconds. An environment value takes precedence. Remove the setting in both places and restart to restore 60 seconds. Compare Aktivierungen, Aufenthalte, Inventare, Levelversionen, Bereiche, Timer and Abonnements in the server report before and after the last departure. Check Reise offen and Belege offen before intervention. Restore storage and wait for confirmation. Never force release on a timeout. Compare several identical rounds under P130 before diagnosing retained memory. JADV_EXPLORATION_PAGES sets the clean page limit per visit from 16 to 16384 (default 128, A-106). Erkundungsseiten totals all stays and reserved arrivals. Each visit can exceed the limit until a save succeeds. A cold read currently waits for storage.
 
 **JADV-153 · Diagnose a crowded level.** In the level report read Laststufe, CPU ns and Messungen together. The count excludes steps without a worker CPU clock. Eingangsalter ns describes the oldest waiting input now. Maximum bei Schritt ns is the largest age seen at a cutoff. Compare Schrittdauer with Startverzug. A slow connection uses its own credit. Compare wait and build times for that guest before changing the simulation pool. A large wave can increase view wait even with short build times. Check Startverzug and Pausen as well. Only two projections at a time compete directly for each writer lock.
+
+**JADV-188 · Check repeated NPC corrections.** Open the wizard inspection for the affected level. Compare the location, movement and outcome across the current and previous simulation minute. A high count for one NPC indicates repeated attempts in the same cell. The development report provides the corresponding rows by level without individual NPC identifiers. Use the layout and access rules from that activation when reproducing an unplaceable outcome.
+
+**JADV-176 · Check personal animal loot.** Keep the original piece claim in **Persönliche Abholung** when the bag is full. After a lost reply, look up the original request receipt. A body disappearing later leaves collected items and existing claims intact. Trace a failed delivery using the victory attempt and the current character. Personal amounts are visible only to the corresponding account visit.
+
+**JADV-192 · Check a personal victory receipt.** Use the attempt identifier and affected character. The original decision preserves the recipients at defeat. For an unresolved claim, check the original receipt, the published eligibility rule and the confirmed area at that step.
+
+**JADV-177 · Check a local merchant payment.** After an interrupted confirmation, retrieve the original receipt through **Buchung prüfen**. To obtain another preview, address the specific local merchant again. Suitability belongs to the character who opened the offer.
+
+**JADV-181 · Check dialogue release.** After confirming the release, use an ordinary account to start a new conversation with the affected cook. Its group changes from waiting to effective. Open offers retain their original edition. Use the two visits in [P183](ACCEPTANCE.md#p183-check-cooks-and-quest-runs).
+
+**JADV-178 · Reconcile a quest decision.** Read the original receipt from the journal or conversation. Use the same character and original decision key. Check that the run ended once and that the wallet and experience agree with the confirmed outcome. [P186](ACCEPTANCE.md#p186-check-quest-delivery-and-abandonment)
+
+**JADV-191 · Recover a pinned objective.** Sign in as the same character and open **Ansicht → Angeheftet**. Compare its count with the collected pieces in the journal. The old pin clears on a character switch. [P187](ACCEPTANCE.md#p187-check-private-quest-details-and-pins)
+
+**Rehearse the first playable world.** Start a fresh H2 game with the bundled edition. Repeat the class, continuity and client checks in [P188](ACCEPTANCE.md#p188-rehearse-the-first-playable-world). Run the local native check with `python3 scripts/check-accounts.py --m1-native /tmp/jadv-m1-evidence`.
 
 The load limit covers fresh entries. A booked arrival or refund still checks authority and safety. Check Inventar offen and the age of the oldest write before stopping. Keep the reservation through a lost acknowledgement. Use the same key to check the receipt again. Let pending work drain before reverting. A stock conflict may temporarily refuse another synchronous change. Retry after the first booking settles. Death settlement and replenishment take priority after sustained contention. A cold inventory counter shares the reader limit. It can wait two seconds for admission and eight seconds for its result. Even during a checkpoint pause the server retries outstanding death settlements. Wait for the booking and checkpoint to clear before resuming play.
 
@@ -676,7 +774,7 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-93 · Spell release.** Check the learned source and real cooldown, then movement during preparation, silence and line of effect. A visual impact requires no new message. Keep temporary companions out of saved character state.
 
-**JADV-94 · Combat participation.** Check the last hostile action before diagnosing a denied departure. A normal departure in combat requires ten quiet seconds. Lost connections stop voluntary movement. After the 30-second reconnect window a fighting body remains until recovery or death. An authenticated new login may take over. Check the original captain when a seat remains locked.
+**JADV-94 · Combat participation.** Check the route, any active lock and the destination before diagnosing a refused crossing. A fighting character can leave through an ordinary exit. The ten-second wait applies to signing out. A special return after group withdrawal requires the combat status to clear. Lost connections stop voluntary movement. After the 30-second reconnect window a fighting body remains until recovery or death. An authenticated new login may take over. Check the original captain when a seat remains locked.
 
 **JADV-95 · NPC threat.** Inspect active combatants and home position before diagnosing a chase. Anonymous sounds and ordinary passers-by leave no history. The NPC does not keep a lasting player record. Former opponents are not a basis for rewards.
 
@@ -720,7 +818,7 @@ ORDER BY d.at_ms, d.hero_id, d.request_id;
 
 **JADV-111 · Merchant cart.** Schema 26 adds merchant_stock. Back up the full database before upgrading. One shared sword and five arrows replenish by one per minute up to capacity. The merchant has unlimited funds. Recheck a missing acknowledgement using the same key. Restore the matching backup to roll back. Use the private **Buchung prüfen** control on the original character before authorising another cart. Wait for the booking owner before investigating stock or money changes.
 
-**JADV-112 · Personal buyback.** Schema 27 adds buyback. Back up stock and claims together. A server restart does not extend the 60 real minutes. Check the stable shop and seller before investigating missing offers.
+**JADV-112 · Personal buyback.** Schema 27 adds buyback. Back up stock and claims together. A server restart does not extend the 60 real minutes. Check the stable shop and seller before investigating missing offers. For a local merchant, trace the buyback entry using the original receipt together with the stable shop and selling character. Repeat the date boundary in [P184](ACCEPTANCE.md#p184-check-durable-buyback) before changing resale terms.
 
 **JADV-113 · Direct exchange.** Viewing does not refresh the 60-second inactivity deadline. Disconnection, departure or combat clears the live proposal. Reopen Spielertausch to inspect the last receipt after reconnecting. If the client still holds the original approval key, **Tauschbeleg prüfen** queries that agreement directly. Pending means the agreement is still active. Absent gives no paid receipt for that key. Check both personal balances and item IDs where the result cannot be established.
 
@@ -766,7 +864,7 @@ From the project root run `./mvnw -DskipTests package`, then `python3 -B scripts
 <!-- doc: id=graphics.presentation.review kind=procedure audience=operator -->
 <!-- relates: JADV-51 JADV-132 -->
 
-For a separately authorised future device comparison, keep a separate capture and device record per machine, actor count, mode and repetition. Use the same initial scene and camera path. After a 30-second warm-up, record three 120-second runs with fixed balanced profiles and three with adaptive graphics using the same ceilings. Use 1920 × 1080 physical pixels, at least 60 Hz actual refresh and a 60 FPS limit. Record alternative display conditions separately. Keep reference states and the later live-server comparison separate.
+For a separately authorised device comparison, keep a separate capture and device record per machine, actor count, mode and repetition. Use the same initial scene and camera path. After a 30-second warm-up, record three 120-second runs with fixed balanced profiles and three with adaptive graphics using the same ceilings. Use 1920 × 1080 physical pixels, at least 60 Hz actual refresh and a 60 FPS limit. Record alternative display conditions separately. Keep reference states and the later live-server comparison separate.
 
 1. Fill in the [device template](examples/presentation-device-template.json) with the OS, CPU, GPU, RAM, driver, graphics path, version, build, profile ceilings, monitor, actual refresh and VSync. Add the capture tool, presentation clock source, scene revision and repetition number from 1 to 3. Use `fixed-balanced` or `automatic-balanced` as the mode. For `live-server` also provide `server_location`, `server_revision` and `network_conditions`. Set `complete_capture` to `true` only after verifying that all presentation events are present.
 2. In the CSV identify each timestamp as physical presentation only when the capture tool establishes that event. Timestamps are integer nanoseconds relative to the scene start after warm-up. Use the columns `timestamp_ns,source,event,focused,visible,uncovered,change`. Keep one `source` per file. `presentation` with `presented` records verified presentation. `render-callback` with `callback` records a render callback. Use `synthetic` for all test data, `missing` for a known gap and `window` for a window observation. The three visibility fields take `yes`, `no` or `unknown`. The `change` field can record an adjustment reason.
@@ -816,6 +914,37 @@ Use a clean shell for the restore drill. Clear inherited service, database, HTTP
 When the store cannot serve a request, the web interface can return HTTP 503. During overload the metrics page may also be unavailable. Verify access from a separate database session. P60 checks the configured two-slot ceiling on both test profiles after each restart.
 
 For a failed desktop group check, inspect the first assertion and each client exit separately. A failure during test shutdown can mask the initial error. Keep raw VM reports local because they can include account details and environment settings. P65 exercises the failure path in a temporary profile. Never use a live account for this check.
+
+### Balancing and private stock reports
+
+Build the local server with `./mvnw -B -ntp -pl server -am -DskipTests package`. From a balancing, item or NPC definition, open **Balancing**. **Kampfbericht → Entwurf simulieren** analyzes a temporary copy of the current draft. The same report is available through `java -jar server/target/quarkus-app/quarkus-run.jar --simulate-world=PROJECT`.
+
+To read the current stock on a standalone account world, export a full package with the current active base. Run `scripts/world-content release ADDRESS LOGIN CHARACTER preview-items PACKAGE FILE` as a wizard from an interactive terminal. Use a new local output file and provide the applicable local media approvals as for the normal release preview. Load the file under **Bestand** in the matching project. The export identifies the active base and package candidate and contains only aggregate locations, classes and the fixed reference. Figures apply at the time the server read the ledger. Repeat the export after a change to the candidate or when current stock is required. [P203](ACCEPTANCE.md#p203-check-balancing-draft-and-real-stock).
+
+## Private world releases
+<!-- doc: id=world.release.operator kind=procedure audience=operator -->
+<!-- relates: JADV-180 JADV-181 JADV-200 -->
+
+In the game, enter wizard mode and open **Weltfreigaben**. Export the active edition into a new directory. Open it as a working copy in the standalone editor and keep the original export. Back in the wizard panel, enter the working copy as **Paket oder Projekt** and the original as **Basisexport zum Projekt**. For a prepared comparison package, use its folder alone. Select a value for every conflict. Confirm each requested removal. Apply the comparison to prepare the normal release preview. Inspect the active edition, affected groups and dependencies before confirming the release. A rollback first opens the same preview. Any unpublished folder stays local.
+
+The wizard upload accepts up to 4 MiB of JSON with Base64 file contents. The same package, media approval and activation checks apply to offline comparisons.
+
+If permission is revoked or the visit ends, reopen the screen with a current wizard visit before continuing. Use the status details to check the effective revision, an activation boundary and any failure reason. [P204](ACCEPTANCE.md#p204-check-private-wizard-world-releases)
+
+## Run the Compose world locally
+<!-- doc: id=world.compose.operator kind=procedure audience=operator -->
+<!-- relates: JADV-171 JADV-182 JADV-202 -->
+
+Use a local Docker Engine with Compose, Python 3 and the project's Java version in a Linux or macOS shell. From the project directory run `scripts/world-compose prepare`, then `scripts/world-compose up -d`. Prepare creates a private profile directory with generated database and TLS credentials, a dedicated build context and the operator certificate `web.pem`. The selected world directory is read-only inside the service. Use `--world DIRECTORY` during preparation to select another checked world. Supply any independent media approvals with `--media-approvals FILE`. Local defaults are game port 8787 and HTTPS administration port 8788. Set another pair explicitly during preparation if either is occupied.
+
+Use `scripts/world-compose ps` and `scripts/world-compose logs game` to see the startup state. When migrations have completed, run `scripts/world-compose exec game /opt/jadv/game-entrypoint initialize` in an interactive terminal. Keep the one-time administrator password private. Run `scripts/world-compose exec game /opt/jadv/game-entrypoint import-world`, then `scripts/world-compose exec game /opt/jadv/game-entrypoint check`. Launch the client with `./Spielen.command --server=wss://127.0.0.1:8787 --server-certificate=/absolute/profile/path/web.pem`. Use the public `web.pem` created by the selected profile. The client uses it only for that game origin. Open `https://127.0.0.1:8788` with the same certificate and change the one-time password through the account interface. The inner PostgreSQL port is only available to the Compose backend network.
+
+If the database starts slowly, wait for the database health check. If the first world import refuses a definition or its media, correct the source directory and repeat `import-world` in the same profile. The server waits without admitting players. Once a world is active, use a regular wizard release for subsequent content changes. Repeating the identical initial import preserves the active edition. Keep the volumes when running `up -d --force-recreate`.
+
+For disposable test accounts use `scripts/world-compose --test prepare` and run the same commands with `--test`. Replace `initialize` with `test-accounts`. Read the generated access file only inside that protected test profile. The test game uses ports 18787 and 18788 by default. Keep the normal and test profile in their own volumes. The ordinary service refuses a marked test database.
+
+For a backup, use the [maintenance procedure](#database-profiles) in administration and wait for the confirmed saved shutdown of `game`. Keep `db` running. Record the maintenance plan UUID for reopening the original after verification. Run `scripts/world-compose run --rm --no-deps game recovery backup /var/lib/jadv/backup/SET`. Enter the administrator credentials in the trusted terminal. Keep the complete set with its manifest, runtime and database dump together. The dump contains the active world head, archived content and accounts. Use a separate private profile whose database is empty for restore. Read the exact local image ID with `scripts/world-compose image-id` in the source profile. Set `JADV_COMPOSE_ROOT` to a new private location and use `scripts/world-compose prepare --reuse-image IMAGE_ID` with free local ports. This prepares new database and TLS credentials while reusing the captured runtime bytes. A new build of the same revision can produce different archive bytes and the recovery check will refuse that installation. In this target profile run `scripts/world-compose up -d --wait db` and `scripts/world-compose create --no-build game`. Copy the complete matching set into the new container’s `/var/lib/jadv/backup`, preserving the archived owner. For example, stream the set out of the stopped source container with `docker cp SOURCE:/var/lib/jadv/backup/SET -` and into the separate target with `docker cp -a - TARGET:/var/lib/jadv/backup`. Use the same offline recovery invocation with `verify-set`, `restore` and then `approve`. Review the isolated set and confirm its UUID before approval. After approval, run `scripts/world-compose up -d --no-build` and verify readiness, active edition and the recovered account and items. To reopen the original, use `recovery reopen PLAN_UUID` offline with its recorded maintenance plan before starting it. [P205](ACCEPTANCE.md#p205-check-local-compose-and-postgresql-recovery)
+
 
 ---
 

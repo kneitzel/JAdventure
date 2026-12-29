@@ -1,10 +1,12 @@
 """Check isolated account servers independently of the desktop UI."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
 import runpy
 import secrets
+import shutil
 import select
 import socket
 import subprocess
@@ -160,7 +162,7 @@ def wizard_flag(driver, profile, administrator, allowed):
     administrator.request('/admin/flags', **fields)
 
 
-def window_check(temp, url, roles, check, secret=None, administrator=None):
+def window_check(temp, url, roles, check, secret=None, administrator=None, *, extra_env=None):
     """Drive the account window with one missing partner or two complete visits."""
     game = runpy.run_path(str(root / 'scripts/start-game.py'))
     cp = str(root / 'client/target/test-classes') + os.pathsep + game['prepare']()
@@ -173,18 +175,26 @@ def window_check(temp, url, roles, check, secret=None, administrator=None):
             command = game['command'](cp, str(profile), ['--check-start'])
             command[-2:] = ['org.jadv.client.' + check, url, str(temp), role]
             password = secret if secret is not None else secrets.token_urlsafe(24)
+            environment = dict(PATH=os.environ['PATH'], HOME=str(profile), JADV_TEST_SECRET=password)
+            if extra_env:
+                environment.update(extra_env)
             child = subprocess.Popen(command, cwd=profile, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     env=dict(PATH=os.environ['PATH'], HOME=str(profile), JADV_TEST_SECRET=password))
+                                     env=environment)
             children.append((role, child, password))
         for role, child, secret in children:
             if administrator is not None:
                 wizard_flag(child, temp, administrator, True)
                 wizard_flag(child, temp, administrator, False)
-            output, _ = child.communicate(timeout=150 if check in ("TradeCheck", "WorkshopCheck", "StoryCheck", "AdventureCheck", "CourtyardCheck") else 90)
+            timeout = 240 if check == 'M1NativeCheck' else (150 if check in (
+                'TradeCheck', 'WorkshopCheck', 'StoryCheck', 'AdventureCheck', 'CourtyardCheck') else 90)
+            output, _ = child.communicate(timeout=timeout)
             if secret.encode() in output or any(marker in output for marker in
                                                 (b'SIGSEGV', b'objc_msgSend', b'EXCEPTION_ACCESS_VIOLATION')):
                 raise AssertionError('Unsafe desktop result')
             lines = output.splitlines()
+            for line in lines:
+                if check == 'M1NativeCheck' and re.fullmatch(rb'M1_NATIVE [a-z]+ [a-z-]+', line):
+                    print(line.decode('ascii'), flush=True)
             failed = [line for line in lines if line.startswith(b'WINDOW_FAILURE ')]
             expected = [b'WINDOW_FAILURE group size'] if role == 'alone' else []
             if (child.returncode != int(role == 'alone') or failed != expected
@@ -197,6 +207,8 @@ def window_check(temp, url, roles, check, secret=None, administrator=None):
         stop_all(*(child for _, child, _ in children))
     if check == 'RewardCheck':
         print('OK: return after saved death, private claims and collection once')
+        return
+    if check == 'M1NativeCheck':
         return
     if check == 'CareerCheck':
         print('OK: five classes, growth, training, restored path and private skill grants')
@@ -230,6 +242,154 @@ def window_check(temp, url, roles, check, secret=None, administrator=None):
         return
     print('OK: group size, jME closed, exit 1' if roles == ('alone',)
           else 'OK: two windows, invitation, acceptance, pin, follow, live chat, jME closed twice', flush=True)
+
+
+def authored_h2(temp, url, settings, name):
+    """Prepare a private H2 file with the bundled authored world and the packaged server."""
+    database = temp / name
+    server_jar = root / 'server/target/quarkus-app/quarkus-run.jar'
+    config = dict(settings, JADV_MODE='STANDALONE', JADV_ACCOUNT_LEVEL='jadventure',
+                  JADV_PORT=url.rsplit(':', 1)[1], JADV_WEB_HOST='127.0.0.1',
+                  JADV_DB_PATH=str(database))
+    java = Path(os.environ['JAVA_HOME']) / 'bin/java' if os.getenv('JAVA_HOME') else 'java'
+    if isinstance(java, Path):
+        config['PATH'] = str(java.parent) + os.pathsep + config['PATH']
+    for argument in ('--migrate', '--initialize', '--import-world=' + str(root / 'content/JAdventure'), '--check-ready'):
+        command = [java, '-Duser.home=' + str(temp), '-jar', server_jar, argument]
+        setup, terminal = terminal_process(command, config, cwd=temp)
+        try:
+            drain_terminal(terminal)
+            status = setup.wait(timeout=45)
+        finally:
+            stop_all(setup, terminal=terminal)
+        if status:
+            raise RuntimeError('Authored server preparation failed at ' + argument.split('=')[0])
+    if not database.with_suffix('.mv.db').is_file():
+        raise RuntimeError('Fresh H2 file missing')
+    return config
+
+
+def m1_native(temp, url, settings, evidence):
+    """Use a fresh authored H2 file, then reopen it with ordinary accounts in the actual desktop game."""
+    evidence = evidence.resolve()
+    evidence.mkdir(mode=0o700)
+    config = authored_h2(temp, url, settings, 'm1-world')
+    passwords = {role: secrets.token_urlsafe(24) for role in ('first', 'second')}
+    for phase in ('fresh', 'reopen'):
+        stage = temp / phase
+        stage.mkdir()
+        server, terminal, _ = start(config)
+        try:
+            for role, password in passwords.items():
+                window_check(stage, url, (role,), 'M1NativeCheck', secret=password, extra_env={
+                    'JADV_TEST_M1_STAGE': phase, 'JADV_TEST_M1_EVIDENCE': str(evidence)})
+        finally:
+            stop_all(server, terminal=terminal, grace=15)
+    print('OK: authored H2, native Alderwell and Clayspear, saved quest pins and local offers', flush=True)
+
+
+
+def world_release_window(temp, url, web, settings, evidence):
+    """Exercise the complete native authoring route on a fresh packaged H2 server."""
+    from test_operator import Operator
+    evidence = evidence.resolve()
+    evidence.mkdir(mode=0o700)
+    store = temp / 'authoring-accounts'
+    store.mkdir(mode=0o700)
+    desktop = temp / 'authoring-desktop'
+    desktop.mkdir(mode=0o700)
+    game = runpy.run_path(str(root / 'scripts/start-game.py'))
+    classpath = str(root / 'client/target/test-classes') + os.pathsep + game['prepare']()
+    server_jar = root / 'server/target/quarkus-app/quarkus-run.jar'
+    config = dict(settings, JADV_MODE='STANDALONE', JADV_LOCAL_TEST='1', JADV_ACCOUNT_LEVEL='jadventure',
+                  JADV_PORT=url.rsplit(':', 1)[1], JADV_WEB_HOST='127.0.0.1', JADV_DB_PATH=str(store / 'world'))
+    java = str(Path(os.environ['JAVA_HOME']) / 'bin/java') if os.getenv('JAVA_HOME') else 'java'
+    for argument in ('--prepare-local-test=' + str(store), '--import-world=' + str(root / 'content/JAdventure')):
+        build, setup_terminal = terminal_process([java, '-Duser.home=' + str(store), '-Dquarkus.http.host=127.0.0.1',
+                                                 '-jar', server_jar, argument], config, cwd=store)
+        try:
+            drain_terminal(setup_terminal)
+            if build.wait(timeout=90):
+                raise RuntimeError('World release test preparation failed at ' + argument.split('=')[0])
+        finally:
+            stop_all(build, terminal=setup_terminal)
+    access = store / 'access.json'
+    secrets_by_account = {entry['name']: entry['password'] for entry in json.loads(access.read_text())}
+    server, terminal, shown = start(config)
+    child = None
+    try:
+        if shown:
+            raise AssertionError('The test world already has its private administrator')
+        administrator = Operator(web, 'test-admin', secrets_by_account['test-admin'])
+        authoring_role(administrator, 'test-player-2', True)
+        print(f'P204 native game={config["JADV_PORT"]} web={web} PTY H2', flush=True)
+        command = game['command'](classpath, str(desktop), ['--check-start'])
+        command[-2:] = ['org.jadv.client.WizardWorldWindowCheck', url, str(desktop), 'first']
+        environment = dict(PATH=os.environ['PATH'], HOME=str(desktop), JADV_WORLD_ACCESS=str(access))
+        with (temp / 'authoring-native.log').open('wb') as log:
+            child = subprocess.Popen(command, cwd=desktop, stdout=log, stderr=subprocess.STDOUT, env=environment)
+            deadline = time.monotonic() + 420
+            while child.poll() is None and not (desktop / 'revoke').exists():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('No native world preview to withdraw')
+                time.sleep(.1)
+            if child.poll() is None:
+                authoring_role(administrator, 'test-editor', False)
+            result = child.wait(timeout=45)
+        output = (temp / 'authoring-native.log').read_bytes()
+        if any(secret.encode() in output for secret in secrets_by_account.values()):
+            raise AssertionError('Private credentials in world release window output')
+        for row in output.splitlines():
+            if row.startswith((b'NATIVE_WORLD ', b'WINDOW_FAILURE ')):
+                print(row.decode(errors='replace'), flush=True)
+        if result or b'WINDOW_OK' not in output or b'WINDOW_CLOSED' not in output:
+            raise AssertionError('Native world release window check failed')
+        for filename in ('world-conflict.png', 'world-confirm.png', 'world-status.png', 'world-file-error.png'):
+            shutil.copyfile(desktop / filename, evidence / filename)
+    finally:
+        stop_all(child, server, terminal=terminal, grace=15)
+
+
+def authoring_role(administrator, name, allowed):
+    """Use the real administration form for the independent author and for live withdrawal."""
+    page = administrator.request('/admin')
+    match = re.search(r'<article>\s*<h2>' + re.escape(name) + r'</h2>(.*?)</article>', page, re.S)
+    if not match:
+        raise AssertionError('World release test account missing')
+    fields = dict(re.findall(r'name="(id|authority)" value="([a-f0-9-]+)"', match[1].split('</form>')[0]), active='on')
+    if allowed:
+        fields['wizard'] = 'on'
+    administrator.request('/admin/flags', **fields)
+
+
+def group_hunt(temp, url, settings, evidence):
+    """Capture five private hunt replies through ordinary client connections in the bundled world."""
+    evidence = evidence.resolve()
+    evidence.mkdir(mode=0o700)
+    config = authored_h2(temp, url, settings, 'group-hunt')
+    profile = temp / 'group-client'
+    profile.mkdir()
+    target = root / 'client/target'
+    archive, = target.glob('client-[0-9]*.jar')
+    cp = os.pathsep.join(map(str, (target / 'test-classes', archive, target / 'lib/*')))
+    command = ['java', '-Djava.awt.headless=true', '-Duser.home=' + str(profile),
+               '-Djadventure.check.home=' + str(profile), '-cp', cp, 'org.jadv.client.GroupHuntCheck',
+               url.rsplit(':', 1)[1], str(evidence)]
+    server, terminal, shown = start(config)
+    try:
+        if shown:
+            raise AssertionError('Prepared H2 store must already have an initial administrator')
+        subprocess.run(command, cwd=profile, env=dict(PATH=config['PATH'], HOME=str(profile)),
+                       check=True, timeout=300)
+    finally:
+        stop_all(server, terminal=terminal, grace=15)
+
+    edition=temp/'group-export'
+    server_jar=root/'server/target/quarkus-app/quarkus-run.jar'
+    subprocess.run(['java','-Duser.home='+str(profile),'-jar',server_jar,'--export-world='+str(edition)],
+                   cwd=profile,env=config,stdout=subprocess.DEVNULL,check=True,timeout=30)
+    fingerprint=json.loads((edition/'Manifest.json').read_text())['fingerprint']
+    (evidence/'edition.txt').write_text(fingerprint+'\n')
 
 
 def fixture_check(temp, url, settings, subject, fixture_marker, roles):
@@ -312,8 +472,14 @@ mode.add_argument('--counter', action='store_true', help='race two paid counters
 mode.add_argument('--workshop', action='store_true', help='check personal smith offers and work in two native windows')
 mode.add_argument('--adventure', action='store_true', help='check the continuous P125 account route in one native window')
 mode.add_argument('--courtyard', action='store_true', help='check the P162 courtyard in two native H2 windows')
+mode.add_argument('--group-hunt', type=Path, metavar='NEW_EVIDENCE_DIRECTORY',
+                  help='capture ordinary group hunt replies over separate WebSockets on H2')
+mode.add_argument('--m1-native', type=Path, metavar='NEW_EVIDENCE_DIRECTORY',
+                  help='check both authored settlements in native H2 visits and retain PNGs')
 mode.add_argument('--story', action='store_true', help='check personal stories in two native H2 windows')
 mode.add_argument('--wizard-window', action='store_true', help='check the separate wizard window on H2')
+mode.add_argument('--world-release-window', type=Path, metavar='NEW_EVIDENCE_DIRECTORY',
+                  help='check the native authored world exchange and retain PNGs')
 mode.add_argument('--travel', action='store_true', help='check the two local crossings in a real window')
 mode.add_argument('--trade', action='store_true', help='check merchant and direct trade in two windows on H2')
 mode.add_argument('--career', action='store_true', help='check class development and abilities in one real window on H2')
@@ -324,7 +490,9 @@ mode.add_argument('--social', action='store_true', help='check group failure and
 mode.add_argument('--frontier', action='store_true', help='verify the personal map over the game protocol')
 mode.add_argument('--stop', action='store_true', help='change the initial password and stop through the web forms')
 args = parser.parse_args()
-if (args.controller or args.social or args.combat or args.weapons or args.career or args.rewards or args.trade or args.travel or args.workshop or args.story or args.adventure or args.courtyard or args.wizard_window) and args.postgres:
+if args.postgres and (args.controller or args.social or args.combat or args.weapons or args.career or args.rewards
+                      or args.trade or args.travel or args.workshop or args.story or args.adventure or args.courtyard
+                      or args.wizard_window or args.world_release_window or args.m1_native or args.group_hunt):
     parser.error('game controller checks require the disposable H2 store')
 
 with disposable_profile() as temp:
@@ -352,6 +520,8 @@ with disposable_profile() as temp:
             window_check(temp, url, ('first',), 'WizardWindowCheck', administrator=administrator)
         finally:
             stop_all(server, terminal=terminal, grace=15)
+    elif args.world_release_window:
+        world_release_window(temp, url, web, settings, args.world_release_window)
     elif args.counter:
         counter_check(temp, url, web, settings)
     elif args.career:
@@ -360,6 +530,10 @@ with disposable_profile() as temp:
         fixture_check(temp, url, settings, 'Adventure', b'ADVENTURE_FIXTURE_OK', ('first',))
     elif args.courtyard:
         fixture_check(temp, url, settings, 'Courtyard', b'COURTYARD_FIXTURE_OK', ('first', 'second'))
+    elif args.group_hunt:
+        group_hunt(temp, url, settings, args.group_hunt)
+    elif args.m1_native:
+        m1_native(temp, url, settings, args.m1_native)
     elif args.rewards:
         fixture_check(temp, url, settings, 'Reward', b'REWARD_FIXTURE_OK', ('first', 'second'))
     elif args.social or args.combat or args.weapons or args.trade or args.travel or args.workshop or args.story:

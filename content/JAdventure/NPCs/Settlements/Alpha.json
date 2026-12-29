@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "c6908f37-d101-5f91-b4fd-90b0d5dab037",
+  "revision": 6,
+  "name": {
+    "de": "Alphawolf",
+    "en": "Alpha wolf"
+  },
+  "behavior": "ROAM_MELEE",
+  "aggro": "PROXIMITY",
+  "radius": 10,
+  "roam": 12,
+  "chase": 30,
+  "range": 1.5,
+  "helpers": 2,
+  "callRadius": 5,
+  "relay": false,
+  "role": "ALPHA",
+  "model": "Assets/Animals/alpha.glb",
+  "loot": "loot:Settlements/Alpha",
+  "allocationPercent": {
+    "health": 30,
+    "damage": 20,
+    "attackSpeed": 10,
+    "armor": 0,
+    "resistance": 0,
+    "movement": 15,
+    "dodge": 0,
+    "reach": 10,
+    "behavior": 15
+  }
+}

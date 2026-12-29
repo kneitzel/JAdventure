@@ -1,13 +1,16 @@
 // JADV-65 · P59
 package org.jadv.server;
 
-import de.jadventure.world.ItemInstance;
-import de.jadventure.world.ItemStock;
+import de.jadventure.world.inventory.ItemInstance;
+import de.jadventure.world.inventory.ItemStock;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.UUID;
-import org.jadv.protocol.Point;
+import org.jadv.protocol.terrain.Point;
+import org.jadv.server.account.Accounts;
+import org.jadv.server.adapter.jdbc.Database;
+import org.jadv.server.reward.Rewards;
 
 /** Creates only fresh disposable load or market stores under the test runner's temporary directory. */
 public final class LoadSeed {
@@ -42,7 +45,7 @@ public final class LoadSeed {
             if (market) {
                 for (String name:java.util.List.of("Nord","Sued")) {
                     var account=accounts.create(name,secret,false,false,false);
-                    var hero=accounts.heroes.create(account.id(),name,"human","paladin").id();
+                    var hero=accounts.getHeroes().create(account.id(),name,"human","paladin").id();
                     db.transaction(c->Rewards.money(c,hero,2000));
                 }
                 return;
@@ -53,11 +56,11 @@ public final class LoadSeed {
             for (int i=0;i<population;i++) {
                 String name="Guest"+i;
                 var account=accounts.create(name,secret,false,false,i==1 || i==2);
-                var hero=accounts.heroes.create(account.id(),name,"human","paladin").id();
+                var hero=accounts.getHeroes().create(account.id(),name,"human","paladin").id();
                 if (remote || "yes".equals(env.get("JADV_TEST_EXERCISE")))
                     db.transaction(c->Rewards.money(c,hero,10000));
             }
-            var store=accounts.possessions;
+            var store=accounts.getPossessions();
             var initial=store.load();
             var items=new LinkedHashMap<>(initial.pieces());
             for (int i=0;items.size()<10_000;i++) {
@@ -76,7 +79,7 @@ public final class LoadSeed {
      * @param env isolated test configuration
      * @param fresh require an empty application database
      * @throws java.sql.SQLException if the cluster cannot be verified */
-    static void disposable(java.util.Map<String,String> env,boolean fresh) throws java.sql.SQLException {
+    public static void disposable(java.util.Map<String,String> env,boolean fresh) throws java.sql.SQLException {
         String marker=env.get("JADV_TEST_PG_CLUSTER");
         if (marker==null || !marker.matches("[0-9]+")) throw new IllegalArgumentException("Test cluster marker required");
         try (var c=java.sql.DriverManager.getConnection(env.get("JADV_DB_URL"),env.get("JADV_DB_USER"),env.get("JADV_DB_PASSWORD"));

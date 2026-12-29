@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "d4817490-73d8-5639-8e50-af61d8e3b7d5",
+  "revision": 1,
+  "size": [
+    128,
+    128
+  ],
+  "cellMeters": 1,
+  "chunkSize": 32,
+  "theme": "HUMAN",
+  "seed": 543627,
+  "chunks": [
+    "chunk:Humans/StartingVillage/0-0",
+    "chunk:Humans/StartingVillage/1-0",
+    "chunk:Humans/StartingVillage/2-0",
+    "chunk:Humans/StartingVillage/3-0",
+    "chunk:Humans/StartingVillage/0-1",
+    "chunk:Humans/StartingVillage/1-1",
+    "chunk:Humans/StartingVillage/2-1",
+    "chunk:Humans/StartingVillage/3-1",
+    "chunk:Humans/StartingVillage/0-2",
+    "chunk:Humans/StartingVillage/1-2",
+    "chunk:Humans/StartingVillage/2-2",
+    "chunk:Humans/StartingVillage/3-2",
+    "chunk:Humans/StartingVillage/0-3",
+    "chunk:Humans/StartingVillage/1-3",
+    "chunk:Humans/StartingVillage/2-3",
+    "chunk:Humans/StartingVillage/3-3"
+  ]
+}

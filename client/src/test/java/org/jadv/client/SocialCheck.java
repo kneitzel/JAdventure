@@ -1,10 +1,13 @@
 package org.jadv.client;
 
 import java.nio.file.Files;
-import java.nio.file.Path;
-import org.jadv.client.Tools.Tool;
+import org.jadv.client.combat.TargetMap;
+import org.jadv.client.combat.Targets;
+import org.jadv.client.session.facade.WorldVisit;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools.Tool;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeycode.*;
 
@@ -66,14 +69,14 @@ public final class SocialCheck extends AccountWindowCheck {
         run(s -> {
             var desk = desk();
             var actors = s.world().frame().actors();
-            var targets = new Targets(desk.visit.hero().name());
+            var targets = new Targets(desk.visit().hero().name());
             targets.update(actors);
             var map = TargetMap.project(actors, targets, desk.camera());
             var plate = map.groups().stream().filter(g -> g.members().size() == 2 && g.members().getFirst().self())
                     .findFirst().orElseThrow().plate();
             if (!targets().click(plate.x() + 8, plate.y() + 8, secondary))
                 throw new AssertionError("plate");
-            desk.dirty = true;
+            desk.redraw();
         });
     }
 
@@ -101,9 +104,9 @@ public final class SocialCheck extends AccountWindowCheck {
                 for (int x : new int[]{19, 20}) {
                     var screen = camera.screen(x, 15, 0);
                     var point = camera.ground(screen.x(), screen.y());
-                    desk.visit.move(point, false);
-                    var self = WorldVisit.self(desk.visit.hero(), s.world());
-                    var ring = desk.visit.actions().destination(s.world(), self, System.nanoTime());
+                    desk.visit().move(point, false);
+                    var self = WorldVisit.self(desk.visit().hero(), s.world());
+                    var ring = desk.visit().actions().destination(s.world(), self, System.nanoTime());
                     if (!origin.equals(camera.centre()) || !point.equals(ring)) throw new AssertionError("ring");
                 }
             });
@@ -133,8 +136,8 @@ public final class SocialCheck extends AccountWindowCheck {
                 var point = desk.camera().screen(17, 15, 0);
                 var settings = app.getContext().getSettings();
                 e.button().button((byte) 1).down(true)
-                        .x((float) point.x() * settings.getWindowWidth() / desk.width)
-                        .y((float) point.y() * settings.getWindowHeight() / (desk.height + Desk.BAR));
+                        .x((float) point.x() * settings.getWindowWidth() / desk.width())
+                        .y((float) point.y() * settings.getWindowHeight() / (desk.height() + Desk.BAR));
             });
             event(SDL_EVENT_MOUSE_BUTTON_UP, e -> e.button().button((byte) 1));
             event(SDL_EVENT_KEY_UP, e -> e.key().key(SDLK_LSHIFT));

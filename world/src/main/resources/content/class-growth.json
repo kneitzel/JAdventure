@@ -1,0 +1,82 @@
+{
+  "WARRIOR": {
+    "base": {
+      "STRENGTH": 14,
+      "DEXTERITY": 10,
+      "CONSTITUTION": 14,
+      "INTELLIGENCE": 6,
+      "WISDOM": 8,
+      "CHARISMA": 8
+    },
+    "cycle": [
+      ["STRENGTH", "STRENGTH", "CONSTITUTION"],
+      ["STRENGTH", "DEXTERITY", "CONSTITUTION"],
+      ["STRENGTH", "CONSTITUTION", "CONSTITUTION"],
+      ["STRENGTH", "DEXTERITY", "CONSTITUTION"]
+    ]
+  },
+  "MAGE": {
+    "base": {
+      "STRENGTH": 6,
+      "DEXTERITY": 10,
+      "CONSTITUTION": 8,
+      "INTELLIGENCE": 16,
+      "WISDOM": 12,
+      "CHARISMA": 8
+    },
+    "cycle": [
+      ["INTELLIGENCE", "INTELLIGENCE", "WISDOM"],
+      ["CONSTITUTION", "INTELLIGENCE", "WISDOM"],
+      ["DEXTERITY", "INTELLIGENCE", "INTELLIGENCE"],
+      ["CONSTITUTION", "INTELLIGENCE", "WISDOM"]
+    ]
+  },
+  "PRIEST": {
+    "base": {
+      "STRENGTH": 7,
+      "DEXTERITY": 8,
+      "CONSTITUTION": 11,
+      "INTELLIGENCE": 11,
+      "WISDOM": 15,
+      "CHARISMA": 8
+    },
+    "cycle": [
+      ["CONSTITUTION", "WISDOM", "WISDOM"],
+      ["CONSTITUTION", "INTELLIGENCE", "WISDOM"],
+      ["STRENGTH", "INTELLIGENCE", "WISDOM"],
+      ["CONSTITUTION", "INTELLIGENCE", "WISDOM"]
+    ]
+  },
+  "ROGUE": {
+    "base": {
+      "STRENGTH": 10,
+      "DEXTERITY": 16,
+      "CONSTITUTION": 10,
+      "INTELLIGENCE": 10,
+      "WISDOM": 7,
+      "CHARISMA": 7
+    },
+    "cycle": [
+      ["STRENGTH", "DEXTERITY", "DEXTERITY"],
+      ["DEXTERITY", "CONSTITUTION", "INTELLIGENCE"],
+      ["DEXTERITY", "DEXTERITY", "CONSTITUTION"],
+      ["STRENGTH", "DEXTERITY", "CONSTITUTION"]
+    ]
+  },
+  "PALADIN": {
+    "base": {
+      "STRENGTH": 12,
+      "DEXTERITY": 7,
+      "CONSTITUTION": 13,
+      "INTELLIGENCE": 7,
+      "WISDOM": 11,
+      "CHARISMA": 10
+    },
+    "cycle": [
+      ["STRENGTH", "CONSTITUTION", "WISDOM"],
+      ["STRENGTH", "CONSTITUTION", "WISDOM"],
+      ["STRENGTH", "CONSTITUTION", "INTELLIGENCE"],
+      ["STRENGTH", "CONSTITUTION", "WISDOM"]
+    ]
+  }
+}

@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Deterministic pacing without scheduler jitter. */
@@ -39,11 +40,11 @@ final class LoadCheckTest {
 
     /** An error with a payload and a frame response without a payload are both failures. */
     @Test void pollResult() {
-        var error=org.jadv.protocol.AccountPacket.command(1,"error","","","","");
-        var frame=org.jadv.protocol.AccountPacket.command(2,"frame","","","","");
-        var view=new org.jadv.protocol.Frame(1,java.util.List.of(),java.util.Map.of(),java.util.Map.of(),
+        var error=org.jadv.protocol.codec.AccountPacket.command(1,"error","","","","");
+        var frame=org.jadv.protocol.codec.AccountPacket.command(2,"frame","","","","");
+        var view=new org.jadv.protocol.message.Frame(1,java.util.List.of(),java.util.Map.of(),java.util.Map.of(),
                 java.util.Set.of(),"walk","","");
-        var payload=new org.jadv.protocol.Updates().send(view,1,0);
+        var payload=new org.jadv.protocol.sync.Updates().send(view,1,0);
         assertEquals(view,LoadCheck.requireFrame(frame.withPlay(payload)));
         assertThrows(AssertionError.class,()->LoadCheck.requireFrame(error.withPlay(payload)));
         assertThrows(AssertionError.class,()->LoadCheck.requireFrame(frame));
@@ -125,21 +126,21 @@ final class LoadCheckTest {
      * @throws InterruptedException on interrupted observation */
     @Test void positions() throws InterruptedException {
         var probe=new PartyProbe();
-        var online=org.jadv.protocol.Wizard.data("name","Guest6","state","Online","x",1,"y",1);
-        var offline=org.jadv.protocol.Wizard.data("name","Guest7","state","Getrennt");
-        var leak=org.jadv.protocol.Wizard.data("name","Guest7","state","Getrennt","x",1);
+        var online=org.jadv.protocol.extension.Wizard.data("name","Guest6","state","Online","x",1,"y",1);
+        var offline=org.jadv.protocol.extension.Wizard.data("name","Guest7","state","Getrennt");
+        var leak=org.jadv.protocol.extension.Wizard.data("name","Guest7","state","Getrennt","x",1);
         var absent=java.util.List.of(online,offline);
         assertThrows(AssertionError.class,()->probe.check(absent,6));
         probe.observing(6);
         assertFalse(probe.needsCheck(7));
         assertTrue(probe.needsCheck(6));
         assertThrows(AssertionError.class,()->probe.check(java.util.List.of(online,leak),6));
-        var stranger=org.jadv.protocol.Wizard.data("name","Guest8","state","Getrennt");
+        var stranger=org.jadv.protocol.extension.Wizard.data("name","Guest8","state","Getrennt");
         assertThrows(AssertionError.class,()->probe.check(java.util.List.of(online,stranger),6));
         assertThrows(AssertionError.class,()->probe.check(java.util.List.of(online,online),6));
         probe.check(absent,6);
         probe.awaitOffline();
-        var back=org.jadv.protocol.Wizard.data("name","Guest7","state","Online","x",2,"y",2);
+        var back=org.jadv.protocol.extension.Wizard.data("name","Guest7","state","Online","x",2,"y",2);
         var partner=Thread.startVirtualThread(()->{
             long deadline=System.nanoTime()+1_000_000_000L;
             while (!probe.needsCheck(6) && System.nanoTime()-deadline<0) Thread.yield();

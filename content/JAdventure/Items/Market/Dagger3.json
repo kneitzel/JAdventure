@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-000000000003",
+  "itemLevel": 3,
+  "name": {
+    "de": "Dolch",
+    "en": "Dagger"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 3,
+  "slot": "ONE_HAND",
+  "tradable": true,
+  "type": "dagger"
+}

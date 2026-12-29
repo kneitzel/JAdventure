@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000205",
+  "name": {
+    "de": "Priester"
+  },
+  "primary": "WISDOM",
+  "revision": 1,
+  "secondary": [
+    "INTELLIGENCE",
+    "CONSTITUTION"
+  ],
+  "start": {
+    "bound": true,
+    "copper": 0,
+    "gear": [
+      "item:Starting/Robe",
+      "item:Starting/Staff",
+      "item:Starting/Legs",
+      "item:Starting/Boots"
+    ],
+    "level": 1,
+    "supplies": [
+      {
+        "item": "item:Starting/Bread",
+        "quantity": 5
+      },
+      {
+        "item": "item:Starting/Healing",
+        "quantity": 1
+      },
+      {
+        "item": "item:Starting/Mana",
+        "quantity": 3
+      }
+    ]
+  },
+  "vocation": "priest"
+}

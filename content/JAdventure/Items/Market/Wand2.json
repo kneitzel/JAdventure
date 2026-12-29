@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "a1210000-0000-4000-8000-00000000000e",
+  "itemLevel": 2,
+  "name": {
+    "de": "Zauberstab",
+    "en": "Wand"
+  },
+  "quality": "GRAY",
+  "revision": 1,
+  "sellCopper": 3,
+  "slot": "ONE_HAND",
+  "tradable": true,
+  "type": "wand"
+}

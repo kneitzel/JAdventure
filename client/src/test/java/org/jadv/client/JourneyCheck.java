@@ -1,7 +1,10 @@
 package org.jadv.client;
 
-import org.jadv.client.AccountSession.Page;
-import org.jadv.protocol.Point;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.terrain.Point;
 import org.lwjgl.sdl.SDL_Event;
 
 import static org.lwjgl.sdl.SDLEvents.*;
@@ -47,7 +50,7 @@ public final class JourneyCheck extends AccountWindowCheck {
      * @throws Exception on missing arrival
      */
     private void move(Point spot) throws Exception {
-        run(s -> desk().visit.move(spot, false));
+        run(s -> desk().visit().move(spot, false));
         await("portal reached", s -> s.world() != null && s.world().frame().actors().stream()
                 .anyMatch(a -> a.observation() == 0 && a.target() == null
                         && Math.hypot(a.x() - spot.x(), a.y() - spot.y()) < 1));
@@ -58,21 +61,21 @@ public final class JourneyCheck extends AccountWindowCheck {
      */
     private void cross() throws Exception {
         event(SDL_EVENT_WINDOW_FOCUS_GAINED, e -> { });
-        click(Desk.Action.VIEW);
-        click(Desk.Action.JOURNEY);
+        click(Tools.Action.VIEW);
+        click(Tools.Action.JOURNEY);
     }
 
     /** Send a complete click at the center of the painted hit rectangle.
      * @param action visible command
      * @throws Exception if the requested control cannot be painted
      */
-    private void click(Desk.Action action) throws Exception {
+    private void click(Tools.Action action) throws Exception {
         run(s -> {
             var desk = desk();
-            var box = desk.controls.stream().filter(c -> c.action() == action).findFirst().orElseThrow().box();
+            var box = desk.getControls().stream().filter(c -> c.action() == action).findFirst().orElseThrow().box();
             var settings = app.getContext().getSettings();
-            float x = (box.x() + box.width() / 2f) * settings.getWindowWidth() / desk.width;
-            float y = (Desk.BAR + box.y() + box.height() / 2f) * settings.getWindowHeight() / (desk.height + Desk.BAR);
+            float x = (box.x() + box.width() / 2f) * settings.getWindowWidth() / desk.width();
+            float y = (Desk.BAR + box.y() + box.height() / 2f) * settings.getWindowHeight() / (desk.height() + Desk.BAR);
             try (var event = SDL_Event.calloc()) {
                 event.type(SDL_EVENT_MOUSE_BUTTON_DOWN);
                 event.button().x(x).y(y).button((byte) 1).down(true);
@@ -80,10 +83,10 @@ public final class JourneyCheck extends AccountWindowCheck {
                 event.type(SDL_EVENT_MOUSE_BUTTON_UP);
                 event.button().down(false);
                 app.getAccount().workspace(event);
-                if (action == Desk.Action.JOURNEY && s.page() != Page.BUSY)
+                if (action == Tools.Action.JOURNEY && s.page() != Page.BUSY)
                     throw new AssertionError(s.status().startsWith("Erst offene")
                             ? "journey busy" : "journey click absent");
-                if (action == Desk.Action.VIEW && desk.popup != Desk.Action.VIEW)
+                if (action == Tools.Action.VIEW && desk.popup() != Tools.Action.VIEW)
                     throw new AssertionError("view menu click absent");
             }
         });

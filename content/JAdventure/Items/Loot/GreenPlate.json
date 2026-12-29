@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "a1200000-0000-4000-8000-00000000001f",
+  "itemLevel": 3,
+  "name": {
+    "de": "Brustplatte",
+    "en": "Breastplate"
+  },
+  "quality": "GREEN",
+  "requirement": "plate",
+  "revision": 1,
+  "sellCopper": 3,
+  "slot": "CHEST",
+  "tradable": true,
+  "type": "chest"
+}

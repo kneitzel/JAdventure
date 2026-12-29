@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "a1200000-0000-4000-8000-00000000001c",
+  "itemLevel": 3,
+  "name": {
+    "de": "Robe",
+    "en": "Robe"
+  },
+  "quality": "GREEN",
+  "requirement": "cloth",
+  "revision": 1,
+  "sellCopper": 3,
+  "slot": "CHEST",
+  "tradable": true,
+  "type": "robe"
+}

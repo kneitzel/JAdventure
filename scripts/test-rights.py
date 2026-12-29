@@ -29,8 +29,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 'human/human-female', 'human/human-female-simple', 'human/orc-male',
                 'human/orc-male-simple', 'human/orc-female', 'human/orc-female-simple',
                 'dragon/hatchling', 'dragon/hatchling-simple')
-    models = tuple(f'models/{name}.{ext}' for name in variants for ext in ('glb', 'json'))
-    for pattern in (*models, 'pom.xml','*/pom.xml','mvnw','mvnw.cmd','scripts/check-rights.py'):
+    model_paths = (f'models/{name}.{ext}' for name in variants for ext in ('glb', 'json'))
+    models = {path: path for path in model_paths}
+    for animal in ('hare', 'rat', 'wolf', 'alpha'):
+        descriptor = f'models/animals/{animal}.json'
+        models[descriptor] = descriptor
+        models[f'models/animals/{animal}.glb'] = f'content/JAdventure/Assets/Animals/{animal}.glb'
+    for pattern in (*models.values(), 'pom.xml','*/pom.xml','mvnw','mvnw.cmd','scripts/check-rights.py'):
         for p in root.glob(pattern):
             dest = work/p.relative_to(root)
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -61,31 +66,31 @@ with tempfile.TemporaryDirectory() as tmp:
     with ZipFile(game, 'w') as archive:
         archive.writestr('org/jadv/client/Launcher.class', b'')
     run(*check, 'runtime', expected='Missing, duplicate or changed packaged model')
-    for model in models:
-        original = (work/model).read_bytes()
-        (work/model).write_bytes(b'unreviewed')
-        run(*check, 'inputs', expected='Missing or changed game model')
-        (work/model).write_bytes(original)
+    for model, source in models.items():
+        original = (work/source).read_bytes()
+        (work/source).write_bytes(b'unreviewed')
+        run(*check, 'inputs', expected='Missing or changed game model: ' + source)
+        (work/source).write_bytes(original)
         for contents in ([b'unreviewed'], [b'unreviewed', original]):
             with ZipFile(game, 'w') as archive, warnings.catch_warnings():
                 warnings.filterwarnings('ignore', 'Duplicate name:', UserWarning)
                 archive.writestr('org/jadv/client/Launcher.class', b'')
-                for other in models:
+                for other, other_source in models.items():
                     if other != model:
-                        archive.write(work/other, other)
+                        archive.write(work/other_source, other)
                 for data in contents:
                     archive.writestr(model, data)
             run(*check, 'runtime', expected='Missing, duplicate or changed packaged model: ' + model)
     with ZipFile(game, 'w') as archive:
         archive.writestr('org/jadv/client/Launcher.class', b'')
-        for model in models:
-            archive.write(work/model, model)
+        for model, source in models.items():
+            archive.write(work/source, model)
         archive.writestr('models/human/rover.blend', b'')
     run(*check, 'runtime', expected='Unexpected game resource')
     with ZipFile(game, 'w') as archive:
         archive.writestr('org/jadv/client/Launcher.class', b'')
-        for model in models:
-            archive.write(work/model, model)
+        for model, source in models.items():
+            archive.write(work/source, model)
     for module in ('world', 'protocol'):
         (work/module/'target').mkdir(parents=True)
         for folder in (lib, work/module/'target'):

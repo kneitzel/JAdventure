@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "273d5998-4306-59a4-b006-a3a625f204f8",
+  "revision": 5,
+  "name": {
+    "de": "Ratte",
+    "en": "Rat"
+  },
+  "behavior": "ROAM_MELEE",
+  "aggro": "PASSIVE",
+  "radius": 0,
+  "roam": 4,
+  "chase": 15,
+  "range": 1,
+  "role": "RAT",
+  "model": "Assets/Animals/rat.glb",
+  "loot": "loot:Settlements/Rat",
+  "allocationPercent": {
+    "health": 30,
+    "damage": 20,
+    "attackSpeed": 10,
+    "armor": 0,
+    "resistance": 0,
+    "movement": 15,
+    "dodge": 0,
+    "reach": 10,
+    "behavior": 15
+  }
+}

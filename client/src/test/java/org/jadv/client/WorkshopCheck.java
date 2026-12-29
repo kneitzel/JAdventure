@@ -1,11 +1,15 @@
 package org.jadv.client;
 
 import java.nio.file.Files;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.client.Tools.Tool;
-import org.jadv.protocol.Point;
+import org.jadv.client.session.VisitWorkshop;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.Desk;
+import org.jadv.client.workspace.tools.Tools.Tool;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.terrain.Point;
 
-import static org.jadv.protocol.Wizard.*;
+import static org.jadv.protocol.extension.Wizard.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LEFT;
 
@@ -97,7 +101,7 @@ public final class WorkshopCheck extends AccountWindowCheck {
      * @param point nearby distinct destination
      * @throws Exception on movement failure */
     private void arrive(Point point) throws Exception {
-        run(s -> desk().visit.move(point,false));
+        run(s -> desk().visit().move(point,false));
         await("arrival",s -> s.world()!=null && s.world().frame().actors().stream().anyMatch(a -> a.observation()==0
                 && a.target()==null && Math.hypot(a.x()-point.x(),a.y()-point.y())<.06));
     }
@@ -107,8 +111,8 @@ public final class WorkshopCheck extends AccountWindowCheck {
     private void arrange() throws Exception {
         open(Tool.WORKSHOP);
         run(s -> {
-            for (var tab:Tool.values()) if (tab!=Tool.WORKSHOP) desk().tools.hide(tab);
-            desk().tools.dock(Tool.WORKSHOP,Tools.Dock.RIGHT);
+            for (var tab:Tool.values()) if (tab!=Tool.WORKSHOP) desk().getTools().hide(tab);
+            desk().getTools().dock(Tool.WORKSHOP,Tools.Dock.RIGHT);
             desk().releaseChanged();
         });
         open(Tool.WORKSHOP);
@@ -126,21 +130,21 @@ public final class WorkshopCheck extends AccountWindowCheck {
      * @throws Exception if the required control cannot be operated */
     private void click(String action,String key) throws Exception {
         run(s -> {
-            for (int i=0;i<100;i++) desk().visit.forms.workshop.scroll(-1);
-            desk().dirty=true;
+            for (int i=0;i<100;i++) desk().visit().forms().getWorkshop().scroll(-1);
+            desk().redraw();
         });
         for (int i=0;i<100;i++) {
             boolean found=rendered(() -> {
-                var panel=desk().visit.forms.workshop;
+                var panel=desk().visit().forms().getWorkshop();
                 var box=panel.bounds(action,key);
                 if (box==null) {
                     panel.scroll(1);
-                    desk().dirty=true;
+                    desk().redraw();
                     return false;
                 }
                 var settings=app.getContext().getSettings();
-                float x=(box.x()+box.width()*.5f)*settings.getWindowWidth()/desk().width;
-                float y=(Desk.BAR+box.y()+box.height()*.5f)*settings.getWindowHeight()/(desk().height+Desk.BAR);
+                float x=(box.x()+box.width()*.5f)*settings.getWindowWidth()/desk().width();
+                float y=(Desk.BAR+box.y()+box.height()*.5f)*settings.getWindowHeight()/(desk().height()+Desk.BAR);
                 for (int type:new int[]{SDL_EVENT_MOUSE_BUTTON_DOWN,SDL_EVENT_MOUSE_BUTTON_UP}) {
                     try (var event=org.lwjgl.sdl.SDL_Event.calloc()) {
                         event.type(type).button().button((byte)SDL_BUTTON_LEFT).clicks((byte)1).x(x).y(y);

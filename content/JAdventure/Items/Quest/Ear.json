@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "a1180000-0000-4000-8000-000000000029",
+  "revision": 1,
+  "name": {
+    "de": "Hasenohr",
+    "en": "Hare ear"
+  },
+  "type": "hare-ear",
+  "sellCopper": 0,
+  "weight": 0,
+  "tradable": false,
+  "stackBy": "RUN"
+}

@@ -5,13 +5,17 @@ import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-import org.jadv.client.AccountSession.Page;
-import org.jadv.protocol.Patch;
-import org.jadv.protocol.Play;
-import org.jadv.protocol.AccountConnection;
-import org.jadv.protocol.Command;
-import org.jadv.protocol.Point;
-import org.jadv.protocol.Roster;
+import org.jadv.client.exploration.ExploreMap;
+import org.jadv.client.render.terrain.TerrainTile;
+import org.jadv.client.session.facade.AccountSession.Page;
+import org.jadv.client.session.facade.AccountSession;
+import org.jadv.client.workspace.tools.Tools;
+import org.jadv.protocol.codec.Play;
+import org.jadv.protocol.codec.Roster;
+import org.jadv.protocol.connection.AccountConnection;
+import org.jadv.protocol.map.Patch;
+import org.jadv.protocol.message.Command;
+import org.jadv.protocol.terrain.Point;
 
 /** Exercises the bounded projection and explicit recovery before rendering. */
 public final class CameraCheck {
@@ -82,7 +86,7 @@ public final class CameraCheck {
             var first=firstPacket.play();
             if (first.patch().left()!=0 || first.patch().top()!=0 || first.patch().cells().length()!=9216
                     || first.patch().cells().charAt(15*96+64)!='?' || first.patch().cells().charAt(15*96+17)!='w') throw new AssertionError("initial window");
-            var chart=new org.jadv.protocol.PersonalMap();
+            var chart=new org.jadv.protocol.map.PersonalMap();
             chart.replace(first.patch());
             var far=new Point(4095,4095);
             if (!chart.window(far).cells().equals("?".repeat(9216))) throw new AssertionError("local pan");

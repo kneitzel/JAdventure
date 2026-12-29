@@ -4,13 +4,13 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /** JADV-133. Run H2 first and verify a separately configured empty cluster before use. */
-final class TestProfiles {
+public final class TestProfiles {
     /** Static helpers only. */
     private TestProfiles() {}
 
     /** One suite, including its restart checks. */
     @FunctionalInterface
-    interface Suite {
+    public interface Suite {
         /** Run against an isolated database.
          * @param settings verified database settings
          * @throws Exception on test failure */
@@ -22,7 +22,7 @@ final class TestProfiles {
      * @param portName suite-specific environment variable
      * @param suite checks to execute
      * @throws Exception on identity mismatch or test failure */
-    static void run(Path directory,String portName,Suite suite) throws Exception {
+    public static void run(Path directory,String portName,Suite suite) throws Exception {
         suite.run(Map.of("JADV_DB_PROFILE","h2","JADV_TEST_DIR",directory.toString(),
                 "JADV_DB_PATH",directory.resolve("inventory").toString()));
         String port=System.getenv(portName);

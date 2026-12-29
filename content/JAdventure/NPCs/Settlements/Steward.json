@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "e1e6ab74-95cf-5a3f-81f4-aa277ac6445a",
+  "revision": 1,
+  "name": {
+    "de": "Dorfwart",
+    "en": "Steward"
+  },
+  "role": "STEWARD",
+  "protected": true,
+  "aggro": "PASSIVE"
+}

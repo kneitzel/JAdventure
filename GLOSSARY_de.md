@@ -94,6 +94,7 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Dragon watch · Drachenwache | Persönlicher Auftrag nach der Bauerngeschichte zur Herstellung eines Kurzschwerts und Mithilfe beim Drachensieg. |
 | Release history · Versionsverlauf | Unveränderliche Fassungen geprüfter Szenariodaten mit Autor, Zeitpunkt und zugehöriger Auftragsversion. |
 | Content package · Inhaltspaket | Lokale versionierte Datendatei mit freigegebenen Definitionen, Szenarioparametern und deren Herkunft. |
+| World definition · Weltdefinition | Eine JSON-Datei unter einer Inhaltsart mit bleibender UUID und versionierten Feldern. Ein lesbarer Verweis benennt Art und relativen Pfad. |
 | Scenario · Szenario | Gemeinsam geprüfte Dorfregeln für Geschichte, Dienste, Ausbildung und Bossbeute. |
 | Catalogue draft · Katalogentwurf | Eine private typisierte Arbeitskopie einer aktiven berechtigten Sitzung. |
 | Solo trial · Einzelprüfung | Eine servergeführte Übung zum Erlernen einer Richtung ohne Verbrauch von Ausrüstung oder Kampfvergütung. |
@@ -103,6 +104,7 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Task credit · Aufgabennachweis | Dauerhafte Anrechnung eines bestätigten Ereignisses in einem bestimmten Questdurchlauf. |
 | Dialogue offer · Gesprächsangebot | Kurzzeitige Auswahl für genau einen Besucher, ein Exemplar und einen Queststand. |
 | Quest run · Questdurchlauf | Eine Annahme durch eine bestimmte Figur mit fester Version und eigenen Antworten. |
+| Quest guide · Questhinweis | Grobe Richtung zu einem unerforschten angehefteten Questgebiet oder feste Kartenmarkierung auf persönlich bekanntem Gelände. |
 | Pinned objective · Angeheftetes Ziel | Persönliche Kurzansicht eines laufenden Kapitels im aktuellen Aufenthalt. Die Anheftung ändert den Durchlauf nicht. |
 | Reputation · Ruf | Persönlicher Wert von −1000 bis +1000 unabhängig vom Mitgliedsrang. |
 | Economic circuit · Wirtschaftskreislauf | Ein Stück von der Herstellung über Weitergabe, Lagerung und Rückkauf bis zur Zerstörung. |
@@ -132,6 +134,9 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Combat log · Kampfprotokoll | Eigene Ergebnisse und öffentliche Gesten, die diese Figur beobachten konnte. |
 | Encounter attempt · Begegnungsversuch | Eine Laufzeitkennung für die aktive Begegnung, ihre Phasenentscheidungen und die beteiligten Figuren. |
 | Threat list · Kampfliste | Aktuelle Gegner und ihre Bedrohung für einen NPC, beim Ende der Verfolgung gelöscht. |
+| Pack assistance · Rudelhilfe | Begrenzter Ruf eines gewöhnlichen Wolfs an geeignete nahe Tiere. Ein gerufener Helfer führt seine eigene Kampfliste und gibt den Ruf in diesem Kampf nicht weiter. |
+| Home recovery · Heimkehrschutz | Geschützte Rückkehr nach Verlust des letzten gültigen Gegners. Sie endet am Heimatpunkt mit vollem Leben. |
+| Movement correction · Positionskorrektur | Vom Server bestätigtes Versetzen an einen erreichbaren Ort nach wiederholt gescheiterter Bewegung. Exemplar und aktuelle Tätigkeit bleiben erhalten. |
 | Combat link · Kampfbeteiligung | Eine aktive Gegnerbeziehung innerhalb eines gegebenenfalls länger andauernden Kampfstatus. |
 | Spell pulse · Zauberschritt | Eine Anwendung eines Kanals, deren Kosten unmittelbar vor der Wirkung bezahlt werden. |
 | Effective healing · Wirksame Heilung | Heilung, die nach gleichzeitigem Schaden fehlendes Leben auffüllt. Überheilung bleibt getrennt. |
@@ -147,6 +152,7 @@ Diese Begriffspaare gelten für das Spiel und seine [Regeln](docs/SPECIFICATION_
 | Quick slot · Schnellplatz | Taste 5 belegt für einen Besuch einen aktiven Rang aus einer bestimmten Quelle. Ihr Entzug sperrt die Nutzung. F1 bis F12 bleiben getrennte Gegenstandsbindungen. |
 | Voluntary drop · Freiwillige Ablage | Persönlicher Gegenstand mit befristetem Aufnahmevorrang und eigenem Ablauf unabhängig von Erzeugungspunkten. |
 | Item quality · Gegenstandsstufe | Erzeugte Grundqualität. Unabhängige Verbesserungen gehören zum selben Exemplar und ändern dessen Stufe nie. |
+| Item level · Itemlevel | Dauerhafte ganzzahlige Wertigkeit eines Ausrüstungsstücks. Das Budget ergibt sich aus Itemlevel, Punkten je Stufe und dem Faktor des Ausrüstungsplatzes. |
 | Suppression · Unterdrückung | Die Anwendung bleibt bestehen und ihre Dauer verstreicht ohne wirksamen Beitrag. Bei einer Aussetzung fehlt eine Voraussetzung. |
 | Effective value · Wirksamer Wert | Abgeleitete Eigenschaft eines Spielers oder NPCs. Maßgeblich sind die tatsächlichen Ursachen einschließlich der Lage mitgeführter Gegenstände. |
 | Preset · Ausrüstungssatz | Persönliche geordnete Liste von Exemplar-UUIDs und bevorzugten Ausrüstungsplätzen. Fehlende Stücke verhindern das Anlegen. Beim Ausbilder trägt er den Namen einer erlernten Spezialisierung. |

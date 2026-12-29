@@ -1,2 +1,2 @@
-/** Offline JavaFX authoring of reusable maps and level placements. */
+/** JavaFX editing of reusable maps and level placements. */
 package org.jadv.editor;
