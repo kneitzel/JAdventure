@@ -2,12 +2,7 @@ coordinate	file	terms	sha256
 com.fasterxml.jackson.core:jackson-annotations:2.21	jackson-annotations-2.21.jar	The Apache Software License, Version 2.0	53ca085f4a150f703f49e1aabd935bd03b43e1ea3d55d135438292af22cef56b
 com.fasterxml.jackson.core:jackson-core:2.21.8	jackson-core-2.21.8.jar	The Apache Software License, Version 2.0	604ef7765013daf5cde192e40bc4c8412c4ca93f4aaf7bf8e9a62fad1e1026bb
 com.fasterxml.jackson.core:jackson-databind:2.21.8	jackson-databind-2.21.8.jar	The Apache Software License, Version 2.0	ad77f2285717e2f34c319d988b7c85783a47d0b33f33a501d1fcbf196e61bbaa
-com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.21.8	jackson-datatype-jdk8-2.21.8.jar	The Apache Software License, Version 2.0	a7b796d0ec9d0a8d5cb683a01f2a70638dc968444c66031ed366b0ab70911d84
-com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.8	jackson-datatype-jsr310-2.21.8.jar	The Apache Software License, Version 2.0	63a0854504aa90ed8f34f891aaa5259f9bd622bac115323559a38abdc1e81632
-com.fasterxml.jackson.module:jackson-module-parameter-names:2.21.8	jackson-module-parameter-names-2.21.8.jar	The Apache Software License, Version 2.0	e85e512d196bb3cc0a7c86ec98d4e22998e81dc84021cb02064eec1c5ce88bed
 com.google.protobuf:protobuf-java:4.35.0	protobuf-java-4.35.0.jar	BSD-3-Clause	400621a8f0aac52fab7ec88f492edd356f5a4355caa8f92028f217a8b5e4ac3b
-com.h2database:h2:2.5.252	h2-2.5.252.jar	MPL 2.0 (selected) | EPL 1.0	90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20
-com.zaxxer:HikariCP:7.1.0	HikariCP-7.1.0.jar	Apache-2.0	2be45c641b841e81df87292e181f2c203500c5f0e9a1676f135927387f3cf40b
 io.netty:netty-buffer:4.1.140.Final	netty-buffer-4.1.140.Final.jar	Apache License, Version 2.0	d79b3012f1cce4052cf18a89132a839019807e52c4db21bb5bc34e6e3a5248fc
 io.netty:netty-codec-dns:4.1.140.Final	netty-codec-dns-4.1.140.Final.jar	Apache License, Version 2.0	665cda522d815ebe99c542be694f692ce7cad13d2df2e31712b10f260ba180ed
 io.netty:netty-codec-haproxy:4.1.140.Final	netty-codec-haproxy-4.1.140.Final.jar	Apache License, Version 2.0	c0e93e7051d7a9886b260cf428b31fde942f4137dcf3eae0b42f5df1a29767fc
@@ -24,9 +19,7 @@ io.netty:netty-tcnative-classes:2.0.85.Final	netty-tcnative-classes-2.0.85.Final
 io.netty:netty-transport-native-unix-common:4.1.140.Final	netty-transport-native-unix-common-4.1.140.Final.jar	Apache License, Version 2.0	612226327f45efc42fe9e7864c0115d8a3f7281aea8c554afc1fc40d9a41d554
 io.netty:netty-transport:4.1.140.Final	netty-transport-4.1.140.Final.jar	Apache License, Version 2.0	bfb7a296c1dceaeee706e1330ecf1cb324b32badb68098f70b663717aacfe8b0
 io.quarkus.arc:arc:3.40.2.1	arc-3.40.2.1.jar	Apache License, Version 2.0	e7b0efadf61526295f6ec0b1843f0631e96da56acc4989fef1dff5214bf36b68
-io.quarkus.qute:qute-core:3.40.2.1	qute-core-3.40.2.1.jar	Apache License, Version 2.0	9372643a59543886ff5fe421ac9a7b6df042e943662049259385ad0993088c19
 io.quarkus.security:quarkus-security:2.3.2	quarkus-security-2.3.2.jar	The Apache Software License, Version 2.0	9176a0e5b88d7b29ab28b5137d5702d44a248da3d7e7fa80f1b89d4ec64f929a
-io.quarkus.vertx.utils:quarkus-vertx-utils:3.40.2.1	quarkus-vertx-utils-3.40.2.1.jar	Apache License, Version 2.0	54217b5895cc3a269a5b21586e236801fa022b178d90bbb2c56ed130a152e250
 io.quarkus:quarkus-arc:3.40.2.1	quarkus-arc-3.40.2.1.jar	The Apache Software License, Version 2.0	47b4deb3053451f3c335c9735738f9a58000eb527c07649e0ea1ad90d25573a8
 io.quarkus:quarkus-bootstrap-runner:3.40.2.1	quarkus-bootstrap-runner-3.40.2.1.jar	Apache License, Version 2.0	9d11233a54f9a3a6821403217e052a82f0319152158b9053cfe75caa34984279
 io.quarkus:quarkus-classloader-commons:3.40.2.1	quarkus-classloader-commons-3.40.2.1.jar	Apache License, Version 2.0	a006556d039bf7ac6fb8d78d085f51e57ea42a49ee6d745ee8a6336b70c1886f
@@ -34,7 +27,6 @@ io.quarkus:quarkus-core:3.40.2.1	quarkus-core-3.40.2.1.jar	The Apache Software L
 io.quarkus:quarkus-credentials:3.40.2.1	quarkus-credentials-3.40.2.1.jar	The Apache Software License, Version 2.0	765266963351225ece59e1cc9e0e3224b34a10729a7acb5e79db071a7fe518d3
 io.quarkus:quarkus-development-mode-spi:3.40.2.1	quarkus-development-mode-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	97bc6e4275233aa6ee94acbaff4e94f0b69508cf8d3fb6eb299098cb098b1946
 io.quarkus:quarkus-fs-util:1.4.2	quarkus-fs-util-1.4.2.jar	Apache License, Version 2.0	a6034133b21de4e3aee4bc9e250f8416abfbdc0c86e6e0737f766415c3866169
-io.quarkus:quarkus-jackson:3.40.2.1	quarkus-jackson-3.40.2.1.jar	The Apache Software License, Version 2.0	abfc56a67f11e169ed242b6292eab278f96319577550d78908f92344b195c4bb
 io.quarkus:quarkus-mutiny:3.40.2.1	quarkus-mutiny-3.40.2.1.jar	The Apache Software License, Version 2.0	13142838b13ab305d008530987e7a6b9bcdeea3b540f2a78a12557e529df8117
 io.quarkus:quarkus-netty:3.40.2.1	quarkus-netty-3.40.2.1.jar	The Apache Software License, Version 2.0	232be543cf5d63f8614306098ada9eced061776d992296720a5d4bf72fb95b62
 io.quarkus:quarkus-security-runtime-spi:3.40.2.1	quarkus-security-runtime-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	28288bde006b4c822a415d7a8a69645a6271680344dd555b3d82972da8581b01
@@ -46,9 +38,6 @@ io.quarkus:quarkus-vertx-http:3.40.2.1	quarkus-vertx-http-3.40.2.1.jar	The Apach
 io.quarkus:quarkus-vertx-latebound-mdc-provider:3.40.2.1	quarkus-vertx-latebound-mdc-provider-3.40.2.1.jar	The Apache Software License, Version 2.0	cf2883d46ab33ab0597916c8ca80cd2ffc5eb0d1c3d4d8ad9144291b1e623752
 io.quarkus:quarkus-vertx:3.40.2.1	quarkus-vertx-3.40.2.1.jar	The Apache Software License, Version 2.0	32f46fd79606dc0a1797a8718dd0dc510efb801aff1d2835ada18f7059b14bc9
 io.quarkus:quarkus-virtual-threads:3.40.2.1	quarkus-virtual-threads-3.40.2.1.jar	The Apache Software License, Version 2.0	d6113589d3bf6672a4a0d347198e25fa929d906c0d6f340750960d3873b7b6e5
-io.quarkus:quarkus-websockets-next-kotlin:3.40.2.1	quarkus-websockets-next-kotlin-3.40.2.1.jar	The Apache Software License, Version 2.0	42e3d1319027a20fb16233c04e7e349a1aad4740eed392f4a579c1c3b1335095
-io.quarkus:quarkus-websockets-next-spi:3.40.2.1	quarkus-websockets-next-spi-3.40.2.1.jar	The Apache Software License, Version 2.0	a1611f79875ec47cbac91298ca90d82d1aa183563f1415569f114ada20cd873a
-io.quarkus:quarkus-websockets-next:3.40.2.1	quarkus-websockets-next-3.40.2.1.jar	The Apache Software License, Version 2.0	8e7ccf0f21914bdc3bb0d16875790574786ea47b125a1072665d50944213d5d5
 io.smallrye.certs:smallrye-private-key-pem-parser:0.9.4	smallrye-private-key-pem-parser-0.9.4.jar	Apache License 2.0	2444ab1430505d1a8a9f6c9797fba60e14948bfe27cf8c98ae012c37bf768c15
 io.smallrye.common:smallrye-common-annotation:2.19.0	smallrye-common-annotation-2.19.0.jar	Apache License, Version 2.0	a29ef5d8ed9e306ed683a4d680bb1c03f89c41196aa0a41c95eb0dda8e81e346
 io.smallrye.common:smallrye-common-classloader:2.19.0	smallrye-common-classloader-2.19.0.jar	Apache License, Version 2.0	868c3fcb738281b2b360ba706b9074b674ee6c697d971a52bd77f4099ba2fd5c
@@ -101,6 +90,5 @@ org.jboss.logmanager:jboss-logmanager:3.2.2.Final	jboss-logmanager-3.2.2.Final.j
 org.jboss.slf4j:slf4j-jboss-logmanager:2.0.2.Final	slf4j-jboss-logmanager-2.0.2.Final.jar	Apache License 2.0	ba469a975e9d1e79f34a8baa1a0afa8b01bbd8cf080537c0e0899476d31db84b
 org.jboss.threads:jboss-threads:3.9.2	jboss-threads-3.9.2.jar	Apache License 2.0	ac0fd044686122014143267d3688245852ca07c6c4474320c9172062a5af6634
 org.jctools:jctools-core:4.0.5	jctools-core-4.0.5.jar	Apache License, Version 2.0	d65e5f38bcd0984e26f87187687f1f70dd52740c4d5e046f8d104e01ab5db95f
-org.postgresql:postgresql:42.7.14	postgresql-42.7.14.jar	BSD-2-Clause including OnGres	73914527305a40cce504b0d3d90b23caf565136912d607ae8ae7c5895512332c
 org.slf4j:slf4j-api:2.0.18	slf4j-api-2.0.18.jar	MIT	44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55
 org.wildfly.common:wildfly-common:2.0.1	wildfly-common-2.0.1.jar	Apache License 2.0	fa4a710db7ae3e598a5f41639eb54e9f7b09de5fd0f58f56bd6070f21d956374

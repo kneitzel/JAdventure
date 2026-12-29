@@ -1,8 +1,0 @@
-#!/bin/sh
-# Compare bounded per-activation calculations after packaging.
-set -eu
-cd "$(dirname "$0")/.."
-. .mvn/temurin.sh
-exec java -Xms256m -Xmx256m -XX:+UseG1GC -Xlog:gc:stderr \
-    -cp "world/target/test-classes:world/target/classes:protocol/target/classes:server/target/quarkus-app/lib/main/*" \
-    de.jadventure.world.PreparationCheck "$@"

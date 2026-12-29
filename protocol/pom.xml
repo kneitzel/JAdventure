@@ -2,24 +2,24 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>org.jadv</groupId>
-        <artifactId>jadventure</artifactId>
-        <version>0.1-SNAPSHOT</version>
+        <groupId>de.jadventure</groupId>
+        <artifactId>jadventure-v2</artifactId>
+        <version>2.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>protocol</artifactId>
-    <dependencies>
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.google.protobuf</groupId>
-            <artifactId>protobuf-java</artifactId>
-            <version>${protobuf.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-        </dependency>
-    </dependencies>
+    <name>JAdventure V2 Protocol</name>
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../legal/shared</directory>
+                <targetPath>META-INF/jadventure/shared</targetPath>
+                <includes>
+                    <include>JAdventure-MIT.txt</include>
+                </includes>
+            </resource>
+        </resources>
+    </build>
 </project>

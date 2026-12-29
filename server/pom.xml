@@ -2,11 +2,16 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>org.jadv</groupId>
-        <artifactId>jadventure</artifactId>
-        <version>0.1-SNAPSHOT</version>
+        <groupId>de.jadventure</groupId>
+        <artifactId>jadventure-v2</artifactId>
+        <version>2.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>server</artifactId>
+    <name>JAdventure V2 Server</name>
+
+    <properties>
+        <protobuf.plugin.version>5.1.11</protobuf.plugin.version>
+    </properties>
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -20,46 +25,36 @@
     </dependencyManagement>
     <dependencies>
         <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.quarkus.qute</groupId>
-            <artifactId>qute-core</artifactId>
-            <version>${quarkus.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.zaxxer</groupId>
-            <artifactId>HikariCP</artifactId>
-            <version>${hikaricp.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>${h2.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <version>${postgresql.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.jadv</groupId>
-            <artifactId>world</artifactId>
-            <version>${project.version}</version>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-arc</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-websockets-next</artifactId>
-            <!-- No HTTP compression in this world. Do not ship a native Brotli codec. -->
+            <artifactId>quarkus-vertx-http</artifactId>
+            <!-- The local bootstrap uses no HTTP compression. -->
             <exclusions>
                 <exclusion>
                     <groupId>com.aayushatharva.brotli4j</groupId>
                     <artifactId>brotli4j</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.google.protobuf</groupId>
+            <artifactId>protobuf-java</artifactId>
+            <version>${protobuf.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
         </dependency>
     </dependencies>
     <build>
@@ -68,15 +63,33 @@
                 <directory>src/main/resources</directory>
             </resource>
             <resource>
-                <directory>${project.basedir}/../legal</directory>
-                <targetPath>META-INF/jadventure</targetPath>
+                <directory>${project.basedir}/../legal/shared</directory>
+                <targetPath>META-INF/jadventure/shared</targetPath>
                 <includes>
-                    <include>shared/**</include>
-                    <include>server/**</include>
+                    <include>JAdventure-MIT.txt</include>
+                    <include>Protobuf-LICENSE.txt</include>
+                    <include>Apache-2.0.txt</include>
                 </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../legal/server</directory>
+                <targetPath>META-INF/jadventure/server</targetPath>
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -87,25 +100,31 @@
                 </configuration>
             </plugin>
             <plugin>
+                <groupId>io.github.ascopes</groupId>
+                <artifactId>protobuf-maven-plugin</artifactId>
+                <version>${protobuf.plugin.version}</version>
+                <configuration>
+                    <protoc>${protobuf.version}</protoc>
+                    <sourceDirectories>
+                        <sourceDirectory>${project.basedir}/../protocol/src/main/resources</sourceDirectory>
+                    </sourceDirectories>
+                    <includes>
+                        <include>account.proto</include>
+                    </includes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>generate</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>io.quarkus.platform</groupId>
                 <artifactId>quarkus-maven-plugin</artifactId>
                 <version>${quarkus.plugin.version}</version>
                 <extensions>true</extensions>
                 <executions>
                     <execution><goals><goal>build</goal></goals></execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-failsafe-plugin</artifactId>
-                <version>${failsafe.version}</version>
-                <configuration>
-                    <systemPropertyVariables>
-                        <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
-                    </systemPropertyVariables>
-                </configuration>
-                <executions>
-                    <execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution>
                 </executions>
             </plugin>
         </plugins>

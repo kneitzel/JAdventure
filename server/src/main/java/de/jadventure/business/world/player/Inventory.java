@@ -1,0 +1,35 @@
+package de.jadventure.business.world.player;
+
+import de.jadventure.business.world.GameObject;
+import de.jadventure.model.world.AttributeMap;
+import de.jadventure.model.world.AttributeObject;
+import de.jadventure.model.world.Attributes;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A player's ordered inventory.
+ * @param elements owned example items in order
+ */
+public record Inventory(List<GameObject> elements) implements AttributeObject {
+    /** Snapshot the ordered items. */
+    public Inventory {
+        elements = List.copyOf(elements);
+    }
+
+    /**
+     * Restore the ordered game objects through their saved classes.
+     * @param attributes saved inventory attributes
+     */
+    public Inventory(Attributes attributes) {
+        this(attributes.objects("elements", GameObject.class));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public AttributeMap attributes() {
+        return AttributeMap.of(Inventory.class, Map.of("elements",
+                elements.stream().map(GameObject::attributes).toList()));
+    }
+}
