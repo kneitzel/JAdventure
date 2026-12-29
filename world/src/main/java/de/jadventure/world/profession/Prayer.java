@@ -5,7 +5,6 @@ import de.jadventure.world.combat.Spells;
 import de.jadventure.world.combat.model.Abilities;
 import de.jadventure.world.profession.Training.Art;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.jadv.protocol.terrain.Point;
 
@@ -114,8 +113,7 @@ public final class Prayer {
         var caster=state.getOwner();
         if (caster.getBook().pending()!=null) throw new IllegalArgumentException("Vorbereitung läuft");
         int count=name.equals("Gebet")?4:name.equals("Seelenband")?3:1;
-        int cost=state.cost(art,tick);
-        var grant=new Abilities.Grant("Gebet",name,1,false,cost==0?Map.of():Map.of("Mana",cost*1000),
+        var grant=new Abilities.Grant("Gebet",name,1,false,state.reservation(art,tick),
                 name,count==1?art.delay():0,false);
         var spell=new Spells.Definition(grant.key(),name.equals("Seelenband") || name.equals("Schattenmal")?"shadow":"holy",
                 Spells.Shape.BOLT,delay,count,20,1,rank==null?range(name):rank.range(),0,1,true);

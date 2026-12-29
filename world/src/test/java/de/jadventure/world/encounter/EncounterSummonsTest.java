@@ -51,6 +51,25 @@ final class EncounterSummonsTest {
     /** Observation key is distinct from instance and actor identities. */
     private static final String BOSS="Boss";
 
+    /** A passive authored wolf must enter combat before triggering a ground trap.
+     * @throws ReflectiveOperationException on fixture field failure */
+    @Test void residentTrap() throws ReflectiveOperationException {
+        var game=new Arena(EncounterPlan.SummonReward.NONE,true);
+        var id=UUID.randomUUID();
+        game.party.enter(new Hero(id,"Kaja","human","rogue"),HUMAN,new Party.Location("arena",START));
+        game.party.train(id,"ROGUE",50,"",List.of(10,10,20,10,10,10));
+        var visitor=game.visitor(id);
+        var wolf=game.resident("Bestandswolf");
+        var rogue=de.jadventure.world.profession.Training.of(visitor).getRogue();
+        rogue.setTrap(wolf.getPosition());
+        game.steps(1);
+        assertNotNull(rogue.getTrap());
+        wolf.getThreat().add(visitor,100,1);
+        game.steps(1);
+        assertNull(rogue.getTrap());
+        assertTrue(wolf.getTraining().has("Frostkreis",2));
+    }
+
     /** A whole attempt graph disappears while an alarmed, pre-existing wolf keeps its own fight. */
     @Test void cascadeAndRecreate() throws ReflectiveOperationException {
         var game=new Arena(EncounterPlan.SummonReward.NONE,true);

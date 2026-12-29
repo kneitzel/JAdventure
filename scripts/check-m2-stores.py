@@ -69,11 +69,10 @@ def main():
         raise ValueError('Keep test output outside the checkout.')
     os.umask(0o077)
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
-    environment = dict(os.environ)
-    environment.pop('BUILDKIT_HOST', None)
-    environment.pop('BUILDX_BUILDER', None)
+    launcher = runpy.run_path(str(PROJECT / 'scripts' / 'world-compose'))
+    environment = launcher['fresh_docker_environment']()
     environment.update(DOCKER_BUILDKIT='0', COMPOSE_BAKE='false')
-    docker = runpy.run_path(str(PROJECT / 'scripts' / 'world-compose'))['local_docker'](environment)
+    docker = launcher['local_docker'](environment.copy())
     compose = runpy.run_path(str(PROJECT / 'scripts' / 'check-compose-local.py'))
     prefix = 'm2_' + secrets.token_hex(6) + '_'
     with tempfile.TemporaryDirectory(prefix='private-m2-', dir=output) as scratch:

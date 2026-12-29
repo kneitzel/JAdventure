@@ -78,6 +78,19 @@ final class QuestEditorPanel {
 
     void reload() { drafts.clear(); active=null; }
 
+    /** Refresh clean previews and their input buffers together after a project revision. */
+    void changed(Map<String,EntryField> fields) {
+        drafts.values().removeIf(draft->draft.replacements.isEmpty());
+        if (active==null || drafts.containsKey(active.quest)) return;
+        var previous=active;
+        fields.keySet().removeIf(key->key.startsWith(FIELD));
+        active=project.quest(previous.quest).map(preview->new Draft(previous.quest,preview)).orElse(null);
+        if (active!=null) {
+            active.page=previous.page;
+            drafts.put(active.quest,active);
+        }
+    }
+
     boolean handles(String action) { return action.startsWith("quest-"); }
 
     void open(UUID id,ProjectEditorWorkspace editor) {

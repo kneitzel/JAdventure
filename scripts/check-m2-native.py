@@ -136,7 +136,7 @@ def check_postgres(client, output, image):
     compose = runpy.run_path(str(PROJECT / 'scripts' / 'check-compose-local.py'))
     launcher = runpy.run_path(str(PROJECT / 'scripts' / 'world-compose'))
     environment = launcher['fresh_docker_environment']()
-    docker = launcher['local_docker'](environment)
+    docker = launcher['local_docker'](environment.copy())
     environment.update(DOCKER_BUILDKIT='0', COMPOSE_BAKE='false', MAVEN_ARGS='-o')
     for line in (PROJECT / 'scripts/compose-local/Dockerfile').read_text().splitlines():
         if line.startswith('FROM '):

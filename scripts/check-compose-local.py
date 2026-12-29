@@ -185,7 +185,9 @@ class Stack:
 
     def __init__(self, scratch, name, world, docker, env, *, test=False, pg=False, slow=False, reuse=None):
         """Prepare source, profile and credentials through the normal operator entry point."""
-        self.environment = dict(env, JADV_COMPOSE_ROOT=str(scratch / name))
+        launcher = runpy.run_path(str(PROJECT / 'scripts' / 'world-compose'))
+        self.environment = {k: v for k, v in env.items() if not k.startswith(('COMPOSE_', 'JADV_COMPOSE_'))}
+        self.environment.update(JADV_COMPOSE_ROOT=str(scratch / name), COMPOSE_BAKE='false')
         self.game, self.web, self.db = free_port(), free_port(), free_port() if pg else None
         self.profile = scratch / name / ('test' if test else 'normal')
         self.password = self.profile / 'postgres-app'
@@ -198,6 +200,7 @@ class Stack:
         subprocess.run(self.launcher + ['prepare', '--world', world, *reuse_args,
                                         '--game-port', str(self.game), '--web-port', str(self.web)],
                        cwd=PROJECT, env=self.environment, check=True, stdout=subprocess.DEVNULL)
+        self.project_name = launcher['profile_name'](self.profile.resolve(strict=True), test)
         self.overlay = None
         if pg or slow:
             self.overlay = scratch / (name + '-acceptance.json')
@@ -211,7 +214,7 @@ class Stack:
     def command(self, *args, overlay=True):
         """Use the verified local daemon, profile files and only this stack's optional overlay."""
         overlay_files = ['-f', self.overlay] if overlay and self.overlay else []
-        return self.docker + ['compose', '--env-file', self.profile / 'compose.env',
+        return self.docker + ['compose', '-p', self.project_name, '--env-file', self.profile / 'compose.env',
                               *self.files, *overlay_files, *args]
 
     def run(self, *args, check=True, overlay=True):
@@ -473,11 +476,10 @@ def main():
     options.add_argument('--startup-only', action='store_true', help='skip the separate gameplay handoff and recovery')
     args = options.parse_args()
     os.umask(0o077)
-    environment = dict(os.environ)
-    environment.pop('BUILDKIT_HOST', None)
-    environment.pop('BUILDX_BUILDER', None)
+    launcher = runpy.run_path(str(PROJECT / 'scripts' / 'world-compose'))
+    environment = launcher['fresh_docker_environment']()
     environment.update(DOCKER_BUILDKIT='0', COMPOSE_BAKE='false')
-    docker = runpy.run_path(str(PROJECT / 'scripts' / 'world-compose'))['local_docker'](environment)
+    docker = launcher['local_docker'](environment.copy())
     with scratch_profile(args.out) as scratch:
         world_path = scratch / 'authored'
         shutil.copytree(WORLD, world_path)

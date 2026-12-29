@@ -257,6 +257,14 @@ public final class Training {
 
     /** @param art authorised action
      * @param tick current tick
+     * @return resource and fixed-point price for a prepared technique */
+    Map<String,Integer> reservation(Art art,long tick) {
+        int amount=cost(art,tick)*1000;
+        return amount==0?Map.of():Map.of(art.pool(),amount);
+    }
+
+    /** @param art authorised action
+     * @param tick current tick
      * @return whole units rounded up */
     public int cost(Art art,long tick) {
         return art.level>=15 && has("Konzentrationsübung",tick) && core(art)?

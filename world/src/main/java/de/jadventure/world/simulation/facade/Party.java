@@ -4434,9 +4434,9 @@ public final class Party {
         var r=state.getRogue();
         if (r.getTrap()!=null && ticks>=r.getArmed()) {
             if (ticks>=r.getArmed()+600) r.setTrap(null);
-            else for (var enemy:new Npc[]{patrol,smith}) if (enemy!=null && policy.allows(w,enemy)
+            else for (var enemy:fieldTargets(w,r.getTrap(),1.5,true)) if (policy.allows(w,enemy)
                     && policy.settlementAllows(r.getTrap(),enemy.getPosition())
-                    && (enemy==patrol || enemy.getThreat().amount(w)>0) && Navigation.distance(r.getTrap(),enemy.getPosition())<=1.5
+                    && Navigation.distance(r.getTrap(),enemy.getPosition())<=1.5
                     && new Navigation(geometry,0,List.of()).reached(r.getTrap(),enemy.getPosition(),1.5)) {
                 enemy.getTraining().begin("Frostkreis",ticks,60);
                 r.setTrap(null);
@@ -4919,8 +4919,8 @@ public final class Party {
             else if (near(w,b,15)) b.protect(new Settlement.Link(w,s.has("Schutzgelöbnis",ticks)?4500:3000,p.getSince()));
         }
         if (p.pulseDue(ticks)) {
-            for (var npc:new Npc[]{patrol,smith}) if (npc!=null && policy.allows(w,npc)
-                    && (npc.getThreat().amount(w)>0 || npc==patrol && p.isExtra())
+            for (var npc:fieldTargets(w,p.getGround(),4,p.isExtra())) if (policy.allows(w,npc)
+                    && policy.settlementAllows(p.getGround(),npc.getPosition())
                     && new Navigation(geometry,0,List.of()).reached(p.getGround(),npc.getPosition(),4))
                 magicHit(w,npc,"holy",30000L+2000L*s.stats().get(4),false);
         }
@@ -5338,8 +5338,8 @@ public final class Party {
             if (ticks<fire.step) continue;
             if (fire.victim!=null) {
                 if (policy.residual(w,fire.victim)) magicHit(w,fire.victim,"fire",fire.power,false);
-            } else java.util.stream.Stream.<Npc>of(patrol,smith)
-                    .filter(n->n!=null && policy.allows(w,n) && (n.getThreat().amount(w)>0 || fire.extra && n==patrol))
+            } else fieldTargets(w,fire.centre,3,fire.extra).stream()
+                    .filter(n->policy.allows(w,n))
                     .filter(n->policy.settlementAllows(fire.centre,n.getPosition()))
                     .filter(n->Navigation.distance(n.getPosition(),fire.centre)<=3)
                     .filter(n->new Navigation(geometry,0,List.of()).reached(fire.centre,n.getPosition(),3))
@@ -5994,6 +5994,23 @@ public final class Party {
     private Actor npcView(Walker viewer,Npc npc,Set<String> worn) {
         if (npc instanceof ResidentNpc resident) return viewer.eyes.resident(viewer.getGeometry(),viewer,resident,GUARD,ticks,worn,policy);
         return viewer.eyes.actor(viewer.getGeometry(),viewer.getPosition(),npc,npc==patrol?Perception.DRAGON:GUARD,ticks,worn);
+    }
+
+    /** Select opponents at the stationary effect, independently of the caster's current view.
+     * @param caster source of the effect
+     * @param centre original ground point
+     * @param range maximum radius
+     * @param extra include hostile opponents without personal threat
+     * @return candidates in stable order before geometry and protection checks */
+    private List<Npc> fieldTargets(Walker caster,Point centre,double range,boolean extra) {
+        var result=new java.util.ArrayList<Npc>();
+        if (patrol!=null && (extra || patrol.getThreat().amount(caster)>0)) result.add(patrol);
+        if (smith!=null && smith.getThreat().amount(caster)>0) result.add(smith);
+        for (var npc:inhabitants.within(centre,range)) {
+            if (npc instanceof ResidentNpc resident && resident.attitude(caster)<0
+                    && (extra || npc.getThreat().amount(caster)>0)) result.add(npc);
+        }
+        return result;
     }
 
     /** @param viewer current visitor @return local candidates for a fresh personal targeting check */

@@ -40,6 +40,14 @@ final class ClassProfileTest {
         assertThrows(UnsupportedOperationException.class,()->training.arts().clear());
     }
 
+    /** The configured pool and any free action apply to delayed payments too. */
+    @Test void reservationTracksProfile() {
+        var training=new Training(null);
+        var lesson=new ClassProfile.Lesson("Lichtfunke",1,ClassProfile.Pool.Ausdauer,10,0);
+        assertEquals(Map.of("Ausdauer",10000),training.reservation(lesson.art(),1));
+        assertEquals(Map.of(),training.reservation(new Training.Art("Gebet",7,"Mana",0,90),1));
+    }
+
     /** Reject invalid ranges, inconsistent strategies and duplicate action names before use. */
     @Test void invalidRules() {
         var priest=Vocation.require("priest");

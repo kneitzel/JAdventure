@@ -29,11 +29,10 @@ def secure_game_ready(stack):
 
 def postgres(proof, reuse):
     """Boot a fresh, private Compose store and use the same six normal WebSocket clients."""
-    environment = dict(os.environ)
-    environment.pop('BUILDKIT_HOST', None)
-    environment.pop('BUILDX_BUILDER', None)
+    launcher = runpy.run_path(str(TOOLS / 'world-compose'))
+    environment = launcher['fresh_docker_environment']()
     environment.update(DOCKER_BUILDKIT='0', COMPOSE_BAKE='false')
-    docker = runpy.run_path(str(TOOLS / 'world-compose'))['local_docker'](environment)
+    docker = launcher['local_docker'](environment.copy())
     require, wait = COMPOSE['require'], COMPOSE['wait_for']
     stack = COMPOSE['Stack'](proof, 'postgres', COMPOSE['WORLD'], docker, environment, reuse=reuse)
     try:

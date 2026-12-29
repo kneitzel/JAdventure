@@ -4,7 +4,6 @@ import de.jadventure.world.combat.Body;
 import de.jadventure.world.combat.Spells;
 import de.jadventure.world.combat.model.Abilities;
 import de.jadventure.world.profession.Training.Art;
-import java.util.Map;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 import org.jadv.protocol.terrain.Point;
@@ -108,8 +107,7 @@ public final class Mage {
         };
         int count=name.equals("Arkanstrahl") || name.equals("Meditation")?4:1;
         var shape=name.equals("Elementargeist")?Spells.Shape.SPIRIT:Spells.Shape.BOLT;
-        int cost=state.cost(art,tick);
-        var grant=new Abilities.Grant("Magie",name,1,false,cost==0?Map.of():Map.of("Mana",cost*1000),name,art.delay(),false);
+        var grant=new Abilities.Grant("Magie",name,1,false,state.reservation(art,tick),name,art.delay(),false);
         var definition=new Spells.Definition(grant.key(),school(name),shape,windup,count,
                 shape==Spells.Shape.SPIRIT?600:20,1,range(name),0,1,!name.equals("Zauberstab"));
         var owner=state.getOwner();

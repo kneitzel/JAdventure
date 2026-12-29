@@ -680,6 +680,7 @@ public final class ProjectEditorWorkspace {
     }
 
     private void syncEditors() {
+        questPanel.changed(fields);
         editors.keySet().removeIf(id->project.document(id).isEmpty() && !rawErrors.containsKey(id));
         tabs.removeIf(id->!editors.containsKey(id));
         if (!tabs.contains(selected)) selected=tabs.isEmpty()?null:tabs.getFirst();

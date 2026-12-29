@@ -127,8 +127,8 @@ public final class Rogue {
         boolean finish=action.scope().equals("Abschlussstoß") || action.scope().equals("Blutung");
         int points=finish?book.available("Kombopunkte")/1000:0;
         if (finish && points==0 || book.pending()!=null) throw new IllegalArgumentException("Keine freie Kombination");
-        int energy=state.cost(action,tick)*1000;
-        var costs=finish?Map.of("Energie",energy,"Kombopunkte",points*1000):Map.of("Energie",energy);
+        int amount=state.cost(action,tick)*1000;
+        var costs=finish?Map.of(action.pool(),amount,"Kombopunkte",points*1000):state.reservation(action,tick);
         var grant=new Abilities.Grant("Technik",action.title(),1,false,costs,action.scope(),action.delay(),false);
         book.setTechnique(grant);
         book.prepare(request,grant.key(),now,tick+(action.scope().equals("Gezielter Schuss")?20:1));
