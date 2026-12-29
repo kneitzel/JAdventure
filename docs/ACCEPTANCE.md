@@ -1747,9 +1747,11 @@ Run P210. Use ClassProfileTest together with the individual class tests to check
 
 ### P212 Check the V2 server and contract
 
-From the project root run `./mvnw -B -ntp -pl client-v2,game-server-v2 -am clean package`. Require both `der.jadventure` reactor entries at `2.0.0-SNAPSHOT`, a successful `protoc` run and a passing [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java). The test reads and reproduces the v3 account frame with explicit empty `Play` and checks that absent `Play` remains distinct. Run `./mvnw -B -ntp -pl protocol clean test` to check the existing codec independently.
+From the project root run `./mvnw -B -ntp -pl protocol,client-v2,game-server-v2 -am clean package`. Require the existing protocol tests to pass. Check for both `de.jadventure` reactor entries at `2.0.0-SNAPSHOT`, a successful `protoc` run and a passing [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java). The test reads and reproduces the v3 account frame with explicit empty `Play` and checks that absent `Play` remains distinct. Run `./mvnw -B -ntp -pl protocol clean test` to check the existing codec independently.
 
 Run the [new Quarkus process](OPERATIONS.md#separate-processes). Require loopback startup and HTTP 404 from `/`, `/account` and `/play/Robin`. Stop the same process and check that its listener closes. No live V2 client connection is available in this milestone. [JADV-206](SPECIFICATION.md#v2-server-foundation)
+
+Open the V2 pages from the [guide index](README.md). Check that the [client status](v2/client.md), [protocol reference](v2/protocol.md) and [server generation guide](v2/server.md) are available in both languages. From the project root run `python3 scripts/check-docs.py` and require both editions and all local links to pass.
 
 ---
 

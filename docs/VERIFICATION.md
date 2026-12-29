@@ -717,7 +717,7 @@ Use the method name in the linked source. Method names identify the assertion. T
 
 | Outcome | Status | Verified assertion | Evidence | Scope |
 | --- | --- | --- | --- | --- |
-| JADV-206/A | Complete | Clean reactor build reports both separate Maven coordinates at `2.0.0-SNAPSHOT`. Generation reads the account schema. The generated decoder distinguishes empty and absent `Play` and reproduces the selected v3 bytes. All 85 tests of the existing protocol module pass. | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) | [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract) · macOS arm64, JDK 25.0.5.1 |
+| JADV-206/A | Complete | Clean reactor build reports `de.jadventure:client` and `de.jadventure:game-server` at `2.0.0-SNAPSHOT`. Generation reads the account schema. The generated decoder distinguishes empty and absent `Play` and reproduces the selected v3 bytes. All 85 tests of the existing protocol module pass. | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) | [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract) · macOS arm64, JDK 25.0.5.1 |
 | JADV-206/B | Complete | The packaged Quarkus process starts on loopback. Three HTTP paths return 404. The listener closes when stopped, and the isolated working directory contains only the test log. | [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract) | 29 December 2026, macOS arm64. Application-level patch compatibility can be exercised when V2 has a live client and game connection. |
 
 ## Verification by rule
@@ -970,7 +970,7 @@ Additional evidence for JADV-115/A · [CraftTest](../world/src/test/java/de/jadv
 
 | Rule | Implementation | Additional evidence |
 | --- | --- | --- |
-| JADV-206 | [Server POM](../game-server-v2/pom.xml), [Client POM](../client-v2/pom.xml), [Schema](../protocol/src/main/resources/account.proto), [Version policy](DEVELOPMENT.md#schema-migrations) | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) · P212 |
+| JADV-206 | [Server POM](../game-server-v2/pom.xml), [Client POM](../client-v2/pom.xml), [Schema](../protocol/src/main/resources/account.proto), [Version policy](v2/protocol.md#scope-and-versions), [Generation](v2/server.md#generate-the-protocol-classes) | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) · P212 |
 
 ## Limits
 

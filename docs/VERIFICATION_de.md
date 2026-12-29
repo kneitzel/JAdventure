@@ -717,7 +717,7 @@ Im verlinkten Quelltext die genannte Methode aufsuchen. Die letzte Spalte zeigt 
 
 | Fall | Status | Geprüfte Aussage | Beleg | Reichweite |
 | --- | --- | --- | --- | --- |
-| JADV-206/A | Complete | Der saubere Reactor-Build meldet beide eigenen Maven-Koordinaten mit `2.0.0-SNAPSHOT`. Die Generierung liest das Kontoschema. Der generierte Decoder unterscheidet leeres und fehlendes `Play` und reproduziert die ausgewählten v3-Bytes. Alle 85 Tests des bestehenden Protokollmoduls bestehen. | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) | [P212](ACCEPTANCE_de.md#p212-v2-server-und-spielvertrag-prüfen) · macOS arm64, JDK 25.0.5.1 |
+| JADV-206/A | Complete | Der saubere Reactor-Build meldet `de.jadventure:client` und `de.jadventure:game-server` mit `2.0.0-SNAPSHOT`. Die Generierung liest das Kontoschema. Der generierte Decoder unterscheidet leeres und fehlendes `Play` und reproduziert die ausgewählten v3-Bytes. Alle 85 Tests des bestehenden Protokollmoduls bestehen. | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) | [P212](ACCEPTANCE_de.md#p212-v2-server-und-spielvertrag-prüfen) · macOS arm64, JDK 25.0.5.1 |
 | JADV-206/B | Complete | Der gepackte Quarkus-Prozess startet auf Loopback. Drei HTTP-Pfade liefern 404. Der Listener schließt beim Beenden und im isolierten Arbeitsverzeichnis liegt nur das Testprotokoll. | [P212](ACCEPTANCE_de.md#p212-v2-server-und-spielvertrag-prüfen) | 29. Dezember 2026, macOS arm64. Patch-Kompatibilität zwischen Anwendungen lässt sich mit laufendem V2-Client und Spielverbindung prüfen. |
 
 ## Zuordnung zum Quelltext
@@ -970,7 +970,7 @@ Weitere Nachweise für JADV-115/A · [CraftTest](../world/src/test/java/de/jadve
 
 | Regel | Umsetzung | Ergänzende Nachweise |
 | --- | --- | --- |
-| JADV-206 | [Server-POM](../game-server-v2/pom.xml), [Client-POM](../client-v2/pom.xml), [Schema](../protocol/src/main/resources/account.proto), [Versionsregel](DEVELOPMENT_de.md#schemamigrationen) | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) · P212 |
+| JADV-206 | [Server-POM](../game-server-v2/pom.xml), [Client-POM](../client-v2/pom.xml), [Schema](../protocol/src/main/resources/account.proto), [Versionsregel](v2/protocol_de.md#geltungsbereich-und-versionen), [Generierung](v2/server_de.md#protokollklassen-generieren) | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) · P212 |
 
 ## Grenzen
 

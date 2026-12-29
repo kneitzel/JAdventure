@@ -1747,9 +1747,11 @@ Führe P210 aus. Prüfe in ClassProfileTest die Reihenfolge der Freischaltung, K
 
 ### P212 V2-Server und Spielvertrag prüfen
 
-Im Projektverzeichnis `./mvnw -B -ntp -pl client-v2,game-server-v2 -am clean package` ausführen. Beide `der.jadventure`-Einträge im Reactor müssen `2.0.0-SNAPSHOT` melden. `protoc` muss erfolgreich laufen und [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) muss bestehen. Der Test liest und reproduziert die v3-Kontonachricht mit explizit leerem `Play` und prüft, dass fehlendes `Play` unterscheidbar bleibt. `./mvnw -B -ntp -pl protocol clean test` prüft den bestehenden Codec unabhängig.
+Im Projektverzeichnis `./mvnw -B -ntp -pl protocol,client-v2,game-server-v2 -am clean package` ausführen. Die bestehenden Protokolltests müssen erfolgreich durchlaufen. Beide `de.jadventure`-Einträge im Reactor müssen `2.0.0-SNAPSHOT` melden. `protoc` muss erfolgreich laufen und [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) muss bestehen. Der Test liest und reproduziert die v3-Kontonachricht mit explizit leerem `Play` und prüft, dass fehlendes `Play` unterscheidbar bleibt. `./mvnw -B -ntp -pl protocol clean test` prüft den bestehenden Codec unabhängig.
 
 Den [neuen Quarkus-Prozess](OPERATIONS_de.md#getrennte-prozesse) starten. Er muss auf Loopback lauschen und für `/`, `/account` und `/play/Robin` HTTP 404 liefern. Denselben Prozess beenden und prüfen, dass sein Listener schließt. In diesem Stand gibt es keine laufende V2-Clientverbindung. [JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
+
+Die V2-Seiten über die [Übersicht](README_de.md) öffnen. Prüfen, dass der [Clientstand](v2/client_de.md), die [Protokollreferenz](v2/protocol_de.md) und die [Anleitung zur Servergenerierung](v2/server_de.md) in beiden Sprachen vorliegen. Im Projektverzeichnis `python3 scripts/check-docs.py` ausführen. Beide Sprachfassungen und alle lokalen Links müssen die Prüfung bestehen.
 
 ---
 

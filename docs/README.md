@@ -8,6 +8,7 @@
 
 | Task | Start here | Cross-check |
 | --- | --- | --- |
+| Develop JAdventure V2 | [Client](v2/client.md) · [Protocol](v2/protocol.md) · [Server](v2/server.md) | [P212 V2 server and contract](ACCEPTANCE.md#p212-check-the-v2-server-and-contract) |
 | Try both starts | [Controls](USER_GUIDE.md#enter) | [P18 jME](ACCEPTANCE.md#p18-jme) |
 | Look for a shield together | [Equip locally](USER_GUIDE.md#equip) | [P4 Competing pickup](ACCEPTANCE.md#p4-competing-pickup) |
 | Continue a game | [Resume](USER_GUIDE.md#resume) | [Back up the save](OPERATIONS.md#save-and-recovery) |

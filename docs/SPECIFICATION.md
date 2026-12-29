@@ -330,9 +330,11 @@ An operator can run the checked content in a local PostgreSQL world. Database, a
 
 A developer builds the new server and its client contract alongside the existing game. The Quarkus process offers a local HTTP listener for startup checks. The account connection and the meadow continue to use their existing services.
 
+See the [V2 protocol](v2/protocol.md) and [server generation guide](v2/server.md).
+
 | Rule | Starting state and action | Expected result |
 | --- | --- | --- |
-| JADV-206 | Build the V2 modules or release a new version of their game contract. | `client-v2` and `game-server-v2` have separate versions starting at `2.0.0-SNAPSHOT`. Their Maven coordinates are `der.jadventure:client` and `der.jadventure:game-server`. New JAdventure Java packages start with `de.jadventure`. The server build generates client-facing Java messages from the existing account schema. A change to the client/server protocol requires a new major/minor line. Any client patch in one line must work with any server patch in that line. The existing account envelope's integer wire version is separate. The first server starts without game endpoints or storage. |
+| JADV-206 | Build the V2 modules or release a new version of their game contract. | `client-v2` and `game-server-v2` have separate versions starting at `2.0.0-SNAPSHOT`. Their Maven coordinates are `de.jadventure:client` and `de.jadventure:game-server`. New JAdventure Java packages start with `de.jadventure`. The server build generates client-facing Java messages from the existing account schema. A change to the client/server protocol requires a new major/minor line. Any client patch in one line must work with any server patch in that line. The existing account envelope's integer wire version is separate. The first server starts without game endpoints or storage. |
 
 ## Session and travel
 

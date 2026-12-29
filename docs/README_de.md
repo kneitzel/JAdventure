@@ -8,6 +8,7 @@
 
 | Aufgabe | Einstieg | Gegenprobe |
 | --- | --- | --- |
+| JAdventure V2 entwickeln | [Client](v2/client_de.md) · [Protokoll](v2/protocol_de.md) · [Server](v2/server_de.md) | [P212 V2-Server und Spielvertrag](ACCEPTANCE_de.md#p212-v2-server-und-spielvertrag-prüfen) |
 | Beide Startwege prüfen | [Bedienung](USER_GUIDE_de.md#einsteigen) | [P18 jME](ACCEPTANCE_de.md#p18-jme) |
 | Gemeinsam einen Schild suchen | [Lokal ausrüsten](USER_GUIDE_de.md#ausrüsten) | [P4 Wettlauf um den Schild](ACCEPTANCE_de.md#p4-wettlauf-um-den-schild) |
 | Spiel fortsetzen | [Weiterspielen](USER_GUIDE_de.md#weiterspielen) | [Spielstand sichern](OPERATIONS_de.md#spielstand-und-wiederherstellung) |

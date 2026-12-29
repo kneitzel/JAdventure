@@ -330,9 +330,11 @@ Ein Betreiber kann geprüfte Inhalte auch in einer lokalen PostgreSQL-Welt verwe
 
 Entwickler bauen den neuen Server und seinen Clientvertrag neben dem bestehenden Spiel. Der Quarkus-Prozess bietet einen lokalen HTTP-Listener für Startprüfungen. Kontoverbindung und Drachenwiese nutzen ihre bestehenden Dienste.
 
+Siehe [V2-Protokoll](v2/protocol_de.md) und [Anleitung zur Servergenerierung](v2/server_de.md).
+
 | Regel | Ausgangspunkt und Aktion | Erwartetes Ergebnis |
 | --- | --- | --- |
-| JADV-206 | Die V2-Module bauen oder eine neue Version ihres Spielvertrags bereitstellen. | `client-v2` und `game-server-v2` haben eigene Versionen und beginnen bei `2.0.0-SNAPSHOT`. Ihre Maven-Koordinaten sind `der.jadventure:client` und `der.jadventure:game-server`. Neue JAdventure-Java-Pakete beginnen mit `de.jadventure`. Der Server-Build erzeugt Java-Nachrichten für den Clientzugang aus dem vorhandenen Kontoschema. Eine Änderung am Client-Server-Protokoll erfordert eine neue Major/Minor-Linie. Jeder Client-Patch einer Linie muss mit jedem Server-Patch dieser Linie funktionieren. Die ganzzahlige Drahtversion des vorhandenen Kontoumschlags ist eigenständig. Der erste Server startet ohne Spielendpunkte und Speicherung. |
+| JADV-206 | Die V2-Module bauen oder eine neue Version ihres Spielvertrags bereitstellen. | `client-v2` und `game-server-v2` haben eigene Versionen und beginnen bei `2.0.0-SNAPSHOT`. Ihre Maven-Koordinaten sind `de.jadventure:client` und `de.jadventure:game-server`. Neue JAdventure-Java-Pakete beginnen mit `de.jadventure`. Der Server-Build erzeugt Java-Nachrichten für den Clientzugang aus dem vorhandenen Kontoschema. Eine Änderung am Client-Server-Protokoll erfordert eine neue Major/Minor-Linie. Jeder Client-Patch einer Linie muss mit jedem Server-Patch dieser Linie funktionieren. Die ganzzahlige Drahtversion des vorhandenen Kontoumschlags ist eigenständig. Der erste Server startet ohne Spielendpunkte und Speicherung. |
 
 ## Sitzung und Reise
 
