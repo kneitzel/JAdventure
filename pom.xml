@@ -13,6 +13,8 @@
         <module>editor</module>
         <module>client</module>
         <module>game-image</module>
+        <module>client-v2</module>
+        <module>game-server-v2</module>
     </modules>
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

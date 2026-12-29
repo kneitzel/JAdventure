@@ -1745,6 +1745,12 @@ From the project root run `python3 scripts/check-packages.py` followed by `./mvn
 
 Run P210. Use ClassProfileTest together with the individual class tests to check unlock order, cost and deadlines. Changing paths or proficiency must revoke locked choices. ClassGrowthTest compares every level with the original table. AuthoredKitsTest must retain a valid change in the released kit and reject invalid point totals. PartDraftTest covers selection, dragging terrain, items and obstacles.
 
+### P212 Check the V2 server and contract
+
+From the project root run `./mvnw -B -ntp -pl client-v2,game-server-v2 -am clean package`. Require both `der.jadventure` reactor entries at `2.0.0-SNAPSHOT`, a successful `protoc` run and a passing [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java). The test reads and reproduces the v3 account frame with explicit empty `Play` and checks that absent `Play` remains distinct. Run `./mvnw -B -ntp -pl protocol clean test` to check the existing codec independently.
+
+Run the [new Quarkus process](OPERATIONS.md#separate-processes). Require loopback startup and HTTP 404 from `/`, `/account` and `/play/Robin`. Stop the same process and check that its listener closes. No live V2 client connection is available in this milestone. [JADV-206](SPECIFICATION.md#v2-server-foundation)
+
 ---
 
 [Guide index](README.md) · [![UK](images/uk.png) English](ACCEPTANCE.md) · [![DE](images/de.png) Deutsch](ACCEPTANCE_de.md)

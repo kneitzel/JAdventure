@@ -197,6 +197,8 @@ Die folgenden KI-Entscheidungen gelten im aktuellen Code. Jede Zeile benennt Zwe
 
 Gemeinsame Client-, Server- und Protokollklassen verwenden `org.jadv`, die konkrete Welt `de.jadventure.world`. Keine der Domains konfiguriert einen Netzwerkendpunkt. Vor dem Herauslösen einer Engine den Wiesenkatalog aus dem gemeinsamen Modul lösen und feste IDs im Renderer prüfen. Siehe [Projektaufbau](DEVELOPMENT_de.md#projektaufbau).
 
+**A-168 · V2-Grundlage.** Lokale Umsetzungsentscheidung zu JADV-206. `127.0.0.1:8790` verwenden und `client-v2` bis zum ersten Clientcode als POM führen. Die bestehende Schemadatei dient als einzige Generatoreingabe. So kann der erste Server neben dem bestehenden Dienst starten und die Typen ohne Abhängigkeit von dessen Implementierung erzeugen. Den Listener per Konfiguration ändern, die Clientverpackung beim ersten Clientcode wechseln und den Schemaort prüfen, sobald ein zweites Modul das Schema benötigt. [P212](ACCEPTANCE_de.md#p212-v2-server-und-spielvertrag-prüfen)
+
 ## Offene Entscheidungen
 
 Vor einem öffentlichen Server sind Kontobesitz und Wiederaufnahme zu entscheiden. Die Zeitgrenzen für automatische Übernahme vor einem Einsatz auf getrennten Datenbankhosts dort nachmessen. Vor Magiercode Isolation und Ressourcenbudgets definieren. Aus dem [Architekturvorschlag](ARCHITECTURE_de.md#ausbau) folgt keine automatische Freigabe.

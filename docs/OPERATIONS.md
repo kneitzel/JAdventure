@@ -127,7 +127,9 @@ For a new level replace `gesperrt` with its ID. Only one editor should write a f
 
 ## Separate processes
 <!-- doc: id=separate.troubleshooting kind=troubleshooting audience=operator -->
-<!-- relates: JADV-06 JADV-07 JADV-20 -->
+<!-- relates: JADV-06 JADV-07 JADV-20 JADV-206 -->
+
+**V2 development server · JADV-206.** From the project root build with `./mvnw -B -ntp -pl game-server-v2 -am package` and run `java -jar game-server-v2/target/quarkus-app/quarkus-run.jar`. Quarkus listens on `127.0.0.1:8790`. Check the startup log and stop with Ctrl+C. `GET /`, `/account` and `/play/Robin` all return 404 at this stage. If the port is occupied, set `-Dquarkus.http.port=0` before `-jar` and read the selected port from the log. This process uses no store or save directory. Launch the existing game as usual for playable worlds. [V2 protocol contract](ARCHITECTURE.md#v2-game-protocol-contract)
 
 For persistent logs and independent clients start the server in terminal A. Wait for `Listening on: http://127.0.0.1:8787`. Keep this terminal available for Ctrl+C. The directory is relative to the process working directory unless an absolute path is given.
 

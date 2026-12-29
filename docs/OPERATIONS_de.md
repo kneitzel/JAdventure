@@ -123,6 +123,8 @@ Für ein neues Level `gesperrt` durch dessen ID ersetzen. Eine Datei jeweils in 
 
 ## Getrennte Prozesse
 
+**V2-Entwicklungsserver · JADV-206.** Im Projektverzeichnis mit `./mvnw -B -ntp -pl game-server-v2 -am package` bauen und `java -jar game-server-v2/target/quarkus-app/quarkus-run.jar` ausführen. Quarkus lauscht auf `127.0.0.1:8790`. Startmeldung prüfen und mit Strg+C beenden. `GET /`, `/account` und `/play/Robin` liefern in diesem Stand HTTP 404. Bei belegtem Port `-Dquarkus.http.port=0` vor `-jar` setzen und den gewählten Port aus der Startmeldung lesen. Dieser Prozess verwendet weder Datenbank noch Spielstandverzeichnis. Spielbare Welten wie bisher im bestehenden Spiel starten. [V2-Spielvertrag](ARCHITECTURE_de.md#v2-spielvertrag)
+
 Für dauerhafte Protokolle und unabhängige Clients Server in Terminal A starten. Auf `Listening on: http://127.0.0.1:8787` warten. Dieses Terminal für Strg+C offen lassen. Relative Verzeichnisse beziehen sich auf das Arbeitsverzeichnis des Prozesses.
 
 ```sh

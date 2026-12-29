@@ -197,6 +197,8 @@ The following AI choices are in use. Each row says why, what would change and ho
 
 Shared client, server and protocol classes use `org.jadv`. The specific world uses `de.jadventure.world`. Neither domain name configures a network endpoint. Before extracting an engine, move the meadow-specific catalog out of the shared module and review hard-coded IDs in the renderer. See [project map](DEVELOPMENT.md#project-map).
 
+**A-168 · V2 bootstrap.** Local implementation decision for JADV-206. Use `127.0.0.1:8790` and keep `client-v2` as a POM until it has client code. Use the existing schema file as the single generator input. The first server can start beside the existing service and generate the types without depending on its implementation. Change the listener in configuration, switch client packaging when the first client is added and revisit schema location when a second module needs it. [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract)
+
 ## Open decisions
 
 Before exposing the server, decide who owns an account and who may resume it. Measure the recovery limits on independent database hosts before using that topology. Before loading wizard code, specify the isolation boundary and resource budgets. No automatic authorisation follows from the [architecture proposal](ARCHITECTURE.md#future-scope).

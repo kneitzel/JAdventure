@@ -1,6 +1,9 @@
 syntax = "proto3";
 package org.jadv.protocol;
 import "google/protobuf/struct.proto";
+option java_package = "de.jadventure.facade.game.client.protocol";
+option java_multiple_files = true;
+option java_outer_classname = "AccountProtocol";
 
 // One envelope per binary WebSocket message. Never log credentials.
 message Account {

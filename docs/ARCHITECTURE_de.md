@@ -246,6 +246,19 @@ Version 4 bindet `game_world.location` mit Levelkennung und doppelt genauen Mete
 
 ## Kontoprotokoll
 
+### V2-Spielvertrag
+
+Der V2-Build übernimmt den bestehenden Clientvertrag als Ausgangspunkt. Das [Kontoschema](../protocol/src/main/resources/account.proto) definiert binäre Nachrichten, stabile Feldnummern, Typen und optionale Felder. [Verbindungsablauf](#verbindungsablauf) und [Befehlsmodell](../protocol/src/main/java/org/jadv/protocol/message/Command.java) beschreiben die separate JSON-Textverbindung unter `/play/{name}`. Beide Routen liegen derzeit beim bestehenden Server. Der erste V2-Quarkus-Prozess startet nur seinen lokalen HTTP-Listener.
+
+| Bestehender Austausch unter `/account` | Richtung und Regel |
+| --- | --- |
+| `hello`, `ready` | Der Client sendet zuerst `hello`. Der Server antwortet mit `ready`, nachdem er Drahtversion 3 gewählt und die erforderlichen Funktionsbits `1`, `2`, `4`, `16` und `32` geprüft hat. Bit `8` aktiviert Push, wenn es beide Seiten unterstützen. Zugangsdaten folgen nach der Aushandlung. |
+| `request`, `response`, `update` | Jede binäre WebSocket-Nachricht enthält einen `Transport` mit einem `content`-Feld. Der Client sendet nummerierte Anfragen. Serverantworten beziehen sich auf die Anfragenummer. Selbstständig gesendete persönliche Änderungen verwenden Anfragenummer null. |
+| `applied`, `rebuild`, `withdraw`, `ping`, `pong` | Der Client bestätigt angewandte Ansichten oder fordert eine neue Basis an. Der Server entzieht überholte Freigaben. Der Herzschlag erwartet die passende Antwort. Besuch und Freigabe prüfen die persönliche Sicht unabhängig von Anfragenummern und dauerhaften Belegen. |
+| `start`, `block`, `finish` | Der Server kann eine Antwort oder persönliche Änderung in mehrere Spielnachrichten aufteilen. Es gelten 4.096 Byte Anfrage-Nutzdaten innerhalb der Server-Eingangsgrenze von 4.160 Byte und 256 KiB für den zusammengesetzten Inhalt mit Blöcken von bis zu 32 KiB. |
+
+Reihenfolge, Zutritt, Wiederaufnahme und strikte Dekodierung stehen unter [Nachrichtenaustausch](#nachrichtenaustausch) und in [Wire](../protocol/src/main/java/org/jadv/protocol/codec/Wire.java). Die generierten Java-Klassen bilden die Nachrichtenstruktur ab. Sitzung, Grenzen, Berechtigungen und die Prüfung auf doppelte Felder liegen beim Adapter. Der Patchstand der V2-Anwendungsversion ist auf beiden Seiten unabhängig. Beide Seiten derselben Major/Minor-Linie müssen denselben Vertrag erfüllen. [Build und Versionsregel](DEVELOPMENT_de.md#schemamigrationen) · [P212](ACCEPTANCE_de.md#p212-v2-server-und-spielvertrag-prüfen)
+
 [Aktionen und Bedingungen](#aktionen-und-bedingungen) · [Inventar und Effekte](#inventar-und-effekte) · [Gruppen und Bewegung](#gruppen-und-bewegung) · [Kampf und Gegner](#kampf-und-gegner) · [Wiederbelebung und Vergütung](#wiederbelebung-und-vergütung) · [Charakterentwicklung](#charakterentwicklung) · [Wirtschaft und Handwerk](#wirtschaft-und-handwerk) · [Ruf und Aufträge](#ruf-und-aufträge) · [Inhaltsbearbeitung](#inhaltsbearbeitung) · [Referenzspiel und Prüfungen](#referenzspiel-und-prüfungen) · [Nachrichtenaustausch](#nachrichtenaustausch)
 
 ### Aktionen und Bedingungen

@@ -246,6 +246,19 @@ Version 4 binds `game_world.location` to the character UUID with level key and d
 
 ## Account protocol
 
+### V2 game protocol contract
+
+The V2 build takes the existing client contract as its baseline. The [account schema](../protocol/src/main/resources/account.proto) defines the binary messages, stable field numbers, types and optional fields. The [meadow lifecycle](#connection-lifecycle) and [command model](../protocol/src/main/java/org/jadv/protocol/message/Command.java) describe the separate JSON text connection at `/play/{name}`. Both routes currently belong to the existing server. The first V2 Quarkus process only starts its local HTTP listener.
+
+| Existing `/account` exchange | Direction and rule |
+| --- | --- |
+| `hello`, `ready` | Client sends `hello` first. Server returns `ready` after selecting wire version 3 and checking mandatory feature bits `1`, `2`, `4`, `16` and `32`. Bit `8` enables push if both ends support it. Credentials follow negotiation. |
+| `request`, `response`, `update` | Each binary WebSocket message carries one `Transport` with one `content` field. Clients send numbered requests. Server responses correlate by request number. Unsolicited private updates use request zero. |
+| `applied`, `rebuild`, `withdraw`, `ping`, `pong` | The client confirms applied views or requests a fresh base. The server withdraws obsolete grants. A heartbeat challenge expects its matching answer. Visit and release scopes guard personal views separately from request IDs and durable receipts. |
+| `start`, `block`, `finish` | The server can split a response or private update into an application transfer. The limits are 4,096 bytes of request payload within the 4,160-byte server input limit, and 256 KiB for the reconstructed payload with blocks up to 32 KiB. |
+
+Order, admission, recovery and strict parsing rules live in the [message exchange](#message-exchange) and [Wire](../protocol/src/main/java/org/jadv/protocol/codec/Wire.java). The generated Java classes cover message structure. Session handling, limits, authorization and duplicate-field checks belong to the adapter. The patch segment of the V2 application version is independent on each side. Both sides of the same major/minor line must implement the same contract. [Build and version policy](DEVELOPMENT.md#schema-migrations) · [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract)
+
 [Actions and conditions](#actions-and-conditions) · [Inventory and effects](#inventory-and-effects) · [Groups and movement](#groups-and-movement) · [Combat and enemies](#combat-and-enemies) · [Revival and rewards](#revival-and-rewards) · [Character development](#character-development) · [Economy and crafting](#economy-and-crafting) · [Reputation and quests](#reputation-and-quests) · [Content authoring](#content-authoring) · [Reference game and checks](#reference-game-and-checks) · [Message exchange](#message-exchange)
 
 ### Actions and conditions

@@ -1745,6 +1745,12 @@ Im Projektverzeichnis `python3 scripts/check-packages.py` und danach `./mvnw -B 
 
 Führe P210 aus. Prüfe in ClassProfileTest die Reihenfolge der Freischaltung, Kosten und Fristen zusammen mit den Tests der einzelnen Klassen. Nach dem Wechsel von Pfad oder Fertigkeitsrang dürfen gesperrte Techniken nicht ausführbar sein. ClassGrowthTest vergleicht alle Stufen mit der Ursprungstabelle. In AuthoredKitsTest muss eine gültige Änderung im freigegebenen Startpaket stehen und eine ungültige Punktsumme die Freigabe verhindern. PartDraftTest prüft Auswahl, Ziehen von Gelände, Gegenstände und Hindernisse.
 
+### P212 V2-Server und Spielvertrag prüfen
+
+Im Projektverzeichnis `./mvnw -B -ntp -pl client-v2,game-server-v2 -am clean package` ausführen. Beide `der.jadventure`-Einträge im Reactor müssen `2.0.0-SNAPSHOT` melden. `protoc` muss erfolgreich laufen und [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) muss bestehen. Der Test liest und reproduziert die v3-Kontonachricht mit explizit leerem `Play` und prüft, dass fehlendes `Play` unterscheidbar bleibt. `./mvnw -B -ntp -pl protocol clean test` prüft den bestehenden Codec unabhängig.
+
+Den [neuen Quarkus-Prozess](OPERATIONS_de.md#getrennte-prozesse) starten. Er muss auf Loopback lauschen und für `/`, `/account` und `/play/Robin` HTTP 404 liefern. Denselben Prozess beenden und prüfen, dass sein Listener schließt. In diesem Stand gibt es keine laufende V2-Clientverbindung. [JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
+
 ---
 
 [Übersicht](README_de.md) · [![UK](images/uk.png) English](ACCEPTANCE.md) · [![DE](images/de.png) Deutsch](ACCEPTANCE_de.md)

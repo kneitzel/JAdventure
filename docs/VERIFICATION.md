@@ -713,6 +713,13 @@ Use the method name in the linked source. Method names identify the assertion. T
 | JADV-205/F | Complete | A saved cell at the distant edge of an area still authorizes a marker after eviction. An in-flight terrain-only checkpoint cannot acknowledge subsequent direct sight of the same symbol. | [KnowledgeTest](../world/src/test/java/de/jadventure/world/perception/KnowledgeTest.java) | [P209](ACCEPTANCE.md#p209-check-personal-quest-guidance) |
 | JADV-205/G | Complete | A personally identified summon receives no ring. The ordinary creature with the same blueprint retains its ring. Both boss encounter reward policies are exercised. | [SummonedQuestSupplierTest](../world/src/test/java/de/jadventure/world/encounter/SummonedQuestSupplierTest.java) | [P209](ACCEPTANCE.md#p209-check-personal-quest-guidance) |
 
+### V2 server foundation
+
+| Outcome | Status | Verified assertion | Evidence | Scope |
+| --- | --- | --- | --- | --- |
+| JADV-206/A | Complete | Clean reactor build reports both separate Maven coordinates at `2.0.0-SNAPSHOT`. Generation reads the account schema. The generated decoder distinguishes empty and absent `Play` and reproduces the selected v3 bytes. All 85 tests of the existing protocol module pass. | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) | [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract) · macOS arm64, JDK 25.0.5.1 |
+| JADV-206/B | Complete | The packaged Quarkus process starts on loopback. Three HTTP paths return 404. The listener closes when stopped, and the isolated working directory contains only the test log. | [P212](ACCEPTANCE.md#p212-check-the-v2-server-and-contract) | 29 December 2026, macOS arm64. Application-level patch compatibility can be exercised when V2 has a live client and game connection. |
+
 ## Verification by rule
 
 ### Drachenwiese
@@ -958,6 +965,12 @@ Additional evidence for JADV-115/A · [CraftTest](../world/src/test/java/de/jadv
 | JADV-203 | [LocalScenarioRun](../server/src/main/java/org/jadv/server/preview/LocalScenarioRun.java) | [P167](ACCEPTANCE.md#p167-check-local-attempts-and-test-mode) |
 | JADV-204 | [WorldProject](../world/src/main/java/de/jadventure/world/content/WorldProject.java), [JSON Schema](../world/src/main/resources/content/world-project.schema.json), [EncounterPlan](../world/src/main/java/de/jadventure/world/encounter/EncounterPlan.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java) | [P163](ACCEPTANCE.md#p163-read-and-save-an-authoring-directory) · [P207](ACCEPTANCE.md#p207-check-boss-attempts-access-and-reset) · [P208](ACCEPTANCE.md#p208-check-summons-and-full-recreation) |
 | JADV-205 | [QuestGuidance](../server/src/main/java/org/jadv/server/quest/QuestGuidance.java), [Knowledge](../world/src/main/java/de/jadventure/world/perception/Knowledge.java), [QuestGuide](../protocol/src/main/java/org/jadv/protocol/codec/QuestGuide.java), [PersonalScene](../client/src/main/java/org/jadv/client/render/scene/PersonalScene.java), [ExploreMap](../client/src/main/java/org/jadv/client/exploration/ExploreMap.java) | [P209](ACCEPTANCE.md#p209-check-personal-quest-guidance) |
+
+### V2 server foundation
+
+| Rule | Implementation | Additional evidence |
+| --- | --- | --- |
+| JADV-206 | [Server POM](../game-server-v2/pom.xml), [Client POM](../client-v2/pom.xml), [Schema](../protocol/src/main/resources/account.proto), [Version policy](DEVELOPMENT.md#schema-migrations) | [GeneratedContractTest](../game-server-v2/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java) · P212 |
 
 ## Limits
 
