@@ -16,7 +16,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Persistent timeline of source-bound effects, with suppression decided separately at each due instant. */
+/**
+ * Persistent timeline of source-bound effects, with suppression decided separately at each due instant.
+ *
+ * <p>Each aura has a source, lifetime and scheduled pulse cursor. {@link #advance(Instant)} accounts for
+ * elapsed instants, selects the effective contribution at each scheduled instant and returns the
+ * remaining timeline with the pulses that should be applied. Suppressed pulses do not reappear after
+ * the stronger effect ends.</p>
+ *
+ * <p>Advance already due work before {@link #install(Aura)} refreshes or adds an effect. Use
+ * {@link #activeFor(String, Instant)} for the owner-facing view at a specific time.</p>
+ */
 public final class CombatEffects extends GameObject {
     /** Bound the number of independently sourced simultaneous effects on one actor. */
     private static final int CAPACITY = 24;
@@ -163,20 +173,28 @@ public final class CombatEffects extends GameObject {
 
     /** One independently restorable effect together with its original source and next absolute deadline. */
     public static final class Aura extends GameObject {
+        /** Effect family used to determine which simultaneous auras compete. */
         @ManualAttributes("kind")
         private final Kind kind;
+        /** Canonical character that installed the effect. */
         @ManualAttributes("source")
         private final String source;
+        /** Exact source visit used to credit pulses to the original admission. */
         @ManualAttributes("visit")
         private final UUID visit;
+        /** Authorized amount delivered by a pulse. */
         @ManualAttributes("magnitude")
         private final int magnitude;
+        /** First instant at which this aura can suppress another of the same kind. */
         @ManualAttributes("starts")
         private final Instant starts;
+        /** Last eligible pulse instant. */
         @ManualAttributes("ends")
         private final Instant ends;
+        /** Absolute cursor for the earliest pulse not yet accounted for. */
         @ManualAttributes("next")
         private final Instant next;
+        /** Time in milliseconds between scheduled pulses. */
         @ManualAttributes("periodMillis")
         private final int periodMillis;
 
@@ -208,6 +226,19 @@ public final class CombatEffects extends GameObject {
                     time(attributes, "ends"), time(attributes, "next"), attributes.require("periodMillis", BigInteger.class).intValueExact());
         }
 
+        /**
+         * Construct one checked timeline from complete initial, restored or advanced state.
+         * @param id original action order
+         * @param kind effect family
+         * @param source canonical actor identity
+         * @param visit exact source visit
+         * @param magnitude authorized amount of each pulse
+         * @param starts original active boundary
+         * @param ends last eligible pulse instant
+         * @param next current absolute pulse cursor
+         * @param periodMillis milliseconds between scheduled pulses
+         * @throws IllegalArgumentException if the source, timing or magnitude is outside the supported bounds
+         */
         private Aura(UUID id, Kind kind, String source, UUID visit, int magnitude, Instant starts,
                      Instant ends, Instant next, int periodMillis) {
             super(id.toString());
@@ -227,12 +258,29 @@ public final class CombatEffects extends GameObject {
             }
         }
 
+        /**
+         * Recover the original action order from the inherited name.
+         * @return exact action UUID
+         */
         private UUID id() { return UUID.fromString(name()); }
 
+        /**
+         * Read the effect size used to rank competing auras.
+         * @return amount of an effective pulse
+         */
         private int magnitude() { return magnitude; }
 
+        /**
+         * Read the original start used to resolve equally strong effects.
+         * @return first active instant
+         */
         private Instant starts() { return starts; }
 
+        /**
+         * Replace the due cursor while preserving original provenance.
+         * @param due next instant to account for
+         * @return the advanced timeline entry
+         */
         private Aura at(Instant due) {
             return new Aura(id(), kind, source, visit, magnitude, starts, ends, due, periodMillis);
         }
@@ -249,6 +297,12 @@ public final class CombatEffects extends GameObject {
             return new Aura(id(), kind, source, visit, renewal.magnitude, starts, until, due, renewal.periodMillis);
         }
 
+        /**
+         * Decode an absolute timeline boundary.
+         * @param attributes saved aura attributes
+         * @param name required attribute key
+         * @return stored instant
+         */
         private static Instant time(Attributes attributes, String name) {
             return Instant.parse(attributes.require(name, String.class));
         }

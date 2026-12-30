@@ -17,7 +17,13 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-/** P233 package check for exact ground pieces and two independently released desktop appearances. */
+/**
+ * Compare client-visible equipment changes from the owner's and observer's visits.
+ *
+ * <p>Pick up a released ground piece through the account contract and equip its exact
+ * identity. Both clients are then checked for what their authorized appearances
+ * actually render. This procedure uses the package and headless scene models.</p>
+ */
 final class DesktopEquipmentProbe {
     /** Disposable fixture-only password. */
     private static final String PASSWORD = "Local-models-P233";

@@ -16,7 +16,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** A miniature windmill landscape for the menu. It never reads or simulates a saved world. */
+/**
+ * Build and animate the miniature windmill scene used in the launcher.
+ *
+ * <p>Create it with the menu's root and asset manager, frame it with the supplied
+ * camera bounds, and call {@link #update(float)} with elapsed frame seconds.
+ * For a played meadow, use {@link LocalMeadowScene} and its server-confirmed frames.</p>
+ */
 public final class MeadowScene {
     /** Rotating part, separate from the single static mesh. */
     private final Geometry sails;

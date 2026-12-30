@@ -36,7 +36,23 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic;
 
-/** Compiles the snapshot registry and typed access for declared attributes. */
+/**
+ * Validate snapshot declarations and generate typed restore functions at build time.
+ *
+ * <p>The processor discovers source classes and records implementing the server's
+ * attribute-object contract, including nested types. Every instance field
+ * belongs to one snapshot category. Keys must be unique through the hierarchy
+ * and may not use the reserved class key. Generated companions use the declared
+ * constructor, applicable defaults and approved setters through normal Java calls.
+ * In the production server build, the initial round containing the root game
+ * object supplies the registry's set of types. Tests can pass the
+ * {@code jadventure.attributeRegistry} option to choose a different generated
+ * registry and exercise a smaller compilation. Runtime snapshot resolution and
+ * validation use the generated registry. The processor is a build dependency.</p>
+ *
+ * @see de.jadventure.persistence.StoredAttribute
+ * @see de.jadventure.persistence.RestoreConstructor
+ */
 @SupportedAnnotationTypes("*")
 @SupportedOptions("jadventure.attributeRegistry")
 public final class AttributeProcessor extends AbstractProcessor {

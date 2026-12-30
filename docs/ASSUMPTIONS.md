@@ -174,9 +174,20 @@ when nobody is visiting. Fixed respawn uses a UTC deadline. Hunting regions
 combine the territories of placements with the same region ID and count lawful
 attacks within the preceding 20 simulation seconds. The caller supplies already
 confirmed group membership. Each successor UUID determines one level from the
-authored interval. Full V1 stat budgets, vertical navigation, teleport correction
-and published client animation require their own product decisions and evidence.
+authored interval. Full V1 stat budgets, vertical navigation and teleport
+correction require their own product decisions and evidence. A-210 covers the
+current synchronized display.
 [P235](ACCEPTANCE.md#p235-check-npc-behavior-and-respawn)
+
+**A-210 · Implementation choice.** The server's existing 50 ms area clock
+anchors motion and confirmed combat presentation. The desktop uses
+procedural transforms and advances the current released pose between
+samples. The phase start is transient to the loaded area. This keeps
+existing snapshots readable and gives a late observer a common clock
+with other observers. Playback ends on withdrawal. A separate clip
+timeline or saved playback cursor would require a storage and asset
+decision. P233 checks the packaged desktop and controlled grants.
+[P233](ACCEPTANCE.md#p233-check-the-native-account-desktop)
 
 **A-191 · Implementation choice.** Victory confirmation uses the defeated
 exemplar's UUID. The attribute store books the area state and personal
@@ -363,6 +374,21 @@ stock. The format-1 converter supports one-metre maps, uniform terrain and
 named arrival points in at most one public level per map. An unsupported
 source file or feature is identified by its path.
 [JADV-241](SPECIFICATION.md#v2-server-foundation) · [P249](ACCEPTANCE.md#p249-check-wizard-tools-and-world-publication)
+
+**A-211 · Implementation choice.** V2 packages the reviewed V1 exports
+and retains the V2 base geometries as a fallback. The renderer selects
+the `base`, `ranger` or `knight` wardrobe by body and class. The
+client can change that choice without adding wardrobe fields to saves.
+Map authors place pieces on one-metre cells and can bind a door leaf
+to an existing gate in the same cell. Maps store keys and quarter
+turns. Changing model provenance requires a fresh client build and
+rights review. [P257](ACCEPTANCE.md#p257-check-original-models-and-courtyard-kit)
+
+**A-212 · Implementation choice.** The site is an opt-in Maven profile.
+Keep the generated reactor documentation in one `target/site` directory
+for local browsing. Module pages link to separate API and test references.
+The alternative is a standalone HTML pipeline. The reports can be replaced
+without changing Java sources or product binaries. P258 checks the output.
 
 ---
 

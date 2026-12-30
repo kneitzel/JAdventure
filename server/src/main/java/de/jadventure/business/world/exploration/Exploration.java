@@ -11,7 +11,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Exact fixed terrain remembered by one player in one area. */
+/**
+ * Exact fixed terrain remembered by one player in one area.
+ *
+ * <p>The stored identity combines the canonical player address with the exact {@link AreaId}. Different
+ * instances therefore have separate memory even if they share a map. The snapshot contains fixed terrain
+ * observations indexed by cell and excludes current occupants or other characters' discoveries.</p>
+ */
 public final class Exploration extends GameObject {
     /** Canonical character address. */
     @ManualAttributes("playerId")

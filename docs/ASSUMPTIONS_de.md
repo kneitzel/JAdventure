@@ -192,10 +192,21 @@ Area-Aufruf die Simulation weiter. Feste Wiederkehr verwendet eine UTC-Frist.
 Jagdgebiete fassen die Reviere ihrer gleich benannten Platzierungen zusammen,
 und es zählen gültige Angriffe der letzten 20 Simulationssekunden. Der
 Aufrufer liefert bereits bestätigte Gruppenzuordnungen. Stufen werden einmal
-je Nachfolger-ID aus dem Platzierungsintervall bestimmt. Eine vollständige
-V1-Wertbudgetierung, Höhenbewegung, Positionskorrektur mit Teleport und
-veröffentlichte Client-Animationen brauchen eigene Produktentscheidungen und
-Nachweise. [P235](ACCEPTANCE_de.md#p235-npc-verhalten-und-wiederkehr-prüfen)
+je Nachfolger-ID aus dem Platzierungsintervall bestimmt. Vollständige V1-Wertebudgets, vertikale Navigation und Teleportkorrektur
+brauchen eigene Produktentscheidungen und Nachweise. A-210 beschreibt
+die aktuelle synchronisierte Darstellung.
+[P235](ACCEPTANCE_de.md#p235-npc-verhalten-und-wiederkehr-prüfen)
+
+**A-210 · Umsetzungsentscheidung.** Die vorhandene 50-ms-Gebietsuhr
+verankert Bewegung und bestätigte Kampfdarstellung. Der Desktop
+verwendet prozedurale Transformationen und spielt die freigegebene
+Pose zwischen Meldungen weiter. Der Phasenstart gilt für das geladene
+Gebiet. Vorhandene Snapshots bleiben lesbar und später hinzukommende
+Beobachter verwenden dieselbe Uhr. Ein Sichtentzug beendet die
+Wiedergabe. Eine eigene Clip-Zeitleiste oder ein gespeicherter
+Wiedergabezeitpunkt bräuchte eine Entscheidung zu Daten und Medien.
+P233 prüft den Paketclient und die kontrollierten Freigaben.
+[P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen)
 
 **A-191 · Umsetzungsentscheidung.** Die Bestätigung eines Siegs verwendet
 die UUID des besiegten Exemplars. Der Attributspeicher bucht den
@@ -399,6 +410,23 @@ Format 1 einmetrige Karten, einheitliche Geländeparameter und benannte
 Punkte höchstens einer öffentlichen Ebene je Karte ab. Andere Quelldateien
 und unvereinbare Merkmale werden mit dem betreffenden Pfad gemeldet.
 [JADV-241](SPECIFICATION_de.md#v2-servergrundlage) · [P249](ACCEPTANCE_de.md#p249-magierwerkzeuge-und-weltfreigabe-prüfen)
+
+**A-211 · Umsetzungsentscheidung.** V2 verteilt die geprüften V1-Exporte
+im Clientpaket und behält die V2-Grundformen als Ersatz. Die Garderobe
+verwendet `base`, `ranger` oder `knight` nach Körper und Klasse.
+Die Gestaltung kann im Client geändert werden. Spielstände brauchen
+dafür keine eigenen Kleidungsfelder. Kartenautoren setzen Bauteile auf
+Einmeterzellen und können ein Türblatt an ein bereits definiertes Tor
+derselben Zelle binden. Karten speichern Kennungen und Vierteldrehungen.
+Ein Wechsel der Modellquelle erfordert einen neuen Clientbau und eine
+erneute Rechteprüfung. [P257](ACCEPTANCE_de.md#p257-originalmodelle-und-hofbaukasten-prüfen)
+
+**A-212 · Implementierungsentscheidung.** Die Site hat ein eigenes
+Maven-Profil. Der erzeugte Dokumentationsbaum aller Module liegt zur
+lokalen Nutzung gemeinsam unter `target/site`. Die Modulseiten verlinken
+getrennte API- und Testreferenzen. Alternativ wäre ein separater
+HTML-Build möglich. Die Berichte können ohne Änderungen an Java-Quellen
+oder Anwendungsartefakten ersetzt werden. P258 prüft die Ausgabe.
 
 ---
 

@@ -11,13 +11,20 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Reproduce an authorized workshop transaction and process restart with the packaged generated client. */
+/**
+ * Verify that a packaged workshop change and its receipt survive a server restart.
+ *
+ * <p>Prepare the required pieces and perform the ordinary generated craft requests
+ * against the initial package. The restart phase reads the saved result through
+ * the same account endpoint and compares it with the original operation.</p>
+ */
 public final class CraftAccountProbe {
     /** Synthetic disposable account credential for this local probe. */
     private static final String PASSWORD = "Workshop-only-P243";
     /** Recipe configured at the probe's public starting station. */
     private static final String RECIPE = "schwertprobe";
 
+    /** Run only the command-line workshop fixture entry point. */
     private CraftAccountProbe() { }
 
     /**
@@ -123,7 +130,11 @@ public final class CraftAccountProbe {
         return seen.getId();
     }
 
-    /** @param operation generated private workshop operation */
+    /**
+     * Start a typed command for the private workshop exchange.
+     * @param operation generated private workshop operation
+     * @return craft command builder for the selected operation
+     */
     private static CraftExchange.Builder command(Operation operation) {
         return CraftExchange.newBuilder().setOperation(operation);
     }
@@ -140,7 +151,11 @@ public final class CraftAccountProbe {
         return reply(client, op("play").setPlay(Play.newBuilder().setCraft(request)), expected).getPlay().getCraft();
     }
 
-    /** @param name generated operation name */
+    /**
+     * Build the external account operation enclosing a typed command.
+     * @param name generated operation name
+     * @return account builder with its operation set
+     */
     private static Account.Builder op(String name) {
         return Account.newBuilder().setOperation(name);
     }

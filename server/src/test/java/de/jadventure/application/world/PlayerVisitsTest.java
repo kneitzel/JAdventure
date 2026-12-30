@@ -24,7 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies admission, membership and persistence of the player's saved location. */
+/**
+ * Verify admission, visit authority and restoration of saved locations.
+ *
+ * <p>Compare players in different areas and verify refusal of obsolete visits. An area reloaded under the same ID has a
+ * different runtime identity, so the earlier visit stays invalid.</p>
+ */
 class PlayerVisitsTest {
     /** Bundled map used by the shared zone and independent instances. */
     private static final String MAP_ID = "map:uebungsplatz";

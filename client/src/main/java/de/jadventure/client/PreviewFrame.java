@@ -7,7 +7,13 @@ import de.jadventure.facade.game.client.protocol.TerrainDelta;
 import de.jadventure.facade.game.client.protocol.Transport;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
 
-/** Generated protocol messages for the isolated preview. */
+/**
+ * Generate and read the isolated preview's example camera frame.
+ *
+ * <p>{@link #example()} produces encoded generated protocol data for the local
+ * preview. Feed the bytes to {@link #apply(byte[], CameraRig)} to initialize the
+ * camera from the play frame. This sample path requires no account connection.</p>
+ */
 final class PreviewFrame {
     /** The schema stores two zero-based dimensions as packed 15-bit coordinates. */
     private static final int COORDINATE_MASK = 0x7fff;

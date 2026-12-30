@@ -7,7 +7,14 @@ import java.math.BigInteger;
 import java.util.Map;
 import java.util.Set;
 
-/** Registered patrol, prey, pack and dragon implementations for the grid simulation. */
+/**
+ * Registered patrol, prey, pack and dragon implementations for the grid simulation.
+ *
+ * <p>Each implementation chooses a field intent from the {@link NpcFieldRule.Observation} supplied
+ * by the area simulation. Authored parameters are validated against the registered field rule.
+ * The implementation supplies capabilities to its callers; placement, movement and the outcomes
+ * of combat remain decisions of the simulation.</p>
+ */
 enum FieldBehavior implements NpcFieldRule {
     /** Aggressive walking guard with configurable perception and patrol cadence. */
     GUARD(true, 0, false),
@@ -101,6 +108,9 @@ enum FieldBehavior implements NpcFieldRule {
         }
         if (motion == Motion.RESTING) {
             return Intent.WAIT;
+        }
+        if (motion == Motion.LANDING) {
+            return observation.hasPatrol() ? Intent.PATROL : Intent.WAIT;
         }
         if (this == DRAGON && observation.hasPatrol() && observation.step() % 6 == 2) {
             return Intent.FLY;

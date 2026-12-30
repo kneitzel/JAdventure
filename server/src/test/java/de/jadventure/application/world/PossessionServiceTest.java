@@ -48,7 +48,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Proves the server's possession boundary with managed areas and real JSON snapshots. */
+/**
+ * Verify world ownership changes with managed visits and real JSON snapshots.
+ *
+ * <p>Check atomic publishing of the player and ground, stale revision refusal and recovery of exact receipts. Cases for
+ * stacks, equipment and legacy inventories track the original identities across booking and reload.</p>
+ */
 class PossessionServiceTest {
     /** Bundled map with an adjacent shield. */
     private static final String MEADOW = "map:fundwiese";

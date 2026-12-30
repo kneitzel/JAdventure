@@ -53,7 +53,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Personal rewards through a fixed-clock battle and the production snapshot batch. */
+/**
+ * Exercise durable victory booking and original personal claims through fixed-clock combat.
+ *
+ * <p>Check eligible contributions, circle timing and distinct participant state. The fixtures reload or lose
+ * acknowledgements around victory and claim commits to detect duplicate grants.</p>
+ */
 class RewardServiceTest {
     /** Controlled time for the original booking. */
     private static final Instant NOW = Instant.parse("2026-01-03T10:00:00Z");
@@ -491,7 +496,12 @@ class RewardServiceTest {
     private record Fight(Instance area, UUID npc, Visit first, Visit second) { }
 
     /** Timing of an injected atomic store failure. */
-    private enum Failure { BEFORE, AFTER }
+    private enum Failure {
+        /** Refuse the initial write before it reaches the backing store. */
+        BEFORE,
+        /** Write the result and then lose the acknowledgement. */
+        AFTER
+    }
 
     /** Simulate a failed write or a lost acknowledgement with the real persistent batch. */
     private static final class TestStore implements Store {

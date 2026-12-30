@@ -8,7 +8,13 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 
-/** JDK provider adapter for the established JAdventure password proof and random session tokens. */
+/**
+ * Create and verify the account register's stored password proofs and issue opaque random tokens.
+ *
+ * <p>A proof encodes its salt and derived bytes. {@link #matches(String, String)} is the comparison entry point for
+ * sign-in and {@link #valid(String)} checks whether a previously stored proof has the expected representation. {@link
+ * LocalAccounts} owns authentication decisions and authorization generations.</p>
+ */
 final class AccountPasswords {
     /** Random generator shared by credential and session creation. */
     private static final SecureRandom RANDOM = new SecureRandom();

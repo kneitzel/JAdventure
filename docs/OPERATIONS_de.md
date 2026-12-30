@@ -21,6 +21,7 @@
 15. [Referenzwelten lokal prüfen](#referenzwelten-lokal-prüfen)
 16. [Verbundmodus auf PostgreSQL betreiben](#verbundmodus-auf-postgresql-betreiben)
 17. [Weltstand veröffentlichen und Magierwerkzeuge nutzen](#weltstand-veröffentlichen-und-magierwerkzeuge-nutzen)
+18. [Originalmodelle im Spiel prüfen](#originalmodelle-im-spiel-prüfen)
 
 ## Server lokal starten
 
@@ -487,6 +488,13 @@ Treffer, Heilungen oder Fehlschläge. Ein Treffer erscheint nach
 Serverbestätigung. Scrolle mit dem Mausrad oder mit Auf und Ab im
 fokussierten Werkzeug. G spielt eine lokale Geste ab.
 
+Gehe auf der Drachenwiese in Sichtweite des Drachen. Er kann gehen,
+laufen, fliegen, landen und im Stand harmlos Feuer speien. Wer während
+eines Flugs hinzukommt, sieht den bereits laufenden Flug. Ein bestätigter
+Biss kann die Feuerpose unterbrechen. Hinter einem Hindernis oder
+außerhalb der Sichtweite verschwinden Drachenpose, Warnung und Zielwahl.
+Die lokale Geste ändert den Kampfzustand des Servers nicht.
+
 Ein angelegter Bogen verwendet zuerst einen passenden Stapel im Köcher,
 danach passende lose Pfeile. Der Pfeil wird bei Auslösung gebucht. Die
 regulären Inventarabläufe behalten die Identitäten angelegter Stücke bei.
@@ -636,6 +644,16 @@ ruhenden NPCs, lose Bodenstücke sowie Auffüllen einer wartenden Fundstelle.
 `cancel` verwirft die Vorschau. Ein Ende des Aufenthalts oder der Entzug
 der Rolle sperrt den privilegierten Zugriff.
 [JADV-241](SPECIFICATION_de.md#v2-servergrundlage) · [P249](ACCEPTANCE_de.md#p249-magierwerkzeuge-und-weltfreigabe-prüfen)
+
+## Originalmodelle im Spiel prüfen
+
+Öffne im Kontoclient die Drachenwiese und gehe zur Mühle.
+Die **Ratte am Mühlenrad** ist an ihrem langen Schwanz und kleinen
+Ohren zu erkennen. Über die Fundwiese erreichst du den Übungsplatz
+mit den Hofbauteilen und dem Nordtor. Brust- und Beinkleidung lassen
+sich unter **Ausrüstung** den Plätzen **Brust** und **Beine** zuordnen.
+Ist ein Modell beschädigt, prüfe das vollständige Clientpaket mit
+[P257](ACCEPTANCE_de.md#p257-originalmodelle-und-hofbaukasten-prüfen).
 
 ---
 

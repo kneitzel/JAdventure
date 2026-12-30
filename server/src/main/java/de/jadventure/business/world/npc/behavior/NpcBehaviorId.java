@@ -5,6 +5,11 @@ import java.util.regex.Pattern;
 
 /**
  * Stable address of a registered NPC behavior.
+ *
+ * <p>The canonical key identifies a registered implementation across snapshots. Use it with
+ * {@link NpcBehaviorRegistry#require(NpcBehaviorId)} when validating or evaluating a
+ * {@link NpcBehaviorReference}.</p>
+ *
  * @param value canonical key including the NPC behavior prefix
  */
 public record NpcBehaviorId(String value) {

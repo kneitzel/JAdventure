@@ -14,7 +14,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/** Exercises real personal quest requests against the packaged account listener and rebooted store. */
+/**
+ * Check personal quest state and receipts across a packaged server restart.
+ *
+ * <p>Stage an interaction using a released speaker and persist the result through
+ * the generated account request. Reopen the same test account after restart and
+ * verify the recorded action independently of another visitor's personal state.</p>
+ */
 final class QuestAccountProbe {
     /** Disposable credential only for the isolated loopback exercise. */
     private static final String PASSWORD = "Exercise-only-P244";

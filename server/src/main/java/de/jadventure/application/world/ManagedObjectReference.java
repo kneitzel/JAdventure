@@ -3,8 +3,13 @@ package de.jadventure.application.world;
 import java.util.Optional;
 
 /**
- * Shared handle for one loaded object. Unloading clears every holder's handle.
+ * Shared handle to one loaded Java object, which can be cleared once that load is released.
+ *
+ * <p>Read {@link #reference()} to observe this load without I/O. Use {@link Id#get()} to resolve
+ * again after the handle has been cleared.</p>
+ *
  * @param <T> type of the loaded object
+ * @see ObjectManagement
  */
 public final class ManagedObjectReference<T> {
     /** Currently loaded object, cleared by its manager on unload. */
@@ -20,7 +25,7 @@ public final class ManagedObjectReference<T> {
 
     /**
      * Inspect the current object without loading anything.
-     * @return object while this handle is active
+     * @return the object at the time of the read, or empty once this handle has been cleared
      */
     public Optional<T> reference() {
         return reference;

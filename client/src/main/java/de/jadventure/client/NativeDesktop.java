@@ -83,7 +83,18 @@ import static org.lwjgl.sdl.SDLKeycode.SDLK_SPACE;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_TAB;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_UP;
 
-/** Native SDL account panels and docked tools above the existing personal jMonkeyEngine scene. */
+/**
+ * Own the native SDL presentations and input routes for the local account desktop.
+ *
+ * <p>Construct this owner with the viewport, scene root, assets and initial mode.
+ * Call {@link #update(float, Camera)} on the render thread. A frame advances the
+ * account, computes a {@link DesktopLayout}, and draws or dispatches controls
+ * against the resulting geometry. Persistent layout belongs to
+ * {@link DesktopPreferences}. The authorized scene and world tools are coordinated
+ * by {@link AccountDesktopView}.
+ * The sign-in and roster path hands the confirmed visit off to the personal view.
+ * Closing the desktop releases its local connections and rendering resources.</p>
+ */
 final class NativeDesktop implements AutoCloseable {
     /** Window and empty world background. */
     private static final ColorRGBA BACK = new ColorRGBA(.066f, .10f, .105f, 1);
@@ -278,6 +289,7 @@ final class NativeDesktop implements AutoCloseable {
         values.put(Field.ADDRESS, address());
         gui.attachChild(overlay);
         previewPort = render.createMainView("roster-model", new Camera(1, 1));
+        FigureModel.illuminate(previewRoot);
         previewPort.attachScene(previewRoot);
         previewPort.setClearFlags(true, true, true);
         previewPort.setBackgroundColor(new ColorRGBA(.15f, .223f, .211f, 1));
@@ -484,7 +496,7 @@ final class NativeDesktop implements AutoCloseable {
         }
     }
 
-    /** @return canonical label of the selected endpoint */
+    /** {@return canonical label of the selected endpoint} */
     private String address() {
         return "127.0.0.1:" + account.port();
     }
@@ -793,7 +805,7 @@ final class NativeDesktop implements AutoCloseable {
         return state != null && (questLookup || questDetails != null || state.engaged() || state.offer() != null);
     }
 
-    /** @return the shared paint and input rectangle of the active quest sheet */
+    /** {@return the shared paint and input rectangle of the active quest sheet} */
     private Box questSheetBox() {
         return layout.form(192, 68, 576, 464);
     }
@@ -936,7 +948,7 @@ final class NativeDesktop implements AutoCloseable {
         }
     }
 
-    /** @return whether the exact visit still has a personal view for an independent receipt lookup */
+    /** {@return whether the exact visit still has a personal view for an independent receipt lookup} */
     private boolean questReceiptAvailable() {
         return world != null && !leaving && !world.failed() && world.confirmed() != null;
     }
@@ -1044,7 +1056,7 @@ final class NativeDesktop implements AutoCloseable {
         };
     }
 
-    /** @return modal rectangle used for both paint and outside-click dismissal */
+    /** {@return modal rectangle used for both paint and outside-click dismissal} */
     private Box targetChoiceBox() {
         return layout.form(236, 104, 489, 348);
     }
@@ -1081,7 +1093,7 @@ final class NativeDesktop implements AutoCloseable {
         drawing = null;
     }
 
-    /** @return whether the wizard modal captures the current world input */
+    /** {@return whether the wizard modal captures the current world input} */
     private boolean wizardOpen() {
         return world != null && world.wizard().open();
     }
@@ -1144,7 +1156,7 @@ final class NativeDesktop implements AutoCloseable {
         };
     }
 
-    /** @return physical square occupied by the wizard camera */
+    /** {@return physical square occupied by the wizard camera} */
     private Box wizardGrid() {
         return layout.form(52, 142, 352, 352);
     }
@@ -1518,6 +1530,10 @@ final class NativeDesktop implements AutoCloseable {
         var rows = new ArrayList<>(DesktopCombatPresentation.status(state));
         if (!rows.isEmpty() && own != null && state.getHealth() > 0) {
             rows.add(new Row(DesktopCombatPresentation.phase(own), false));
+            String gesture = DesktopCombatPresentation.gesture(own);
+            if (!gesture.isEmpty()) {
+                rows.add(new Row(gesture, false));
+            }
         }
         var footer = combatFooter(body, layout.scale);
         boolean action = false;
@@ -2635,7 +2651,7 @@ final class NativeDesktop implements AutoCloseable {
                 () -> world.inventory().confirmLoss(loss), lossConfirmFocused);
     }
 
-    /** @return whether the exact loss confirmation currently owns all input */
+    /** {@return whether the exact loss confirmation currently owns all input} */
     private boolean inventoryLossOpen() {
         return world != null && world.inventory().snapshot().loss() != null;
     }
@@ -2975,6 +2991,7 @@ final class NativeDesktop implements AutoCloseable {
             case "FEET" -> "Füße";
             case "BACK" -> "Rücken";
             case "CHEST" -> "Brust";
+            case "LEGS" -> "Beine";
             case "BAG_1", "BAG_2", "BAG_3", "BAG_4" -> "Tasche " + slot.substring(4);
             default -> slot;
         };
@@ -3302,7 +3319,7 @@ final class NativeDesktop implements AutoCloseable {
         }
     }
 
-    /** @return whether the exact target chooser currently owns desktop input */
+    /** {@return whether the exact target chooser currently owns desktop input} */
     private boolean targetChoiceOpen() {
         return world != null && world.targetChoices().open();
     }
@@ -3449,7 +3466,7 @@ final class NativeDesktop implements AutoCloseable {
         return isSocialField(field) || !layout.hitsWorld(x, y);
     }
 
-    /** @return whether a world camera drag may continue in the current mode */
+    /** {@return whether a world camera drag may continue in the current mode} */
     boolean allowsCameraDrag() {
         return world != null && world.confirmed() != null && !leaving && !viewMenu && toolDrag == null
                 && focusedTool == null && !isSocialField(field) && !wizardOpen() && !targetChoiceOpen()
@@ -3892,7 +3909,7 @@ final class NativeDesktop implements AutoCloseable {
         }
     }
 
-    /** @return the user-facing account status, independent of stored secrets */
+    /** {@return the user-facing account status, independent of stored secrets} */
     private String notice() {
         return switch (account.notice()) {
             case "" -> preferencesNotice;

@@ -8,4 +8,11 @@
     </parent>
     <artifactId>persistence-processor</artifactId>
     <name>JAdventure V2 Persistence Processor</name>
+    <description>Compile-time validation and code generation for game object snapshots.</description>
+    <properties>
+        <site.home.href>../index.html</site.home.href>
+    </properties>
+    <reporting>
+        <outputDirectory>${maven.multiModuleProjectDirectory}/target/site/persistence-processor</outputDirectory>
+    </reporting>
 </project>

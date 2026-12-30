@@ -9,6 +9,12 @@ import java.util.Objects;
 
 /**
  * Persistable location of a player in a zone or instance.
+ *
+ * <p>Store this value when the server has confirmed the character's position. The
+ * {@link AreaId} identifies a public zone or an exact private instance, and the cell is
+ * interpreted in that area's map. Resolving an area and admitting a visit are separate
+ * application operations.</p>
+ *
  * @param areaId destination address
  * @param cell zero-based position in the area
  */

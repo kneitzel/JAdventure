@@ -34,7 +34,13 @@ import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/** Equal-level inspection and controlled runs through ordinary V2 movement, combat and rewards. */
+/**
+ * Inspect comparable authored values and run isolated game probes before publication.
+ *
+ * <p>A balance comparison uses the active and candidate catalogs as its two fixed inputs. The fight probe uses a
+ * selected authored setup with ordinary V2 movement, combat and rewards. The resulting observations help evaluate the
+ * candidate without altering the active world.</p>
+ */
 final class WorldBalance {
     /** Fixed time origin for author simulations, including reward and respawn clocks. */
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");

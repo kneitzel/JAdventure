@@ -10,7 +10,13 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Server-approved starter pieces and provisions, independent of persistent characters. */
+/**
+ * Stage the approved starter holdings for a newly confirmed class.
+ *
+ * <p>Load the class-specific gear and provisions through ordinary item templates, create independent pieces and bind
+ * the starter equipment to the character. Preserve existing possessions and fill the initial hands only if they were
+ * empty. {@link CareerService} owns the class choice and decides whether to commit this candidate.</p>
+ */
 final class StarterKits {
     /** Bundled starter armor is retained as bound pieces until the character equips the available slots. */
     private static final List<Gear> ARMOR = List.of(new Gear("starter-legs", false, 2), new Gear("starter-boots", false, 1));

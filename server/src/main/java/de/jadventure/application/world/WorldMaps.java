@@ -25,7 +25,16 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Entry point for opening shared zones and creating independent map instances. */
+/**
+ * Open shared zones and create independently identified instances from authored maps.
+ *
+ * <p>{@link #openZone(String)} opens or restores the shared zone for a map. {@link #createInstance(String)} starts a
+ * separate load with a new identity and independent runtime state. Both use the map available through the managed
+ * directory.</p>
+ *
+ * <p>Use the exact area's handle for live ground operations. {@link ObjectManagement} owns the loaded object's
+ * identity, while the domain area owns the ground placement rules.</p>
+ */
 @Singleton
 public final class WorldMaps {
     /** Directory shared by all area callers. */

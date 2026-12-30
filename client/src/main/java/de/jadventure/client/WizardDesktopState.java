@@ -7,7 +7,17 @@ import de.jadventure.facade.game.client.protocol.WizardGroundObject;
 import de.jadventure.facade.game.client.protocol.WizardGroundProposal;
 import de.jadventure.facade.game.client.protocol.WizardGroundView;
 
-/** Visit-local authorization and request state for the native ground object editor. */
+/**
+ * Reduce role-gated wizard ground operations for one active visit and window.
+ *
+ * <p>Open at an identified region and send at most one exact request at a time through
+ * {@link #next()}. Apply the corresponding server response with {@link #receive(Account)}.
+ * The snapshot exposes the released region, outstanding proposal and confirmed
+ * receipt. Preview and commit use the server's exact proposal rather than the
+ * current pointer location.
+ * Closing or revoking the tool retires its outstanding visual state. Coordinates
+ * and geometry are selected separately by {@link WizardGroundSelection}.</p>
+ */
 final class WizardDesktopState {
     /** Generated account operation carrying only typed ground edits. */
     static final String OPERATION = "wizard-ground";
@@ -263,12 +273,12 @@ final class WizardDesktopState {
         status = nextStatus;
     }
 
-    /** @return whether the ordered worker already owns or owes an editor exchange */
+    /** {@return whether the ordered worker already owns or owes an editor exchange} */
     private boolean busy() {
         return queued != null || pending != null || cancelOnClose;
     }
 
-    /** @return immutable visual state of the current editor generation */
+    /** {@return immutable visual state of the current editor generation} */
     Snapshot snapshot() {
         return new Snapshot(open, busy(), region, preview, receipt, status);
     }

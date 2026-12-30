@@ -8,7 +8,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Bounded two-hour correction measurements whose exports contain only aggregates. */
+/**
+ * Summarize due NPC movement corrections within the latest two simulation hours.
+ *
+ * <p>Record the attempt's origin cell, pursuit or return reason, and whether a legal correction was applied. Actor IDs
+ * are retained within the current buckets only for distinct counts. Export returns deterministic aggregate CSV for
+ * eligible hours and includes no actor identifiers.</p>
+ */
 final class NpcMovementCorrections {
     /** Stable aggregate export columns. */
     static final String HEADER = "hour,minute,x,y,movement,corrected,refused,distinct_npcs";

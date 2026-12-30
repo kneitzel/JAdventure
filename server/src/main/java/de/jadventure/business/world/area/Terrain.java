@@ -1,6 +1,7 @@
 package de.jadventure.business.world.area;
 
 import de.jadventure.business.world.area.Map.Cell;
+import de.jadventure.facade.game.client.protocol.SceneArtwork;
 import de.jadventure.model.world.AttributeMap;
 import lombok.Getter;
 import lombok.experimental.Accessors;
@@ -12,7 +13,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable walkability and sparse ground-elevation data for one rectangular map. */
+/**
+ * Immutable walkability and sparse ground-elevation data for one rectangular map.
+ *
+ * <p>Terrain coordinates are zero-based and divided into ordered {@link Chunk} pages. Explicit terrain
+ * treats omitted chunks as unavailable. Older definitions without pages use a complete implicit floor.
+ * Use {@link #isWalkable(Cell)} to check passage through the authored terrain and {@link #elevation(Cell)}
+ * for the separate sparse height layer. Gates and runtime occupancy are checked by the area.</p>
+ */
 @Accessors(fluent = true)
 public final class Terrain {
     /** Maximum full-page width and height in cells. */
@@ -29,6 +37,9 @@ public final class Terrain {
     private final java.util.Map<ChunkPosition, Chunk> chunks;
     /** Explicit nonzero ground heights in the authored order. */
     private final java.util.Map<Cell, Integer> elevations;
+    /** Cosmetic placements; gameplay reads the base terrain independently. */
+    @Getter
+    private final List<Decoration> decorations;
     /** Whether a legacy map has implicit open ground across all its bounds. */
     private final boolean implicit;
 
@@ -40,7 +51,7 @@ public final class Terrain {
      * @throws IllegalArgumentException if the bounds or a chunk position or size is invalid, or pages are duplicated
      */
     public Terrain(int width, int height, List<Chunk> chunks) {
-        this(width, height, chunks, List.of(), false);
+        this(width, height, chunks, List.of(), false, List.of());
     }
 
     /**
@@ -52,7 +63,7 @@ public final class Terrain {
      * @throws IllegalArgumentException if pages or elevation cells are invalid
      */
     public Terrain(int width, int height, List<Chunk> chunks, List<Elevation> elevations) {
-        this(width, height, chunks, elevations, false);
+        this(width, height, chunks, elevations, false, List.of());
     }
 
     /**
@@ -62,9 +73,11 @@ public final class Terrain {
      * @param chunks explicitly authored pages
      * @param elevations authored changes from the default ground height
      * @param implicit whether the entire old map is implicitly open
+     * @param decorations authored cosmetic placements
      * @throws IllegalArgumentException if the extent or a supplied chunk is invalid
      */
-    private Terrain(int width, int height, List<Chunk> chunks, List<Elevation> elevations, boolean implicit) {
+    private Terrain(int width, int height, List<Chunk> chunks, List<Elevation> elevations, boolean implicit,
+                    List<Decoration> decorations) {
         if (width < 1 || height < 1 || (!implicit && (width > MAX_EXTENT || height > MAX_EXTENT))) {
             throw new IllegalArgumentException("Invalid terrain dimensions: " + width + " × " + height);
         }
@@ -91,6 +104,14 @@ public final class Terrain {
         }
         heights.values().removeIf(units -> units == 0);
         this.elevations = Collections.unmodifiableMap(heights);
+        this.decorations = List.copyOf(decorations);
+        var floors = new java.util.HashSet<Cell>();
+        if (decorations.size() > SceneArtwork.PLACEMENT_LIMIT
+                || decorations.stream().distinct().count() != decorations.size()
+                || decorations.stream().anyMatch(part -> symbol(part.cell()) == 0
+                        || SceneArtwork.floor(part.artwork()) && (!isWalkable(part.cell()) || !floors.add(part.cell())))) {
+            throw new IllegalArgumentException("Invalid cosmetic terrain placements");
+        }
     }
 
     /**
@@ -101,7 +122,7 @@ public final class Terrain {
      * @throws IllegalArgumentException if either map dimension is nonpositive
      */
     static Terrain implicit(int width, int height) {
-        return new Terrain(width, height, List.of(), List.of(), true);
+        return new Terrain(width, height, List.of(), List.of(), true, List.of());
     }
 
     /**
@@ -119,7 +140,10 @@ public final class Terrain {
         boolean implicit = !map.values().containsKey("terrain");
         var chunks = implicit ? List.<Chunk>of()
                 : map.requireList("terrain", AttributeMap.class).stream().map(Chunk::read).toList();
-        return new Terrain(width, height, chunks, heights, implicit);
+        var decorations = map.values().containsKey("decorations")
+                ? map.requireList("decorations", AttributeMap.class).stream().map(Decoration::read).toList()
+                : List.<Decoration>of();
+        return new Terrain(width, height, chunks, heights, implicit, decorations);
     }
 
     /**
@@ -129,6 +153,9 @@ public final class Terrain {
     void writeAttributes(java.util.Map<String, Object> attributes) {
         if (!implicit) {
             attributes.put("terrain", chunks.values().stream().map(Chunk::attributes).toList());
+        }
+        if (!decorations.isEmpty()) {
+            attributes.put("decorations", decorations.stream().map(Decoration::attributes).toList());
         }
         if (!elevations.isEmpty()) {
             attributes.put("elevations", elevations.entrySet().stream().map(entry -> new Elevation(entry.getKey(), entry.getValue()).attributes())
@@ -238,6 +265,47 @@ public final class Terrain {
         /** @return original private map authoring representation */
         private AttributeMap attributes() {
             return new AttributeMap(java.util.Map.of("x", cell.x(), "y", cell.y(), "z", units));
+        }
+    }
+
+    /**
+     * A cosmetic piece authored on a map cell using the stock client catalogue.
+     * @param cell absolute map position
+     * @param artwork supported catalogue key
+     * @param turns quarter turns around the vertical axis
+     * @param gate optional existing gate bound to this visible door
+     */
+    public record Decoration(Cell cell, String artwork, int turns, String gate) {
+        /** Validate the closed catalogue and rotation before publishing the placement. */
+        public Decoration {
+            Objects.requireNonNull(cell, "decoration cell");
+            if (!SceneArtwork.contains(artwork) || turns < 0 || turns > 3 || (!gate.isEmpty() && !"door".equals(artwork))) {
+                throw new IllegalArgumentException("Invalid decoration " + artwork + " at " + cell);
+            }
+        }
+
+        /**
+         * Restore a placement from its authored attributes.
+         * @param attributes saved map entry
+         * @return exact authored placement
+         */
+        private static Decoration read(AttributeMap attributes) {
+            return new Decoration(Cell.read(attributes), attributes.require("artwork", String.class),
+                    attributes.values().containsKey("turns") ? attributes.require("turns", BigInteger.class).intValueExact() : 0,
+                    attributes.values().containsKey("gate") ? attributes.require("gate", String.class) : "");
+        }
+
+        /** @return original map attributes for the placement */
+        private AttributeMap attributes() {
+            var fields = new LinkedHashMap<String, Object>();
+            fields.put("x", cell.x());
+            fields.put("y", cell.y());
+            fields.put("artwork", artwork);
+            fields.put("turns", turns);
+            if (!gate.isEmpty()) {
+                fields.put("gate", gate);
+            }
+            return new AttributeMap(fields);
         }
     }
 

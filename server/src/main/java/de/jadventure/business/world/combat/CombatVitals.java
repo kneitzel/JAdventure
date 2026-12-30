@@ -12,7 +12,14 @@ import java.math.BigInteger;
 import java.util.Map;
 import java.util.Objects;
 
-/** Immutable snapshot of a player's health and combat energy, including the dead state. */
+/**
+ * Immutable snapshot of a player's health and combat energy, including the dead state.
+ *
+ * <p>A profile defines the resource type and maxima alongside the current amounts. Use
+ * {@link #withValues(int, int)} to capture changed amounts or {@link #scaleTo(CombatVitals)} to
+ * transfer them to a changed profile. Health zero represents death. Refill logic can request
+ * {@link #fullForProfile()} for the current capacities.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class CombatVitals extends GameObject {

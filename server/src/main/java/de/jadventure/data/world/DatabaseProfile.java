@@ -13,10 +13,27 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.regex.Pattern;
 
-/** Explicit SQL storage settings with credentials kept outside the URL and configuration report. */
+/**
+ * Describe an explicit portable database connection without retaining a password in the URL.
+ *
+ * <p>Construct the profile with the engine, location, user, password file and temporary-world setting. Connection setup
+ * reads a bounded nonempty password file and gives the result to the pool. Used by {@link JdbcAttributeStore} to open
+ * or initialize the selected database.</p>
+ *
+ * @param engine supported database engine
+ * @param location database host and name for PostgreSQL, or the database location for H2
+ * @param user database principal
+ * @param passwordFile operator-supplied path to the password file
+ * @param temporary whether the database serves the temporary-world profile
+ */
 public record DatabaseProfile(Engine engine, String location, String user, Path passwordFile, boolean temporary) {
     /** Supported JDBC network address or file path is supplied independently of the account service. */
-    public enum Engine { H2, POSTGRESQL }
+    public enum Engine {
+        /** Store the world in an explicitly selected local H2 database. */
+        H2,
+        /** Store the world in an explicitly selected PostgreSQL database. */
+        POSTGRESQL
+    }
 
     /** Exact authority and database name. Managed connection options are supplied separately. */
     private static final Pattern POSTGRES = Pattern.compile("[A-Za-z0-9._-]+(?::[0-9]{1,5})?/[A-Za-z0-9_-]+");

@@ -35,13 +35,21 @@ import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
-/** Exercises actual packaged account connections and the real shared SQL trade and fencing services. */
+/**
+ * Verify that accounts and durable actions keep their authority through shared SQL handoffs.
+ *
+ * <p>Use the cluster validation script to start isolated nodes and select the probe phase.
+ * The checks compare source and destination visits, transaction results and authority
+ * at the original admission boundary. Handoff and recovery observations come from
+ * actual account connections.</p>
+ */
 final class ClusterAccountProbe {
     /** Temporary password used only for newly created fixture accounts. */
     private static final String PASSWORD = "Local-fixture-P251";
     /** Evidence created only inside the wrapper's disposable working directory. */
     private static final Path RECORD = Path.of("order-and-owner");
 
+    /** Run only the command-line cluster fixture entry point. */
     private ClusterAccountProbe() { }
 
     /**
@@ -103,7 +111,12 @@ final class ClusterAccountProbe {
         }
     }
 
-    /** Check remote revocation of an attached personal view and its exact live visit. */
+    /**
+     * Check remote revocation of an attached personal view and its exact live visit.
+     * @param west loopback port of the source node
+     * @param east loopback port of the destination node
+     * @throws Exception if a request fails or waiting for the revoked view is interrupted
+     */
     private static void verifyAccountRevocation(int west, int east) throws Exception {
         try (var source = AccountLink.personal(west); var target = AccountLink.personal(east);
              var observer = AccountLink.personal(east)) {
@@ -135,7 +148,13 @@ final class ClusterAccountProbe {
         }
     }
 
-    /** Read one full personal frame through the ordinary generated protocol. */
+    /**
+     * Read one full personal frame through the ordinary generated protocol.
+     * @param observer independently authorized observing visit
+     * @param actor expected visible actor name
+     * @return true when a currently visible actor has the supplied name
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static boolean sees(AccountLink observer, String actor) throws Exception {
         return expect(observer, op("frame"), "").getPlay().getActorsList().stream()
                 .anyMatch(value -> value.getName().equals(actor));
@@ -302,7 +321,10 @@ final class ClusterAccountProbe {
         }
     }
 
-    /** Break the source's physical shared-lock session during startup, while an independent zone remains active. */
+    /**
+     * Break the source's physical shared-lock session during startup, while an independent zone remains active.
+     * @throws Exception if the fixture cannot read its cluster state or checkpoints
+     */
     private static void lostSession() throws Exception {
         try (var old = open(); var next = open(); var operator = open()) {
             var source = new AreaId("zone:west-bank");
@@ -331,7 +353,11 @@ final class ClusterAccountProbe {
         }
     }
 
-    /** Read this fixture database's advisory lock owners. */
+    /**
+     * Read this fixture database's advisory lock owners.
+     * @return process IDs that hold the fixture's advisory lock
+     * @throws Exception if the fixture database connection or query fails
+     */
     private static Set<Integer> runtimeSessions() throws Exception {
         try (var connection = fixtureConnection(); var query = connection.createStatement();
              var rows = query.executeQuery("SELECT pid FROM pg_locks WHERE locktype='advisory' AND classid=1245791318 AND objid=2 AND granted")) {
@@ -343,7 +369,11 @@ final class ClusterAccountProbe {
         }
     }
 
-    /** Terminate only the identified synthetic fixture session. */
+    /**
+     * Terminate only the identified synthetic fixture session.
+     * @param session process ID of the fixture session being tested
+     * @throws IOException if the fixture session cannot be terminated
+     */
     private static void terminate(int session) throws IOException {
         try (var connection = fixtureConnection(); var query = connection.prepareStatement("SELECT pg_terminate_backend(?)")) {
             query.setInt(1, session);
@@ -355,13 +385,26 @@ final class ClusterAccountProbe {
         }
     }
 
-    /** Connect using the synthetic credentials the private wrapper supplies to all stages. */
+    /**
+     * Connect using the synthetic credentials the private wrapper supplies to all stages.
+     * @return connection to the disposable fixture database
+     * @throws Exception if the fixture credentials cannot be read or the connection fails
+     */
     private static java.sql.Connection fixtureConnection() throws Exception {
         return DriverManager.getConnection("jdbc:postgresql://" + System.getenv("JADV_DB_LOCATION"),
                 System.getenv("JADV_DB_USER"), Files.readString(Path.of(System.getenv("JADV_DB_PASSWORD_FILE"))).strip());
     }
 
-    /** Confirm one real original TradeService checkout after acquiring its exact private area. */
+    /**
+     * Confirm one real original TradeService checkout after acquiring its exact private area.
+     * @param authority active cluster authority for the private area
+     * @param database shared fixture database
+     * @param area exact area address fenced for this operation
+     * @param piece exact piece identifier released for the operation
+     * @param order exact retry identifier for this operation
+     * @return preview identifier for the confirmed checkout
+     * @throws IOException if storage or the area owner cannot confirm the checkout
+     */
     private static UUID buy(de.jadventure.application.cluster.ClusterAccess authority, JdbcAttributeStore database,
                             AreaId area, UUID piece, UUID order) throws IOException {
         return authority.during(area, () -> {
@@ -381,14 +424,26 @@ final class ClusterAccountProbe {
         });
     }
 
-    /** Open the disposable PostgreSQL profile selected by the enclosing probe. */
+    /**
+     * Open the disposable PostgreSQL profile selected by the enclosing probe.
+     * @return JDBC store for the disposable PostgreSQL fixture
+     * @throws IOException if opening or validating the disposable profile fails
+     */
     private static JdbcAttributeStore open() throws IOException {
         return JdbcAttributeStore.open(new DatabaseProfile(DatabaseProfile.Engine.POSTGRESQL,
                 System.getenv("JADV_DB_LOCATION"), System.getenv("JADV_DB_USER"),
                 Path.of(System.getenv("JADV_DB_PASSWORD_FILE")), true));
     }
 
-    /** Establish the normal selected account figure and enter through the account endpoint. */
+    /**
+     * Establish the normal selected account figure and enter through the account endpoint.
+     * @param link account connection for the acting character
+     * @param login synthetic account login
+     * @param name synthetic character name
+     * @param create whether to create the account and its first character
+     * @return selected character's exact ID
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static String account(AccountLink link, String login, String name, boolean create) throws Exception {
         if (create) {
             expect(link, op("register").setLogin(login).setPassword(PASSWORD), "REGISTERED");
@@ -403,24 +458,45 @@ final class ClusterAccountProbe {
         return id;
     }
 
-    /** Construct a generated travel command carrying exactly the typed account fields. */
+    /**
+     * Construct a generated travel command carrying exactly the typed account fields.
+     * @param action generated play action name
+     * @param order exact retry identifier for this operation
+     * @param route authored route or empty for a receipt lookup
+     * @return generated account command with the travel or receipt action
+     */
     private static Account.Builder request(String action, String order, String route) {
         return op("play").setPlay(Play.newBuilder().setAction(action).setActionId(order).setItem(route));
     }
 
-    /** Match one actual account outcome. */
+    /**
+     * Match one actual account outcome.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @param expected expected status from the package
+     * @return matched account reply
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Account expect(AccountLink link, Account.Builder request, String expected) throws Exception {
         var reply = link.request(request);
         require(expected.equals(reply.getMessage()), "expected " + expected + ", got " + reply.getMessage());
         return reply;
     }
 
-    /** Build the original account operation. */
+    /**
+     * Build the original account operation.
+     * @param operation generated account operation name
+     * @return account builder with its operation set
+     */
     private static Account.Builder op(String operation) {
         return Account.newBuilder().setOperation(operation);
     }
 
-    /** Report a specific fixture failure without displaying any private session tokens. */
+    /**
+     * Report a specific fixture failure without displaying any private session tokens.
+     * @param passed whether the fixture produced its expected result
+     * @param label safe detail for a failed assertion
+     */
     private static void require(boolean passed, String label) {
         if (!passed) {
             throw new AssertionError(label);

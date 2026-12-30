@@ -1,8 +1,11 @@
 package de.jadventure.client.view;
 
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
 import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.TerrainDelta;
+import de.jadventure.facade.game.client.protocol.SceneArtwork;
+import de.jadventure.facade.game.client.protocol.SceneDecoration;
 import de.jadventure.facade.game.client.protocol.Transport;
 import de.jadventure.facade.game.client.protocol.ViewWire;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
@@ -14,7 +17,19 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.Optional;
 
-/** Single render-owner reducer for a generated personal projection. */
+/**
+ * Reduce authorized personal observation frames to a render-thread scene.
+ *
+ * <p>Call {@link #enter(long, long)} after a confirmed visit, then apply server
+ * envelopes with {@link #apply(Transport)} or a matched poll reply with
+ * {@link #applyFrameReply(Transport)}. Deltas require the correct prior
+ * observation. A missing or invalid base prevents drawable state from surviving
+ * and lets the caller request a new baseline using {@link #frameRequest(long)}.
+ * {@link #scene()} supplies immutable scene data. The released actor reference,
+ * rather than its visible observation key, determines whether selection is
+ * possible. Use {@link #withdraw()} when authority ends. Rendering and picking
+ * belong to {@link PersonalViewScene}.</p>
+ */
 public final class PersonalViewState {
     /** Maximum actors and items in a released frame respectively. */
     private static final int ENTITY_LIMIT = 256;
@@ -141,7 +156,7 @@ public final class PersonalViewState {
                 .build();
     }
 
-    /** @return current confirmed personal scene, empty while waiting for a baseline */
+    /** {@return current confirmed personal scene, empty while waiting for a baseline} */
     public Optional<Scene> scene() {
         return Optional.ofNullable(scene);
     }
@@ -184,6 +199,8 @@ public final class PersonalViewState {
                     || (actor.getCombatLocked() && !actor.getOwn())
                     || !validTacticalGrant(actor)
                     || !validAppearanceGrant(actor)
+                    || !validPhaseGrant(actor)
+                    || !validGestureGrant(actor)
                     || (actor.getOwn() && (actor.getX() != terrain.eyeX() || actor.getY() != terrain.eyeY()))
                     || actorChanges.putIfAbsent(key, actor) != null || !inside(actor.getX(), actor.getY(), terrain.extent())) {
                 throw new IllegalArgumentException("Malformed actor observation");
@@ -224,7 +241,7 @@ public final class PersonalViewState {
         } else if (frame.hasInventoryRevision() || frame.getInventoryCount() != 0) {
             throw new IllegalArgumentException("Private possession data requires its replacement marker");
         }
-        return new Scene(terrain, actors, items, carried, inventoryRevision);
+        return new Scene(terrain, actors, items, carried, inventoryRevision, frame.getTick());
     }
 
     /**
@@ -267,6 +284,48 @@ public final class PersonalViewState {
             }
         }
         return true;
+    }
+
+    /**
+     * Check that a confirmed pose sample is usable and limits a corpse to a display-only death phase.
+     * @param actor generated appearance from the current frame
+     * @return whether the optional timing agrees with the current personal release
+     */
+    private static boolean validPhaseGrant(VisibleActor actor) {
+        double elapsed = actor.getElapsed();
+        double duration = actor.getAnimationDuration();
+        if (!Double.isFinite(elapsed) || elapsed < 0 || elapsed > Long.MAX_VALUE / 20.0) {
+            return false;
+        }
+        if ("outline".equals(actor.getForm())) {
+            return actor.getAnimation().isEmpty() && elapsed == 0
+                    && !actor.hasAnimationStartStep() && !actor.hasAnimationDuration();
+        }
+        if (actor.hasCorpseAnimal() && (actor.getReference() != 0 || !List.of("DEATH", "DEAD").contains(actor.getAnimation()))) {
+            return false;
+        }
+        if (actor.hasAnimationStartStep() && (actor.getAnimationStartStep() < 0 || actor.getAnimation().isBlank()
+                || actor.getReference() == 0 && !actor.hasAnimal() && !actor.hasCorpseAnimal())) {
+            return false;
+        }
+        return !actor.hasAnimationDuration() || actor.hasAnimationStartStep() && duration > 0 && Double.isFinite(duration);
+    }
+
+    /**
+     * Check that a visual combat overlay is complete and only accompanies an identified living player.
+     * @param actor generated appearance from the current frame
+     * @return whether the overlay stays within the current release
+     */
+    private static boolean validGestureGrant(VisibleActor actor) {
+        if (!actor.hasGesture()) {
+            return true;
+        }
+        var gesture = actor.getGesture();
+        return actor.getReference() > 0 && "player".equals(actor.getForm()) && !actor.getName().isBlank()
+                && !actor.hasCorpseAnimal() && !"DEFEATED".equals(actor.getAnimation())
+                && (gesture.getKind() == ActorGesture.Kind.ATTACK || gesture.getKind() == ActorGesture.Kind.BLOCK)
+                && gesture.getStartStep() >= 0 && gesture.getElapsed() >= 0 && gesture.getElapsed() <= gesture.getDuration()
+                && Double.isFinite(gesture.getElapsed()) && Double.isFinite(gesture.getDuration()) && gesture.getDuration() > 0;
     }
 
     /**
@@ -323,7 +382,16 @@ public final class PersonalViewState {
             visible.put(cell, entry.value());
             remembered.put(cell, entry.value());
         }
-        return new Terrain(origin, extent, delta.getEyeX(), delta.getEyeY(), visible, remembered);
+        var decorations = delta.getDecorationsList();
+        var floors = new HashSet<Integer>();
+        if (decorations.size() > SceneArtwork.PLACEMENT_LIMIT || new HashSet<>(decorations).size() != decorations.size()
+                || decorations.stream().anyMatch(part -> !visible.containsKey(part.getCell())
+                        || !SceneArtwork.contains(part.getArtwork()) || part.getTurns() < 0 || part.getTurns() > 3
+                        || part.getOpen() && !"door".equals(part.getArtwork())
+                        || SceneArtwork.floor(part.getArtwork()) && !floors.add(part.getCell()))) {
+            throw new IllegalArgumentException("Invalid personal terrain decoration");
+        }
+        return new Terrain(origin, extent, delta.getEyeX(), delta.getEyeY(), visible, remembered, decorations);
     }
 
     /**
@@ -395,14 +463,28 @@ public final class PersonalViewState {
      * @param items only released floor pieces
      * @param carried private confirmed carried pieces
      * @param inventoryRevision confirmed personal possession revision
+     * @param tick latest confirmed area step, or zero in a frame without a simulation clock
      */
     public record Scene(Terrain terrain, Map<Long, VisibleActor> actors, Map<String, VisibleItem> items,
-                        List<String> carried, long inventoryRevision) {
+                        List<String> carried, long inventoryRevision, long tick) {
         /** Capture one immutable frame before handing it to the renderer. */
         public Scene {
             actors = Map.copyOf(actors);
             items = Map.copyOf(items);
             carried = List.copyOf(carried);
+        }
+
+        /**
+         * Capture a standalone scene without an area-step sample.
+         * @param terrain confirmed terrain and its private history
+         * @param actors only released actor observations
+         * @param items only released floor pieces
+         * @param carried private confirmed carried pieces
+         * @param inventoryRevision confirmed personal possession revision
+         */
+        public Scene(Terrain terrain, Map<Long, VisibleActor> actors, Map<String, VisibleItem> items,
+                     List<String> carried, long inventoryRevision) {
+            this(terrain, actors, items, carried, inventoryRevision, 0);
         }
     }
 
@@ -414,13 +496,28 @@ public final class PersonalViewState {
      * @param eyeY confirmed north position
      * @param visible visible fixed symbols
      * @param remembered personally known fixed symbols including visible terrain
+     * @param decorations currently visible entries from the approved artwork catalogue
      */
     public record Terrain(int origin, int extent, double eyeX, double eyeY, Map<Integer, Integer> visible,
-                          Map<Integer, Integer> remembered) {
+                          Map<Integer, Integer> remembered, List<SceneDecoration> decorations) {
+        /**
+         * Create a personal terrain test or preview without cosmetic placements.
+         * @param origin packed window origin
+         * @param extent packed last cell
+         * @param eyeX confirmed east position
+         * @param eyeY confirmed north position
+         * @param visible currently visible cells
+         * @param remembered known floor
+         */
+        public Terrain(int origin, int extent, double eyeX, double eyeY, Map<Integer, Integer> visible,
+                       Map<Integer, Integer> remembered) {
+            this(origin, extent, eyeX, eyeY, visible, remembered, List.of());
+        }
         /** Freeze both terrain layers. */
         public Terrain {
             visible = Map.copyOf(visible);
             remembered = Map.copyOf(remembered);
+            decorations = List.copyOf(decorations);
         }
     }
 }

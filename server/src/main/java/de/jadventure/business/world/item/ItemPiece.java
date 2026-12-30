@@ -12,7 +12,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** One identifiable piece, with attributes independent of the place where it is held. */
+/**
+ * One identifiable piece, with attributes independent of the place where it is held.
+ *
+ * <p>The UUID identifies the same physical piece across ownership and placement changes. A piece stores
+ * the relevant template values at creation and restores without reloading the authored template. New
+ * pieces can use generated UUIDs or the identity already reserved for a refill.</p>
+ *
+ * <p>Use {@link #stacksWith(ItemPiece)} before combining stack portions. {@link #withQuantity(UUID,
+ * BigInteger)} can preserve the original identity or create the separated portion under a fresh
+ * identity. A bound starter piece, worn tool or separately rated piece retains its own
+ * non-fungible attributes.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class ItemPiece extends GameObject {

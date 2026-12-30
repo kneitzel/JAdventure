@@ -18,7 +18,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** SQL-backed activation fences stored as reserved roots in the normal world snapshot. */
+/**
+ * Record assigned areas and fenced activations in the shared PostgreSQL store.
+ *
+ * <p>A changed assignment has a new revision. A process activates its expected areas and may act on them while it owns
+ * the recorded fences. Use {@link #during(AreaId, Operation)} to carry that authority into a checked world operation.
+ * The implementation uses database time for shared deadlines.</p>
+ */
 final class JdbcClusterDirectory implements ClusterAccess {
     /** Persisted profile marker prevents starting the standalone runtime on a prepared cluster database. */
     static final String PROFILE = "cluster/profile";

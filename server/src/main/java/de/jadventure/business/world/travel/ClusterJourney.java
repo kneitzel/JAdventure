@@ -16,7 +16,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Exact source departure and once-only destination or refund for a cross-node public journey. */
+/**
+ * Exact source departure and once-only destination or refund for a cross-node public journey.
+ *
+ * <p>A pending record preserves the exact source, proposed destination and debited amount.
+ * It carries separate reservation and recovery deadlines. {@link #complete(State, PlayerLocation)}
+ * records arrival or refund as the one terminal result. Travel services load this record by
+ * its order-bound address to recover a prior decision rather than booking it again.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class ClusterJourney extends GameObject {
@@ -82,7 +89,20 @@ public final class ClusterJourney extends GameObject {
                 null)).map(PlayerLocation::read), attributes.map().snapshotVersion());
     }
 
-    /** Validate and retain exactly the same order, quote, source and destination on all versions. */
+    /**
+     * Validate and retain the original departure across pending and settled snapshots.
+     * @param order exact journey order
+     * @param character canonical character key
+     * @param source original departure position
+     * @param arrival quoted destination position
+     * @param targetRevision expected destination authority revision
+     * @param cost originally debited amount
+     * @param departedAt original departure time used by the recovery clock
+     * @param state current disposition of the order
+     * @param settledAt confirmed terminal location, if recorded
+     * @param version snapshot version for the current disposition
+     * @throws IllegalArgumentException if the saved identities, disposition or version are incompatible
+     */
     private ClusterJourney(UUID order, String character, PlayerLocation source, PlayerLocation arrival,
                            long targetRevision, long cost, Instant departedAt, State state, Optional<PlayerLocation> settledAt, long version) {
         super(Objects.requireNonNull(order).toString());
@@ -145,5 +165,12 @@ public final class ClusterJourney extends GameObject {
     }
 
     /** Mutually exclusive states of one exact departure. */
-    public enum State { PENDING, ARRIVED, REFUNDED }
+    public enum State {
+        /** The debit and source departure are confirmed and the destination has yet to settle. */
+        PENDING,
+        /** The destination arrival is confirmed. */
+        ARRIVED,
+        /** The original debit was returned as part of a return to the source area. */
+        REFUNDED
+    }
 }

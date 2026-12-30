@@ -14,7 +14,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Stable authorship information and raw attributes for a world definition.
+ * Keep the stable identity, provenance and raw snapshot of an authored world object.
+ *
+ * <p>The address identifies the current server definition. The authoring UUID follows the definition across renames so
+ * a three-way reconciliation can follow its edits by identity. The runtime snapshot stores the ordinary attributes and
+ * references understood by persistence. {@link WorldCatalog} checks consistency across definitions and media.</p>
+ *
  * @param address current typed server address
  * @param identity authoring ID retained after a rename
  * @param origin provenance of the definition

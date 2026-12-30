@@ -11,13 +11,24 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Sphere;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
 import de.jadventure.facade.game.client.protocol.VisibleItem;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/** Original procedural catalogue for cosmetic previews and personally released appearances. */
+/**
+ * Create and pose figures and loose item appearances for the desktop.
+ *
+ * <p>Use {@link #preview(AssetManager, String, String, String)} for a local roster
+ * preview, or let {@link PersonalViewScene} build observed actors from the
+ * released view. Model choice, equipment attachment and fallback geometry are
+ * cosmetic. The server determines identity, phases and equipped or held state.
+ * Rendering data must remain on the scene's render thread. The actor timeline
+ * is owned by {@link PersonalViewScene}. {@link OriginalModels} handles clip
+ * sampling for bundled assets.</p>
+ */
 public final class FigureModel {
     /** Deep green shown for the orc race. */
     private static final ColorRGBA ORC = new ColorRGBA(.42f, .61f, .39f, 1);
@@ -61,7 +72,8 @@ public final class FigureModel {
      * @return articulated preview hierarchy
      */
     public static Node preview(AssetManager assets, String race, String body, String vocation) {
-        return person(assets, race, body, vocation, false);
+        var original = OriginalModels.human(assets, race, body, vocation, true, java.util.List.of(), true);
+        return original == null ? person(assets, race, body, vocation, false) : original;
     }
 
     /**
@@ -71,30 +83,71 @@ public final class FigureModel {
      * @return geometry hierarchy with visible category, phase and equipment
      */
     public static Node observed(AssetManager assets, VisibleActor actor) {
+        Node model = appearance(assets, actor);
+        place(model, actor);
+        animate(model, actor, actor.getElapsed(), actor.getGesture().getElapsed(), 0);
+        return model;
+    }
+
+    /**
+     * Build only the released mesh and its joints so it can be replaced inside an existing actor node.
+     * @param assets packaged jME unshaded material loader
+     * @param actor authorized appearance
+     * @return detached articulated geometry
+     */
+    static Node appearance(AssetManager assets, VisibleActor actor) {
         Node model;
         if ("outline".equals(actor.getForm())) {
             model = new Node("outline");
             ball(assets, model, "silhouette", 0, .28f, 0, .19f, .28f, .15f, ColorRGBA.Gray);
-        } else if (actor.hasAnimal()) {
-            model = animal(assets, actor.getAnimal());
-            if ("FIRE".equals(actor.getAnimation()) && "dragon".equals(actor.getAnimal())) {
-                ball(assets, model, "fire", 0, .30f, .36f, .048f, .054f, .13f, ColorRGBA.Orange);
+        } else if (actor.hasAnimal() || actor.hasCorpseAnimal()) {
+            String species = actor.hasCorpseAnimal() ? actor.getCorpseAnimal() : actor.getAnimal();
+            model = OriginalModels.animal(assets, species, actor.getReference() > 0);
+            if (model == null) {
+                model = animal(assets, species, actor.getReference() > 0);
             }
         } else {
             boolean identified = actor.getReference() > 0;
+            model = OriginalModels.human(assets, actor.getRace(), actor.getBody(), identified ? actor.getVocation() : "",
+                    identified, actor.getVisualEquipmentList(), false);
+            if (model != null) {
+                return model;
+            }
             model = person(assets, actor.getRace(), actor.getBody(), identified ? actor.getVocation() : "",
                     "npc".equals(actor.getForm()));
             if (identified) {
                 dress(assets, model, actor);
             }
         }
-        float elevation = "FLYING".equals(actor.getAnimation()) ? .65f : 0;
-        model.setLocalTranslation((float) actor.getX(), elevation, (float) -actor.getY());
-        model.rotate(0, (float) actor.getHeading(), 0);
+        return model;
+    }
+
+    /**
+     * Check whether an update actually requires replacing the articulated geometry.
+     * @param prior appearance currently drawn
+     * @param next latest authorized appearance for the same key
+     * @return whether the same body, class and equipment can be reused
+     */
+    static boolean sameAppearance(VisibleActor prior, VisibleActor next) {
+        return (prior.getReference() > 0) == (next.getReference() > 0)
+                && prior.getForm().equals(next.getForm()) && prior.hasAnimal() == next.hasAnimal()
+                && prior.getAnimal().equals(next.getAnimal()) && prior.getCorpseAnimal().equals(next.getCorpseAnimal()) && prior.getRace().equals(next.getRace())
+                && prior.getBody().equals(next.getBody()) && prior.getVocation().equals(next.getVocation())
+                && prior.getEquipmentList().equals(next.getEquipmentList())
+                && prior.getVisualEquipmentList().equals(next.getVisualEquipmentList());
+    }
+
+    /**
+     * Apply the exact confirmed cell and heading. The body animates in its own local frame.
+     * @param model holder for the geometric representation
+     * @param actor latest authorized position and orientation
+     */
+    static void place(Node model, VisibleActor actor) {
+        model.setLocalTranslation((float) actor.getX(), 0, (float) -actor.getY());
+        model.setLocalRotation(new Quaternion().fromAngles(0, (float) actor.getHeading(), 0));
         if ("DEFEATED".equals(actor.getAnimation())) {
             model.rotate(0, 0, FastMath.HALF_PI);
         }
-        return model;
     }
 
     /**
@@ -104,7 +157,8 @@ public final class FigureModel {
      * @return rotatable piece model
      */
     public static Node piece(AssetManager assets, String type) {
-        return floor(EquipmentModel.create(assets, type, "", 0, false));
+        var original = OriginalModels.ground(assets, type, "", 0);
+        return original == null ? floor(EquipmentModel.create(assets, type, "", 0, false)) : original;
     }
 
     /**
@@ -114,7 +168,9 @@ public final class FigureModel {
      * @return detached geometry independent of the ground target's identifying handle
      */
     public static Node piece(AssetManager assets, VisibleItem item) {
-        return floor(EquipmentModel.create(assets, item.getType(), item.getModelForm(), item.getGroundGrade(), false));
+        var original = OriginalModels.ground(assets, item.getType(), item.getModelForm(), item.getGroundGrade());
+        return original == null
+                ? floor(EquipmentModel.create(assets, item.getType(), item.getModelForm(), item.getGroundGrade(), false)) : original;
     }
 
     /**
@@ -138,6 +194,14 @@ public final class FigureModel {
     }
 
     /**
+     * Light an isolated figure preview containing original glTF materials.
+     * @param stage preview scene root
+     */
+    public static void illuminate(Node stage) {
+        OriginalModels.illuminate(stage);
+    }
+
+    /**
      * Advance a periodic visual pose on a model derived from a confirmed actor phase.
      * @param model corresponding observed world model
      * @param phase confirmed server phase
@@ -145,24 +209,99 @@ public final class FigureModel {
      * @param gesture local presentation-only gesture progress, or zero
      */
     public static void animate(Node model, String phase, float time, float gesture) {
+        animate(model, VisibleActor.newBuilder().setAnimation(phase).build(), time, 0, gesture);
+    }
+
+    /**
+     * Play lower-body motion and any confirmed upper-body release at their own phase ages.
+     * @param model corresponding observed appearance
+     * @param actor authorized movement, pose and overlay
+     * @param elapsed age of the confirmed motion in seconds
+     * @param combatAge age of the confirmed combat overlay in seconds
+     * @param preview local presentation-only gesture progress, or zero
+     */
+    static void animate(Node model, VisibleActor actor, double elapsed, double combatAge, float preview) {
+        if (OriginalModels.pose(model, actor, elapsed, combatAge, preview)) {
+            return;
+        }
+        if (actor.hasCorpseAnimal()) {
+            model.setLocalRotation(new Quaternion().fromAngles(0, 0, FastMath.HALF_PI));
+            return;
+        }
+        String phase = actor.getAnimation();
         float speed = switch (phase) {
             case "PATROL", "WALK", "RETURNING" -> 5f;
             case "RUN", "CHASING" -> 9f;
             default -> 0;
         };
-        float stride = speed == 0 ? 0 : FastMath.sin(time * speed) * .28f;
+        float stride = speed == 0 ? 0 : (float) Math.sin(elapsed * speed) * (speed == 5f ? .28f : .45f);
         turn(model, "left-leg", stride, 0, 0);
         turn(model, "right-leg", -stride, 0, 0);
-        float rightSwing = gesture > 0 ? -FastMath.sin(gesture * FastMath.PI) * 1.15f : stride;
+        if ("dragon".equals(model.getName())) {
+            poseDragon(model, phase, elapsed, actor.getAnimationDuration(), actor.getAnimationStartStep(), stride);
+            return;
+        }
+        var action = actor.getGesture();
+        float pulse = pulse(combatAge, action.getDuration());
+        float leftSwing = -stride;
+        float rightSwing = actor.hasGesture() || preview <= 0 ? stride : -FastMath.sin(preview * FastMath.PI) * 1.15f;
+        if (action.getKind() == ActorGesture.Kind.ATTACK) {
+            rightSwing = FastMath.interpolateLinear(pulse, stride, -1.35f);
+        } else if (action.getKind() == ActorGesture.Kind.BLOCK) {
+            leftSwing = FastMath.interpolateLinear(pulse, -stride, -1.12f);
+            rightSwing = FastMath.interpolateLinear(pulse, stride, -.66f);
+        }
         if (model.getChild(PAIRED_ITEM) instanceof Node paired) {
-            posePair(model, paired, stride, rightSwing);
+            posePair(model, paired, leftSwing, rightSwing);
         } else {
-            turn(model, "left-arm", -stride, 0, 0);
+            turn(model, "left-arm", leftSwing, 0, 0);
             turn(model, "right-arm", rightSwing, 0, 0);
         }
-        float wings = "FLYING".equals(phase) ? FastMath.sin(time * 8) * .5f : 0;
-        turn(model, "left-wing", 0, 0, wings);
-        turn(model, "right-wing", 0, 0, -wings);
+    }
+
+    /**
+     * Blend a one-shot gesture in and out without changing the gait clip.
+     * @param elapsed age of the overlay in seconds
+     * @param duration confirmed total overlay duration in seconds
+     * @return blend strength between zero and one
+     */
+    private static float pulse(double elapsed, double duration) {
+        return elapsed > 0 && elapsed < duration ? (float) Math.sin(Math.PI * elapsed / duration) : 0;
+    }
+
+    /**
+     * Pose the four legs, wings and head independently of the confirmed horizontal position.
+     * @param model articulated dragon
+     * @param phase confirmed server phase
+     * @param elapsed age of the current phase in seconds
+     * @param duration confirmed clip duration in seconds, with a legacy one-shot default
+     * @param startStep confirmed 50 ms area step when the phase started
+     * @param stride current alternating front leg rotation
+     */
+    private static void poseDragon(Node model, String phase, double elapsed, double duration, long startStep, float stride) {
+        turn(model, "left-hind-leg", -stride, 0, 0);
+        turn(model, "right-hind-leg", stride, 0, 0);
+        double progress = FastMath.clamp((float) (elapsed / (duration > 0 ? duration : .2)), 0, 1);
+        double flying = switch (phase) {
+            case "FLYING" -> 1;
+            case "LANDING" -> 1 - progress * progress * (3 - 2 * progress);
+            default -> 0;
+        };
+        // One flap spans sixteen 50 ms server steps. Keep its absolute cycle across the landing transition.
+        double wingStep = Long.remainderUnsigned(startStep, 16) + elapsed * 20;
+        float wing = (float) (flying * Math.sin(wingStep * Math.PI / 8) * .59);
+        turn(model, "left-wing", 0, 0, wing);
+        turn(model, "right-wing", 0, 0, -wing);
+        var position = model.getLocalTranslation();
+        model.setLocalTranslation(position.x, (float) (flying * .65), position.z);
+
+        var muzzle = model.getChild("dragon-muzzle");
+        float bite = "BITE".equals(phase) ? pulse(elapsed, duration > 0 ? duration : .2) : 0;
+        boolean fire = "FIRE".equals(phase) && (duration <= 0 || elapsed < duration);
+        muzzle.setLocalTranslation(0, .31f - .04f * bite, .21f + .12f * bite);
+        turn((Node) muzzle, "dragon-jaw", fire ? .38f : bite * .67f, 0, 0);
+        var flame = model.getChild("fire");
+        flame.setCullHint(fire ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
     }
 
     /**
@@ -385,11 +524,11 @@ public final class FigureModel {
      * Keep the shared item grip and its second contact on both animated palms.
      * @param model articulated humanoid
      * @param piece one observed item occupying both hands
-     * @param stride local locomotion swing
+     * @param leftSwing local locomotion or confirmed block swing of the support arm
      * @param rightSwing local gesture or locomotion swing
      */
-    private static void posePair(Node model, Node piece, float stride, float rightSwing) {
-        turn(model, "left-arm", -.98f - stride * .24f, 0, .72f);
+    private static void posePair(Node model, Node piece, float leftSwing, float rightSwing) {
+        turn(model, "left-arm", -.98f + leftSwing * .24f, 0, .72f);
         turn(model, "right-arm", -.62f + rightSwing * .28f, 0, -.72f);
         Vector3f main = palm(model.getChild("right-arm"));
         Vector3f off = palm(model.getChild("left-arm"));
@@ -422,16 +561,29 @@ public final class FigureModel {
      * Make a quadruped or a winged model with the public habitat appearance.
      * @param assets material loader
      * @param kind public animal kind
+     * @param detailed whether the species appearance is also personally identified
      * @return articulated animal figure
      */
-    private static Node animal(AssetManager assets, String kind) {
+    private static Node animal(AssetManager assets, String kind, boolean detailed) {
         var model = new Node(kind);
         boolean dragon = "dragon".equals(kind);
         boolean hare = "hare".equals(kind);
         float size = hare ? .62f : dragon ? 1.38f : "alpha".equals(kind) ? 1.15f : 1f;
         var coat = dragon ? ORC : hare ? WOOD : new ColorRGBA(.51f, .52f, .49f, 1);
         ball(assets, model, "body", 0, .24f, 0, .12f, .13f, .23f, coat);
-        ball(assets, model, "head", 0, .31f, .21f, .082f, .083f, .103f, coat);
+        if (dragon) {
+            var muzzle = joint(model, "dragon-muzzle", 0, .31f, .21f);
+            ball(assets, muzzle, "head", 0, 0, 0, .082f, .083f, .103f, coat);
+            var jaw = joint(muzzle, "dragon-jaw", 0, -.033f, .044f);
+            block(assets, jaw, "jaw", 0, -.011f, .039f, .061f, .019f, .065f, coat);
+            if (detailed) {
+                ball(assets, muzzle, "dragon-crest", 0, .074f, -.024f, .022f, .038f, .042f, LEATHER);
+            }
+            var flame = ball(assets, muzzle, "fire", 0, -.036f, .20f, .048f, .054f, .13f, ColorRGBA.Orange);
+            flame.setCullHint(Spatial.CullHint.Always);
+        } else {
+            ball(assets, model, "head", 0, .31f, .21f, .082f, .083f, .103f, coat);
+        }
         ball(assets, model, "tail", 0, .25f, -.25f, .043f, .045f, hare ? .045f : .14f, coat);
         for (int side : new int[]{-1, 1}) {
             float x = side * .075f;
@@ -439,7 +591,8 @@ public final class FigureModel {
             String label = side < 0 ? "left" : "right";
             var legs = joint(model, label + "-leg", x, .18f, 0);
             block(assets, legs, "front-paw", 0, -.09f, .132f, .032f, .084f, .035f, coat);
-            block(assets, legs, "rear-paw", 0, -.09f, -.13f, .041f, .088f, .041f, coat);
+            var rear = dragon ? joint(model, label + "-hind-leg", x, .18f, 0) : legs;
+            block(assets, rear, "rear-paw", 0, -.09f, -.13f, .041f, .088f, .041f, coat);
             if (dragon) {
                 Node wing = joint(model, label + "-wing", side * .09f, .30f, -.015f);
                 var membrane = ball(assets, wing, "wing", side * .17f, 0, 0, .22f, .020f, .127f, CLOTH);

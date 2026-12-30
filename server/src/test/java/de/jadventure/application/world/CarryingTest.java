@@ -50,7 +50,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** P253 probes under real area authority, attributable inventory revisions and an isolated snapshot store. */
+/**
+ * Exercise carrying, clothing and storage under current area authority.
+ *
+ * <p>Use isolated snapshots and attributable inventory revisions. The cases check prospective carrying limits, named
+ * equipment sets, and original piece identities. Ground expiry and recovery remain tied to the original confirmed
+ * ownership transaction.</p>
+ */
 @Tag("JADV-244")
 class CarryingTest {
     /** First test contact and player start. */

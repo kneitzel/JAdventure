@@ -6,16 +6,19 @@ import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Instance;
 import de.jadventure.business.world.area.Map.Cell;
+import de.jadventure.business.world.combat.CombatActionId;
 import de.jadventure.business.world.dungeon.InstanceRun;
 import de.jadventure.business.world.exploration.Exploration;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.player.GridMovement.Gait;
 import de.jadventure.business.world.player.Possessions;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
 import de.jadventure.facade.game.client.protocol.ActorInspection;
 import de.jadventure.facade.game.client.protocol.EquipmentSlot;
 import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.TerrainDelta;
+import de.jadventure.facade.game.client.protocol.SceneDecoration;
 import de.jadventure.facade.game.client.protocol.ViewWire;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
 import de.jadventure.facade.game.client.protocol.VisualEquipment;
@@ -46,11 +49,23 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 
-/** Scope and issue personal observation through an exact authorized player visit. */
+/**
+ * Build a filtered world projection for one exact authorized character visit.
+ *
+ * <p>Open a session for the active visit and retain that session for frame requests and actions using observed targets.
+ * A frame uses the caller's requested base sequence to choose a delta or rebuild, and updates the retained personal
+ * observation. Terrain remembered across visits is persisted separately from the transient set of visible actors.</p>
+ *
+ * <p>Treat a visible actor reference as scoped to its issuing session. Resolve it through this service before using it
+ * as a gameplay target. {@link PlayerVisits} owns current visit authority and {@link TerrainSight} owns terrain
+ * occlusion.</p>
+ */
 @Singleton
 public final class PersonalViews {
     /** Maximum actors and ground pieces in one released projection respectively. */
     private static final int ENTITY_LIMIT = 256;
+    /** Nominal duration of the harmless dragon fire clip on the simulation clock. */
+    private static final int FIRE_STEPS = 4;
     /** Cardinal neighboring offsets for safe approach. */
     private static final List<Cell> ADJACENT = List.of(new Cell(0, -1), new Cell(-1, 0), new Cell(1, 0), new Cell(0, 1));
     /** Identification boundary, 40 percent of object range. */
@@ -59,7 +74,7 @@ public final class PersonalViews {
     private final PlayerVisits visits;
     /** Independent durable terrain snapshots. */
     private final Persistence persistence;
-    /** Owner-only combat lock access. */
+    /** Confirmed combat presentation and owner-only combat lock access. */
     private final CombatService combat;
     /** Cached confirmed private terrain per exact visit. The visit and area protect updates. */
     private final Map<Visit, Exploration> memory = Collections.synchronizedMap(new WeakHashMap<>());
@@ -72,7 +87,7 @@ public final class PersonalViews {
      * Bind the stored knowledge path to the exact active visit authority.
      * @param visits server's visit registry
      * @param persistence normal attribute snapshots
-     * @param combat shared authority for the recipient's combat lock
+     * @param combat authority for shared phase presentation and the recipient's combat lock
      */
     @Inject
     public PersonalViews(PlayerVisits visits, Persistence persistence, CombatService combat) {
@@ -392,6 +407,7 @@ public final class PersonalViews {
     private Projection project(Session session, Area area, Cell eye, Possessions possessions, Instant now) {
         var sight = new TerrainSight(area, eye, session.visit.playerId());
         var visible = sight.visible();
+        var phases = combat.scenePhase(session.visit);
         Map<Object, Actor> actors = new LinkedHashMap<>();
         var previous = session.previous;
         int width = area.map().width();
@@ -405,9 +421,16 @@ public final class PersonalViews {
                     boolean owner = member.visit() == session.visit;
                     Tier detail = owner ? Tier.IDENTIFIED : tier(sight, member.cell());
                     var look = VisibleActor.newBuilder().setForm("player");
+                    if (detail != Tier.OUTLINE) {
+                        look.setHeading(member.heading());
+                    }
                     if (detail == Tier.IDENTIFIED) {
                         look.setName(appearance.name()).setRace(appearance.race()).setBody(appearance.body())
-                                .setVocation(member.vocation()).setAnimation(member.phase());
+                                .setVocation(member.vocation());
+                        projectStride(look, member, phases.step());
+                        if (member.alive()) {
+                            projectGesture(look, phases.gestures().get(member.visit().token()));
+                        }
                         projectEquipment(look, member.possessions(), owner);
                     }
                     addActor(actors, previous, member.visit(), member.cell(), detail, look);
@@ -420,18 +443,34 @@ public final class PersonalViews {
             possessions.hands().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                     own.addSlots(EquipmentSlot.newBuilder().setSlot(entry.getKey().name())
                             .setItem(entry.getValue().pieceId().toString())));
-            actors.put(session.visit, new Actor(self.cell(), self.tier(), own.build()));
+            actors.put(session.visit, new Actor(self.tier(), own.build()));
         }
         var identified = new ArrayList<Npc>();
         for (Npc npc : area.npcs()) {
-            npc.placement().filter(place -> actors.size() < ENTITY_LIMIT && observable(npc)
+            var species = npc.species().map(de.jadventure.business.world.npc.Species::key)
+                    .or(() -> npc.templateId().equals("npc:muehlenratte") ? Optional.of("rat")
+                            : npc.behavior().map(progress -> progress.reference().id().value()).flatMap(PersonalViews::animal));
+            npc.placement().filter(place -> actors.size() < ENTITY_LIMIT
+                    && (observable(npc) || npc.health() == 0 && species.filter(PersonalViews::quadruped).isPresent())
                     && sight.sees(place.position(), TerrainSight.RANGE)).ifPresent(place -> {
                 Tier detail = tier(sight, place.position());
                 var look = VisibleActor.newBuilder().setForm("npc");
+                if (npc.health() == 0) {
+                    if (detail != Tier.OUTLINE) {
+                        look.setCorpseAnimal(species.orElseThrow()).setHeading(npc.heading());
+                        long age = phases.step() - npc.impactStep();
+                        if (npc.impactStep() >= 0 && age < 12) {
+                            look.setAnimation("DEATH").setAnimationStartStep(npc.impactStep()).setAnimationDuration(seconds(12));
+                        } else {
+                            look.setAnimation("DEAD");
+                        }
+                        addActor(actors, previous, npc.npcId(), place.position(), Tier.APPEARANCE, look);
+                    }
+                    return;
+                }
                 if (detail != Tier.OUTLINE) {
-                    npc.behavior().map(progress -> progress.reference().id().value()).flatMap(PersonalViews::animal)
-                            .ifPresent(look::setAnimal);
-                    look.setAnimation(npc.motion().name());
+                    species.ifPresent(look::setAnimal);
+                    projectMotion(look, npc, detail == Tier.IDENTIFIED || look.hasAnimal(), phases);
                 }
                 if (detail == Tier.IDENTIFIED) {
                     look.setName(npc.name());
@@ -457,8 +496,92 @@ public final class PersonalViews {
                     EquipmentAppearance.grade(item.piece()).ifPresent(projected::setGroundGrade);
                     items.put(uuid, projected.build());
                 });
-        return new Projection(eye, origin, ViewWire.pair(width - 1, height - 1), visible, actors, items,
-                possessions.carried().stream().map(piece -> piece.pieceId().toString()).toList(), possessions.revision());
+        var decorations = area.map().terrain().decorations().stream()
+                .filter(part -> visible.containsKey(ViewWire.pair(part.cell().x(), part.cell().y())))
+                .map(part -> SceneDecoration.newBuilder().setCell(ViewWire.pair(part.cell().x(), part.cell().y()))
+                        .setArtwork(part.artwork()).setTurns(part.turns())
+                        .setOpen(!part.gate().isEmpty() && area.isGateOpen(part.gate(), session.visit.playerId())).build())
+                .toList();
+        return new Projection(eye, origin, ViewWire.pair(width - 1, height - 1), visible, decorations, actors, items,
+                possessions.carried().stream().map(piece -> piece.pieceId().toString()).toList(),
+                possessions.revision(), phases.step());
+    }
+
+    /**
+     * Release only an already confirmed gait for a personally identified player.
+     * @param look current personal appearance
+     * @param member confirmed player facts from the same area
+     * @param step last completed area simulation step
+     */
+    private static void projectStride(VisibleActor.Builder look, PlayerVisits.ObservedPlayer member, long step) {
+        var stride = member.stride();
+        long clock = step * CombatService.STEP_NANOS;
+        if (!member.alive()) {
+            look.setAnimation("DEFEATED");
+        } else if (stride != null && clock - stride.started() >= 0 && clock - stride.until() < 0) {
+            look.setAnimation(stride.gait().name()).setAnimationStartStep(stride.started() / CombatService.STEP_NANOS);
+        } else {
+            look.setAnimation("IDLE");
+        }
+    }
+
+    /**
+     * Add the animation of an actual released action without publishing any combat result or target.
+     * @param look current personally identified player appearance
+     * @param gesture active confirmed release, or null
+     */
+    private static void projectGesture(VisibleActor.Builder look, CombatService.Gesture gesture) {
+        if (gesture != null) {
+            var kind = gesture.action() == CombatActionId.BLOCK ? ActorGesture.Kind.BLOCK : ActorGesture.Kind.ATTACK;
+            look.setGesture(ActorGesture.newBuilder().setKind(kind).setStartStep(gesture.start())
+                    .setDuration(seconds(gesture.duration())));
+        }
+    }
+
+    /**
+     * Apply the confirmed look and motion of a recognizable NPC without releasing its opponent.
+     * @param look current personal appearance
+     * @param npc placed living resident behind this appearance
+     * @param timed whether identifying or species detail grants the phase clock
+     * @param phases confirmed area step and active release presentations
+     */
+    private static void projectMotion(VisibleActor.Builder look, Npc npc, boolean timed, CombatService.ScenePhase phases) {
+        look.setHeading(npc.heading());
+        var motion = npc.motion();
+        Long bite = phases.bites().get(npc.npcId());
+        if (timed && look.hasAnimal() && bite != null && !motion.airborne()) {
+            look.setAnimation("BITE").setAnimationStartStep(bite).setAnimationDuration(seconds(CombatService.BITE_STEPS));
+            return;
+        }
+        long impact = npc.impactStep();
+        if (timed && look.hasAnimal() && quadruped(look.getAnimal()) && impact >= 0 && phases.step() - impact < 5) {
+            look.setAnimation("HIT").setAnimationStartStep(impact).setAnimationDuration(seconds(5));
+            return;
+        }
+        long start = npc.motionStartStep();
+        if (motion == Npc.Motion.FIRE && start >= 0 && phases.step() - start >= FIRE_STEPS) {
+            look.setAnimation(Npc.Motion.IDLE.name());
+            return;
+        }
+        look.setAnimation(motion.name());
+        if (!timed || start < 0) {
+            return;
+        }
+        look.setAnimationStartStep(start);
+        if (motion == Npc.Motion.LANDING) {
+            look.setAnimationDuration(seconds(Npc.LANDING_STEPS));
+        } else if (motion == Npc.Motion.FIRE) {
+            look.setAnimationDuration(seconds(FIRE_STEPS));
+        }
+    }
+
+    /**
+     * Translate duration on the exact area step clock to renderer seconds.
+     * @param steps time in simulation steps
+     * @return seconds
+     */
+    private static double seconds(long steps) {
+        return steps * (CombatService.STEP_NANOS / 1_000_000_000.0);
     }
 
     /**
@@ -509,7 +632,7 @@ public final class PersonalViews {
             var actor = actors.get(id);
             var wire = actor.wire().toBuilder().setInspection(inspection)
                     .setBossAttemptActive(id.equals(boss) && npc.health() > 0).build();
-            actors.put(id, new Actor(actor.cell(), actor.tier(), wire));
+            actors.put(id, new Actor(actor.tier(), wire));
         }
     }
 
@@ -544,13 +667,8 @@ public final class PersonalViews {
     private void addActor(Map<Object, Actor> actors, Projection previous, Object identity, Cell cell,
                           Tier tier, VisibleActor.Builder appearance) {
         Actor prior = previous == null ? null : previous.actors().get(identity);
-        long key = prior != null && prior.tier() == tier ? ViewWire.actorKey(prior.wire()) : actorReference();
+        long key = prior != null && prior.tier() == tier && prior.wire().hasCorpseAnimal() == appearance.hasCorpseAnimal() ? ViewWire.actorKey(prior.wire()) : actorReference();
         var wire = appearance.setX(cell.x() + .5).setY(cell.y() + .5);
-        if (prior != null && prior.tier() == tier && tier != Tier.OUTLINE) {
-            int dx = cell.x() - prior.cell().x();
-            int dy = cell.y() - prior.cell().y();
-            wire.setHeading(dx == 0 && dy == 0 ? prior.wire().getHeading() : Math.atan2(dx, -dy));
-        }
         if (tier == Tier.IDENTIFIED) {
             wire.setReference(key);
         } else {
@@ -559,7 +677,7 @@ public final class PersonalViews {
                 wire.setForm("outline");
             }
         }
-        actors.put(identity, new Actor(cell, tier, wire.build()));
+        actors.put(identity, new Actor(tier, wire.build()));
     }
 
     /**
@@ -575,6 +693,15 @@ public final class PersonalViews {
             case "npc-behavior:dragon" -> Optional.of("dragon");
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * Check which species has the complete V1 hit and death clip set.
+     * @param species public appearance key
+     * @return whether the model has quadruped combat clips
+     */
+    private static boolean quadruped(String species) {
+        return !"dragon".equals(species);
     }
 
     /**
@@ -685,20 +812,22 @@ public final class PersonalViews {
     private Play encode(Projection current, Exploration known, long requested, Session session) {
         Projection previous = session.previous;
         boolean full = previous == null || requested != session.sequence || current.origin() != previous.origin();
-        var result = Play.newBuilder().setSequence(session.sequence + 1).setBase(full ? 0 : session.sequence);
-        if (full || !current.visible().equals(previous.visible()) || !current.eye().equals(previous.eye())) {
+        var result = Play.newBuilder().setSequence(session.sequence + 1).setBase(full ? 0 : session.sequence)
+                .setTick(Math.max(0, current.step()));
+        if (full || !current.visible().equals(previous.visible()) || !current.eye().equals(previous.eye())
+                || !current.decorations().equals(previous.decorations())) {
             result.setTerrain(encodeTerrain(current, full ? null : previous, known));
         }
         for (var entry : current.actors().entrySet()) {
             Actor actor = entry.getValue();
             if (full || !actor.equals(previous.actors().get(entry.getKey()))) {
-                result.addActors(actor.wire());
+                result.addActors(timedActor(actor.wire(), current.step()));
             }
         }
         if (!full) {
             previous.actors().forEach((id, before) -> {
                 Actor after = current.actors().get(id);
-                if (after == null || before.tier() != after.tier()) {
+                if (after == null || ViewWire.actorKey(before.wire()) != ViewWire.actorKey(after.wire())) {
                     result.addRemoved("actor:" + ViewWire.actorKey(before.wire()));
                 }
             });
@@ -722,6 +851,27 @@ public final class PersonalViews {
     }
 
     /**
+     * Add elapsed time at transmission so a changing age alone never causes an actor delta.
+     * @param actor stable appearance and clip identities
+     * @param step current confirmed area step
+     * @return the wire appearance with elapsed clip time for this step
+     */
+    private static VisibleActor timedActor(VisibleActor actor, long step) {
+        if (!actor.hasAnimationStartStep() && !actor.hasGesture()) {
+            return actor;
+        }
+        var wire = actor.toBuilder();
+        if (actor.hasAnimationStartStep()) {
+            wire.setElapsed(seconds(step - actor.getAnimationStartStep()));
+        }
+        if (actor.hasGesture()) {
+            var gesture = actor.getGesture();
+            wire.setGesture(gesture.toBuilder().setElapsed(seconds(step - gesture.getStartStep())));
+        }
+        return wire.build();
+    }
+
+    /**
      * Encode only released symbols, private recall and explicit visibility withdrawals.
      * @param current fresh authorized projection
      * @param previous comparison frame or null for a full window
@@ -730,7 +880,8 @@ public final class PersonalViews {
      */
     private TerrainDelta encodeTerrain(Projection current, Projection previous, Exploration known) {
         var terrain = TerrainDelta.newBuilder().setOrigin(current.origin()).setViewport(current.origin())
-                .setEyeX(current.eye().x() + .5).setEyeY(current.eye().y() + .5).setStrength(100);
+                .setEyeX(current.eye().x() + .5).setEyeY(current.eye().y() + .5).setStrength(100)
+                .addAllDecorations(current.decorations());
         Map<Integer, Integer> revealed = new LinkedHashMap<>();
         current.visible().forEach((coordinate, symbol) -> {
             if (previous == null || !symbol.equals(previous.visible().get(coordinate))) {
@@ -860,12 +1011,11 @@ public final class PersonalViews {
     }
 
     /**
-     * One projected actor and the position needed for exact revalidation.
-     * @param cell actual confirmed location
+     * One projected actor's stable fields, before adding the current animation age to an emitted frame.
      * @param tier released detail
      * @param wire only visible presentation fields
      */
-    private record Actor(Cell cell, Tier tier, VisibleActor wire) { }
+    private record Actor(Tier tier, VisibleActor wire) { }
 
     /**
      * One candidate floor piece.
@@ -880,12 +1030,15 @@ public final class PersonalViews {
      * @param origin selected window origin
      * @param extent packed dimensions minus one
      * @param visible absolute fixed terrain symbols
+     * @param decorations map artwork visible in this personal view
      * @param actors released actors by exact internal identity
      * @param items released loose pieces by internal identity
      * @param carried confirmed private carried IDs
      * @param inventoryRevision confirmed private possession revision
+     * @param step last completed area simulation step, or minus one before initialization
      */
     private record Projection(Cell eye, int origin, int extent, Map<Integer, Integer> visible,
-                              Map<Object, Actor> actors, Map<UUID, VisibleItem> items, List<String> carried,
-                              long inventoryRevision) { }
+                              List<SceneDecoration> decorations, Map<Object, Actor> actors,
+                              Map<UUID, VisibleItem> items, List<String> carried,
+                              long inventoryRevision, long step) { }
 }

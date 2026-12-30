@@ -21,6 +21,7 @@ import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.data.world.JsonAttributeStore;
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
 import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.Transport;
 import de.jadventure.facade.game.client.protocol.ViewWire;
@@ -46,7 +47,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises the exact visit authority and produces actual generated server frames for P232. */
+/**
+ * Exercise personal observation using exact visits and generated response frames.
+ *
+ * <p>Check terrain memory, occlusion and chunk coordinates as well as actor, equipment and artwork projection. Personal
+ * observations are compared across different viewers and across restoration.</p>
+ */
 class PersonalViewsTest {
     /** Canonical shared area for the test terrain. */
     private static final AreaId ZONE = new AreaId("zone:sight-fixture");
@@ -196,6 +202,44 @@ class PersonalViewsTest {
     }
 
     /**
+     * Exercise the shipped rat definition, display-only corpse and exact personal artwork filtering.
+     * @throws IOException if the local map or view cannot be loaded
+     */
+    @Test
+    @Tag("JADV-249")
+    void projectsOriginalRatAndOnlyVisibleArtwork() throws IOException {
+        var world = world();
+        var meadow = world.maps().openZone("map:drachenwiese");
+        var rat = meadow.npcs().stream().filter(npc -> npc.templateId().equals("npc:muehlenratte")).findFirst().orElseThrow();
+        var visit = world.visits().enter(player("MillWitness"), new AreaId("zone:drachenwiese"), "start");
+        var view = world.views().open(visit);
+        var first = world.views().frame(view, 0, true);
+        var live = first.getActorsList().stream().filter(actor -> actor.getName().equals(rat.name())).findFirst().orElseThrow();
+        assertEquals("rat", live.getAnimal());
+        assertTrue(live.getReference() > 0);
+        rat.setHealth(0);
+        var next = world.views().frame(view, first.getSequence(), false);
+        assertTrue(next.getRemovedList().contains("actor:" + live.getReference()));
+        var corpse = next.getActorsList().stream().filter(VisibleActor::hasCorpseAnimal).findFirst().orElseThrow();
+        assertEquals("rat", corpse.getCorpseAnimal());
+        assertEquals(0, corpse.getReference());
+        assertEquals("DEAD", corpse.getAnimation());
+
+        var map = world.maps().openZone("map:uebungsplatz");
+        var authorVisit = world.visits().enter(player("CourtyardWitness"), new AreaId("zone:uebungsplatz"), "start");
+        var authorView = world.views().open(authorVisit);
+        var courtyard = world.views().frame(authorView, 0, true);
+        var parts = courtyard.getTerrain().getDecorationsList();
+        assertEquals(map.map().terrain().decorations().size(), parts.size());
+        assertFalse(parts.stream().filter(part -> part.getArtwork().equals("door")).findFirst().orElseThrow().getOpen());
+        assertTrue(parts.stream().anyMatch(part -> part.getArtwork().equals("planks")));
+        map.setGateOpen("nordtor", true);
+        var opened = world.views().frame(authorView, courtyard.getSequence(), false);
+        assertTrue(opened.getTerrain().getDecorationsList().stream()
+                .filter(part -> part.getArtwork().equals("door")).findFirst().orElseThrow().getOpen());
+    }
+
+    /**
      * Build a graph using only the isolated test filesystem across simulated restarts.
      * @return local world fixture services
      */
@@ -247,18 +291,27 @@ class PersonalViewsTest {
         var world = world();
         var entry = new Cell(1, 2);
         var home = new Cell(3, 2);
-        var definition = new Map("zone-actors", 8, 5, entry, java.util.Map.of(),
+        var anonymousHome = new Cell(16, 2);
+        var definition = new Map("zone-actors", 20, 5, entry, java.util.Map.of(),
                 List.of(new NpcPlacement("first", home, "npc:ork-soldat"),
-                        new NpcPlacement("waiting", home, "npc:ork-soldat")));
+                        new NpcPlacement("waiting", home, "npc:ork-soldat"),
+                        new NpcPlacement("anonymous", anonymousHome, "npc:ork-soldat")));
         world.persistence().save(definition);
         world.maps().openZone(definition.id());
         var visit = world.visits().enter(player("Reader"), new AreaId("zone:zone-actors"), "start");
         var view = world.views().open(visit);
+        world.combat().advance(visit, 0);
         var scene = world.views().frame(view, 0, true);
         var npcs = scene.getActorsList().stream().filter(actor -> "Ork-Soldat".equals(actor.getName())).toList();
         assertEquals(1, npcs.size());
         assertEquals(3.5, npcs.getFirst().getX());
         assertTrue(world.views().approach(view, npcs.getFirst().getReference(), NOW));
+        var anonymous = scene.getActorsList().stream().filter(actor -> actor.getX() == 16.5).findFirst().orElseThrow();
+        assertEquals("npc", anonymous.getForm());
+        assertEquals(0, anonymous.getReference());
+        assertTrue(anonymous.getName().isEmpty());
+        assertFalse(anonymous.hasAnimationStartStep());
+        assertFalse(anonymous.hasAnimationDuration());
     }
 
     /**
@@ -268,6 +321,8 @@ class PersonalViewsTest {
     @Test
     @Tag("JADV-232")
     @Tag("JADV-232/C")
+    @Tag("JADV-245")
+    @Tag("JADV-245/K")
     void exposesCombatTailAndConfirmedBodyOnlyAtAuthorizedDetail() throws IOException {
         var world = world();
         var areaId = new AreaId("zone:appearance");
@@ -288,6 +343,8 @@ class PersonalViewsTest {
         var order = new CombatService.Order(UUID.randomUUID(), CombatActionId.ATTACK, target);
         var accepted = world.combat().submit(member, order);
         assertEquals(CombatService.Decision.ACCEPTED, accepted.decision());
+        assertFalse(world.views().frame(witnessView, 0, true).getActorsList().stream()
+                .filter(actor -> "Scout".equals(actor.getName())).findFirst().orElseThrow().hasGesture());
         for (long step = 1; step <= accepted.dueStep(); step++) {
             world.combat().advance(member, step);
         }
@@ -302,6 +359,10 @@ class PersonalViewsTest {
         assertFalse(other.getOwn());
         assertFalse(other.getCombatLocked());
         assertFalse(other.hasInspection());
+        assertEquals(ActorGesture.Kind.ATTACK, other.getGesture().getKind());
+        assertEquals(accepted.dueStep(), other.getGesture().getStartStep());
+        assertFalse(other.hasTargetX());
+        assertFalse(other.hasTargetY());
     }
 
     /**

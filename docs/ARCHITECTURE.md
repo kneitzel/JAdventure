@@ -243,6 +243,16 @@ the same shapes and slots without private IDs. Floor appearances retain
 their visit-scoped pickup handles. The renderer composes material, shape,
 class and pose from the release. The ordinary item snapshot keeps the
 piece's established identity and attributes.
+The server projects the actor phase with its area-step start and elapsed
+time along with the confirmed position and heading. A later subscriber
+receives the current phase of the same actor. A species grant can display
+dragon motion. An outline carries only its permitted representation.
+The desktop keeps the playback timeline with the observation and can
+replace its geometry during playback. An authorization-tier change can
+replace the observation key. The new grant then supplies its own phase
+and elapsed time. Losing the grant drops that
+timeline and any selection or warning bound to it. A confirmed bite
+takes precedence over harmless standfire when combat releases the bite.
 The player camera and docked map consume the current personal release.
 Camera navigation changes the viewport locally. The server continues to
 confirm the figure's route and newly observed terrain. An overlapping

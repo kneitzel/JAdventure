@@ -39,7 +39,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Offline publication and rollback of a complete authored world to one selected definition set. */
+/**
+ * Select a complete authored world edition for the next server startup.
+ *
+ * <p>Compare a candidate against the current activation token and persisted world state before updating the registry
+ * pointer. A rollback selects a known archived edition and rechecks it against the current saves. Both operations
+ * require exclusive access to the registry.</p>
+ *
+ * <p>The running server holds the registry lock for the lifetime of the {@link ActiveWorld} returned by {@link
+ * #open(Path)}. This keeps its map definitions stable until shutdown.</p>
+ */
 public final class WorldPublication {
     /** Authoritative pointer atomically replaced only after compatibility checking. */
     private static final String ACTIVE = "active.json";

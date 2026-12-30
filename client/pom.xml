@@ -8,13 +8,37 @@
     </parent>
     <artifactId>client</artifactId>
     <name>JAdventure V2 Client</name>
+    <description>Desktop account client, input and rendering.</description>
+    <reporting>
+        <outputDirectory>${maven.multiModuleProjectDirectory}/target/site/client</outputDirectory>
+    </reporting>
     <properties>
+        <site.home.href>../index.html</site.home.href>
         <jme.version>3.10.0-stable</jme.version>
         <lwjgl.version>3.4.3</lwjgl.version>
         <dependency.plugin.version>3.11.0</dependency.plugin.version>
         <jar.plugin.version>3.4.1</jar.plugin.version>
     </properties>
     <profiles>
+        <profile>
+            <id>documentation</id>
+            <reporting>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <configuration>
+                            <offlineLinks>
+                                <offlineLink>
+                                    <url>../../protocol/apidocs/</url>
+                                    <location>${maven.multiModuleProjectDirectory}/target/site/protocol/apidocs</location>
+                                </offlineLink>
+                            </offlineLinks>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </reporting>
+        </profile>
         <profile>
             <id>macos-arm64-desktop</id>
             <activation><os><family>mac</family><arch>aarch64</arch></os></activation>
@@ -82,6 +106,9 @@
     </dependencies>
     <build>
         <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
             <resource>
                 <directory>${project.basedir}/../legal/shared</directory>
                 <targetPath>META-INF/jadventure/shared</targetPath>

@@ -24,7 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies due-attempt thresholds and anonymous reporting through real NPC simulation steps. */
+/**
+ * Verify movement correction thresholds and aggregate reporting through actual due NPC steps.
+ *
+ * <p>Distinguish a denied access decision from a failed movement attempt and assert correction timing. The export tests
+ * check deduplication and absence of raw actor identifiers.</p>
+ */
 final class NpcMovementCorrectionTest {
     /** Eliminates shared snapshot state across the real movement cases. */
     @TempDir

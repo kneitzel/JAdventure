@@ -10,7 +10,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Visit-local desktop state for the ordered social request and private live projection. */
+/**
+ * Reduce the current account visit's group, ignore-list and chat replies to desktop state.
+ *
+ * <p>Stage invitations and the chat draft locally. {@link #next(boolean)} serializes
+ * a queued action or refresh, and {@link #receive(Account)} applies its typed reply.
+ * A draft remains local until submitted. Only the server projection supplies group
+ * membership and messages, and {@link #revoke()} clears private state for the visit.
+ * The wire envelope belongs to {@link de.jadventure.facade.game.client.protocol.SocialWire}.</p>
+ */
 final class DesktopSocialState {
     /** Number of previously delivered messages retained in this desktop visit. */
     private static final int MESSAGE_LIMIT = 64;
@@ -43,7 +51,7 @@ final class DesktopSocialState {
     /** Latest chat-control response. */
     private String chatNotice = "";
 
-    /** @return an immutable copy of the social data and controls for this visit */
+    /** {@return an immutable copy of the social data and controls for this visit} */
     Snapshot snapshot() {
         var current = projection == null ? Projection.EMPTY : projection;
         return new Snapshot(projection != null, current.members(), current.offers(), List.copyOf(messages),
@@ -153,7 +161,7 @@ final class DesktopSocialState {
         enqueue(new Order(Action.CHAT, intent.build(), null, draftRevision));
     }
 
-    /** @return whether the ordered worker is waiting for or sending an explicit social action */
+    /** {@return whether the ordered worker is waiting for or sending an explicit social action} */
     private boolean actionPending() {
         return queued != null || outstanding != null && outstanding.action() != Action.READ;
     }
@@ -601,7 +609,7 @@ final class DesktopSocialState {
             this.confirmation = confirmation;
         }
 
-        /** @return feedback displayed while this action is waiting */
+        /** {@return feedback displayed while this action is waiting} */
         private String waiting() {
             return chat ? "CHAT_WAITING" : "GROUP_WAITING";
         }

@@ -537,6 +537,13 @@ message TerrainDelta {
   bytes expired = 14; // <=256 sorted fixed32 absolute positions, discard obsolete personal memory
   optional bytes edges = 16; // replace current personal field edges; empty withdraws all
   optional bytes remembered_doors = 17; // viewport positions only; x, y, orientation bytes, empty withdraws all
+  repeated SceneDecoration decorations = 18; // replacement for currently visible authored placements
+}
+message SceneDecoration {
+  uint32 cell = 1; // absolute x | y << 15
+  string artwork = 2; // approved courtyard ground, part or scenery key
+  uint32 turns = 3; // zero to three quarter turns around the vertical axis
+  bool open = 4; // visible state of a door bound to a gate for this visitor
 }
 // Accounts receive only their own target. An anonymous appearance replaces
 // the previous actor key on detail loss. Equipment keys of others are visual only.
@@ -571,6 +578,20 @@ message VisibleActor {
   string body = 28; // confirmed body form of an identified player
   bool boss_attempt_active = 29; // exact identified, living boss of this observer's current run
   repeated VisualEquipment visual_equipment = 30; // current equipment of this identified player
+  optional uint64 animation_start_step = 31; // confirmed start of this visible phase on the 50 ms simulation clock
+  optional double animation_duration = 32; // seconds for finite phases; locomotion has no fixed end
+  ActorGesture gesture = 33; // confirmed player release, only at personal identity detail
+}
+message ActorGesture {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    ATTACK = 1;
+    BLOCK = 2;
+  }
+  Kind kind = 1;
+  uint64 start_step = 2;
+  double elapsed = 3; // seconds already elapsed on the area clock
+  double duration = 4; // total presentation time in seconds
 }
 message ActorRecovery {
   uint32 life_percent = 1; // 1 through 100 during return, without a grant to attack
@@ -592,7 +613,7 @@ message VisualEquipment {
   string id = 1;
   string kind = 2; // approved base item kind
   string model_form = 3; // approved cosmetic form or empty for the generic kind
-  repeated string slots = 4; // confirmed MAIN, OFF, FEET, BACK or CHEST
+  repeated string slots = 4; // confirmed MAIN, OFF, FEET, BACK, CHEST or LEGS
   optional uint32 grade = 5; // confirmed base grade, one through six
 }
 message EquipmentSlot {

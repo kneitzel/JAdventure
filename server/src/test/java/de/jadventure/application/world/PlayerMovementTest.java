@@ -32,7 +32,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises the server's movement API against admitted players and managed areas. */
+/**
+ * Verify the server's movement API against managed areas and admitted players.
+ *
+ * <p>Test deterministic routes, replacements and stops. A due movement step rechecks the confirmed area, gate and
+ * occupancy before it can change the stored cell.</p>
+ */
 class PlayerMovementTest {
     /** Map ID used for independent test definitions. */
     private static final String MAP_ID = "map:uebungsplatz";

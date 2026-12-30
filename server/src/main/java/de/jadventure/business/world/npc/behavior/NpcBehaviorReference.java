@@ -8,6 +8,11 @@ import java.util.Set;
 
 /**
  * Stable reference and checked parameters for an NPC behavior.
+ *
+ * <p>The reference can be saved on a template or copied into a placed actor. Construction checks
+ * parameters against the behavior registered under the supplied ID. Use {@link NpcBehaviorProgress}
+ * when the mutable progress alongside this reference also needs to survive restoration.</p>
+ *
  * @param id typed key of the registered implementation
  * @param parameters immutable settings used by the implementation
  */

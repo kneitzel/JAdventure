@@ -19,7 +19,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Stores each existing attribute root in SQL and applies multi-root operations in one transaction. */
+/**
+ * Persist complete attribute snapshots and atomic batches in H2 or PostgreSQL.
+ *
+ * <p>Open a migrated database with the intended profile and acquire the matching runtime authority. The schema stores
+ * addressed snapshots, snapshot versions and retirements. Atomic changes validate their versions and apply updates and
+ * retirements in one transaction according to {@link de.jadventure.application.world.Store}.</p>
+ *
+ * <p>For clustered operation, the store checks the selected area's authority before accepting writes that require it.
+ * {@link JdbcClusterDirectory} owns the durable assignment and activation records.</p>
+ */
 public final class JdbcAttributeStore implements Store, AutoCloseable {
     /** Format version of the SQL database, independent of domain object snapshots. */
     private static final int SCHEMA = 1;
@@ -704,6 +713,13 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
     /** One isolated database operation. */
     @FunctionalInterface
     interface SqlWork<T> {
+        /**
+         * Execute work on the connection owned by this transaction.
+         * @param connection current JDBC connection
+         * @return result returned to the transaction caller
+         * @throws IOException if application work cannot be confirmed
+         * @throws SQLException if a database operation fails
+         */
         T run(Connection connection) throws IOException, SQLException;
     }
 }

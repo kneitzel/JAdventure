@@ -20,7 +20,14 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Durable original victory awards and the consumption of their personal claims. */
+/**
+ * Durable original victory awards and the consumption of their personal claims.
+ *
+ * <p>Index the original {@link VictoryReceipt} by the defeat UUID so a retry can recover the same
+ * awards. {@link #claims(String, Instant)} returns the owner's unexpired and unconsumed loot.
+ * {@link #collect(UUID)} stages consumption and must be saved together with the verified
+ * inventory intake. The book also accumulates confirmed quest experience.</p>
+ */
 public final class RewardBook extends GameObject {
     /** Original confirmations in booking order. */
     @ManualAttributes("victories")

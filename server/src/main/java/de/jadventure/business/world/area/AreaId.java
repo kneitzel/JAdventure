@@ -6,6 +6,11 @@ import java.util.regex.Pattern;
 
 /**
  * A stable zone or instance address, independent of any loaded area.
+ *
+ * <p>The type prefix distinguishes a canonical public address such as {@code zone:meadow} from an
+ * individual {@code instance:} address. Use {@link #zoneMapId()} when public routing needs the
+ * corresponding map address. Resolving or loading the area is a separate operation.</p>
+ *
  * @param value canonical address, including its type prefix
  */
 public record AreaId(String value) {

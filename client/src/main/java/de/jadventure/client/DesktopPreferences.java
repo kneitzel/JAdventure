@@ -18,7 +18,16 @@ import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
-/** Local desktop registrations, arrangements and bindings, with no account credentials. */
+/**
+ * Store local server registrations, tool layout and shortcuts by character profile.
+ *
+ * <p>The profile combines a loopback port and hero UUID. Persisted preferences affect
+ * presentation and local key bindings only. Server authentication, selected hero
+ * and possession checks remain with the account flow. Mutating a file-backed
+ * instance commits the preference update before replacing the current settings.
+ * Use the same profile when reading layout and creating a {@link DesktopLayout}
+ * so the camera and docked tools reflect the intended character.</p>
+ */
 final class DesktopPreferences {
     /** Number of explicitly registered local endpoints retained by the desktop. */
     private static final int SERVER_LIMIT = 20;
@@ -88,7 +97,7 @@ final class DesktopPreferences {
         return port <= 65535 ? port : 0;
     }
 
-    /** @return the order of explicitly registered local endpoints */
+    /** {@return the order of explicitly registered local endpoints} */
     List<Integer> servers() {
         return List.copyOf(ports);
     }
@@ -384,7 +393,7 @@ final class DesktopPreferences {
             throw new IllegalArgumentException("Unknown shortcut mode");
         }
 
-        /** @return persistent representation preserving the distinction between both modes */
+        /** {@return persistent representation preserving the distinction between both modes} */
         private String options() {
             return (byTemplate ? "template:" : "piece:") + reference;
         }
@@ -438,7 +447,7 @@ final class DesktopPreferences {
             this.initial = initial;
         }
 
-        /** @return whether the panel is initially visible only for new arrangements */
+        /** {@return whether the panel is initially visible only for new arrangements} */
         private boolean social() {
             return this == GRUPPE || this == CHAT;
         }
@@ -457,7 +466,7 @@ final class DesktopPreferences {
         /** A freely positioned panel that overlays the camera. */
         FLOATING;
 
-        /** @return next placement in the original dock cycle */
+        /** {@return next placement in the original dock cycle} */
         Dock next() {
             return switch (this) {
                 case LEFT -> RIGHT;
@@ -525,7 +534,7 @@ final class DesktopPreferences {
             return defaults(dock);
         }
 
-        /** @return extended properties kept separate from the original dock key */
+        /** {@return extended properties kept separate from the original dock key} */
         private String options() {
             return previousDock.name() + "," + x + "," + y + "," + size + "," + opacity + "," + collapsed + "," + grouped;
         }
@@ -585,7 +594,7 @@ final class DesktopPreferences {
             return new Panel(dock, previousDock, x, y, size, opacity, collapsed, value);
         }
 
-        /** @return the hidden arrangement or the most recent visible placement */
+        /** {@return the hidden arrangement or the most recent visible placement} */
         Panel toggleVisibility() {
             return withDock(dock == Dock.HIDDEN ? previousDock : Dock.HIDDEN);
         }

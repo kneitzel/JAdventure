@@ -17,8 +17,16 @@ import java.util.Optional;
 import static de.jadventure.business.world.combat.EffectiveAttributes.Operation.ADD;
 import static de.jadventure.business.world.combat.EffectiveAttributes.Operation.DEVELOPMENT;
 
-/** Resolve live class development and confirmed equipment through the same complete effective-value calculation. */
+/**
+ * Resolve live class development and confirmed equipment through the same complete effective-value calculation.
+ *
+ * <p>Call {@link #rate(Optional, List)} using confirmed equipment and permanent progression. The returned
+ * {@link Rating} supplies the effective combat attributes and the original career baseline. Class
+ * resource maxima are derived by {@link #classVitals(Career)}. Ordering and evaluation of the attribute
+ * graph belong to {@link EffectiveAttributes}.</p>
+ */
 public final class CombatRatings {
+    /** Stateless rating functions. */
     private CombatRatings() { }
 
     /**
@@ -87,10 +95,22 @@ public final class CombatRatings {
         return career.map(value -> value.profession().initial().get(attribute.ordinal())).orElse(0);
     }
 
+    /**
+     * Construct a rounded resource-capacity rule.
+     * @param base original capacity before attribute modifiers
+     * @param sources contributions in evaluation order
+     * @return rule for the capacity calculation
+     */
     private static EffectiveAttributes.Rule rule(int base, EffectiveAttributes.Source... sources) {
         return new EffectiveAttributes.Rule(BigDecimal.valueOf(base), List.of(sources), RoundingMode.HALF_UP);
     }
 
+    /**
+     * Add one named attribute as a weighted input.
+     * @param attribute source attribute
+     * @param amount contribution per unit of the source attribute
+     * @return dependent addition to a capacity rule
+     */
     private static EffectiveAttributes.Source dependency(Attribute attribute, int amount) {
         return new EffectiveAttributes.Source("capacity-" + attribute.name(), ADD, BigDecimal.valueOf(amount), attribute.name(), 0, false);
     }

@@ -34,7 +34,12 @@ import static de.jadventure.application.world.CombatService.Decision.*;
 import static de.jadventure.business.world.combat.CombatActionId.ATTACK;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The real ordered release and existing atomic JSON store confirm original arrow ownership together. */
+/**
+ * Verify exact projectile expenditure through combat release and atomic JSON ownership booking.
+ *
+ * <p>Inject faults both before and after the write. A retry resolves the version of the original charge, and a
+ * different compatible ammunition stack cannot replace the original staged source.</p>
+ */
 @Tag("JADV-245")
 @Tag("JADV-245/D")
 class AmmunitionBookingTest {
@@ -181,19 +186,36 @@ class AmmunitionBookingTest {
 
     /** Production services connected to a versioned test arena. */
     private static final class TestArea {
+        /** Real JSON-backed store with controls for write and confirmation failures. */
         private final FaultStore store;
+        /** Ordinary map service used to open the fixture's instance. */
         private final WorldMaps worlds;
+        /** Authority for the shooter's visit and area membership. */
         private final PlayerVisits visits;
+        /** Combat engine that schedules release and books projectile consumption. */
         private final CombatService combat;
+        /** Confirmed inventory authority used to prepare the bow and ammunition. */
         private final PossessionService possessions;
+        /** Live practice instance containing the sole target. */
         private final Instance area;
+        /** Address of the exact instance created for this test. */
         private final AreaId id;
+        /** Quiver used as the expected repository of the bound stack. */
         private final ItemPiece quiver = fixture("practice-quiver", Kind.QUIVER, "");
+        /** Two rounds packed in the equipped quiver and selected for release. */
         private final ItemPiece arrows = fixture("starter-arrows", Kind.AMMUNITION, "2/100");
+        /** Separate compatible stack that must stay outside the booking. */
         private final ItemPiece reserve = fixture("starter-arrows", Kind.AMMUNITION, "3/100");
+        /** Shooter whose confirmed ownership and combat resources are asserted. */
         private final Player player;
+        /** Authorized visit used for possession changes and combat orders. */
         private final Visit visit;
 
+        /**
+         * Build an instance, admit the shooter and prepare both ammunition stacks.
+         * @param path isolated snapshot directory for the fixture
+         * @throws IOException if fixture state cannot be saved or restored
+         */
         private TestArea(Path path) throws IOException {
             store = new FaultStore(new JsonAttributeStore(path));
             var persistence = new Persistence(store);
@@ -219,20 +241,45 @@ class AmmunitionBookingTest {
             advance(0);
         }
 
+        /**
+         * Apply a possession order against the shooter's current inventory revision.
+         * @param action bag operation to submit
+         * @param piece exact piece affected by the operation
+         * @param target destination bag when the operation uses one
+         * @param bagSlot chosen equipment slot when equipping a bag
+         * @throws IOException if the test store cannot confirm the order
+         */
         private void bagOrder(Action action, UUID piece, UUID target, EquippedBag.Slot bagSlot) throws IOException {
             long revision = player.ownership().possessions().revision();
             var order = new PossessionReceipt.Order(UUID.randomUUID(), action, piece, target, 0, "", revision, "", bagSlot, false);
             assertEquals(PossessionReceipt.Result.APPLIED, possessions.submit(visit, order, Instant.EPOCH).result());
         }
 
+        /**
+         * Advance at the fixture's fixed wall-clock origin.
+         * @param step logical simulation step
+         * @return the exact simulation phase result
+         * @throws IOException if the store outcome remains uncertain
+         */
         private CombatService.SimulationStep advance(long step) throws IOException {
             return advance(step, Instant.EPOCH);
         }
 
+        /**
+         * Process one logical step using the given wall time.
+         * @param step logical simulation step
+         * @param now decision time for this step
+         * @return the exact simulation phase result
+         * @throws IOException if the store outcome remains uncertain
+         */
         private CombatService.SimulationStep advance(long step, Instant now) throws IOException {
             return combat.advance(visit, step, now, java.util.Map.of());
         }
 
+        /**
+         * Schedule a weapon attack against the only practice target.
+         * @return accepted order receipt identifying the delayed release
+         */
         private CombatService.Receipt fire() {
             var order = new Order(UUID.randomUUID(), ATTACK, new NpcTarget(area.npcs().getFirst().npcId()));
             var accepted = combat.submit(visit, order);
@@ -240,14 +287,29 @@ class AmmunitionBookingTest {
             return accepted;
         }
 
+        /**
+         * Read the target's confirmed health after applying any completed release.
+         * @return current health of the only practice opponent
+         */
         private int health() {
             return area.npcs().getFirst().health();
         }
 
+        /**
+         * Read the rounds remaining in the quiver's original stack.
+         * @return confirmed stack quantity
+         */
         private int quantity() {
             return player.ownership().possessions().bags().getFirst().contents().getFirst().quantity().intValueExact();
         }
 
+        /**
+         * Create a fresh piece with an exact template category and stack representation.
+         * @param template authored base template key
+         * @param kind gameplay item category
+         * @param count stack count and maximum, or empty for a whole item
+         * @return independently identifiable fixture piece
+         */
         private static ItemPiece fixture(String template, Kind kind, String count) {
             return new ItemPiece(new ItemTemplate(template, template, kind, count));
         }
@@ -255,20 +317,31 @@ class AmmunitionBookingTest {
 
     /** Two deterministic failure stages around a real versioned write. */
     private static final class FaultStore implements Store {
+        /** Real backing store that publishes the versioned ownership update. */
         private final Store target;
+        /** Whether the next batch should fail before reaching the backing store. */
         private boolean fail;
+        /** Whether the next committed batch should lose its success response. */
         private boolean loseResponse;
+        /** Remaining player reads to fail during the recovery path. */
         private int failPlayerReads;
+        /** Number of attempted atomic writes, including attempts that fail. */
         private int batchWrites;
 
+        /**
+         * Wrap the adapter that will own the durable fixture state.
+         * @param target backing store with normal version checks
+         */
         private FaultStore(Store target) {
             this.target = target;
         }
 
+        /** {@inheritDoc} */
         @Override public void save(String id, AttributeMap attributes) throws IOException {
             target.save(id, attributes);
         }
 
+        /** {@inheritDoc} Inject the selected failure at most once around a durable write. */
         @Override public void saveAll(java.util.Map<String, AttributeMap> snapshots) throws IOException {
             batchWrites++;
             if (fail) {
@@ -282,6 +355,7 @@ class AmmunitionBookingTest {
             }
         }
 
+        /** {@inheritDoc} A controlled read failure can defer recovery of a player's committed state. */
         @Override public AttributeMap load(String id) throws IOException {
             if (id.startsWith("player/") && failPlayerReads > 0) {
                 failPlayerReads--;

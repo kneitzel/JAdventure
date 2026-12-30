@@ -4,7 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Server-owned trainer exercise objectives, independent of character snapshots and ordinary rewards. */
+/**
+ * Provide ordered trainer objectives for each registered direction.
+ *
+ * <p>Each step combines an action with a delay in server simulation steps. The list expresses the isolated practice
+ * task, including exercises whose intervals differ from ordinary one-step objectives. {@link CareerService} owns
+ * admission, matching the submitted action and recording successful training.</p>
+ */
 final class TrainingCourse {
     /** A guardian's consecutive dedicated timed defense steps. */
     private static final int DEFENSE_STEPS = 10;
@@ -26,6 +32,7 @@ final class TrainingCourse {
             Map.entry("light", steps(Action.AID, Action.BLOCK, Action.AID)),
             Map.entry("vindicator", steps(Action.STRIKE, Action.FOCUS, Action.AID)));
 
+    /** Read objectives from the shared immutable course definitions. */
     private TrainingCourse() { }
 
     /**

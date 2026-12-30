@@ -7,6 +7,11 @@
 This page describes the persistence and lifecycle contract. The requirements
 are in the [specification](SPECIFICATION.md#v2-server-foundation).
 
+For subclass authors, the [GameObject JavaDoc](../server/src/main/java/de/jadventure/business/world/GameObject.java)
+describes the construction, snapshot and validation hooks. The
+[Persistence JavaDoc](../server/src/main/java/de/jadventure/application/world/Persistence.java)
+explains how to restore or copy an object.
+
 ## Persistent state
 
 A game object exposes the state that survives a restart as an

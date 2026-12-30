@@ -22,6 +22,7 @@
 | Player visit | Server-side admission to an area. Each active visit has its own token. |
 | Movement request | Server-side route to a destination cell with a gait. Each due step requires confirmation. |
 | Gait | Speed for individual grid steps. Walking takes 500 milliseconds per cell, running 250 milliseconds. |
+| Confirmed actor phase | Current server-confirmed motion or action released to an observer. The elapsed time belongs to that phase even if its model changes. |
 | NPC template | Reusable definition with a stable key and initial values for non-player characters. |
 | NPC placement | Stable key, starting cell and NPC template ID in a map definition. |
 | NPC | Non-player character created from a template, with its own identity and state in an instance. |

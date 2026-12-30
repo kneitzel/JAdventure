@@ -12,7 +12,14 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
-/** A character's private, durable mute preferences by complete character name. */
+/**
+ * A character's private, durable mute preferences by complete character name.
+ *
+ * <p>Use {@link #nameKey(String)} to normalize complete character names. An owner can
+ * create a replacement preference snapshot with {@link #with(String, boolean)} and check
+ * visibility with {@link #contains(String)}. The preference is scoped to the character
+ * who saved it and independent of the current visit.</p>
+ */
 public final class IgnoredCharacters extends GameObject {
     /** Number of individually retained preferences per local character. */
     private static final int CAPACITY = 256;

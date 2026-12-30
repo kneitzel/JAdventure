@@ -23,7 +23,13 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/** Converts a checked, grid-compatible subset of a selected V1 authoring folder into ordinary V2 definitions. */
+/**
+ * Convert a selected, grid-compatible V1 authoring folder into checked V2 definitions.
+ *
+ * <p>The caller supplies the source folder from an offline authoring workflow. The conversion interprets the supported
+ * authored fields and resolves the converted package with the same checks as a V2 world folder. It returns a candidate
+ * for inspection and separate publication through {@link WorldFolder}.</p>
+ */
 final class LegacyAuthorWorld {
     /** Largest legacy input accepted per JSON document. */
     private static final int FILE_LIMIT = 256 * 1024;

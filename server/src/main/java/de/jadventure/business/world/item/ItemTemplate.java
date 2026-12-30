@@ -13,7 +13,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-/** Reusable initial attributes for pieces made from one definition. */
+/**
+ * Reusable initial attributes for pieces made from one definition.
+ *
+ * <p>Use {@link #id()} to store a reference by the stable template key. New {@link ItemPiece} objects
+ * take a copy of the definition's category, stack and mass values. Each resulting piece can then
+ * be moved or changed independently and can restore from its own captured attributes.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class ItemTemplate extends GameObject {

@@ -29,7 +29,13 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** Exercises real wizard role checks, exact connection confirmation and durable auditing against a selected release. */
+/**
+ * Check role-gated wizard tools and exact audit receipts through a packaged release.
+ *
+ * <p>The initial phase tests separate authorized and ordinary accounts and submits
+ * the confirmed ground proposal. The restart phase reopens the wizard account,
+ * reads the original audit receipt and compares it with the recorded evidence.</p>
+ */
 final class WizardReleaseProbe {
     /** Temporary operator bootstrap credential for this local probe only. */
     private static final String BOOTSTRAP = "Bootstrap-only-P249";

@@ -3,7 +3,14 @@ package de.jadventure.business.world.npc.behavior;
 import de.jadventure.business.world.npc.Npc.Motion;
 import de.jadventure.model.world.AttributeMap;
 
-/** Registered world behavior that selects an intent from server-confirmed observations. */
+/**
+ * Registered world behavior that selects an intent from server-confirmed observations.
+ *
+ * <p>The observation gives the rule only the current facts it needs to choose an intent.
+ * {@link #decide(Observation)} proposes the next behavior phase or destination. The owning
+ * simulation decides whether and when to apply it. {@link Profile} describes the capabilities
+ * used to interpret those decisions.</p>
+ */
 public interface NpcFieldRule extends NpcBehavior {
     /**
      * Choose how the actor should continue in its own habitat.

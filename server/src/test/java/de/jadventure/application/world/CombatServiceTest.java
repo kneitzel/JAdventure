@@ -24,6 +24,8 @@ import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.Possessions.Hand;
 import de.jadventure.data.world.JsonAttributeStore;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
+import de.jadventure.facade.game.client.protocol.VisibleActor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -50,13 +52,19 @@ import static de.jadventure.business.world.combat.CombatActionId.BLOCK;
 import static de.jadventure.business.world.combat.CombatActionId.CHANNEL_HEAL;
 import static de.jadventure.business.world.combat.CombatActionId.HEAL;
 import static de.jadventure.business.world.player.GridMovement.Gait.RUN;
+import static de.jadventure.business.world.player.GridMovement.Gait.WALK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Fixed-clock combat acceptance through the real exercise Orc, managed visits and possession booking. */
+/**
+ * Exercise ordered combat using the bundled exercise NPC and managed player visits.
+ *
+ * <p>Use a fixed clock to observe windup, release, cancellation, recovery, effect pulses and revival. The cases also
+ * verify persistence reconciliation and that unrelated area clocks are unaffected.</p>
+ */
 class CombatServiceTest {
     /** Bundled map with the authored orc placement. */
     private static final String EXERCISE = "map:uebungsplatz";
@@ -314,6 +322,96 @@ class CombatServiceTest {
         assertEquals(12, fighter.combatVitals().health());
         combat.advance(near, 7);
         assertEquals(2, fighter.combatVitals().health());
+    }
+
+    /**
+     * Verify the independent clocks and authority of an identified gait and a released block.
+     * @throws IOException if a test fixture or personal projection cannot be persisted
+     */
+    @Test
+    @Tag("JADV-219")
+    @Tag("JADV-219/H")
+    @Tag("JADV-245")
+    @Tag("JADV-245/K")
+    void runningPlayerKeepsConfirmedGaitAcrossReleasedBlockAndEquipmentChange() throws IOException {
+        var floors = new Chunk(new ChunkPosition(0, 0), java.util.Collections.nCopies(3, ".".repeat(24)));
+        var map = new Map("stride-view", new Terrain(24, 3, List.of(floors)), new Cell(1, 1), java.util.Map.of(),
+                List.of(), java.util.Map.of("near", new Cell(1, 2), "late", new Cell(1, 0), "far", new Cell(22, 1)), List.of());
+        persistence.save(map);
+        var area = worlds.createInstance(map.id());
+        var shield = piece(Kind.SHIELD);
+        var actor = enter(player("Cai", shield), area, "start");
+        var views = new PersonalViews(visits, persistence, combat);
+        var witness = views.open(enter(player("Nia"), area, "near"));
+        var far = views.open(enter(player("Uli"), area, "far"));
+        equip(actor, shield);
+        combat.advance(actor, 0);
+        assertEquals(PlayerVisits.MoveResult.ACCEPTED, visits.requestMove(actor, new Cell(9, 1), RUN, 0));
+        assertEquals("IDLE", animationMember(views, witness, "Cai").getAnimation());
+        advance(actor, 1, 5);
+        var running = animationMember(views, witness, "Cai");
+        assertEquals("RUN", running.getAnimation());
+        assertEquals(2.5, running.getX());
+        assertEquals(Math.PI / 2, running.getHeading());
+        assertEquals(5, running.getAnimationStartStep());
+
+        var accepted = combat.submit(actor, order(BLOCK, target(actor)));
+        assertEquals(ACCEPTED, accepted.decision());
+        assertFalse(animationMember(views, witness, "Cai").hasGesture());
+        combat.advance(actor, accepted.dueStep());
+        var blocking = animationMember(views, witness, "Cai");
+        assertEquals("RUN", blocking.getAnimation());
+        assertEquals(running.getAnimationStartStep(), blocking.getAnimationStartStep());
+        assertEquals(ActorGesture.Kind.BLOCK, blocking.getGesture().getKind());
+        assertEquals(accepted.dueStep(), blocking.getGesture().getStartStep());
+        assertFalse(blocking.hasTargetX());
+        assertFalse(blocking.hasTargetY());
+        assertFalse(blocking.hasInspection());
+        var anonymous = views.frame(far, 0, true).getActorsList().stream()
+                .filter(row -> row.getX() == running.getX()).findFirst().orElseThrow();
+        assertEquals(0, anonymous.getReference());
+        assertFalse(anonymous.hasAnimationStartStep());
+        assertFalse(anonymous.hasGesture());
+
+        var late = views.open(enter(player("Mara"), area, "late"));
+        combat.advance(actor, 7);
+        var later = animationMember(views, late, "Cai");
+        assertEquals(.1, later.getElapsed(), 1e-9);
+        assertEquals(.05, later.getGesture().getElapsed(), 1e-9);
+        assertEquals(blocking.getGesture().getStartStep(), later.getGesture().getStartStep());
+        book(actor, PossessionReceipt.Action.UNEQUIP, shield);
+        combat.advance(actor, 8);
+        var unblocked = animationMember(views, witness, "Cai");
+        assertEquals("RUN", unblocked.getAnimation());
+        assertEquals(running.getAnimationStartStep(), unblocked.getAnimationStartStep());
+        assertFalse(unblocked.hasGesture());
+
+        equip(actor, shield);
+        assertEquals(ACCEPTED, combat.submit(actor, order(BLOCK, target(actor))).decision());
+        combat.advance(actor, 9);
+        assertTrue(animationMember(views, witness, "Cai").hasGesture());
+        combat.stopControls(actor);
+        assertFalse(animationMember(views, witness, "Cai").hasGesture());
+        assertEquals(PlayerVisits.MoveResult.ACCEPTED,
+                visits.requestMove(actor, new Cell(4, 1), WALK, 9 * CombatService.STEP_NANOS));
+        advance(actor, 10, 19);
+        var walking = animationMember(views, witness, "Cai");
+        assertEquals("WALK", walking.getAnimation());
+        assertEquals(19, walking.getAnimationStartStep());
+        assertEquals(3.5, walking.getX());
+    }
+
+    /**
+     * Read a known player from a fresh personally filtered frame at the current area step.
+     * @param views server projection service
+     * @param observer exact viewing session
+     * @param name display name of the identified actor
+     * @return currently released appearance at identity detail
+     * @throws IOException if the personal view cannot be read or saved
+     */
+    private static VisibleActor animationMember(PersonalViews views, PersonalViews.Session observer, String name) throws IOException {
+        return views.frame(observer, 0, true).getActorsList().stream().filter(row -> name.equals(row.getName()))
+                .findFirst().orElseThrow();
     }
 
     /**

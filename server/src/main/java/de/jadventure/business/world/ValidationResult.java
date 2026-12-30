@@ -5,6 +5,10 @@ import java.util.Objects;
 
 /**
  * Outcome of validating a fully initialized game object.
+ *
+ * <p>Use {@link #isValid()} to decide whether to admit the candidate and {@link #problems()} to report why it
+ * failed. Each {@link Problem} carries a stable code, an optional attribute path and a human-readable diagnostic. An empty problem list represents success.</p>
+ *
  * @param problems structured reasons why it cannot be used
  */
 public record ValidationResult(List<Problem> problems) {

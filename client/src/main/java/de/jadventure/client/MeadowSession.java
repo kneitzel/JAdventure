@@ -5,7 +5,16 @@ import com.jme3.scene.Node;
 import de.jadventure.facade.game.client.protocol.MeadowProtocol;
 import de.jadventure.facade.game.client.protocol.Transport;
 
-/** Render-thread owner of connection state and the last confirmed local projection. */
+/**
+ * Drive the local meadow session on the render thread.
+ *
+ * <p>Create a session with the selected local profile, scene root and camera.
+ * {@link #update()} drains link events and advances the greeting and entry flow.
+ * An accepted world frame replaces the current {@link LocalMeadowScene} and updates
+ * the camera. Requests staged by the input handlers affect the projection only
+ * when the server confirms the new state.
+ * The transport's callback and frame responsibilities belong to {@link MeadowLink}.</p>
+ */
 final class MeadowSession {
     /** Named local profile chosen at startup. */
     private final String profile;

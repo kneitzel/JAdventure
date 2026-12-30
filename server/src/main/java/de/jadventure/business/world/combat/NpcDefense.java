@@ -6,7 +6,13 @@ import de.jadventure.persistence.StoredAttribute;
 import de.jadventure.business.world.GameObject;
 
 
-/** Authored NPC protections and the independently consumed absorption budget of a living NPC. */
+/**
+ * Authored NPC protections and the independently consumed absorption budget of a living NPC.
+ *
+ * <p>A placed NPC captures the authored defense. {@link #rate(boolean, boolean)} turns that state
+ * into the damage resolver's input for an attack category and the availability of the protector.
+ * {@link #spend(int)} returns the independently staged remaining shield budget following an impact.</p>
+ */
 public final class NpcDefense extends GameObject {
     /** Default for existing definitions and saved NPCs. */
     private static final NpcDefense NONE = new NpcDefense(0, 0, 0, 0, 0, "", 0);

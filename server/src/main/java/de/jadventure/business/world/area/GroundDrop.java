@@ -16,7 +16,14 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-/** Durable loose piece at a position in an area. */
+/**
+ * Durable loose piece at a position in an area.
+ *
+ * <p>A loose piece retains the identity of the {@link ItemPiece} originally placed there.
+ * A timed voluntary drop is initially reserved for its owner, later available to everyone and
+ * finally expired. Check {@link #available(String, Instant)} for a particular observer at the
+ * operation time. Older untimed drops remain public until removed.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class GroundDrop extends GameObject {

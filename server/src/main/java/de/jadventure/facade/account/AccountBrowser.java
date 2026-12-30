@@ -18,7 +18,16 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Minimal loopback browser forms sharing the same account authority as the generated protocol. */
+/**
+ * Expose loopback account forms over the shared local account authority.
+ *
+ * <p>The browser routes validate their session and form tokens before applying a mutation. Credential and account
+ * operations use the existing account worker. A cancelled, expired or closed request cannot leave a newly issued
+ * browser session established merely because background work finished late.</p>
+ *
+ * <p>Use the account protocol adapter for live character play. Browser forms share the same register and authority
+ * generation as that adapter.</p>
+ */
 final class AccountBrowser {
     /** Browser profile route independent of WebSocket admission. */
     private static final String PATH = "/account";

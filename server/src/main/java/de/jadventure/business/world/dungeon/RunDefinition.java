@@ -15,7 +15,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Offline definition of a private map entrance, capacity, doors and stages. */
+/**
+ * Offline definition of a private map entrance, capacity, doors and stages.
+ *
+ * <p>Authors configure the public source and entrance coordinate, the destination entry within the
+ * private map, and the limits used by new runs. {@link Door} rules describe which opener may pass.
+ * Each {@link Stage} identifies the original NPC placement whose confirmed victory advances the run.
+ * The mutable record for one particular visit belongs to {@link InstanceRun}.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class RunDefinition extends GameObject {

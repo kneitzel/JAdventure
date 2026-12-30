@@ -25,7 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises managed IDs against the same snapshot store used by the server. */
+/**
+ * Exercise managed IDs against the same snapshot store used by the server.
+ *
+ * <p>Check that parallel lookups share an initial load, then unload via either lookup address and re-resolve through an
+ * existing ID. An old canonical ID refuses a replacement object found under its former source.</p>
+ */
 class ObjectManagementTest {
     /** Isolated directory for stored objects. */
     @TempDir

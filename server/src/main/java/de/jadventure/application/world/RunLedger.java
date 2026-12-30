@@ -15,7 +15,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-/** Private-stage decisions shared by the authored run and ordinary victory booking paths. */
+/**
+ * Stage authored private-run progress as part of confirmed victory booking.
+ *
+ * <p>Resolve the run rules from the loaded area's map and validate the referenced entries, gates and stages. A
+ * qualifying defeat can prepare a gate change in the detached area candidate and an updated run book for the caller's
+ * atomic commit. {@link RewardService} owns that commit and {@link RunService} owns run admission and termination.</p>
+ */
 final class RunLedger {
     /** All commands operate on explicit detached snapshots. */
     private RunLedger() { }

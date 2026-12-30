@@ -10,7 +10,13 @@ import de.jadventure.facade.game.client.protocol.Roster;
 import java.time.Duration;
 import java.util.UUID;
 
-/** Check the packaged server and client combat through the ordinary authenticated game endpoint. */
+/**
+ * Exercise confirmed attack, release and effect handling through authenticated play.
+ *
+ * <p>Use the packaged fixture to admit the test character and issue ordinary generated
+ * combat commands. The probe observes the server's outcome and inventory, including
+ * the result of a ranged attack, rather than deriving effects from animation.</p>
+ */
 final class CombatAccountProbe {
     /** Disposable local fixture credential. */
     private static final String PASSWORD = "Local-exercise-P254";

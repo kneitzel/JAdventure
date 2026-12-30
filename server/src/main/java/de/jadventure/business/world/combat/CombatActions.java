@@ -11,7 +11,17 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Resolves typed combat references to server-owned rules and their confirmed equipment inputs. */
+/**
+ * Resolves typed combat references to server-owned rules and their confirmed equipment inputs.
+ *
+ * <p>Call {@link #resolve(CombatActionId, Map, Optional)} with the confirmed equipment in hand and the
+ * player's optional career. A returned {@link Profile} gives the effect, range, cost and timing.
+ * An absent profile means the registered action cannot use the supplied inputs.
+ * {@link #trainedFor(CombatActionId, Optional)} checks the class requirement separately.</p>
+ *
+ * <p>Profiles capture the applicable rule before the application coordinates permission, payment
+ * and world-state changes. {@link DamageResolution} owns the arithmetic for a single resolved impact.</p>
+ */
 public final class CombatActions {
     /** Registered, independently implemented rules. */
     private static final Map<CombatActionId, Rule> RULES = Map.ofEntries(
@@ -162,11 +172,22 @@ public final class CombatActions {
         /** Ranged weapon that requires a separately confirmed ammunition transaction. */
         BOW(6, 3, 13, 3);
 
+        /** Maximum attack distance in grid cells. */
         private final int range;
+        /** Resource cost of the ordinary attack. */
         private final int cost;
+        /** Original impact before effective-attribute adjustments. */
         private final int amount;
+        /** Completed simulation steps before the next ordinary attack. */
         private final int recovery;
 
+        /**
+         * Register the fixed terms used when resolving this weapon.
+         * @param range maximum attack distance in cells
+         * @param cost resource cost
+         * @param amount unrated impact size
+         * @param recovery completed recovery steps
+         */
         Weapon(int range, int cost, int amount, int recovery) {
             this.range = range;
             this.cost = cost;

@@ -17,7 +17,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Persistent append-only list of successful journeys for one canonical player address. */
+/**
+ * Persistent append-only list of successful journeys for one canonical player address.
+ *
+ * <p>The journal is the original success record for a character's ordinary travel.
+ * {@link #receipt(UUID)} recovers a confirmed command by order ID. {@link #append(Receipt)}
+ * stages the location and routing information for the exact accepted journey. Later
+ * movement is recorded separately in the player snapshot.</p>
+ */
 public final class TravelJournal extends GameObject {
     /** Ordered decisions, with exactly one receipt per order UUID. */
     @ManualAttributes({"receipts", "snapshotVersion"})

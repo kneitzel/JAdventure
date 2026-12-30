@@ -8,13 +8,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
-/** Exercises ordinary typed account, possession and travel paths without access to the snapshot store. */
+/**
+ * Check ordinary account, possession and travel requests before and after database restart.
+ *
+ * <p>The first phase creates a test account and captures typed receipts. The reopened
+ * connection signs into the same account and checks the recovered state without
+ * reading database rows directly.</p>
+ */
 public final class DatabaseAccountProbe {
     /** Credentials for the disposable account. */
     private static final String PASSWORD = "Disposable-player-P250";
     /** Stable order and exact original response metadata for restart and restored process comparisons. */
     private static final String PICKUP = "00000000-0000-4000-8000-000000000250";
+    /** Stable retry ID used to read the original fixture travel result. */
     private static final String TRAVEL = "00000000-0000-4000-8000-000000000251";
+    /** Packaged fixture receipt record reused after the database restart. */
     private static final Path RECEIPTS = Path.of("database-account-receipts.pb");
 
     /** This proof needs no shared state. */
@@ -70,19 +78,34 @@ public final class DatabaseAccountProbe {
         }
     }
 
-    /** Create an operation using the shared generated account contract. */
+    /**
+     * Create an operation using the shared generated account contract.
+     * @param name generated account operation name
+     * @return account builder with its operation set
+     */
     private static Account.Builder order(String name) {
         return Account.newBuilder().setOperation(name);
     }
 
-    /** Send an operation and check its actual status without inspecting any server files. */
+    /**
+     * Send an operation and check its actual status without inspecting any server files.
+     * @param link account connection for the acting character
+     * @param order generated account builder to send
+     * @param expected expected status from the package
+     * @return matched typed account reply
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Account reply(AccountLink link, Account.Builder order, String expected) throws Exception {
         Account response = link.request(order);
         require(response.getMessage().equals(expected), order.getOperation() + " returned " + response.getMessage());
         return response;
     }
 
-    /** Fail the probe on a mismatched observable result. */
+    /**
+     * Fail the probe on a mismatched observable result.
+     * @param condition whether the result matches the documented scenario
+     * @param detail safe diagnostic for a mismatched observable result
+     */
     private static void require(boolean condition, String detail) {
         if (!condition) {
             throw new IllegalStateException(detail);

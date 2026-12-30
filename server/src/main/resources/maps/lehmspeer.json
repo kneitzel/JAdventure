@@ -3,6 +3,15 @@
   "name": "lehmspeer",
   "width": 15,
   "height": 8,
+  "decorations": [
+    {"x": 4, "y": 1, "artwork": "orcfire"},
+    {"x": 12, "y": 0, "artwork": "orchut"},
+    {"x": 12, "y": 7, "artwork": "orcpalisade"},
+    {"x": 7, "y": 0, "artwork": "tree"},
+    {"x": 5, "y": 7, "artwork": "boulder"},
+    {"x": 3, "y": 2, "artwork": "earth"},
+    {"x": 4, "y": 2, "artwork": "gravel"}
+  ],
   "start": {
     "x": 1,
     "y": 2

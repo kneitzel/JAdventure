@@ -10,7 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks the generated preview frame and the ported V1 camera without opening a window. */
+/**
+ * Verify the generated preview frame and camera transforms without a window.
+ *
+ * <p>Decode the packaged example to project its actor and terrain extent. Exercise
+ * viewport resize, anchored zoom and follow mode, then discard the detached camera
+ * when the view ends.</p>
+ */
 final class PreviewClientTest {
     /**
      * The preview starts from generated protocol coordinates and clamps panning to its extent.

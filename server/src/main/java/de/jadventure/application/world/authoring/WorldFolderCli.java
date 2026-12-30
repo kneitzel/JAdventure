@@ -13,7 +13,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Offline command line for a standalone world folder. */
+/**
+ * Expose validation, comparison, editing and publication for offline world folders.
+ *
+ * <p>Call the command line with explicit local input and output paths. The selected operation validates its arguments
+ * and delegates to the owner of the file, draft, reconciliation or publication contract. The entry point reports errors
+ * to the invoking process.</p>
+ */
 public final class WorldFolderCli {
     /** Prevent instantiation. */
     private WorldFolderCli() {

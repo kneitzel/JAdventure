@@ -16,7 +16,22 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
-/** Bounded JDK WebSocket client for the opt-in generated V2 account profile. */
+/**
+ * Exchange bounded generated account messages with the local V2 WebSocket.
+ *
+ * <p>Construct the narrow profile with {@link #AccountLink(int)} or request the complete
+ * personal projection with {@link #personal(int)}. The opening handshake selects the
+ * profile for the lifetime of the connection. A compatible response carries the
+ * request correlation and the current visit and release generations.
+ * Use {@link #request(Account.Builder)} for a blocking command, or
+ * {@link #requestEnvelope(Account.Builder)} if the caller also needs its envelope.
+ * {@link #submit(Account.Builder)} sends without consuming the reply, allowing a caller
+ * to retain a durable order ID for a later receipt lookup. {@link #view()} reads the
+ * latest scoped observation independently of request replies. Keep one owner of
+ * the reply queue so replies are applied to the commands that produced them. Use
+ * try-with-resources to close the socket. Permission to act is determined by the
+ * server replies, including when a previously issued visit or release is withdrawn.</p>
+ */
 public final class AccountLink implements WebSocket.Listener, AutoCloseable {
     /** Monotonic correlation and single caller request sequencing. */
     private long sequence;
@@ -206,32 +221,32 @@ public final class AccountLink implements WebSocket.Listener, AutoCloseable {
         return id;
     }
 
-    /** @return positive authorized visit or zero outside the world */
+    /** {@return positive authorized visit or zero outside the world} */
     public long visit() {
         return authority.visit();
     }
 
-    /** @return positive authorized release or zero outside the world */
+    /** {@return positive authorized release or zero outside the world} */
     public long release() {
         return authority.release();
     }
 
-    /** @return whether the network owner still has an open connection */
+    /** {@return whether the network owner still has an open connection} */
     public boolean available() {
         return !closed;
     }
 
-    /** @return whether the matched account state grants the Magier role on this open connection */
+    /** {@return whether the matched account state grants the Magier role on this open connection} */
     boolean wizard() {
         return !closed && wizard;
     }
 
-    /** @return whether the connection requires the personal view capability pair */
+    /** {@return whether the connection requires the personal view capability pair} */
     public boolean personal() {
         return personal;
     }
 
-    /** @return most recently observed update for the current authorized visit, or null */
+    /** {@return most recently observed update for the current authorized visit, or null} */
     public Transport view() {
         Transport current = view;
         return current != null && authority.matches(current) ? current : null;

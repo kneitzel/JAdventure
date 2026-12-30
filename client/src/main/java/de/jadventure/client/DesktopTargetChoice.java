@@ -9,7 +9,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** One local choice between overlapping actors, resolved only against the current personal release. */
+/**
+ * Maintain the actor choices and selection for one overlap in the personal view.
+ *
+ * <p>Open from the actors hit by the local pointer, then refresh choices against the
+ * current scene. Carry the granted reference when issuing an interaction. Visual
+ * overlap and anonymous observations are sufficient for display, while only a
+ * currently authorized interaction reference can be acted on.
+ * Use {@link #authorized(Scene, long)} when rechecking any selected reference against
+ * the scene. Changing or withdrawing the scene can remove an otherwise unchanged
+ * on-screen choice.</p>
+ */
 final class DesktopTargetChoice {
     /** Captured references and stable row numbers, filtered again against each frame. */
     private final Map<Long, Integer> ordinals = new HashMap<>();
@@ -129,7 +139,7 @@ final class DesktopTargetChoice {
         view = View.EMPTY;
     }
 
-    /** @return an immutable, renderable result of the latest release check */
+    /** {@return an immutable, renderable result of the latest release check} */
     View view() {
         return view;
     }
@@ -169,7 +179,7 @@ final class DesktopTargetChoice {
         /** Renderable state when the overlay is closed. */
         private static final View EMPTY = new View(List.of(), 0, null, Map.of());
 
-        /** @return whether the choice or its action captures input */
+        /** {@return whether the choice or its action captures input} */
         boolean open() {
             return !choices.isEmpty() || action != null;
         }

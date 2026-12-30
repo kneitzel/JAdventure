@@ -7,6 +7,12 @@
 Diese Seite beschreibt den
 Persistenz- und Lebenszyklusvertrag. Die Anforderungen stehen in der [Spezifikation](SPECIFICATION_de.md#v2-servergrundlage).
 
+Das [JavaDoc von GameObject](../server/src/main/java/de/jadventure/business/world/GameObject.java)
+beschreibt für Unterklassen die Verträge bei Konstruktion,
+Attributerfassung und Validierung. Das
+[JavaDoc von Persistence](../server/src/main/java/de/jadventure/application/world/Persistence.java)
+erklärt, wie sich Objekte wiederherstellen und kopieren lassen.
+
 ## Persistenter Zustand
 
 Ein Spielobjekt stellt den Zustand, der einen Neustart überdauert, als

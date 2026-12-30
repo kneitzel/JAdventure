@@ -2,6 +2,7 @@
   "class": "de.jadventure.business.world.npc.NpcTemplate",
   "name": "Feldhase",
   "key": "referenz-hase",
+  "species": "hare",
   "maxHealth": 5,
   "behavior": {
     "id": "npc-behavior:prey",

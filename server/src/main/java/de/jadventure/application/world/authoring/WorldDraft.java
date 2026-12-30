@@ -16,7 +16,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
-/** A checked offline project with bounded, project-wide undo and redo. */
+/**
+ * Edit one checked offline world catalog with bounded undo and redo.
+ *
+ * <p>Apply a data-only change document as one edit. The complete candidate must pass catalog validation before it can
+ * replace the prior state. Failed edits leave the current draft and its history available. Undo and redo move between
+ * complete checked catalog states.</p>
+ */
 final class WorldDraft {
     /** Largest edit input, in bytes. */
     private static final int EDIT_LIMIT = 256 * 1024;

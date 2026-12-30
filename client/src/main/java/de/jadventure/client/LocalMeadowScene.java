@@ -10,7 +10,13 @@ import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.VisibleItem;
 import java.util.List;
 
-/** Original simple meadow markers rendered strictly from a server frame. */
+/**
+ * Render the local meadow projection from confirmed generated play frames.
+ *
+ * <p>Call {@link #apply(Play)} with a server-confirmed frame. The scene replaces its
+ * released markers and remembers the accepted data for the local demo's diagnostics.
+ * Network progress and player actions are owned by {@link MeadowSession}.</p>
+ */
 final class LocalMeadowScene {
     /** Node for immutable tiles determined by the first extent. */
     private final Node floor = new Node("Fundwiese");

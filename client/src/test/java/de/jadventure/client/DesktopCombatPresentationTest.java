@@ -16,6 +16,7 @@ import de.jadventure.client.DesktopPreferences.Dock;
 import de.jadventure.client.DesktopPreferences.Tool;
 import de.jadventure.client.view.PersonalViewScene;
 import de.jadventure.client.view.PersonalViewState;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
 import de.jadventure.facade.game.client.protocol.ActorInspection;
 import de.jadventure.facade.game.client.protocol.CombatState;
 import de.jadventure.facade.game.client.protocol.PendingCombatAction;
@@ -35,7 +36,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies the final desktop presentation and the native log's compact filter control. */
+/**
+ * Verify the native labels, filters and target markers derived from confirmed combat.
+ *
+ * <p>Synthetic confirmed frames distinguish the player's status from details released
+ * for the selected actor. The headless layout fixture exercises the rendered log
+ * filter control and checks that old boss markers and warnings disappear on sight loss.</p>
+ */
 class DesktopCombatPresentationTest {
     /** Match the native state to the exact pending action, clear it on confirmation and gate revival by server step. */
     @Test
@@ -81,6 +88,23 @@ class DesktopCombatPresentationTest {
         assertFalse(DesktopCombatPresentation.canAttack(outline));
         assertEquals(List.of("Ziel entzogen. Neu wählen."), labels(DesktopCombatPresentation.target(outline, true)));
         assertEquals(List.of("Kein Ziel gewählt"), labels(DesktopCombatPresentation.target(null, false)));
+    }
+
+    /** Keep a bite warning only with its current identified target and distinguish it from fire and upper-body poses. */
+    @Test
+    @Tag("JADV-245")
+    @Tag("JADV-232/U")
+    void dropsConfirmedBiteWarningsOnSightLoss() {
+        var dragon = VisibleActor.newBuilder().setReference(3).setName("Drache").setForm("npc").setAnimal("dragon");
+        assertEquals(new Row("Feuergeste", false), DesktopCombatPresentation.target(dragon.setAnimation("FIRE").build(), false)
+                .getLast());
+        assertEquals(new Row("Beißt", true), DesktopCombatPresentation.target(dragon.setAnimation("BITE").build(), false)
+                .getLast());
+        var anonymous = dragon.clearReference().setObservation(12).clearName().build();
+        assertEquals(List.of(new Row("Ziel entzogen. Neu wählen.", true)), DesktopCombatPresentation.target(anonymous, true));
+        var player = VisibleActor.newBuilder().setReference(4).setName("West").setForm("player").setAnimation("WALK")
+                .setGesture(ActorGesture.newBuilder().setKind(ActorGesture.Kind.BLOCK).setDuration(.20)).build();
+        assertEquals(List.of("West", "Unterwegs", "Blockt"), labels(DesktopCombatPresentation.target(player, false)));
     }
 
     /** Follow the exact personally visible boss in the scene and clear its ring after reset, anonymity or withdrawal. */
@@ -161,7 +185,7 @@ class DesktopCombatPresentationTest {
         }
     }
 
-    /** @return original jME test loader for unshaded materials and glyphs */
+    /** {@return original jME test loader for unshaded materials and glyphs} */
     private static DesktopAssetManager assets() {
         var assets = new DesktopAssetManager(false);
         assets.registerLocator("/", ClasspathLocator.class);

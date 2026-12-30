@@ -30,7 +30,15 @@ import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_RIGHT;
 import static org.lwjgl.sdl.SDLMouse.SDL_MOUSEWHEEL_FLIPPED;
 import static org.lwjgl.sdl.SDLVideo.SDL_SetWindowTitle;
 
-/** Local jMonkeyEngine preview adapted from the V1 launcher and input route. */
+/**
+ * Launch the jMonkeyEngine desktop using the adapted V1 window and input route.
+ *
+ * <p>Invoke {@link #main(String[])} to run the selected preview mode. Native input can
+ * arrive outside the render thread, so the client queues SDL events and consumes
+ * them on the render path. In a native account visit, {@link NativeDesktop} owns
+ * panels and {@link AccountDesktopView} owns the personal scene. The lightweight
+ * local demo uses {@link MeadowSession} and a separate projection.</p>
+ */
 public final class PreviewClient extends SimpleApplication {
     /** V1 north-up camera, controlled by SDL while the preview is open. */
     private final CameraRig camera = new CameraRig();

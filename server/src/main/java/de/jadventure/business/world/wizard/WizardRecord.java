@@ -14,7 +14,13 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-/** A durable intervention receipt saved in the same commit as its effect. */
+/**
+ * A durable intervention receipt saved in the same commit as its effect.
+ *
+ * <p>The order UUID provides the address for replay. The stored account, area, time
+ * and exact change describe the intervention that committed. Reading this evidence
+ * does not apply the change again or grant a subsequent request administrative rights.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class WizardRecord extends GameObject {

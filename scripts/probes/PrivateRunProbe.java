@@ -15,7 +15,13 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-/** Exercises real private instance traffic before and after the packaged server restarts. */
+/**
+ * Verify private-instance observations and lifecycle across packaged server restarts.
+ *
+ * <p>Enter or group through real personal accounts and check what each observer
+ * can see. Exercise expiry and re-entry as separate decisions, in addition to
+ * checking the original run after restarting the package.</p>
+ */
 final class PrivateRunProbe {
     /** Disposable local fixture password. */
     private static final String PASSWORD = "Exercise-only-P241";

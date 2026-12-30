@@ -26,7 +26,45 @@ import java.util.function.Supplier;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
-/** A named game object with an optional count and maximum stack size. */
+/**
+ * Base type for named game objects that expose durable state as attributes.
+ *
+ * <h2>Construction and validation</h2>
+ * <p>Use a concrete type's builder or constructor to create new state. A name is required and must contain
+ * a non-whitespace character. The empty stack size denotes an individual object. A value such as
+ * {@code "3/20"} records a count and positive maximum, with the count allowed to range from zero to the maximum.
+ * The base constructor enforces these local invariants. {@link #validate()} checks the complete object after
+ * construction or restoration, when the concrete type can inspect its relationships and derived state.
+ * Subclasses contribute diagnostics through {@link #collectProblems(List)}.</p>
+ *
+ * <pre>{@code
+ * GameObject ore = GameObject.builder().name("Iron ore").stackSize("3/20").build();
+ * AttributeMap snapshot = ore.attributes();
+ * }</pre>
+ *
+ * <h2>Attribute contract for subclasses</h2>
+ * <p>{@link #attributes()} returns an immutable snapshot with the concrete class's binary name under
+ * {@code class}. Scalars and embedded state can be restored from that snapshot. A relationship to an independently
+ * stored object is represented by its address when the owning class declares it that way.</p>
+ *
+ * <p>Classify instance fields with {@link StoredAttribute}, {@link RuntimeOnly}, {@code @Derived}, or
+ * {@code @ManualAttributes}. Give stored fields stable keys and pass their required values to the
+ * restoration constructor. Use {@link RestoreConstructor} to select that constructor when there are
+ * several candidates. Initialize runtime state and rebuild derived values on construction. When several
+ * values must be captured together, declare the manually mapped keys and write their projection from
+ * {@link #writeAttributes(Map)}, calling the superclass hook first. The generated codec and the registry
+ * supply the ordinary stored attributes.</p>
+ *
+ * <h2>Lifetime of this Java instance</h2>
+ * <p>The lifecycle starts at {@link Status#CREATED} and is excluded from the snapshot. Validation records
+ * {@link Status#VALIDATED} or {@link Status#INVALID}. An owner confirming a durable end first calls
+ * {@link #beginDeletion()}. After confirmation it calls {@link #confirmDeletion()}. It calls
+ * {@link #cancelDeletion(Status)} with the original status only when it has established that the end
+ * was not committed. Existing Java references can observe the terminal {@link Status#DELETED} state.</p>
+ *
+ * @see AttributeRegistry
+ * @see Attributes
+ */
 @Getter
 @SuperBuilder
 @Accessors(fluent = true)
@@ -52,6 +90,8 @@ public class GameObject implements AttributeObject {
     /**
      * Create an individual game object.
      * @param name display name
+     * @throws IllegalArgumentException if the name is blank
+     * @throws NullPointerException if the name is null
      */
     public GameObject(String name) {
         this(name, "");
@@ -62,6 +102,7 @@ public class GameObject implements AttributeObject {
      * @param name display name
      * @param stackSize empty, or a count and positive maximum separated by a slash
      * @throws IllegalArgumentException if the name or stack size is invalid
+     * @throws NullPointerException if the name or stack size is null
      */
     @RestoreConstructor
     public GameObject(String name, String stackSize) {
@@ -86,12 +127,19 @@ public class GameObject implements AttributeObject {
     /**
      * Restore the fields shared by all game objects.
      * @param attributes saved values with the configured nested-object resolver
+     * @throws IllegalArgumentException if the name is missing, a saved field has the wrong type,
+     *                                  or a value fails construction checks
+     * @throws NullPointerException if attributes are null
      */
     public GameObject(Attributes attributes) {
         this(attributes.require("name", String.class), attributes.valueOr("stackSize", String.class, ""));
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * <p>Captures the base fields, explicit domain projections and generated attributes under this object's
+     * monitor. The snapshot can outlive subsequent changes to this instance.</p>
+     */
     @Override
     public final synchronized AttributeMap attributes() {
         var attributes = new LinkedHashMap<String, Object>();
@@ -108,13 +156,17 @@ public class GameObject implements AttributeObject {
     protected void writeAttributes(Map<String, Object> attributes) {
     }
 
-    /** @return current lifecycle status of this exact Java instance */
+    /**
+     * Observe the lifecycle without validating the object.
+     * @return current lifecycle status of this exact Java instance
+     */
     public final Status status() {
         return status.get();
     }
 
     /**
      * Validate the complete current state before admitting an object for use.
+     * Pending or confirmed deletion is reported as a validation problem.
      * @return validation result for this candidate
      */
     public final synchronized ValidationResult validate() {

@@ -19,7 +19,13 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Provides the explicitly configured V2 store for world and account persistence. */
+/**
+ * Construct the selected persistence adapter and manage its server lifetime.
+ *
+ * <p>The producer validates that storage, edition and cluster settings are compatible. JSON mode can open a checked
+ * offline world and retain its guard until shutdown. Database mode uses its explicit profile and requires a prepared
+ * world. World and account services use the same configured store.</p>
+ */
 @Singleton
 class PersistenceBeans {
     /** Retained lock of the explicitly selected definition registry. */

@@ -23,7 +23,17 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** Persistent individual bindings and confirmed objectives for one private map load. */
+/**
+ * Persistent individual bindings and confirmed objectives for one private map load.
+ *
+ * <p>This record binds an instance UUID to its map, capacity places and optional group admission.
+ * An individual {@link Binding} saves the exact return location and lease horizon. A run can
+ * record an attempt for the current boss exemplar and confirm completed objectives. Completing the
+ * required objectives opens the recorded exit window only once.</p>
+ *
+ * <p>Use {@link #openAt(Instant)} for the run's time boundary and {@link #end(Instant)} to retain a
+ * terminal marker. {@link RunBook} indexes the resulting records independently of loaded areas.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class InstanceRun extends GameObject {

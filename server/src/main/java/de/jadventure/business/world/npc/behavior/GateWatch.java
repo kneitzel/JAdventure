@@ -5,7 +5,14 @@ import de.jadventure.model.world.AttributeMap;
 import java.math.BigInteger;
 import java.util.Map;
 
-/** Counts consecutive open-gate observations up to the configured alert threshold. */
+/**
+ * Counts consecutive open-gate observations up to the configured alert threshold.
+ *
+ * <p>The persisted counter uses the configured alert threshold. {@link #observeGate(AttributeMap,
+ * AttributeMap, boolean)} adds one observation while the gate is open and resets the count when it
+ * closes. The shared implementation returns a replacement state for the specific NPC, so one
+ * watcher's observations are independent of another's.</p>
+ */
 final class GateWatch implements NpcBehavior {
     /** Number of consecutive open observations required to reach alert. */
     private static final String THRESHOLD = "checksBeforeAlert";

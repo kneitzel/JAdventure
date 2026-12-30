@@ -15,7 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Compile isolated types against the same snapshot processor that builds the server. */
+/**
+ * Compile isolated source fixtures with the production attribute processor.
+ *
+ * <p>Verify that generated code directly invokes the selected constructor and approved default and setter paths. A
+ * missing field classification is rejected at compile time.</p>
+ */
 class AttributeProcessorTest {
     /** Temporary compilation output. */
     @TempDir

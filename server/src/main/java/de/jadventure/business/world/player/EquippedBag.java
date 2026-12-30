@@ -12,7 +12,14 @@ import java.util.Map;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
-/** A single equipped container and its own distinct pieces in the confirmed inventory. */
+/**
+ * A single equipped container and its own distinct pieces in the confirmed inventory.
+ *
+ * <p>A bag binds the equipped container piece to its exact slot. Its contents retain separate IDs.
+ * The bag's {@link #grams()} calculation includes the container and the effective carried mass of its
+ * contents. Use {@link Possessions} for changes to equipment and for moving pieces between a bag
+ * and regular inventory.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class EquippedBag extends GameObject {

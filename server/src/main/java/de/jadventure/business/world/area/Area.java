@@ -27,7 +27,27 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Shared state and snapshot format for a zone or instance. */
+/**
+ * Shared state and snapshot format for a zone or instance.
+ *
+ * <h2>Definitions and live state</h2>
+ * <p>A single immutable {@link Map} supplies the terrain, gates and authored placements. Each area
+ * owns its own occupants, ground pieces, refill deadlines and open gates. New loads start with closed gates.
+ * Restoration resolves the current map from its saved address and checks restored placements and gate
+ * state against that definition.</p>
+ *
+ * <h2>Coordinating changes</h2>
+ * <p>The area monitor guards mutable state. Transaction callers hold it while checking the active load,
+ * staging related changes and publishing confirmed state. For example, ground edits can be applied
+ * to a detached area, advanced with {@link #stageGroundVersion()} and copied back with
+ * {@link #publishGround(Area)} after the save. The monitor alone does not establish a player's current
+ * visit or permission to act.</p>
+ *
+ * <p>Use {@link #isCellOpen(Map.Cell, String)} for terrain and gate checks applicable to an admitted
+ * character. Queries such as {@link #clearLine(Map.Cell, Map.Cell)} and
+ * {@link #clearCombatLine(Map.Cell, Map.Cell)} cover distinct needs: combat also checks the ground surface
+ * crossed by the segment.</p>
+ */
 public abstract sealed class Area extends GameObject permits Zone, Instance {
     /** Current definition resolved by the area's map ID. */
     @ManualAttributes("map")

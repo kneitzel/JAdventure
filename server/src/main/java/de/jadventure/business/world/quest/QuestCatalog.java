@@ -14,7 +14,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.Map;
 
-/** Current authoring revisions, shared by every visit to the same configured world. */
+/**
+ * Current authoring revisions, shared by every visit to the same configured world.
+ *
+ * <p>Use the shared {@link #ADDRESS} for the current authored catalog. Its definitions provide
+ * the published revision and wording for new offers. An accepted {@link QuestRun} retains
+ * its original terms and deadlines after later edits to the catalog.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class QuestCatalog extends GameObject {

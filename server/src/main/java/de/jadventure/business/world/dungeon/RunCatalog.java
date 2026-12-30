@@ -10,7 +10,13 @@ import lombok.experimental.Accessors;
 import java.util.List;
 import java.util.Map;
 
-/** Authoritative private-run definitions from the current offline world. */
+/**
+ * Authoritative private-run definitions from the current offline world.
+ *
+ * <p>The catalog is restored under {@link #ADDRESS}. It contains the current {@link RunDefinition}
+ * for each authored private map. Its definitions govern new admissions. Each existing run's bindings
+ * and deadlines live separately in the {@link RunBook}.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class RunCatalog extends GameObject {

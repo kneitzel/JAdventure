@@ -9,7 +9,16 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** A verified authored world ready to be booked under the ordinary Store addresses. */
+/**
+ * Prepare a validated authored world for import under ordinary store addresses.
+ *
+ * <p>{@link #read(Path)} loads and checks a complete world folder. The resulting definitions are indexed by their
+ * storage addresses. The world fingerprint identifies the exact resolved input so that storage import can recognize the
+ * original installation.</p>
+ *
+ * @param fingerprint identity computed from the checked authored definitions and media
+ * @param definitions resolved snapshots keyed by their storage address
+ */
 public record WorldInstallation(String fingerprint, Map<String, AttributeMap> definitions) {
     /**
      * Validate the same manifest, media evidence, links, inheritance and live startup as the offline command.

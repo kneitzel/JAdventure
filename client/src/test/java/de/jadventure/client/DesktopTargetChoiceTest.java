@@ -16,7 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Regressions for exact overlap references and withdrawal in the native choice model. */
+/**
+ * Verify choices among overlapping actor observations.
+ *
+ * <p>The synthetic scene includes visually distinct observations and exact action
+ * references. Selecting a stale row must fail even if another current actor still
+ * has similar visible data.</p>
+ */
 @Tag("JADV-227")
 @Tag("JADV-232")
 @Tag("JADV-232/J")

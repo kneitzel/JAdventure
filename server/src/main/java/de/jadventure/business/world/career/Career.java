@@ -20,7 +20,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Permanent, versioned class selection, training and progression embedded in a player snapshot. */
+/**
+ * Permanent, versioned class selection, training and progression embedded in a player snapshot.
+ *
+ * <p>Choose a {@link Profession} to create a level-one career. Pass the confirmed cumulative experience
+ * to {@link #advance(long)}, then apply eligible learning or attribute increments to the returned
+ * value. Spending points and equipping a learned direction use the expected snapshot version to
+ * reject stale training previews.</p>
+ *
+ * <p>Progression methods return replacement values for the player's next confirmed snapshot.
+ * {@link #fullVitals()} derives the full resources provided by the confirmed career.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class Career extends GameObject {

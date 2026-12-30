@@ -11,6 +11,12 @@ import java.util.Map;
 
 /**
  * Percentage allocation for an ordinary placed V2 opponent, evaluated against its own level.
+ *
+ * <p>The distribution uses exactly the reference axes and must total one hundred percent within
+ * each axis's allowed range. {@link #assess(int, NpcBehaviorReference)} compares a spawn at the
+ * requested level against the reference at that same level. An existing NPC keeps the effective
+ * stats captured when it spawned.</p>
+ *
  * @param shares exact whole percentage points on all nine axes
  */
 public record NpcBalance(Map<String, Integer> shares) {

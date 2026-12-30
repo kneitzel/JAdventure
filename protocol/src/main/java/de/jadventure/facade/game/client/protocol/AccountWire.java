@@ -1,6 +1,17 @@
 package de.jadventure.facade.game.client.protocol;
 
-/** Framing profile for the local V2 account adapter over the shared generated Java contract. */
+/**
+ * Define the version, size limits and greeting profiles shared by both account endpoints.
+ *
+ * <p>Use {@link #greeting(boolean)} for the ordinary account profile. Use
+ * {@link #personalGreeting(boolean)} when the peer must support both sparse terrain
+ * and object deltas together. {@link #matches(Greeting)} validates the negotiated
+ * version and the required-feature mask. The personal profile opts in to both
+ * features rather than accepting a degraded observation format.
+ * Once negotiated, exchange generated transport messages within the frame size
+ * appropriate to each direction. This class defines framing capabilities. Sign-in
+ * and per-visit permissions are decided by the server.</p>
+ */
 public final class AccountWire {
     /** Dedicated loopback WebSocket path. */
     public static final String PATH = "/v2/account/stream";

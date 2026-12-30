@@ -7,7 +7,13 @@ import lombok.experimental.Accessors;
 
 import java.util.List;
 
-/** Permanent classes, their original starter allocation and registered technique. */
+/**
+ * Permanent classes, their original starter allocation and registered technique.
+ *
+ * <p>Each entry supplies the initial attribute allocation and the identifier of its registered combat
+ * technique. Use a profession when starting a {@link Career}. The career holds the individual player's
+ * experience, training and current specialization.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public enum Profession {

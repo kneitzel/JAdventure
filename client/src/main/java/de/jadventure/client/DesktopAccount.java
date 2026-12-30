@@ -9,7 +9,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Native account round trips and exact visit handoff, with a single outstanding operation. */
+/**
+ * Own an account connection from local sign-in to the confirmed personal visit.
+ *
+ * <p>The renderer stages one operation at a time and calls {@link #update()} to consume
+ * the worker's result. The worker performs the network I/O. Use {@link #worldLink()}
+ * after a successful entry to hand the exact visit to {@link AccountDesktopView}.
+ * The displayed page and roster derive from the typed reply. A locally chosen hero
+ * or server registration alone grants no world access. Close this owner when the
+ * desktop exits to release its worker and account link.</p>
+ */
 final class DesktopAccount implements AutoCloseable {
     /** View appropriate to the latest corresponding account response. */
     enum Page {
@@ -63,42 +72,42 @@ final class DesktopAccount implements AutoCloseable {
         selectedPort = port;
     }
 
-    /** @return registered port that remains selected */
+    /** {@return registered port that remains selected} */
     int port() {
         return selectedPort;
     }
 
-    /** @return latest native page */
+    /** {@return latest native page} */
     Page page() {
         return page;
     }
 
-    /** @return confirmed roster for the current lease */
+    /** {@return confirmed roster for the current lease} */
     Roster roster() {
         return roster;
     }
 
-    /** @return opening account label for the concrete takeover prompt */
+    /** {@return opening account label for the concrete takeover prompt} */
     String login() {
         return login;
     }
 
-    /** @return safe code from the latest completed exchange */
+    /** {@return safe code from the latest completed exchange} */
     String notice() {
         return notice;
     }
 
-    /** @return whether the desktop is waiting on a round trip */
+    /** {@return whether the desktop is waiting on a round trip} */
     boolean busy() {
         return pending != null;
     }
 
-    /** @return endpoint and selected figure for the current authorized world view */
+    /** {@return endpoint and selected figure for the current authorized world view} */
     DesktopPreferences.Profile profile() {
         return profile;
     }
 
-    /** @return authorized world connection, available only while the scene owns it */
+    /** {@return authorized world connection, available only while the scene owns it} */
     AccountLink worldLink() {
         return link;
     }

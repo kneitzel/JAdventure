@@ -11,6 +11,10 @@ instance. The [game object guide](GameObject.md) describes the
 restoration registry, validation and deletion states. The current
 contract is in the [specification](SPECIFICATION.md#v2-server-foundation).
 
+The [ObjectManagement JavaDoc](../server/src/main/java/de/jadventure/application/world/ObjectManagement.java)
+explains when to keep an ID or a handle and how aliases, unloading and
+reloading interact.
+
 ## Responsibilities
 
 | Type | Responsibility |

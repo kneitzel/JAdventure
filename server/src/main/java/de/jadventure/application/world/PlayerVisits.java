@@ -39,11 +39,21 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Admits players to managed areas and owns their active visits within one server.
- * Admission and movement acquire the area monitor before the visit registry.
- * Route search holds just the area monitor. Movement never loads snapshots.
- * Admission, departure and possession commits coordinate through the prior visit monitor
- * before taking any area monitor. Possession I/O holds no registry or directory monitor.
+ * Admit players to managed areas and track their exact live visits.
+ *
+ * <p>Use {@link #enter(Player, AreaId, String)} for a named entry, or {@link #restore(Player)} when the saved cell is
+ * the basis for admission. Retain the returned {@link Visit} for later actions. A saved location or an area ID alone
+ * does not grant authorization. Reentering or replacing the area load invalidates the old visit even when its address
+ * is still open.</p>
+ *
+ * <h2>Movement and lock order</h2>
+ *
+ * <p>Admission and movement acquire the area monitor before the visit registry. Route search holds just the area
+ * monitor. Movement never loads snapshots. Due steps recheck the exact admission and area,
+ * including current terrain and occupancy, before changing the confirmed position.</p>
+ *
+ * <p>Admission, departure and possession commits coordinate through the prior visit monitor before taking an area
+ * monitor. Possession I/O holds no registry or directory monitor.</p>
  */
 @Singleton
 public final class PlayerVisits {
@@ -328,7 +338,7 @@ public final class PlayerVisits {
      */
     synchronized void releaseClusterSource(Visit source, Area area, CombatService combat) {
         combat.departForTravel(area, source);
-        source.movement = null;
+        source.stopMovement();
         remove(source);
     }
 
@@ -382,13 +392,13 @@ public final class PlayerVisits {
         try {
             booked = commit.save(source.player, arrival, destination);
         } catch (TravelService.UncertainCommit uncertain) {
-            source.movement = null;
+            source.stopMovement();
             remove(source);
             throw uncertain;
         }
         synchronized (this) {
             combat.departForTravel(origin, source);
-            source.movement = null;
+            source.stopMovement();
             removeFromArea(source);
             source.player.recordLocation(arrival);
             source.player.publishOwnership(booked);
@@ -666,7 +676,7 @@ public final class PlayerVisits {
         confirmedCombat.put(visit.playerId(), new ConfirmedCombat(vitals, effects));
         visit.player().publishCombat(vitals, effects);
         if (!vitals.alive()) {
-            visit.movement = null;
+            visit.stopMovement();
         }
     }
 
@@ -722,7 +732,7 @@ public final class PlayerVisits {
         confirmedCombat.put(visit.playerId(), new ConfirmedCombat(full, CombatEffects.empty()));
         visit.location = location;
         visit.movementVersion++;
-        visit.movement = null;
+        visit.stopMovement();
         return true;
     }
 
@@ -788,7 +798,7 @@ public final class PlayerVisits {
                 if (ending(area) || visit.ammunitionPending()) {
                     return MoveResult.UNREACHABLE;
                 }
-                visit.movement = null;
+                visit.stopMovement();
                 if (!visit.player().combatVitals().alive() || visit.player().carryingLoad().stepNanos(gait) == 0) {
                     return MoveResult.UNREACHABLE;
                 }
@@ -828,7 +838,7 @@ public final class PlayerVisits {
     public void stop(Visit visit) {
         synchronized (areaOf(visit)) {
             requireCurrent(visit);
-            visit.movement = null;
+            visit.stopMovement();
         }
     }
 
@@ -856,9 +866,11 @@ public final class PlayerVisits {
             synchronized (this) {
                 requireCurrent(visit);
                 if (ending(area) || !open || areaVisits(visit).stream().anyMatch(other -> other.location().cell().equals(next))) {
-                    visit.movement = null;
+                    visit.stopMovement();
                     return current;
                 }
+                var stride = visit.stride;
+                visit.stride = new Stride(move.gait(), stride == null ? nowNanos : stride.started(), nowNanos + interval);
                 PlayerLocation location = recordCell(visit, next);
                 move.route().removeFirst();
                 visit.movement = move.route().isEmpty() ? null : new Movement(move.route(), move.gait(), nowNanos);
@@ -875,6 +887,10 @@ public final class PlayerVisits {
      */
     private PlayerLocation recordCell(Visit visit, Cell cell) {
         var location = new PlayerLocation(visit.location().areaId(), cell);
+        Cell previous = visit.location().cell();
+        if (!previous.equals(cell)) {
+            visit.heading = Math.atan2(cell.x() - previous.x(), previous.y() - cell.y());
+        }
         visit.player().recordLocation(location);
         visit.location = location;
         visit.movementVersion++;
@@ -904,7 +920,7 @@ public final class PlayerVisits {
      */
     synchronized void publishWizardPosition(Visit visit, Cell position, Player.Ownership ownership) {
         requireCurrent(visit);
-        visit.movement = null;
+        visit.stopMovement();
         visit.player().publishOwnership(ownership);
         recordCell(visit, position);
     }
@@ -965,21 +981,9 @@ public final class PlayerVisits {
                 .filter(member -> member.reference == visit.reference)
                 .map(member -> new ObservedPlayer(member, member.player.name(), member.location().cell(),
                         member.player.ownership().possessions(), member.player.career()
-                                .map(career -> career.profession().name()).orElse(""), phase(member)))
+                                .map(career -> career.profession().name()).orElse(""), member.player.combatVitals().alive(),
+                        member.stride, member.heading))
                 .toList();
-    }
-
-    /**
-     * Capture the current public movement phase while projecting under the area's monitor.
-     * @param member confirmed player
-     * @return public stationary, walking, running or defeated phase
-     */
-    private static String phase(Visit member) {
-        if (!member.player.combatVitals().alive()) {
-            return "DEFEATED";
-        }
-        var route = member.movement;
-        return route != null && member.movementVersion > 0 ? route.gait().name() : "IDLE";
     }
 
     /**
@@ -989,9 +993,20 @@ public final class PlayerVisits {
      * @param cell confirmed position
      * @param possessions confirmed source holdings read under the area monitor
      * @param vocation confirmed permanent class code or empty
-     * @param phase current confirmed movement or defeated phase
+     * @param alive whether the confirmed player is alive
+     * @param stride last confirmed continuous gait, or null without an active stride
+     * @param heading last confirmed movement facing
      */
-    record ObservedPlayer(Visit visit, String name, Cell cell, Possessions possessions, String vocation, String phase) { }
+    record ObservedPlayer(Visit visit, String name, Cell cell, Possessions possessions, String vocation, boolean alive,
+                          Stride stride, double heading) { }
+
+    /**
+     * Confirmed continuous gait on the monotonic movement clock.
+     * @param gait server-confirmed gait
+     * @param started first confirmed step in this route, in nanoseconds
+     * @param until end of the last confirmed step's movement interval, in nanoseconds
+     */
+    record Stride(Gait gait, long started, long until) { }
 
     /**
      * Collect other live visits in the same area while holding the registry monitor.
@@ -1269,6 +1284,12 @@ public final class PlayerVisits {
         /** Current runtime route, guarded by the area monitor. */
         @Getter(AccessLevel.NONE)
         private Movement movement;
+        /** Last confirmed gait and interval, guarded by the area monitor. */
+        @Getter(AccessLevel.NONE)
+        private Stride stride;
+        /** Facing from the last confirmed movement, guarded by the area monitor. */
+        @Getter(AccessLevel.NONE)
+        private double heading;
         /** First clock step this admission may join while the account scheduler is catching up. */
         @Getter(AccessLevel.PACKAGE)
         private long firstCombatStep = -1;
@@ -1285,6 +1306,12 @@ public final class PlayerVisits {
         /** Pending first view deadline, zero after it has been confirmed. */
         @Getter(AccessLevel.NONE)
         private long arrivalViewDeadline;
+
+        /** Discard both the pending route and the last confirmed movement animation. */
+        private void stopMovement() {
+            movement = null;
+            stride = null;
+        }
 
         /**
          * Schedule a bounded grace period, including the first-view budget.

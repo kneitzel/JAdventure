@@ -26,7 +26,13 @@ import static de.jadventure.client.QuestAccountProbe.enter;
 import static de.jadventure.client.QuestAccountProbe.quest;
 import static de.jadventure.client.QuestAccountProbe.require;
 
-/** P244 desktop scenario with two real loopback profiles and the actual quest renderer geometry. */
+/**
+ * Exercise two desktop quest views through confirmed dialogue, journal and receipt paths.
+ *
+ * <p>Use recorded proposals and exact quest runs to check authorization under a changed
+ * release. Compare the independent account views and retrieve the original result
+ * after reconnecting. Geometry checks run without opening native windows.</p>
+ */
 final class DesktopQuestProbe {
     /** Name of the shared contact both figures can reach. */
     private static final String KEEPER = "Trail Keeper";
@@ -408,18 +414,18 @@ final class DesktopQuestProbe {
      */
     private record Desktop(AccountDesktopView view, CameraRig camera, Node root, PersonalExplorationMap map)
             implements AutoCloseable {
-        /** @return current confirmed quest projection */
+        /** {@return current confirmed quest projection} */
         DesktopQuestState.Snapshot quest() {
             return view.quest().snapshot();
         }
 
-        /** @return number of visible exact waypoint markers in the current personal map */
+        /** {@return number of visible exact waypoint markers in the current personal map} */
         int guideCount() {
             var overlay = map.draw(view.confirmed().terrain(), new Box(0, 0, 420, 160), 600, 5, 1, quest().guides());
             return overlay.getChild("exploration-quests") instanceof Node marks ? marks.getQuantity() : 0;
         }
 
-        /** @return number of current supplier rings in the real world renderer */
+        /** {@return number of current supplier rings in the real world renderer} */
         int ringCount() {
             return root.getChild("personal-quest-suppliers") instanceof Node markers ? markers.getQuantity() : 0;
         }

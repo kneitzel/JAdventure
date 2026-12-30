@@ -9,7 +9,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Effective contributors and their eligible circles for one ongoing encounter. */
+/**
+ * Track eligible reward circles and witnessed quest effects during one ongoing encounter.
+ *
+ * <p>The first effective hostile damage opens the circle-admission window. Later effective effects can still establish
+ * quest witnesses after the window, while reward credit requires a circle that qualified. Contributions retain their
+ * first credited circle and update the latest confirmed contributor level.</p>
+ *
+ * <p>An authorized departure removes the current records for that character. An engaged or credited character cannot
+ * regain credit in the same encounter after forfeiting.</p>
+ */
 final class RewardEligibility {
     /** New hostile circles can join through step 19 after the first effective damage. */
     private static final long OPEN_STEPS = 20;

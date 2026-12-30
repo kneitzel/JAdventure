@@ -20,7 +20,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Exercises the packaged startup world through two real generated account connections and a restart. */
+/**
+ * Traverse the packaged reference worlds through independent personal accounts.
+ *
+ * <p>Exercise the authored routes and confirmed world or quest interactions
+ * against the running package. After restart, compare the account-visible
+ * decisions with the recorded results from the initial phase.</p>
+ */
 final class ReferenceWorldProbe {
     /** Disposable credential confined to the isolated local package check. */
     private static final String PASSWORD = "Exercise-only-P245";
@@ -31,6 +37,7 @@ final class ReferenceWorldProbe {
     /** First run's private evidence for the restart. */
     private static final Path RECORD = Path.of("world-receipts");
 
+    /** Run only the command-line reference world fixture entry point. */
     private ReferenceWorldProbe() { }
 
     /**
@@ -225,12 +232,22 @@ final class ReferenceWorldProbe {
         System.out.println("REFERENCE_WORLD_RESTART_OK positions=2 quests=private receipts=original blade=equipped delivery=consumed");
     }
 
-    /** Drive the real travel path from the ordinary starting zone. */
+    /**
+     * Drive the real travel path from the ordinary starting zone.
+     * @param link account connection for the acting character
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static void toMeadow(AccountLink link) throws Exception {
         travel(link, "zone:fundwiese", "zur-drachenwiese", 4, 3);
     }
 
-    /** Drive the real travel path through Grenzland to one of the towns. */
+    /**
+     * Drive the real travel path through Grenzland to one of the towns.
+     * @param link account connection for the acting character
+     * @param town destination town from the authored fixture
+     * @param exitY north cell of the source exit
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static void toTown(AccountLink link, String town, int exitY) throws Exception {
         move(link, 9, 0);
         move(link, 17, 0);
@@ -238,14 +255,28 @@ final class ReferenceWorldProbe {
         travel(link, "zone:grenzland", "nach-" + town.toLowerCase(java.util.Locale.ROOT), 15, exitY);
     }
 
-    /** Confirm a normal free authored exit at its exact reached source. */
+    /**
+     * Confirm a normal free authored exit at its exact reached source.
+     * @param link account connection for the acting character
+     * @param origin area address where the exit is published
+     * @param exit authored exit key
+     * @param x east cell coordinate
+     * @param y north cell coordinate
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static void travel(AccountLink link, String origin, String exit, int x, int y) throws Exception {
         move(link, x, y);
         expect(link, op("play").setPlay(Play.newBuilder().setAction("travel").setActionId(key())
                 .setItem(origin + "/" + exit)), "TRAVEL_CONFIRMED");
     }
 
-    /** Wait for an authoritative movement arrival at the named cell center. */
+    /**
+     * Wait for an authoritative movement arrival at the named cell center.
+     * @param link account connection for the acting character
+     * @param x east cell coordinate
+     * @param y north cell coordinate
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static void move(AccountLink link, int x, int y) throws Exception {
         if (at(frame(link), x, y)) {
             return;
@@ -260,18 +291,37 @@ final class ReferenceWorldProbe {
         }
     }
 
-    /** Match the exact owner's confirmed cell center. */
+    /**
+     * Match the exact owner's confirmed cell center.
+     * @param frame current confirmed play frame
+     * @param x east cell coordinate
+     * @param y north cell coordinate
+     * @return true when the owner's position is the exact center of the cell
+     */
     private static boolean at(Play frame, int x, int y) {
         return frame.getActorsList().stream().anyMatch(a -> a.getOwn() && a.getX() == x + .5 && a.getY() == y + .5);
     }
 
-    /** Resolve a recipient's personally identified current actor. */
+    /**
+     * Resolve a recipient's personally identified current actor.
+     * @param link account connection for the acting character
+     * @param name released name of the actor to locate
+     * @return identified actor with a released interaction reference
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static VisibleActor findActor(AccountLink link, String name) throws Exception {
         return frame(link).getActorsList().stream().filter(a -> a.getReference() > 0 && a.getName().equals(name))
                 .findFirst().orElseThrow(() -> new AssertionError("missing personal actor " + name));
     }
 
-    /** Pick up one personally visible ground piece by its scoped handle and return confirmed private UUID. */
+    /**
+     * Pick up one personally visible ground piece by its scoped handle and return confirmed private UUID.
+     * @param link account connection for the acting character
+     * @param x east cell coordinate
+     * @param y north cell coordinate
+     * @return private ID of the confirmed acquired piece
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static String pickup(AccountLink link, int x, int y) throws Exception {
         var piece = frame(link).getItemsList().stream().filter(item -> item.hasX() && item.hasY()
                 && item.getX() == x + .5 && item.getY() == y + .5)
@@ -282,7 +332,13 @@ final class ReferenceWorldProbe {
         return result.getItem();
     }
 
-    /** Hunt an identified actor using scheduled effective damage and personally scoped status. */
+    /**
+     * Hunt an identified actor using scheduled effective damage and personally scoped status.
+     * @param link account connection for the acting character
+     * @param name released name of the actor to defeat
+     * @param health amount of effective damage required for the fixture defeat
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static void hunt(AccountLink link, String name, int health) throws Exception {
         int damage = 0;
         for (int attempt = 0; attempt < 18 && damage < health; attempt++) {
@@ -310,7 +366,13 @@ final class ReferenceWorldProbe {
         Thread.sleep(350);
     }
 
-    /** Resolve and collect an original private reward. */
+    /**
+     * Resolve and collect an original private reward.
+     * @param link account connection for the acting character
+     * @param label expected released label
+     * @return original private claim item ID
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static String collect(AccountLink link, String label) throws Exception {
         var claim = loot(link).getEntriesList().stream().filter(entry -> entry.getLabel().equals(label)).findFirst()
                 .orElseThrow(() -> new AssertionError("missing private claim " + label)).getId();
@@ -319,26 +381,53 @@ final class ReferenceWorldProbe {
         return result.getItem();
     }
 
-    /** Read one page of this owner's current reward offers. */
+    /**
+     * Read one page of this owner's current reward offers.
+     * @param link account connection for the acting character
+     * @return current owner's private reward offers
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static LootExchange loot(AccountLink link) throws Exception {
         var answer = play(link, Play.newBuilder().setLoot(LootExchange.newBuilder().setCommand(LootExchange.Command.LIST)));
         require(answer.getPlay().hasLoot(), "private loot list: " + answer.getMessage());
         return answer.getPlay().getLoot();
     }
 
-    /** Confirm or retry an exact private loot order. */
+    /**
+     * Confirm or retry an exact private loot order.
+     * @param link account connection for the acting character
+     * @param claim private reward claim identifier
+     * @param order exact retry identifier for this operation
+     * @return receipt for the exact submitted claim
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static de.jadventure.facade.game.client.protocol.InventoryResult claim(AccountLink link, String claim, String order) throws Exception {
         return play(link, Play.newBuilder().setLoot(LootExchange.newBuilder().setCommand(LootExchange.Command.CLAIM)
                 .setClaim(claim).setOrder(order))).getPlay().getLoot().getResult();
     }
 
-    /** Read checked dialogue at this personally released speaker. */
+    /**
+     * Read checked dialogue at this personally released speaker.
+     * @param link account connection for the acting character
+     * @param speaker personally released interaction reference of the contact
+     * @return released dialogue for the selected speaker
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static QuestExchange talk(AccountLink link, long speaker) throws Exception {
         return quest(link, QuestExchange.newBuilder().setCommand(QuestExchange.Command.TALK).setSpeaker(speaker))
                 .getPlay().getQuest();
     }
 
-    /** Confirm one ordinary server-issued quest preview and return its original result. */
+    /**
+     * Confirm one ordinary server-issued quest preview and return its original result.
+     * @param link account connection for the acting character
+     * @param speaker personally released interaction reference of the contact
+     * @param choice typed operation selected from the released dialogue
+     * @param id quest definition identifier, or empty when the action has none
+     * @param run exact quest run identifier, or empty before admission
+     * @return confirmed quest decision
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static QuestDecision choice(AccountLink link, long speaker, Choice choice, String id, String run) throws Exception {
         var options = talk(link, speaker).getOptionsList();
         require(options.stream().anyMatch(option -> option.getChoice() == choice
@@ -353,12 +442,25 @@ final class ReferenceWorldProbe {
         return result.getPlay().getQuest().getDecision();
     }
 
-    /** Read one's own quest book. */
+    /**
+     * Read one's own quest book.
+     * @param link account connection for the acting character
+     * @return current character's quest journal
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static QuestExchange quests(AccountLink link) throws Exception {
         return quest(link, QuestExchange.newBuilder().setCommand(QuestExchange.Command.JOURNAL)).getPlay().getQuest();
     }
 
-    /** Confirm a real single-line shop cart after receiving and retaining its exact quote. */
+    /**
+     * Confirm a real single-line shop cart after receiving and retaining its exact quote.
+     * @param link account connection for the acting character
+     * @param speaker personally released interaction reference of the contact
+     * @param direction purchase or sale direction
+     * @param piece exact piece identifier released for the operation
+     * @return confirmed merchant exchange
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static MarketExchange cart(AccountLink link, long speaker, MarketSelection.Direction direction, String piece) throws Exception {
         var quote = trade(link, MarketExchange.newBuilder().setCommand(MarketExchange.Command.PREVIEW).setMerchant(speaker)
                 .addSelections(MarketSelection.newBuilder().setDirection(direction).setPiece(piece)));
@@ -366,41 +468,83 @@ final class ReferenceWorldProbe {
         return trade(link, MarketExchange.newBuilder().setCommand(MarketExchange.Command.CONFIRM).setQuote(quote.getQuote()).setOrder(key()));
     }
 
-    /** Read one typed private merchant result. */
+    /**
+     * Read one typed private merchant result.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @return typed private market result
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static MarketExchange trade(AccountLink link, MarketExchange.Builder request) throws Exception {
         var reply = market(link, request);
         require(reply.getPlay().hasMarket(), "market " + request.getCommand() + ": " + reply.getMessage());
         return reply.getPlay().getMarket();
     }
 
-    /** Use the generated private market command over an ordinary account connection. */
+    /**
+     * Use the generated private market command over an ordinary account connection.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @return account reply carrying the market result or refusal
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Account market(AccountLink link, MarketExchange.Builder request) throws Exception {
         return play(link, Play.newBuilder().setMarket(request));
     }
 
-    /** Use the generated private quest command over an ordinary account connection. */
+    /**
+     * Use the generated private quest command over an ordinary account connection.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @return account reply for the private quest request
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Account quest(AccountLink link, QuestExchange.Builder request) throws Exception {
         return play(link, Play.newBuilder().setAction("quest").setQuest(request));
     }
 
-    /** Use a normal generated workshop command. */
+    /**
+     * Use a normal generated workshop command.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @return typed workshop result
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static CraftExchange craft(AccountLink link, CraftExchange.Builder request) throws Exception {
         var reply = play(link, Play.newBuilder().setCraft(request));
         require(reply.getPlay().hasCraft(), "craft " + request.getOperation() + ": " + reply.getMessage());
         return reply.getPlay().getCraft();
     }
 
-    /** Use the authoritative fresh view to avoid treating a missing delta as an observation. */
+    /**
+     * Use the authoritative fresh view to avoid treating a missing delta as an observation.
+     * @param link account connection for the acting character
+     * @return complete play frame for the current authorized visit
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Play frame(AccountLink link) throws Exception {
         return link.request(op("frame").setPlay(Play.newBuilder().setBase(0))).getPlay();
     }
 
-    /** Send a normal private play request. */
+    /**
+     * Send a normal private play request.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @return account reply for the generated play request
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Account play(AccountLink link, Play.Builder request) throws Exception {
         return link.request(op("play").setPlay(request));
     }
 
-    /** Enter the selected character using only the ordinary account path and existing roster. */
+    /**
+     * Enter the selected character using only the ordinary account path and existing roster.
+     * @param link account connection for the acting character
+     * @param login synthetic account login
+     * @param name synthetic character name
+     * @param create whether to create the account and its first character
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static void enter(AccountLink link, String login, String name, boolean create) throws Exception {
         if (create) {
             expect(link, op("register").setLogin(login).setPassword(PASSWORD), "REGISTERED");
@@ -414,24 +558,44 @@ final class ReferenceWorldProbe {
         expect(link, op("enter"), "ENTERED");
     }
 
-    /** Check the precise result of an account lifecycle command. */
+    /**
+     * Check the precise result of an account lifecycle command.
+     * @param link account connection for the acting character
+     * @param request generated request fields to send
+     * @param message expected account status text
+     * @return matched account reply
+     * @throws Exception if the account request or fixture observation fails
+     */
     private static Account expect(AccountLink link, Account.Builder request, String message) throws Exception {
         var reply = link.request(request);
         require(reply.getMessage().equals(message), request.getOperation() + " expected " + message + ", got " + reply.getMessage());
         return reply;
     }
 
-    /** Start a generated account command. */
+    /**
+     * Start a generated account command.
+     * @param operation generated account operation name
+     * @return account builder with its operation set
+     */
     private static Account.Builder op(String operation) {
         return Account.newBuilder().setOperation(operation);
     }
 
-    /** Use a fresh exact retry key for an independent action. */
+    /**
+     * Use a fresh exact retry key for an independent action.
+     * @return fresh UUID string for an independent operation
+     */
     private static String key() {
         return UUID.randomUUID().toString();
     }
 
-    /** Poll ordinary server requests within the probe's deadline. */
+    /**
+     * Poll ordinary server requests within the probe's deadline.
+     * @param description diagnostic context for a failed check
+     * @param condition fixture condition that must become true
+     * @param seconds maximum wait in seconds
+     * @throws Exception if a condition read fails or polling is interrupted
+     */
     private static void await(String description, Condition condition, int seconds) throws Exception {
         long until = System.nanoTime() + Duration.ofSeconds(seconds).toNanos();
         while (System.nanoTime() < until) {
@@ -443,7 +607,11 @@ final class ReferenceWorldProbe {
         throw new AssertionError("timeout awaiting " + description);
     }
 
-    /** Throw a concrete probe failure without dumping any private account fields. */
+    /**
+     * Throw a concrete probe failure without dumping any private account fields.
+     * @param passed whether the fixture produced its expected result
+     * @param description diagnostic context for a failed check
+     */
     private static void require(boolean passed, String description) {
         if (!passed) {
             throw new AssertionError(description);
@@ -453,6 +621,11 @@ final class ReferenceWorldProbe {
     /** One condition checked through the normal account request path. */
     @FunctionalInterface
     private interface Condition {
+        /**
+         * Query the current state through the account connection.
+         * @return whether the expected result has arrived
+         * @throws Exception if the checked account request fails
+         */
         boolean met() throws Exception;
     }
 }

@@ -19,7 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers the creation and restoration of NPCs from fixed map placements. */
+/**
+ * Verify that fixed map placements create independent guards and restore saved guards in place.
+ *
+ * <p>Exercise legacy snapshots without placements and check rejection of duplicate identities, invalid locations and
+ * unknown references.</p>
+ */
 class NpcPlacementTest {
     /** Built-in map with a guard placement. */
     private static final String MAP = "map:uebungsplatz";

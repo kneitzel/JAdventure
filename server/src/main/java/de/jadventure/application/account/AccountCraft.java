@@ -11,8 +11,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Project workshop decisions onto the authenticated account contract without trusting result fields. */
+/**
+ * Validate and project workshop commands for the authenticated account protocol.
+ *
+ * <p>Use the caller's current character visit with the decoded exchange. Each operation has an allow-list of input
+ * fields. A begin request must include both the recipe version and the inventory revision, including when either value
+ * is zero.</p>
+ *
+ * <p>{@link de.jadventure.application.world.CraftService} owns workshop timing, material changes and original receipts.
+ * This adapter returns bounded summaries and private results to the requesting character.</p>
+ */
 final class AccountCraft {
+    /** Translate protocol shapes through static entry points. */
     private AccountCraft() { }
 
     /**

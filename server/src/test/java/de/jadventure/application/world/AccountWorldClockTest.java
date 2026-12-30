@@ -30,10 +30,16 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The ordinary account simulation keeps healthy areas moving during an independent area's I/O outage. */
+/**
+ * Verify that an unavailable area cannot stop the account simulation in another loaded area.
+ *
+ * <p>Drive both areas with controlled clock inputs and inject an I/O failure in one area. Verify that only its ordered
+ * phase is retried and the healthy area's visits keep progressing.</p>
+ */
 @Tag("JADV-245")
 @Tag("JADV-245/F")
 class AccountWorldClockTest {
+    /** Temporary storage shared by the independent areas in this clock test. */
     @TempDir Path directory;
 
     /** Stall one exact area on a real missing-timed-NPC-template read while another continues walking. */
@@ -98,21 +104,30 @@ class AccountWorldClockTest {
 
     /** Controlled read failure over an otherwise genuine versioned store. */
     private static final class FaultStore implements Store {
+        /** Real snapshot adapter used by every operation outside the simulated outage. */
         private final Store target;
+        /** Whether the selected area's NPC template is temporarily unavailable. */
         private boolean stalled;
 
+        /**
+         * Wrap the real store for a controlled single-area outage.
+         * @param target storage used by both areas
+         */
         private FaultStore(Store target) {
             this.target = target;
         }
 
+        /** {@inheritDoc} */
         @Override public void save(String id, AttributeMap attributes) throws IOException {
             target.save(id, attributes);
         }
 
+        /** {@inheritDoc} Keep durable writes available during the controlled read outage. */
         @Override public void saveAll(java.util.Map<String, AttributeMap> snapshots) throws IOException {
             target.saveAll(snapshots);
         }
 
+        /** {@inheritDoc} Fail only the selected NPC template read while stalled. */
         @Override public AttributeMap load(String id) throws IOException {
             if (stalled && "npc/clock-npc".equals(id)) {
                 throw new IOException("Controlled template read failure after a confirmed defeat");

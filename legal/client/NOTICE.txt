@@ -8,6 +8,13 @@ CameraRig.java takes local view inputs in place of V1 tool and protocol types.
 PreviewClient.java adapts the launch and camera input routes of Launcher.java
 and workspace/DeskInput.java. See ../shared/JAdventure-MIT.txt.
 
+The original humanoid, dragon, animal and equipment GLBs and mappings,
+courtyard GLBs and textures, scenery definitions, arm/hand attachment code,
+and dragon breath display derive from the same JAdventure V1 revision
+under MIT. The checksum catalogue original-models.sha256 identifies the
+runtime resources. The original JAdventure MIT licence is in the shared
+notices. Blender was used for the upstream artwork and is not included.
+
 The client uses the archives and SHA-256 values in credits.tsv.
 jMonkeyEngine Team and contributors, jMonkeyEngine 3.10.0-stable (BSD-3-Clause).
 Original terms in jMonkeyEngine-LICENSE.txt from

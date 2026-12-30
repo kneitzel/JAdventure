@@ -3,8 +3,8 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 case "${1:-}:$#" in
-    :0|--desktop:1|--models:1) ;;
-    *) echo 'Usage: scripts/check-personal-view-account [--desktop|--models]' >&2; exit 2 ;;
+    :0|--desktop:1|--models:1|--phases:1) ;;
+    *) echo 'Usage: scripts/check-personal-view-account [--desktop|--models|--phases]' >&2; exit 2 ;;
 esac
 . ./.mvn/temurin.sh
 python3 scripts/check-rights.py packages
@@ -22,7 +22,8 @@ import time
 
 jdk, root = map(Path, sys.argv[1:3])
 mode = sys.argv[3]
-probe = {'--desktop': 'DesktopAccountProbe', '--models': 'DesktopEquipmentProbe'}.get(mode, 'PersonalAccountProbe')
+probe = {'--desktop': 'DesktopAccountProbe', '--models': 'DesktopEquipmentProbe',
+         '--phases': 'DesktopPhaseProbe'}.get(mode, 'PersonalAccountProbe')
 app = root / 'client/target/app'
 client, = app.glob('client-*.jar')
 classpath = f'{client}:{app}/lib/*'
@@ -49,6 +50,24 @@ with tempfile.TemporaryDirectory(prefix='jadventure-v2-personal-account-') as tm
             'class': 'de.jadventure.business.world.item.ItemTemplate', 'name': 'Unbekanntes Stück',
             'key': 'probe-basic', 'kind': 'MATERIAL'
         }), encoding='utf-8')
+    if mode == '--phases':
+        # Two patrol cells keep the observation distance and the opaque withdrawal route predictable.
+        (snapshots / 'map~fundwiese.json').write_text(json.dumps({
+            'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese', 'width': 20, 'height': 5,
+            'start': {'x': 5, 'y': 2}, 'gates': {},
+            'terrain': [{'x': 0, 'y': 0, 'rows': ['..#' + '.' * 17] * 3 + ['.' * 20] * 2}],
+            'protectionZones': [{'x': 0, 'y': 4, 'width': 15, 'height': 1}],
+            'npcPlacements': [{'id': 'phase-dragon', 'position': {'x': 16, 'y': 2},
+                               'template': 'npc:phase-dragon', 'habitat': {'territoryRadius': 7, 'patrol': [
+                                   {'x': 16, 'y': 3}, {'x': 16, 'y': 2}
+                               ]}},
+                              {'id': 'phase-watch', 'position': {'x': 19, 'y': 2}, 'template': 'npc:ork-soldat'}]
+        }), encoding='utf-8')
+        (snapshots / 'npc~phase-dragon.json').write_text(json.dumps({
+            'class': 'de.jadventure.business.world.npc.NpcTemplate', 'key': 'phase-dragon',
+            'name': 'Phase Dragon', 'maxHealth': 65,
+            'behavior': {'id': 'npc-behavior:dragon', 'parameters': {'sight': 7, 'interval': 1}}
+        }), encoding='utf-8')
     bootstrap = work / 'bootstrap'
     bootstrap.touch(mode=0o600)
     bootstrap.write_text('Bootstrap-only-P232\n')
@@ -56,8 +75,11 @@ with tempfile.TemporaryDirectory(prefix='jadventure-v2-personal-account-') as tm
         reserve.bind(('127.0.0.1', 0))
         port = reserve.getsockname()[1]
     classes = work / 'classes'
-    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
-                    str(root / 'scripts/probes' / (probe + '.java'))], cwd=work, check=True, timeout=15)
+    sources = [root / 'scripts/probes' / (probe + '.java')]
+    if mode == '--phases':
+        sources.append(root / 'scripts/probes/CombatAccountProbe.java')
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), *sources],
+                   cwd=work, check=True, timeout=15)
     for run in ((mode[2:],) if mode else ('first', 'restart')):
         log = work / (run + '-server.log')
         with log.open('wb') as output:

@@ -25,7 +25,27 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** A named player game object with a personal inventory and an optional saved location. */
+/**
+ * A named player game object with a personal inventory and an optional saved location.
+ *
+ * <h2>Durable character state</h2>
+ * <p>Build the concrete player with a name and a required inventory. This game object owns the
+ * saved location, career, combat and ownership portions of the character snapshot. A saved
+ * {@link PlayerLocation} tells the server where the player last stood. Current admission and
+ * visit authority come from the server's world services.</p>
+ *
+ * <h2>Staging and publication</h2>
+ * <p>Ownership belongs to one {@link Ownership} value. Use {@link #snapshotWithOwnership(Ownership,
+ * String)} to write a proposed ownership snapshot without changing the live player. Call
+ * {@link #publishOwnership(Ownership)} with the confirmed result after durable success.
+ * {@link #snapshotWithCareer(Ownership, String, Career, CombatVitals)} captures training and
+ * its matching resources along with ownership for a coordinated update.</p>
+ *
+ * <p>{@link #inventory()} exposes the current inventory in the original compatible order.
+ * {@link Possessions} owns unique piece identities and inventory transformations.
+ * The combat publication methods retain the confirmed values and effect cursors from the
+ * same authoritative decision.</p>
+ */
 @Getter
 @SuperBuilder
 @Accessors(fluent = true)

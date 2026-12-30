@@ -10,7 +10,13 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Saved fixed respawn deadline and reserved successor identity belonging to one area placement. */
+/**
+ * Saved fixed respawn deadline and reserved successor identity belonging to one area placement.
+ *
+ * <p>The area records a wait when an occupant with a fixed-clock policy dies. The absolute deadline
+ * and UUID reserved for the replacement survive saving. This lets a later refill act on the same
+ * placement and successor after restoration.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class NpcRespawnWait extends GameObject {

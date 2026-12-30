@@ -46,7 +46,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies three-way negotiation, offline state compatibility and selected legacy conversion. */
+/**
+ * Exercise offline world reconciliation, activation and rollback against existing saved positions.
+ *
+ * <p>Check both public fallback and private run compatibility before switching the active pointer. Selected legacy data
+ * and market rules are also checked at their import and publication boundaries.</p>
+ */
 final class WorldPublicationTest {
     /** Isolated directories for all candidates, snapshots and selected publications. */
     @TempDir

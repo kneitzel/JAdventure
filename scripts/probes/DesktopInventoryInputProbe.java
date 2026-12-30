@@ -33,7 +33,13 @@ import static org.lwjgl.sdl.SDLKeycode.SDLK_ESCAPE;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_F1;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_RETURN;
 
-/** Drives native desktop input handlers offscreen against two real packaged account visits. */
+/**
+ * Exercise the native inventory input route offscreen against two packaged accounts.
+ *
+ * <p>Drive the same control handlers and row coordinates used by the desktop and
+ * wait for confirmed carrying state after each input. A second account provides
+ * an independent observation of server-visible effects.</p>
+ */
 final class DesktopInventoryInputProbe {
     /** Probe process owns its temporary profile and scene. */
     private DesktopInventoryInputProbe() { }

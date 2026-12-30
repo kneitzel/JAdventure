@@ -261,6 +261,17 @@ Besuche, Figurenwahl, aktivierte NPCs, Bewegungsphasen und Besitz liegen
 beim Server. Seine generierte persönliche Freigabe meldet Beobachtungen
 an [FigureModel](../client/src/main/java/de/jadventure/client/view/FigureModel.java).
 Modellwahl und lokale Geste gehören zur Darstellung.
+Der Server liefert die Figurenphase mit Startschritt und abgelaufener
+Zeit zusammen mit bestätigter Position und Blickrichtung. Wer später
+hinzukommt, erhält die aktuelle Phase derselben Figur. Eine Freigabe
+der Tierart kann die Drachenbewegung zeigen. Ein Umriss zeigt nur
+seine freigegebene Darstellung. Der Desktop hält die Wiedergabe an
+der Beobachtung und kann ihre Geometrie währenddessen austauschen.
+Bei einem Wechsel der Freigabestufe kann die Beobachtungskennung
+wechseln. Die neue Freigabe liefert Phase und abgelaufene Zeit erneut.
+Verliert er die Freigabe, entfallen Wiedergabe, Auswahl und daran
+gebundene Warnungen. Ein bestätigter Biss hat bei Kampfauslösung
+Vorrang vor harmlosem Standfeuer.
 Die [Darstellungsprojektion](../server/src/main/java/de/jadventure/application/world/EquipmentAppearance.java)
 ordnet den genau gespeicherten Stücken freigegebene Formen und
 Grundstufen zu. Der Eigentümer erhält die ursprünglichen Stück-UUIDs.

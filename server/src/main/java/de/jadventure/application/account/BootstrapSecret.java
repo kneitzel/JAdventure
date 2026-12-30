@@ -14,7 +14,14 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.EnumSet;
 import java.util.List;
 
-/** Creates and verifies an administrator bootstrap file without exposing its contents in process arguments. */
+/**
+ * Create and verify an administrator password file for account bootstrap.
+ *
+ * <p>Use a path in a private working directory. Creation requires a new file and establishes owner-only access before
+ * writing the password. Reading requires an owner-only regular file, refuses symbolic links and limits input to 1024
+ * bytes. {@link LocalAccounts} decides whether an initial password is needed. The file format and permission checks
+ * belong here.</p>
+ */
 public final class BootstrapSecret {
     /** Verification is shared by the isolated launcher and normal account startup. */
     private BootstrapSecret() { }
@@ -45,7 +52,7 @@ public final class BootstrapSecret {
     /**
      * Read the bounded password after checking the exact regular file and its filesystem access.
      * @param path operator's private bootstrap file
-     * @return initial password, excluding a trailing line break
+     * @return initial password, with trailing whitespace removed
      * @throws IOException if the file is absent, untrusted or too large
      */
     public static String read(Path path) throws IOException {

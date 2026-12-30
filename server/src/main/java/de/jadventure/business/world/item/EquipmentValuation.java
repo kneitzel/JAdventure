@@ -12,11 +12,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Evaluates original allocations and wearer-specific additions independently of piece ownership. */
+/**
+ * Evaluates original allocations and wearer-specific additions independently of piece ownership.
+ *
+ * <p>{@link #rate(ItemTemplate, long, Slot, Quality, int, Map)} captures the authored basis for original equipment. {@link #effective(EquipmentValue,
+ * Optional)} later derives usable attributes for the current wearer. Changing the wearer or
+ * progression changes the projection without reallocating the original rating.</p>
+ */
 public final class EquipmentValuation {
     /** One hundred represents a complete percentage allocation. */
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
+    /** Stateless rating and wearer-projection functions. */
     private EquipmentValuation() { }
 
     /**

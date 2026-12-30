@@ -29,7 +29,15 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Transient threat, tactics and hunting clocks owned by one exact load of an area. */
+/**
+ * Keep transient NPC threat, targeting, tactics and pursuit state for an area's exact live load.
+ *
+ * <p>Advance the encounter on the area's step with the currently admitted occupants and eligible participants. The
+ * encounter checks perception and behavior rules before emitting NPC actions. A departure removes the visit's encounter
+ * state and an unloaded area does not carry its old threat into the next load.</p>
+ *
+ * <p>{@link CombatService} coordinates the enclosing combat phase and the confirmed outcomes of those actions.</p>
+ */
 final class NpcEncounters {
     /** Simulation steps per second. */
     private static final long STEPS_PER_SECOND = 20;
@@ -160,7 +168,10 @@ final class NpcEncounters {
                 replaceIfDue(battle, resident, step, now, templates, groups);
             } else {
                 if (npc.motion() == Motion.WAITING && battle.open(cell(npc), npc, false)) {
-                    npc.confirmMotion(cell(npc), Motion.IDLE, npc.waypoint());
+                    npc.confirmMotion(cell(npc), Motion.IDLE, npc.waypoint(), step);
+                }
+                if (npc.motionStartStep() < 0) {
+                    npc.confirmMotion(cell(npc), npc.motion(), npc.waypoint(), step);
                 }
                 if (npc.motion() != Motion.WAITING && resident.rule() != null) {
                     active(battle, resident, step).ifPresent(swings::add);
@@ -258,6 +269,9 @@ final class NpcEncounters {
      */
     private Optional<Swing> active(Field field, Resident resident, long step) {
         Npc npc = resident.npc();
+        if (npc.motion() == Motion.LANDING && step - npc.motionStartStep() < Npc.LANDING_STEPS) {
+            return Optional.empty();
+        }
         Encounter state = encounters.computeIfAbsent(npc.npcId(), ignored -> {
             var fresh = new Encounter();
             if (npc.motion() == Motion.RESTING) {
@@ -267,14 +281,14 @@ final class NpcEncounters {
         });
         Cell from = cell(npc);
         if (npc.motion() == Motion.RESTING && step >= state.restUntil) {
-            npc.confirmMotion(from, Motion.IDLE, npc.waypoint());
+            npc.confirmMotion(from, Motion.IDLE, npc.waypoint(), step);
         }
         Visit target = npc.motion() == Motion.RETURNING ? null : select(field, resident, state, step);
         if (target == null && npc.motion() != Motion.FLYING && npc.motion() != Motion.RETURNING
                 && (state.target != null || state.lostTarget || npc.motion() == Motion.CHASING
                 || !resident.placement().habitat().contains(resident.placement().position(), from))) {
             state.clear();
-            npc.confirmMotion(from, Motion.RETURNING, npc.waypoint());
+            npc.confirmMotion(from, Motion.RETURNING, npc.waypoint(), step);
         }
         UUID selected = target == null ? null : target.token();
         if (!java.util.Objects.equals(state.target, selected)) {
@@ -300,9 +314,10 @@ final class NpcEncounters {
                 state.nextSwing = step + npc.balance().map(Stats::attackSteps).orElse((int) STEPS_PER_SECOND);
                 return Optional.of(new Swing(npc.npcId(), target.token()));
             }
-        } else if (step % movementInterval(resident) == 0 || intent == NpcFieldRule.Intent.LAND
-                || intent == NpcFieldRule.Intent.FIRE || (intent == NpcFieldRule.Intent.FLY && !npc.motion().airborne())) {
-            idle(field, resident, intent);
+        } else if (npc.motion() == Motion.LANDING || step % movementInterval(resident) == 0
+                || intent == NpcFieldRule.Intent.LAND || intent == NpcFieldRule.Intent.FIRE
+                || (intent == NpcFieldRule.Intent.FLY && !npc.motion().airborne())) {
+            idle(field, resident, intent, step);
         }
         return Optional.empty();
     }
@@ -471,15 +486,15 @@ final class NpcEncounters {
                 corrections.record(step, position, npc.npcId(), true, repair.isPresent());
                 state.blocked = 0;
                 if (repair.isPresent()) {
-                    npc.confirmMotion(repair.orElseThrow(), Motion.CHASING, npc.waypoint());
+                    npc.confirmMotion(repair.orElseThrow(), Motion.CHASING, npc.waypoint(), step);
                 } else {
                     state.clear();
-                    npc.confirmMotion(position, Motion.RETURNING, npc.waypoint());
+                    npc.confirmMotion(position, Motion.RETURNING, npc.waypoint(), step);
                 }
                 return true;
             }
         }
-        npc.confirmMotion(position, Motion.CHASING, npc.waypoint());
+        npc.confirmMotion(position, Motion.CHASING, npc.waypoint(), step);
         return false;
     }
 
@@ -564,13 +579,13 @@ final class NpcEncounters {
         }
         if (next.equals(home) && field.open(home, npc, false)) {
             npc.setHealth(npc.maxHealth());
-            npc.confirmMotion(next, Motion.RESTING, 0);
+            npc.confirmMotion(next, Motion.RESTING, 0, step);
             state.restUntil = step + REST_STEPS;
             state.departed.clear();
             state.lostTarget = false;
             state.blocked = 0;
         } else {
-            npc.confirmMotion(next, Motion.RETURNING, npc.waypoint());
+            npc.confirmMotion(next, Motion.RETURNING, npc.waypoint(), step);
             if (step % STEPS_PER_SECOND == 0) {
                 npc.setHealth((int) Math.min(npc.maxHealth(), npc.health() + Math.max(1L, npc.maxHealth() / 4L)));
             }
@@ -582,13 +597,14 @@ final class NpcEncounters {
      * @param field area and confirmed actors
      * @param resident exact NPC in its placement
      * @param intent registered decision
+     * @param step current logical step
      */
-    private void idle(Field field, Resident resident, NpcFieldRule.Intent intent) {
+    private void idle(Field field, Resident resident, NpcFieldRule.Intent intent, long step) {
         Npc npc = resident.npc();
         Cell from = cell(npc);
         switch (intent) {
-            case LAND -> npc.confirmMotion(from, Motion.LANDING, npc.waypoint());
-            case FIRE -> npc.confirmMotion(from, Motion.FIRE, npc.waypoint());
+            case LAND -> npc.confirmMotion(from, Motion.LANDING, npc.waypoint(), step);
+            case FIRE -> npc.confirmMotion(from, Motion.FIRE, npc.waypoint(), step);
             case PATROL, FLY -> {
                 boolean fly = intent == NpcFieldRule.Intent.FLY;
                 List<Cell> waypoints = resident.placement().habitat().patrol();
@@ -597,12 +613,12 @@ final class NpcEncounters {
                     Cell destination = waypoints.get(index);
                     Cell next = nextStep(field, resident, from, destination, fly).orElse(from);
                     int future = next.equals(destination) ? (index + 1) % waypoints.size() : index;
-                    npc.confirmMotion(next, fly ? Motion.FLYING : Motion.PATROL, future);
+                    npc.confirmMotion(next, fly ? Motion.FLYING : Motion.PATROL, future, step);
                 }
             }
             case WAIT -> {
                 if (npc.motion() != Motion.RESTING) {
-                    npc.confirmMotion(from, Motion.IDLE, npc.waypoint());
+                    npc.confirmMotion(from, Motion.IDLE, npc.waypoint(), step);
                 }
             }
             case RETURN, CHASE -> throw new IllegalStateException("Encounter intent requires an opponent or home");
@@ -661,7 +677,7 @@ final class NpcEncounters {
             field.area.replaceNpc(npc, template, successor).ifPresent(replacement -> {
                 waiting.remove(npc.npcId());
                 if (resident.rule() != null) {
-                    replacement.confirmMotion(placement.position(), Motion.RESTING, 0);
+                    replacement.confirmMotion(placement.position(), Motion.RESTING, 0, step);
                     encounters.computeIfAbsent(successor, ignored -> new Encounter()).restUntil = step + REST_STEPS;
                 }
             });

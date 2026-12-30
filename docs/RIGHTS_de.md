@@ -17,6 +17,7 @@
 | Private Durchläufe | Eigene V2-Regeln, Testfiguren, Definitionen und Protokoll-Erweiterung. V1 dient als Funktionsreferenz. Bereits geprüfte Produktarchive und Hinweise werden weiterverwendet. |
 | Nativer Kontoclient | Eigene V2-Oberfläche, bewegliche Geometrie und Prüfungen. Das Host-JDK rastert seine logische Schrift im Arbeitsspeicher. Das Paket nutzt die bereits geprüften Engine-, SDL- und Protokollabhängigkeiten. [Hinweise](../legal/client/NOTICE.txt) |
 | Ausrüstungsmodelle | Eigene V2-Grundformen, Klassenmerkmale und Materialfarben, freigegebene Darstellungskennungen und drei eigene Gegenstandsvorlagen ohne Platzierung. Der Renderer verwendet das vorhandene jME-Unshaded-Material. Die Paketprobe nutzt synthetische Map-Platzierungen. [Modellquellen](../client/src/main/java/de/jadventure/client/view/EquipmentModel.java) |
+| Bestätigte Figurenphasen | Eigene V2-Phasenprojektion, prozedurale Geometrie und synthetische Prüfungen. Verwendet den generierten Protobuf-Vertrag und die katalogisierte jMonkeyEngine-Laufzeit. |
 | Persönliche Quests | Eigene V2-Definitionen, Regeln, Texte und synthetische Paketprobe. Das generierte Protokoll und die geprüften Archive werden wiederverwendet. Aus V1 wurde nur der Funktionsumfang gelesen. |
 | Offline-Welteditor und Spielprobe | Originaler V2-Quelltext und synthetische Definitionen unter der Projektlizenz. Die Probe nutzt das bestehende Serverpaket und die reguläre Konto-Verbindung. V1 diente als Funktionsreferenz. [Beispiel](../server/src/test/resources/editor-world/World.json) |
 | Datenbankprofile | Originalarchive für H2 2.5.252, Agroal 3.2.1 und pgJDBC 42.7.15. Docker Compose bezieht das optionale PostgreSQL-Image separat. [Quellen und Lizenzhinweise](../legal/server/database/SOURCES.txt) |
@@ -24,7 +25,9 @@
 | Verbundbetrieb | Eigenständige V2-Quellen für Zuordnung, gebuchte Übergaben und isolierte PostgreSQL-Proben. Die bereits erfassten SQL-Komponenten bleiben die einzige Datenbankabhängigkeit. |
 | Magierwerkzeuge und Weltfreigabe | Originäre V2-Werkzeuge, Paketprobe und synthetischer Autorenordner im V1-Format. Keine Übernahme von V1-Spieldaten oder Medien. Ausgewählte Betreiberquellen erfordern einen eigenen Rechtebefund vor Weitergabe. [Probeordner](../server/src/test/resources/legacy-world-49/World.json) |
 | Build und Tests | Lombok 1.18.48 (MIT mit eingebetteten Hinweisen) und JUnit Jupiter 6.1.3 (EPL 2.0) bleiben außerhalb der Anwendungslaufzeiten. Das Apache Maven Dependency Plugin 3.11.0 (Apache 2.0) stellt die Client-Archive beim Build zusammen. Originale Lizenz und Hinweise bleiben im Plugin-Archiv. |
+| Dokumentations-Site | Die Apache-Maven-Plugins Site, Javadoc, Project Info Reports und AntRun dienen lokal als Build-Werkzeuge unter Apache 2.0. Ihre Originalhinweise bleiben in den Plugin-Archiven. Die Site verwendet den Maven-Fluido-Skin und den Javadoc-Generator des Projekt-JDKs. Das HTML bleibt in der lokalen Build-Ausgabe. |
 | Attributgenerierung | Eigener Build-Prozessor auf Basis von Javac. Test-Snapshots stammen aus eigenen synthetischen Testwelten. Serverpakete enthalten den Prozessor nicht. |
+| V1-Originalmodelle | Freigegebene eigene V1-GLBs, Zuordnungen, Siedlungsformen, Hofbodenbilder und übernommene Griff- und Feuergrafik unter MIT aus `38a026e29f50a65b88bcd2a4b268e963427af10c`. Blender war lokales V1-Werkzeug. Die V2-Paketprüfung vergleicht jede Ressource mit der [Prüfsummenliste](../legal/client/original-models.sha256). [MIT](../legal/shared/JAdventure-MIT.txt) · [Hinweise](../legal/client/NOTICE.txt) |
 
 ## Lokale Prüfung
 

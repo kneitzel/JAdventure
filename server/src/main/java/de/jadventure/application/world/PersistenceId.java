@@ -29,7 +29,22 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 
-/** Derives addresses for game objects that can be saved as standalone snapshots. */
+/**
+ * Defines stable storage addresses for game objects that have their own snapshots.
+ *
+ * <p>Rules return slash-separated addresses, for example {@code player/robin}, {@code map/orkvillage}
+ * or {@code instance/<uuid>}. The first matching rule in declaration order applies to a concrete type
+ * and its subclasses. Place a more specific rule before a broader one when the two would otherwise
+ * match the same object. The values used by a rule must represent a stable identity.</p>
+ *
+ * <p>{@link Persistence#save(GameObject)} requires a matching rule. An object stored only as part of
+ * another object's attributes can have a restoration binding without a storage address of its own.
+ * {@link #requireLoadAddress(GameObject, String)} enforces an exact address for rules that opt in.
+ * For example, an instance must load under its own UUID. A player snapshot may be read from a
+ * different address. The shared directory's handling of such aliases belongs to {@link ObjectManagement}.</p>
+ *
+ * @see Id
+ */
 enum PersistenceId {
     /** Original private character deletion outcome. */
     CHARACTER_DELETION(CharacterDeletion.class, CharacterDeletion::id, true),

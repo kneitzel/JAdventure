@@ -11,7 +11,13 @@ import lombok.experimental.Accessors;
 import java.math.BigInteger;
 import java.util.Map;
 
-/** Private character balance in the smallest currency unit. */
+/**
+ * Private character balance in the smallest currency unit.
+ *
+ * <p>Load the wallet at its owner-specific {@link #id()}. {@link #withBalance(long)} stages
+ * a replacement balance, preserving owner identity. The trade or travel transaction
+ * validates and confirms the wallet update together with the operations it paid for.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class Wallet extends GameObject {

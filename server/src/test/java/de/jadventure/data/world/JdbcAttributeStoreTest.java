@@ -19,7 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises real portable database transactions instead of a store mock. */
+/**
+ * Verify real database rollback, backup and restoration for attributes and retired addresses.
+ *
+ * <p>Exercise the storage state before and after a failed batch, then prove that restoration preserves both committed
+ * documents and the absence of retired entries.</p>
+ */
 class JdbcAttributeStoreTest {
     /** Temporary directory unique to the test process. */
     @TempDir

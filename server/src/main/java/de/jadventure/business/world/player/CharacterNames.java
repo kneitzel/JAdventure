@@ -3,7 +3,13 @@ package de.jadventure.business.world.player;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Complete names accepted for local account characters. */
+/**
+ * Complete names accepted for local account characters.
+ *
+ * <p>Check {@link #valid(String)} before accepting a new name. Use {@link #key(String)}
+ * when looking up an existing character by its canonical account name. Name validation
+ * belongs here, while character ownership is checked by the account operation.</p>
+ */
 public final class CharacterNames {
     /** Canonical grammar before case normalization. */
     private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9 _-]{0,23}");

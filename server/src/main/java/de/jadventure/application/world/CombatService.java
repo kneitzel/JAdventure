@@ -27,6 +27,7 @@ import de.jadventure.business.world.npc.NpcBalance.Stats;
 import de.jadventure.business.world.reward.NpcDefeat;
 import jakarta.inject.Inject;
 import de.jadventure.business.world.npc.NpcTemplate;
+import de.jadventure.business.world.npc.behavior.NpcFieldRule;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
@@ -50,11 +51,28 @@ import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 
-/** Runs in-memory exercise combat on confirmed movements, memberships and equipment. */
+/**
+ * Run ordered combat and movement phases for the current load of an area.
+ *
+ * <p>A command targets an authorized visit and a local combat target. The service schedules releases and checks state
+ * again when they become due. Changes to movement, membership or equipment can invalidate the original setup. Keep the
+ * simulation step on the area's own clock.</p>
+ *
+ * <h2>Confirmed changes and observation</h2>
+ *
+ * <p>The area simulation advances confirmed movement, NPC responses and active combat effects. Projectile consumption
+ * and durable rewards are delegated to {@link AmmunitionBooking} and {@link RewardService}. {@link PersonalViews}
+ * projects visible phase and outcome data for an authorized visit. Gameplay state held only in this simulation belongs
+ * to the exact area load.</p>
+ */
 @Singleton
 public final class CombatService {
     /** Duration of one logical simulation step, shared with the movement clock. */
     public static final long STEP_NANOS = 50_000_000L;
+    /** Lifetime of a released visible dragon bite on the simulation clock. */
+    static final int BITE_STEPS = 6;
+    /** Lifetime of a released visible player swing on the simulation clock. */
+    private static final int SWING_STEPS = 6;
     /** Maximum recently confirmed phase results retained for the owning character. */
     private static final int OUTCOME_LIMIT = 48;
     /** Personal combat tail after a lawful harmful release, measured in steps. */
@@ -126,6 +144,13 @@ public final class CombatService {
         this(visits, rewards, null, Objects.requireNonNull(rolls, "combat rolls"));
     }
 
+    /**
+     * Bind the core visit authority and optional booking services for one combat runtime.
+     * @param visits exact visit authority for the simulated areas
+     * @param rewards optional persistent reward booking
+     * @param ammunition optional projectile booking service
+     * @param rolls optional private source for contested effects
+     */
     private CombatService(PlayerVisits visits, RewardService rewards, AmmunitionBooking ammunition, RandomGenerator rolls) {
         this.rolls = rolls;
         this.visits = Objects.requireNonNull(visits, "player visits");
@@ -215,6 +240,35 @@ public final class CombatService {
             return arena == null ? -1 : arena.step;
         });
     }
+
+    /**
+     * Read transient animation facts from the same authoritative area as the personal view.
+     * @param anchor exact currently admitted observer
+     * @return the confirmed area step and active release presentations, keyed by their source only
+     */
+    ScenePhase scenePhase(Visit anchor) {
+        return visits.duringCombat(anchor, (area, members) -> {
+            Arena arena = arenas.get(area);
+            return arena == null ? new ScenePhase(-1, Map.of(), Map.of())
+                    : new ScenePhase(arena.step, Map.copyOf(arena.bites), Map.copyOf(arena.gestures));
+        });
+    }
+
+    /**
+     * Runtime facts used to time a scene confirmed at one area step.
+     * @param step last completed step in this area, or minus one before initialization
+     * @param bites start of each active confirmed dragon release by source actor ID
+     * @param gestures active confirmed player releases by exact source visit token
+     */
+    record ScenePhase(long step, Map<UUID, Long> bites, Map<UUID, Gesture> gestures) { }
+
+    /**
+     * One confirmed player release marked for rendering separately from gait.
+     * @param action attack or block, without order or target data
+     * @param start simulation step at which that action released
+     * @param duration presentation time in simulation steps
+     */
+    record Gesture(CombatActionId action, long start, int duration) { }
 
     /**
      * Choose the next ordered phase for a continuing area, or the current phase when the area was idle.
@@ -629,6 +683,7 @@ public final class CombatService {
         arena.pending.entrySet().removeIf(item -> item.getKey().equals(token) || token.equals(item.getValue().targetToken()));
         discardFollowup(arena, token, Decision.INTERRUPTED);
         arena.blocks.remove(token);
+        arena.gestures.remove(token);
         arena.threat.values().forEach(threat -> threat.remove(token));
         arena.counters = arena.counters.stream().filter(counter -> !counter.target().equals(token)).toList();
         arena.npcEncounters.depart(departing);
@@ -802,6 +857,7 @@ public final class CombatService {
                     arena.pending.remove(visit.token());
                 }
                 arena.blocks.remove(visit.token());
+                arena.removeBlockGesture(visit.token());
             }
             return null;
         });
@@ -1455,8 +1511,23 @@ public final class CombatService {
         private final Map<UUID, RewardEligibility> rewards = new HashMap<>();
         /** Counterattacks selected from the previous step in attack order. */
         private List<Counter> counters = List.of();
+        /** Visible releases from already confirmed dragon counterattacks. */
+        private final Map<UUID, Long> bites = new HashMap<>();
+        /** Visible releases from confirmed swings and blocks of exact current visits. */
+        private final Map<UUID, Gesture> gestures = new HashMap<>();
         /** Registered field worlds, threats and transient hunting deadlines for this area load only. */
         private final NpcEncounters npcEncounters = new NpcEncounters();
+
+        /**
+         * Withdraw the bound block presentation without touching any later released attack.
+         * @param token original exact visit token
+         */
+        private void removeBlockGesture(UUID token) {
+            var gesture = gestures.get(token);
+            if (gesture != null && gesture.action() == CombatActionId.BLOCK) {
+                gestures.remove(token);
+            }
+        }
     }
 
     /** Transient personal state retained across visits. */
@@ -1711,6 +1782,8 @@ public final class CombatService {
          */
         private SimulationStep resolve(AreaId areaId, List<Visit> occupants, Instant now, Map<String, String> groups,
                                        Map<String, NpcTemplate> templates, boolean driveWorld) {
+            arena.bites.values().removeIf(start -> step - start >= BITE_STEPS);
+            arena.gestures.values().removeIf(gesture -> step - gesture.start() >= gesture.duration());
             collectActiveBlocks();
             collectAuras();
             arena.pending.forEach(this::release);
@@ -1790,6 +1863,8 @@ public final class CombatService {
                 if (block.expires() > step && actor != null && actor.player().combatVitals().alive()
                         && profile(actor, CombatActionId.BLOCK).map(Profile::equipment).filter(block.equipment()::equals).isPresent()) {
                     activeBlocks.put(token, block);
+                } else {
+                    arena.removeBlockGesture(token);
                 }
             });
         }
@@ -1944,6 +2019,7 @@ public final class CombatService {
             if (pending.weapon() != null) {
                 history(source).weaponReady = step + pending.weapon().recovery();
                 delivered.computeIfAbsent(source.playerId(), ignored -> new Delivered()).weapon = pending.weapon().name();
+                arena.gestures.put(source.token(), new Gesture(CombatActionId.ATTACK, step, SWING_STEPS));
             }
             switch (rule.effect()) {
                 case DAMAGE -> {
@@ -1958,7 +2034,10 @@ public final class CombatService {
                 }
                 case HEAL -> playerEffects(field.player(pending.order().target())).healSources
                         .merge(source.token(), (long) rule.amount(), Long::sum);
-                case BLOCK -> activeBlocks.put(source.token(), new Block(rule.equipment(), step + rule.amount()));
+                case BLOCK -> {
+                    activeBlocks.put(source.token(), new Block(rule.equipment(), step + rule.amount()));
+                    arena.gestures.put(source.token(), new Gesture(CombatActionId.BLOCK, step, rule.amount()));
+                }
                 case AURA -> {
                     Visit target = field.player(pending.order().target());
                     var aura = new CombatEffects.Aura(pending.order().id(), CombatEffects.Kind.RESTORATION,
@@ -2137,6 +2216,9 @@ public final class CombatService {
             }
             if (field.reach(npc.placement().orElseThrow().position(), target.location().cell(), NpcEncounters.strikeRange(npc), true)
                     == Decision.ACCEPTED) {
+                if (NpcEncounters.rule(npc).isPresent()) {
+                    arena.bites.put(npc.npcId(), step);
+                }
                 PlayerEffects effects = playerEffects(target);
                 int block = activeBlocks.containsKey(target.token()) ? 5_000 : 0;
                 var hit = new DamageResolution.Hit(npc.balance().map(Stats::damage).orElse(COUNTER_DAMAGE), 10_000, false, 0, 0, 10_000, 0);
@@ -2193,7 +2275,7 @@ public final class CombatService {
                         }
                     }
                 });
-                npc.setHealth(after);
+                npc.confirmImpact(after, step);
                 if (before > 0 && after == 0) {
                     defeated.add(new NpcSubject(npc));
                     field.area.markFixedNpcWait(npc, now);
@@ -2238,6 +2320,7 @@ public final class CombatService {
                     visits.publishCombat(actor, before.withValues(nextHealth, nextEnergy), updated);
                 }
                 if (before.alive() && nextHealth == 0) {
+                    arena.gestures.remove(actor.token());
                     Pending lost = nextPending.remove(actor.token());
                     if (lost != null) {
                         releases.add(new Release(actor.playerId(), lost.order(), step, Decision.DEAD));

@@ -17,7 +17,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable authored budget, fixed roll and independently replaceable workshop additions. */
+/**
+ * Immutable authored budget, fixed roll and independently replaceable workshop additions.
+ *
+ * <p>Each rating retains its originating template, revision, slot, quality and level so future projections
+ * can recover the original allocation. {@link #enhance(Bonus, boolean)} returns a new rating with an
+ * updated workshop addition. {@link EquipmentValuation} computes the current wearer's effective values.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class EquipmentValue extends GameObject {

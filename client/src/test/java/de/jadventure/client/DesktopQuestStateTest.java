@@ -27,7 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Focused regressions for the serialized desktop quest state of one visit. */
+/**
+ * Check the dialogue proposal and journal state for one exact visit.
+ *
+ * <p>Move the observer, replace the offer or withhold the next authorized read to
+ * verify stale requests cannot be confirmed. Compare this with the durable receipt
+ * path, which can still report an already confirmed operation.</p>
+ */
 @Tag("JADV-227")
 @Tag("JADV-232")
 @Tag("JADV-236")
@@ -260,7 +266,7 @@ final class DesktopQuestStateTest {
         assertNull(state.next(true));
     }
 
-    /** @return confirmed controller in the synthetic owner's visit */
+    /** {@return confirmed controller in the synthetic owner's visit} */
     private static DesktopQuestState ready() {
         var state = new DesktopQuestState();
         state.observe(scene(1.5, true, false), NOW);
@@ -285,7 +291,7 @@ final class DesktopQuestStateTest {
                 seen ? Map.of(1L, body, SPEAKER, npc) : Map.of(1L, body), Map.of(), List.of(), 0);
     }
 
-    /** @return confirmed journal with an exact owned run, guide, supplier and bounded faction page */
+    /** {@return confirmed journal with an exact owned run, guide, supplier and bounded faction page} */
     private static Account journal() {
         var result = QuestExchange.newBuilder()
                 .addJournal(QuestLine.newBuilder().setRun(RUN).setQuest(QUEST).setTitle("Trail Watch")

@@ -11,7 +11,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
-/** Packaged generated-client probe with synthetic independent accounts and real confirmed visits. */
+/**
+ * Check confirmed group, chat and travel operations through separate account visits.
+ *
+ * <p>Use the packaged acceptance script to create its synthetic accounts. Compare
+ * the individual projections during a visit transition and query the state
+ * again after restart. User-facing group state therefore comes from the same
+ * route as the generated desktop client.</p>
+ */
 public final class SocialPathProbe {
     /** Test credentials for the disposable local process. */
     private static final String PASSWORD = "Local-social-P239-only";

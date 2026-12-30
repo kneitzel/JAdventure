@@ -23,7 +23,13 @@ import static de.jadventure.client.CarryingAccountProbe.enter;
 import static de.jadventure.client.CarryingAccountProbe.receipt;
 import static de.jadventure.client.CarryingAccountProbe.require;
 
-/** P253 desktop controls against two independently authorized profiles and the actual server. */
+/**
+ * Exercise the visit-local inventory model over the packaged server's real receipts.
+ *
+ * <p>Move an exact released piece or pack target through the ordinary desktop
+ * actions. An independently authorized visitor provides the comparison across
+ * the two personal releases. Use the fixture accounts from the invoking script.</p>
+ */
 final class DesktopInventoryProbe {
     /** Static packaged check. */
     private DesktopInventoryProbe() { }
@@ -260,7 +266,7 @@ final class DesktopInventoryProbe {
      * @param view current desktop visit
      */
     private record Desktop(AccountDesktopView view) implements AutoCloseable {
-        /** @return mutable controller of the current render owner */
+        /** {@return mutable controller of the current render owner} */
         DesktopInventoryState state() {
             return view.inventory();
         }

@@ -14,7 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises ordered combat confirmations independently from local rendering and timing. */
+/**
+ * Check exact order correlation and the bounded desktop combat log.
+ *
+ * <p>Feed ordered generated replies and frame snapshots to the state reducer without
+ * a render clock. The cases distinguish action acceptance from release and compare
+ * cancellations, refusal and zero-effect outcomes. Duplicate or late confirmations
+ * must not add an extra outcome or revive an old offer.</p>
+ */
 @Tag("JADV-225")
 @Tag("JADV-232")
 @Tag("JADV-245")

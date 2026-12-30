@@ -8,7 +8,19 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 
-/** Sparse terrain and observation keys used by the V2 personal view over the generated contract. */
+/**
+ * Encode the shared coordinates and sparse terrain format of a personal view.
+ *
+ * <p>The view uses a {@value #SIDE} by {@value #SIDE} local window. Absolute packed
+ * points have two unsigned 15-bit axes, east first and north second. Window
+ * offsets are row-major. Use {@link #requirePair(int)} on received packed
+ * coordinates before decoding them.
+ * Sparse terrain entries encode an index and symbol as consecutive little-endian
+ * unsigned 16-bit integers. Serialization orders indices, and reading rejects
+ * duplicates, disordered indices, unknown symbols and truncated entries.
+ * Use {@link #actorKey(VisibleActor)} to retain a visible representation across
+ * frames. The observation key is distinct from permission to interact.</p>
+ */
 public final class ViewWire {
     /** Observation and memory windows use 96 cells on each axis. */
     public static final int SIDE = 96;

@@ -38,7 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Snapshot compatibility checks using independent fixtures captured before changing the writer. */
+/**
+ * Check compatibility of generated snapshots against independent legacy fixtures.
+ *
+ * <p>Compare both the concrete types and their declared attribute keys. Exercise stored values, fresh transient state
+ * and the validation barrier that prevents an invalid candidate from entering the live directory.</p>
+ */
 class AttributeContractTest {
     /** Isolated definitions for each restored candidate. */
     @TempDir

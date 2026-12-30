@@ -16,7 +16,15 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** One JDK WebSocket for the local demo. The desktop owner consumes all replies. */
+/**
+ * Queue received frames and send commands for one loopback meadow WebSocket.
+ *
+ * <p>The JDK callbacks assemble binary frames and enqueue decoded envelopes or
+ * terminal signals. The desktop consumes them with {@link #poll()} on its own
+ * thread. Enter only after the scoped greeting has been accepted. Movement and
+ * possession messages request a server change and do not update the scene directly.
+ * See {@link MeadowSession} for the owner that drives these stages.</p>
+ */
 final class MeadowLink implements WebSocket.Listener {
     /** Bound on one projected scene message, independent of WebSocket fragmentation. */
     private static final int MAX_FRAME_BYTES = 64 * 1024;

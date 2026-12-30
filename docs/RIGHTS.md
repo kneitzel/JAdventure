@@ -17,6 +17,7 @@
 | Private runs | Original V2 rules, synthetic characters, definitions and protocol extension. V1 is a functional reference. Existing reviewed product archives and notices are reused. |
 | Native account desktop | Original V2 UI, articulated geometry and checks. The host JDK rasterizes its logical font in memory. The package uses the same reviewed engine, SDL and generated-protocol dependencies. [Notices](../legal/client/NOTICE.txt) |
 | Equipment models | Original V2 procedural shapes, class details and material colours, approved appearance keys and three original unplaced item templates. The renderer uses the existing jME unshaded material. The package check uses synthetic map placements. [Model sources](../client/src/main/java/de/jadventure/client/view/EquipmentModel.java) |
+| Confirmed actor phases | Original V2 phase projection, procedural geometry and synthetic checks. Reuses the existing generated Protobuf contract and the catalogued jMonkeyEngine desktop runtime. |
 | Personal quests | Original V2 definitions, rules, dialogue text and synthetic package probe. The generated protocol and reviewed archives are reused. V1 was used as a functional reference. |
 | Offline world editor and play probe | Original V2 source and synthetic definitions under the project license. The preview uses the existing server package and ordinary account connection. V1 served as a functional reference. [Example](../server/src/test/resources/editor-world/World.json) |
 | Database profiles | Original H2 2.5.252, Agroal 3.2.1 and pgJDBC 42.7.15 archives. Docker Compose retrieves the optional PostgreSQL image separately. [Sources and notices](../legal/server/database/SOURCES.txt) |
@@ -24,7 +25,9 @@
 | Cluster operation | Original V2 assignment, booked transfer and isolated PostgreSQL probe sources. Reuses the already catalogued SQL components. |
 | Wizard tools and world publication | Original V2 tools, account probe and synthetic format-1 authoring fixtures. Existing runtime libraries are reused. The selected operator input requires a rights decision before any distribution. [Fixture](../server/src/test/resources/legacy-world-49/World.json) |
 | Build and tests | Lombok 1.18.48 (MIT with embedded notices) and JUnit Jupiter 6.1.3 (EPL 2.0) remain outside the application runtimes. The Apache Maven Dependency Plugin 3.11.0 (Apache 2.0) assembles the client archives at build time. Its original license and notice remain in the plugin archive. |
+| Documentation site | The Apache Maven Site, Javadoc, Project Info Reports and AntRun plugins are local Apache 2.0 build tools. Their original notices stay with the plugin archives. The site uses the Maven Fluido skin and the project JDK's Javadoc generator. The HTML stays in the local build output. |
 | Attribute generation | Original build-only processor using javac. Test snapshots come from original synthetic test worlds. Server packages omit the processor. |
+| Original V1 models | Original V1 GLBs, mappings, scenery shapes, courtyard images, grip and breath source from `38a026e29f50a65b88bcd2a4b268e963427af10c` under MIT. Blender was an upstream authoring tool. The V2 client package check compares each resource with its [checksum inventory](../legal/client/original-models.sha256). [MIT](../legal/shared/JAdventure-MIT.txt) · [Notices](../legal/client/NOTICE.txt) |
 
 ## Local review
 

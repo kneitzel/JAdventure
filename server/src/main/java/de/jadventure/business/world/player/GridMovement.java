@@ -12,7 +12,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-/** Finds routes through the cells currently available to an admitted player. */
+/**
+ * Finds routes through the cells currently available to an admitted player.
+ *
+ * <p>Pass a cell-availability predicate captured for the current admitted player.
+ * {@link #route(Cell, Cell, Predicate)} searches for a route to an exact cell and
+ * {@link #routeTo(Cell, Predicate, Predicate)} permits a set of acceptable destinations.
+ * A route contains steps after the starting position. If the starting cell already meets the
+ * goal, an empty route can be a successful result. An unreachable goal also yields an empty
+ * route. An empty optional means the bounded search reached its work limit.</p>
+ */
 public final class GridMovement {
     /** Cap the cells examined in one request while the world services are locked. */
     private static final int SEARCH_LIMIT = 16_384;

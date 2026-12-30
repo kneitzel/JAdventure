@@ -35,7 +35,16 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
-/** Personal dialogue, witnessed assignments and atomic original quest decisions. */
+/**
+ * Confirm personal assignments, conversations and progress from witnessed world events.
+ *
+ * <p>Execute a request in the issuer's current {@link PersonalViews} session. Dialogue depends on a currently available
+ * contact, and touchpoints opened for the visit are withdrawn when the visit ends. Journal and other personal views are
+ * scoped to the current character.</p>
+ *
+ * <p>Confirmed choices are recorded under the original decision ID. Combat progress uses eligible witnesses supplied by
+ * the existing encounter and reward pipeline. {@link RewardService} owns durable victory booking.</p>
+ */
 @Singleton
 public final class QuestService {
     /** Exclusive lifetime of a preview, limited further by the accepted run's own deadline. */

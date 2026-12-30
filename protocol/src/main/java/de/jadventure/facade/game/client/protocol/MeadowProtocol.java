@@ -2,7 +2,14 @@ package de.jadventure.facade.game.client.protocol;
 
 import java.util.List;
 
-/** Entry contract for the small local demo over the generated v3 message types. */
+/**
+ * Define the greeting and WebSocket entry contract for the small local demo.
+ *
+ * <p>The demo reuses the generated transport schema but applies its own path and
+ * scoped profiles. Exchange {@link #greeting()} before requesting a listed
+ * profile. The greeting reserves account registration and feature negotiation
+ * for the separate {@link AccountWire} endpoint.</p>
+ */
 public final class MeadowProtocol {
     /** Dedicated loopback WebSocket path for local profiles. */
     public static final String PATH = "/local/meadow";
@@ -27,7 +34,7 @@ public final class MeadowProtocol {
                 && greeting.getSupportedFeatures() == 0 && !greeting.getRegistrations();
     }
 
-    /** @return greeting for this local demo without account features */
+    /** {@return greeting for this local demo without account features} */
     public static Greeting greeting() {
         return Greeting.newBuilder().setMajor(VERSION).build();
     }

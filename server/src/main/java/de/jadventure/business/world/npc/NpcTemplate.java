@@ -20,7 +20,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Reusable initial state for an NPC. */
+/**
+ * Reusable initial state for an NPC.
+ *
+ * <p>The stable {@link #id()} can be stored in an authored placement. The template supplies the
+ * initial health, protection, appearance and optional behavior configuration used to create each
+ * {@link Npc}. {@link #assess(int)} can derive the approved balance projection for a specific level
+ * when a distribution was authored.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class NpcTemplate extends GameObject {
@@ -29,7 +36,7 @@ public final class NpcTemplate extends GameObject {
     /** Syntax of a template's stable key. */
     private static final Pattern KEY = Pattern.compile("[a-z0-9][a-z0-9_-]*");
     /** Effective fields allowed on a percentage-rated template. */
-    private static final Set<String> RELATIVE_FIELDS = Set.of("class", "name", "key", "stackSize", "behavior", "balance", "rewardMaterials");
+    private static final Set<String> RELATIVE_FIELDS = Set.of("species", "class", "name", "key", "stackSize", "behavior", "balance", "rewardMaterials");
     /** Stable key independent of the display name. */
     @StoredAttribute("key")
     private final String key;
@@ -45,6 +52,9 @@ public final class NpcTemplate extends GameObject {
     /** Initial independently consumed defenses for each new actor. */
     @ManualAttributes("defense")
     private final NpcDefense defense;
+    /** Explicit species independent of the selected habitat behavior. */
+    @ManualAttributes("species")
+    private final Optional<Species> species;
     /** Guaranteed personal material rewards for each original eligible contributor. */
     @ManualAttributes("rewardMaterials")
     private final List<String> rewardMaterials;
@@ -57,7 +67,7 @@ public final class NpcTemplate extends GameObject {
      * @throws IllegalArgumentException if the key or maximum health is invalid
      */
     public NpcTemplate(String key, String name, int maxHealth) {
-        this(key, name, maxHealth, Optional.empty(), Optional.empty(), NpcDefense.none(), List.of());
+        this(key, name, maxHealth, Optional.empty(), Optional.empty(), NpcDefense.none(), List.of(), Optional.empty());
     }
 
     /**
@@ -68,7 +78,7 @@ public final class NpcTemplate extends GameObject {
      * @param defense authored mitigation and shield budget
      */
     public NpcTemplate(String key, String name, int maxHealth, NpcDefense defense) {
-        this(key, name, maxHealth, Optional.empty(), Optional.empty(), defense, List.of());
+        this(key, name, maxHealth, Optional.empty(), Optional.empty(), defense, List.of(), Optional.empty());
     }
 
     /**
@@ -80,11 +90,12 @@ public final class NpcTemplate extends GameObject {
      * @param balance optional checked percentage allocation
      * @param defense immutable original protection profile
      * @param rewardMaterials distinct material template addresses
+     * @param species optional authored appearance
      * @throws IllegalArgumentException if the name, key, maximum health or rewards are invalid
      */
     private NpcTemplate(String key, String name, int maxHealth, Optional<NpcBehaviorReference> behavior,
                         Optional<NpcBalance> balance, NpcDefense defense,
-                        List<String> rewardMaterials) {
+                        List<String> rewardMaterials, Optional<Species> species) {
         super(name);
         if (!KEY.matcher(key).matches()) {
             throw new IllegalArgumentException("Invalid NPC template key: " + key);
@@ -97,6 +108,7 @@ public final class NpcTemplate extends GameObject {
                 .orElseGet(() -> requireMaxHealth(maxHealth));
         this.defense = java.util.Objects.requireNonNull(defense, "NPC protection profile");
         this.rewardMaterials = List.copyOf(rewardMaterials);
+        this.species = species;
         if (this.rewardMaterials.size() > 32 || new HashSet<>(this.rewardMaterials).size() != this.rewardMaterials.size()) {
             throw new IllegalArgumentException("Invalid count of distinct NPC reward materials");
         }
@@ -120,7 +132,8 @@ public final class NpcTemplate extends GameObject {
                 Optional.empty(), attributes.map().values().containsKey("defense") ?
                 attributes.object("defense", NpcDefense.class) : NpcDefense.none(),
                 attributes.map().values().containsKey("rewardMaterials")                         ?
-                attributes.map().requireList("rewardMaterials", String.class) : List.of());
+                attributes.map().requireList("rewardMaterials", String.class) : List.of(),
+                Species.read(attributes));
     }
 
     /**
@@ -160,6 +173,7 @@ public final class NpcTemplate extends GameObject {
     @Override
     protected void writeAttributes(Map<String, Object> attributes) {
         super.writeAttributes(attributes);
+        species.ifPresent(value -> attributes.put("species", value.key()));
         if (balance.isPresent()) {
             attributes.put("balance", balance.orElseThrow().attributes());
         } else {

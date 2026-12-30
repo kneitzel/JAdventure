@@ -31,7 +31,37 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
-/** Saves, loads and copies game objects using the concrete classes named in their snapshots. */
+/**
+ * Converts game objects to and from attribute snapshots and coordinates their durable writes.
+ *
+ * <h2>Independent snapshots</h2>
+ * <p>Inject this service to save a root with {@link #save(GameObject)} or restore an independent
+ * object with {@link #load(String)}. {@link PersistenceId} defines which roots have their own
+ * storage address. {@link Store} handles the storage format and the commit of complete snapshots.
+ * The application services that coordinate gameplay changes use staged snapshots and publish live
+ * changes according to their respective commit contracts.</p>
+ *
+ * <p>For restoration, the saved class name selects an explicit binding from {@link AttributeRegistry}.
+ * Each binding constructs the concrete type, including any embedded state restored with the same resolver.
+ * A restored {@link GameObject} must pass {@linkplain GameObject#validate() validation}. Malformed,
+ * incompatible or invalid stored state fails the load. For shared identity and a checked runtime type
+ * at the lookup boundary, use {@link ObjectManagement#load(String, Class)}.</p>
+ *
+ * <h2>Copying and shared definitions</h2>
+ * <p>Use {@link #copy(GameObject)} to re-create an object from its current attributes. For example,
+ * {@code Player copy = persistence.copy(player);} restores a separate player, including separate
+ * inventory state and the original concrete types of embedded items. The copy keeps attribute
+ * values such as names and saved IDs. It starts with freshly constructed runtime state and is
+ * validated during restoration. Copying neither writes a snapshot nor publishes the copy.
+ * A stored reference such as an area's map can still require a read.</p>
+ *
+ * <p>A managed load uses the directory to share the immutable map definition. A standalone load
+ * resolves it through the store. A staged update of an active area keeps the definition already
+ * in use by that area.</p>
+ *
+ * @see GameObject#attributes()
+ * @see ObjectManagement
+ */
 @Singleton
 public final class Persistence {
     /** Storage port for snapshots addressed by ID. */
@@ -64,8 +94,9 @@ public final class Persistence {
      * Save a root object and its embedded state under an ID derived from the object.
      * @param object object to save
      * @throws IOException if the snapshot cannot be written
-     * @throws IllegalArgumentException if the class has no ID rule or registered restoration function,
-     *                                  or if the store rejects the derived ID
+     * @throws IllegalArgumentException if the object is invalid, pending deletion or deleted,
+     *                                  the class has no ID rule or restoration binding,
+     *                                  or the store rejects the derived ID
      */
     public void save(GameObject object) throws IOException {
         String id = PersistenceId.getId(object);
@@ -74,7 +105,10 @@ public final class Persistence {
         store.save(id, attributes);
     }
 
-    /** @return configured cluster authority for this process, if selected */
+    /**
+     * Expose the cluster authority supplied by the selected store.
+     * @return configured cluster authority for this process, if selected
+     */
     public Optional<ClusterAccess> cluster() {
         return store.cluster();
     }
@@ -93,10 +127,10 @@ public final class Persistence {
     }
 
     /**
-     * Load the snapshot by ID and invoke the constructor recorded in its class attribute.
-     * @param id snapshot address
-     * @param <T> game object type expected by the caller
-     * @return restored object of the saved concrete class
+     * Load an independent object using the binding for the saved class.
+     * @param id storage address, for example {@code player/robin}
+     * @param <T> game object type inferred at the call site
+     * @return restored object of the saved concrete class. The call site checks any narrower assignment type
      * @throws IOException if the snapshot is missing, malformed or cannot restore a game object
      */
     @SuppressWarnings("unchecked")
@@ -663,7 +697,8 @@ public final class Persistence {
      * @param source game object whose attributes to copy
      * @param <T> type of the source game object
      * @return a new object with the source's concrete class and saved state
-     * @throws IllegalArgumentException if the object's attributes cannot be restored
+     * @throws IllegalArgumentException if the source is invalid, pending deletion or deleted,
+     *                                  or if its attributes cannot be restored
      */
     @SuppressWarnings("unchecked")
     public <T extends GameObject> T copy(T source) {

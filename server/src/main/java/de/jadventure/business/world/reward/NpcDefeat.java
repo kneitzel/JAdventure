@@ -20,7 +20,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/** An actual defeat awaiting confirmation in its area's snapshot. */
+/**
+ * An actual defeat awaiting confirmation in its area's snapshot.
+ *
+ * <p>Record the exact defeated NPC UUID, its template and level along with the eligible
+ * contributors. Authored placements and confirmed event times can be retained so quest and
+ * run objectives can match the original event. A later successful reward booking creates
+ * the corresponding {@link VictoryReceipt} without reinterpreting a changed actor.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class NpcDefeat extends GameObject {

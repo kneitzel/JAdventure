@@ -42,10 +42,17 @@ import static de.jadventure.application.world.CombatService.Decision.*;
 import static de.jadventure.business.world.combat.CombatActionId.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Live field effects, controlled timers and the ordinary Attributes-based arrival path. */
+/**
+ * Verify combat effects using controlled simulation steps and persistent arrivals.
+ *
+ * <p>Exercise the release effects through actual terrain and authorization. The cases check resources, effect timing
+ * and visibility, and preservation of original provenance across travel, refresh and reload.</p>
+ */
 @Tag("JADV-245")
 class CombatEffectsTest {
+    /** Common wall-clock origin for effect deadlines and deterministic pulses. */
     private static final Instant NOW = Instant.parse("2026-01-03T08:00:00Z");
+    /** Snapshot directory reused when a scene is reopened. */
     @TempDir Path directory;
 
     /** Actual damage after hand-specific mitigation, absorption, diversion and simultaneous reflection/healing. */
@@ -345,18 +352,31 @@ class CombatEffectsTest {
         assertEquals(5, next.amount());
     }
 
+    /**
+     * Supply an open surface for cases without occlusion or elevation.
+     * @return fixed four-by-three test terrain
+     */
     private static Terrain field() {
         return new Terrain(4, 3, List.of(new Chunk(new ChunkPosition(0, 0), List.of("....", "....", "...."))));
     }
 
     /** Reopen the same real persistence with a fresh runtime and explicit wall clock. */
     private static final class Scene {
+        /** Ordinary persistence used to create and reload weapon and player snapshots. */
         private final Persistence persistence;
+        /** World entry points used to create separate scenes against the same snapshot source. */
         private final WorldMaps worlds;
+        /** Visit registry for this exact scene and its players. */
         private final PlayerVisits visits;
+        /** Actual effect advance and combat release logic under test. */
         private final CombatService combat;
+        /** Authority for confirmed equipment changes within the scene. */
         private final PossessionService possessions;
 
+        /**
+         * Start an independent scene over the supplied snapshots.
+         * @param path directory whose saved state may already exist
+         */
         private Scene(Path path) {
             persistence = new Persistence(new JsonAttributeStore(path));
             var objects = new ObjectManagement(persistence);
@@ -366,6 +386,14 @@ class CombatEffectsTest {
             possessions = new PossessionService(visits, persistence, combat);
         }
 
+        /**
+         * Advance the actual simulation at a controlled wall-clock offset.
+         * @param anchor current visit authorizing the area step
+         * @param step simulation step to process
+         * @param millis milliseconds since the fixture's wall-clock origin
+         * @return resulting movement and combat decisions
+         * @throws IOException if a confirmed effect cannot be read or stored
+         */
         private CombatService.SimulationStep advance(PlayerVisits.Visit anchor, long step, long millis) throws IOException {
             return combat.advance(anchor, step, NOW.plusMillis(millis), java.util.Map.of());
         }

@@ -17,7 +17,14 @@ import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 
-/** Drives the same packaged WebSocket contract without a desktop session, for independent wire diagnostics. */
+/**
+ * Drive the packaged meadow WebSocket with a file-backed headless diagnostic.
+ *
+ * <p>Select a local profile and provide the port and exchange directory to
+ * {@link #main(String[])}. The probe publishes observations after receiving
+ * confirmed play frames, so it can debug the wire independently of native window
+ * input and rendering.</p>
+ */
 final class MeadowWireProbe implements WebSocket.Listener {
     /** Ordered messages released by the endpoint. */
     private final LinkedBlockingQueue<Transport> messages = new LinkedBlockingQueue<>();
@@ -224,7 +231,7 @@ final class MeadowWireProbe implements WebSocket.Listener {
         return Account.newBuilder().setRequest(++sequence).setVersion(MeadowProtocol.VERSION).setOperation(operation);
     }
 
-    /** @return an envelope addressed to the admitted visit */
+    /** {@return an envelope addressed to the admitted visit} */
     private Transport.Builder visit() {
         return Transport.newBuilder().setVisit(1).setRelease(1);
     }

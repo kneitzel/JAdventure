@@ -31,6 +31,12 @@ selection do not belong in this lifecycle. See the [architecture](docs/ARCHITECT
 
 ## Required checks
 
+When writing or changing Java, apply the `javadoc` skill and update English
+Javadoc in the same change. Explain the type's responsibility, usage and
+observable guarantees. Keep shared rules at the responsible type and link
+to it from related types. Follow the [Maven site build](docs/DEVELOPMENT.md#generate-the-local-maven-site)
+to verify the rendered documentation.
+
 Apply the [third-party rights review](docs/RIGHTS.md) before use, again to the full change including untracked files, and before each delivery. This includes indirect and native components, tools, images, fonts, data, services, documentation, generated outputs and code. Check the original terms for the actual use. Preserve notices and corresponding source access. Exclude unresolved uses and report the evidence and restrictions even without a commit. Never copy a decision from another product. Install and verify the local hooks. Never automate a human finding, bypass the review or treat an inventory as approval.
 
 Keep the README, glossary and all Markdown under `docs/` in English and German. Maintain only `AGENTS.md` and `DOCUMENTATION.md` in English alone. Keep the project self-contained. All documentation links and image references must resolve to files inside this project.

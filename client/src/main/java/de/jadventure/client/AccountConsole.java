@@ -17,7 +17,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Local interactive client for accounts and protected orders using the generated contract. */
+/**
+ * Run the interactive account client against a local V2 account endpoint.
+ *
+ * <p>Start from {@link #main(String[])} in a terminal with an interactive console. This client
+ * prompts for credentials, shows generated account replies, and holds only the connection
+ * and pending interaction state. The server confirms actions such as a staged deletion
+ * or a chat send. Use {@link AccountLink} directly for a non-interactive caller.</p>
+ */
 public final class AccountConsole {
     /** This tool has no instance state. */
     private AccountConsole() { }

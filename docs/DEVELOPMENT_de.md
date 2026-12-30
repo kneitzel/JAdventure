@@ -42,6 +42,7 @@
 36. [Magierbefehle und Weltfreigabe anbinden](#magierbefehle-und-weltfreigabe-anbinden)
 37. [Last persönlicher Sicht messen](#last-persönlicher-sicht-messen)
 38. [Prüfungen](#prüfungen)
+39. [Originalmodelle und Hofbaukasten pflegen](#originalmodelle-und-hofbaukasten-pflegen)
 
 ## Build und Protokollgenerierung
 
@@ -75,6 +76,29 @@ interpretieren Geländemasken und Erinnerungsanfragen, wenden Deltas an und
 prüfen Inventarbelege und die Regeln für `Struct`-Operationen. Freigaben
 und Spielregeln gelten vor der Übergabe eines Befehls an die Fachlogik.
 [JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
+
+### Lokale Maven-Site erzeugen
+
+Wähle im Projektstamm das vorgesehene JDK und aktiviere das Dokumentationsprofil.
+
+```sh
+. .mvn/temurin.sh
+./mvnw -B -ntp -Pdocumentation test-compile site
+```
+
+Öffne `target/site/index.html`. Die Startseite verlinkt JavaDoc und
+Projektinformationen aller Module. Die Protokollreferenz enthält die
+generierten Nachrichtentypen. Für die Serverreferenz wird Lombok in einem
+temporären Quellbaum expandiert, damit die API auch die Builder zeigt.
+Server und Client haben zusätzlich eine separate Testreferenz. Der
+Dokumentationslauf kompiliert die benötigten Quellen bis einschließlich
+Testkompilierung.
+
+Aktualisiere das englische JavaDoc zusammen mit den Java-Änderungen.
+Erkläre die Nutzung des Typs und beschreibe Garantien am zuständigen Typ.
+Verlinke ihn von den aufrufenden Typen. Halte die Beispiele mit den
+tatsächlichen Einstiegspunkten und Tests in Einklang.
+[P258](ACCEPTANCE_de.md#p258-lokale-maven-site-prüfen)
 
 ## Spieler und Inventar als JSON speichern
 
@@ -867,8 +891,47 @@ und sichtbare Ausrüstung zeigen. Anonyme Umrisse verzichten auf
 identifizierende Details. Genaue Stück-UUIDs und bestätigte Eigenressourcen
 bleiben privat. Sichtbare Zeilen enthalten Grundkategorie, Modellform,
 Plätze und freigegebene Grundstufe. Die Bodennachricht behält ihren opaken
-Alias und kann Form und Grundstufe enthalten. NPCs zeigen bestätigte Phasen, darunter Flug über
-ihrem Bodenfeld.
+Alias und kann Form und Grundstufe enthalten.
+
+Die [persönliche Projektion](../server/src/main/java/de/jadventure/application/world/PersonalViews.java)
+liefert `VisibleActor.animation` mit dem optionalen Startschritt
+`animation_start_step` in Feld 31, der abgelaufenen Zeit in Sekunden
+in Feld 6 und der optionalen Dauer `animation_duration` in Sekunden in
+Feld 32. Der Start verwendet die Serveruhr des Gebiets in 50-ms-Schritten.
+Position in Metern und Blickrichtung im Bogenmaß stammen aus derselben
+Beobachtung. Eine
+neue Szene übernimmt die abgelaufene Zeit. Zwischen bestätigten
+Beobachtungen kann der Client die Pose weiter abspielen. Beim Wechsel
+von Modell oder Ausrüstung werden die Formen aktualisiert, während die
+aktuelle Beobachtung ihre Phase behält. Ältere Frames ohne Startfeld
+liefern eine Pose ohne festen Zeitanker.
+
+`Play.tick` enthält den zuletzt bestätigten Gebietsschritt auch dann,
+wenn ein Frame eine unveränderte Figur auslässt. Feld 33 ergänzt in
+Drahtversion 3 die optionale `ActorGesture` für identifizierte Spieler.
+Sie enthält `ATTACK` oder `BLOCK` mit eigenem Startschritt, abgelaufenen
+Sekunden und Dauer. Die Oberkörperpose kann über der bestätigten
+Gangart laufen. Die Geste enthält weder Zielreferenz noch Ergebnis.
+Ältere Clients überspringen die neuen Felder.
+
+Sieht ein Beobachter die Landung in Schritt 23, enthält die
+Figurennachricht beispielsweise diese Phasenfelder.
+
+```json
+{"animation":"LANDING","animationStartStep":"21","elapsed":0.1,"animationDuration":0.2}
+```
+
+Das registrierte Drachenverhalten verwendet `Npc.Motion` für
+Bodenbewegung, Flug, Landung und harmloses Feuer. Bei Kampfauslösung
+kann dieselbe Beobachtung eine Bisspose liefern. Die Szene steuert
+Gliedmaßen, Flügel, Höhe und Kiefer anhand der Serverphase.
+
+Passe für eine sichtbare Änderung die Auslenkung der Flügel in
+`FigureModel.poseDragon` an und baue neu. Flug und Landung teilen einen
+Flügelschlagzyklus von sechzehn 50-ms-Schritten. Zyklus und
+bestätigten Startschritt beim Ändern der Auslenkung beibehalten.
+Vergleiche beide Beobachter mit [P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen)
+und stelle zur Rücknahme den ursprünglichen Wert wieder her.
 
 Passe eine prozedurale Form in
 [FigureModel](../client/src/main/java/de/jadventure/client/view/FigureModel.java)
@@ -1324,6 +1387,34 @@ python3 scripts/check-rights.py packages
 ```
 
 [Abnahmeschritte](ACCEPTANCE_de.md)
+
+## Originalmodelle und Hofbaukasten pflegen
+
+Der [Originalrenderer](../client/src/main/java/de/jadventure/client/view/OriginalModels.java)
+lädt geprüfte GLBs aus `client/src/main/resources/original`. Figurenwahl
+und Spiel verwenden dieselben Körperexporte. Der Schrittzähler der
+persönlichen Sicht steuert Gangart, Kampfpose und Tierclips. Aus der
+Pose folgt kein Schaden. Artspezifische Treffer, Sterben und Totlage
+nutzen die bestätigten Gebietsphasen. Die Totlage besitzt keine Zielreferenz.
+`species` in einer NPC-Vorlage legt die Form fest. Bei alten
+Schnappschüssen der Mühlenratte bleibt der ursprüngliche Vorlagenschlüssel
+die Ersatzzuordnung.
+
+Unter `decorations` enthält eine Map beispielsweise
+`{"x":4,"y":3,"artwork":"door","turns":2,"gate":"nordtor"}`.
+`x` wächst nach Osten, `y` nach Norden. Die Koordinaten zählen
+Einmeterzellen. `turns` zählt Vierteldrehungen von null bis drei.
+`gate` kann bei `door` ein Tor derselben Zelle referenzieren.
+`earth`, `gravel`, `paving`, `rock`, `mud`, `shore`,
+`flagstones` und `planks` wählen die ursprünglichen Bodenbilder.
+Die [Kennungsliste](../protocol/src/main/java/de/jadventure/facade/game/client/protocol/SceneArtwork.java)
+enthält auch die acht GLB-Bauteile und sieben Siedlungsformen.
+Die Vorlage des Übungsplatzes enthält ein Beispiel. Ändere dort die
+Drehung des Türblatts und des Rahmens gemeinsam. Starte die geprüfte
+Map neu und kontrolliere das Tor in der persönlichen Sicht. Stelle
+für die Rücknahme die vorige Map-Datei wieder her. Nach einer Änderung
+der geprüften Paketressourcen sind ein neuer Clientbau und die
+[P257-Prüfung](ACCEPTANCE_de.md#p257-originalmodelle-und-hofbaukasten-prüfen) erforderlich.
 
 ---
 

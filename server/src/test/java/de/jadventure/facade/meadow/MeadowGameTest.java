@@ -20,7 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises both local profiles and their scoped protobuf projections against ordinary persisted world state. */
+/**
+ * Exercise both Fundwiese profiles through persisted games and personal projections.
+ *
+ * <p>Restore each profile's independent cell and original equipped item. Generated frames and saves are inspected
+ * through the same game path used by the local demo server.</p>
+ */
 class MeadowGameTest {
     /** Each test uses isolated player and area snapshots. */
     @TempDir

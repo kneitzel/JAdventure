@@ -23,7 +23,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/** Commits ground and ownership changes while the player and area are still admitted. */
+/**
+ * Confirm ownership, ground transfers and inventory projections under the current visit.
+ *
+ * <p>Submit ordinary orders with the observed inventory revision and a stable order ID. The service stages the holdings
+ * and any ground change against the active area. Durable confirmation precedes publication of the new ownership. A
+ * receipt lookup can recover the original outcome without executing the transfer again.</p>
+ *
+ * <p>Read inventory through the same visit to obtain the owner's allowed projection. Interactions owned by other
+ * gameplay authorities enter through their corresponding service and share the possession booking rules.</p>
+ */
 @Singleton
 public final class PossessionService {
     /** Maximum whole-cell pickup distance along shared edges. */

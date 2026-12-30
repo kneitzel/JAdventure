@@ -34,7 +34,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Server authority for whole-piece merchant carts and direct two-character swaps. */
+/**
+ * Confirm cart trades with merchants and direct swaps between two authorized characters.
+ *
+ * <p>Browse the merchant from its current area and prepare a preview over the exact selected pieces. Confirmation
+ * checks the original quote or swap, current access and changed inventory before booking. If the purchase or sale has
+ * already committed, the original receipt is the authority for replay.</p>
+ *
+ * <p>The confirmed batch coordinates item ownership, stock and money. The caller is responsible for translating an
+ * observer's visible merchant reference before entering this service.</p>
+ */
 @Singleton
 public final class TradeService {
     /** One confirmed cart or side has at most this many whole pieces. */

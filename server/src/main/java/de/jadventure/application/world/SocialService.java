@@ -22,7 +22,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Serial authority for local group membership, consent, routes and private live messages. */
+/**
+ * Coordinate local group membership, consent, follow controls and private messages.
+ *
+ * <p>Connect the current visit before issuing social commands. Group membership can survive a temporary disconnect
+ * while transient controls are invalidated with the old visit. Transfer reconnects the character's social presence to a
+ * new authorized visit.</p>
+ *
+ * <p>The service serializes membership and routing decisions and builds snapshots for the recipient. The view and
+ * combat services use the relevant membership facts within their own authority boundaries.</p>
+ */
 @Singleton
 public final class SocialService {
     /** Open slots in a single-player-process group. */

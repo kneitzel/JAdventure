@@ -24,7 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers shared zones, independent instances and maps edited offline. */
+/**
+ * Verify shared zones and independent instances using offline-edited map definitions.
+ *
+ * <p>Persist area-specific state, replace the authored map and restore by address. The cases check incompatible map
+ * descriptions and opening areas even without a writable storage directory.</p>
+ */
 class WorldMapsTest {
     /** Address of the exercise map. */
     private static final String MAP_ID = "map:uebungsplatz";

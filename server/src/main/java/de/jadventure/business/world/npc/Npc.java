@@ -21,16 +21,36 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** A non-player character created from a template and owned by one area. */
+/**
+ * A non-player character created from a template and owned by one area.
+ *
+ * <p>Use {@link #atPlacement(NpcTemplate, NpcPlacement)} for an authored position or construct an NPC
+ * directly when it has no placement. Each NPC captures its UUID, health and applicable behavior state.
+ * Its owning area controls placement and confirmed movement. Refilling an authored position can
+ * supply the UUID reserved in that area's snapshot.</p>
+ *
+ * <p>Behavior is looked up through {@link NpcBehaviorRegistry}. The NPC stores the reference,
+ * configuration and progress specific to this actor. Confirmed movement and combat update the
+ * existing actor. A boss reset through {@link #recreate(NpcTemplate, NpcPlacement, Npc)} creates an
+ * actor with fresh identity, so an earlier action cannot target the replacement by UUID.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class Npc extends GameObject {
+    /** Number of simulation steps during which a confirmed landing settles on the ground. */
+    public static final int LANDING_STEPS = 4;
     /** Identity preserved when the containing instance is stored and restored. */
     @ManualAttributes("npcId")
     private final UUID npcId;
     /** Address of the template used at creation. */
     @ManualAttributes("template")
     private final String templateId;
+    /** Optional species captured from the authored template. */
+    @ManualAttributes("species")
+    private final Optional<Species> species;
+    /** Confirmed step of the most recent effective hit in this process. */
+    @RuntimeOnly
+    private long impactStep = -1;
     /** Maximum health captured from the template at creation. */
     @ManualAttributes("maxHealth")
     private final int maxHealth;
@@ -46,6 +66,12 @@ public final class Npc extends GameObject {
     /** Visible movement phase that controls ground occupancy. */
     @ManualAttributes("motion")
     private volatile Motion motion = Motion.IDLE;
+    /** Start of the current motion in this server process, or minus one before its first confirmed step. */
+    @RuntimeOnly
+    private long motionStartStep = -1;
+    /** Facing from the last confirmed displacement; independent of any observer. */
+    @RuntimeOnly
+    private double heading;
     /** Changes whenever an outstanding contact can cease to describe this live NPC. */
     @RuntimeOnly
     private long contactVersion;
@@ -127,6 +153,7 @@ public final class Npc extends GameObject {
         npcId = Objects.requireNonNull(id, "NPC ID");
         this.level = level;
         templateId = template.id();
+        species = template.species();
         balance = template.assess(level).map(NpcBalance.Assessment::effective);
         maxHealth = balance.map(NpcBalance.Stats::health).orElse(template.maxHealth());
         this.placement = placement;
@@ -149,6 +176,7 @@ public final class Npc extends GameObject {
             throw new IllegalArgumentException("Non-canonical NPC ID: " + saved);
         }
         templateId = NpcTemplate.requireId(attributes.require("template", String.class));
+        species = Species.read(attributes);
         maxHealth = NpcTemplate.requireMaxHealth(attributes.require("maxHealth", BigInteger.class).intValueExact());
         balance = attributes.map().values().containsKey("balance")
                 ? Optional.of(NpcBalance.Stats.read(attributes.require("balance", AttributeMap.class))) : Optional.empty();
@@ -182,6 +210,18 @@ public final class Npc extends GameObject {
             contactVersion++;
         }
         this.health = health;
+    }
+
+    /**
+     * Apply confirmed combat health and remember the step for hit or death playback.
+     * @param health confirmed remaining health
+     * @param step current simulation step
+     */
+    public void confirmImpact(int health, long step) {
+        if (health < this.health) {
+            impactStep = step;
+        }
+        setHealth(health);
     }
 
     /**
@@ -220,12 +260,33 @@ public final class Npc extends GameObject {
      * @throws java.util.NoSuchElementException if this NPC has no placement
      */
     public synchronized void confirmMotion(Cell cell, Motion next, int waypoint) {
+        confirmMotion(cell, next, waypoint, -1);
+    }
+
+    /**
+     * Publish one movement decision on the owning area's simulation clock.
+     * @param cell new confirmed position
+     * @param next next movement phase
+     * @param waypoint next ordered waypoint index
+     * @param step current simulation step, or minus one for an untimed administrative change
+     * @throws IllegalArgumentException if the phase or waypoint is incompatible with the registered behavior
+     * @throws java.util.NoSuchElementException if this NPC has no placement
+     */
+    public synchronized void confirmMotion(Cell cell, Motion next, int waypoint, long step) {
         Placement previous = placement.orElseThrow();
         requireMotion(next, waypoint);
-        if (next != motion || !previous.position().equals(cell)) {
+        var position = Objects.requireNonNull(cell, "NPC cell");
+        boolean displaced = !previous.position().equals(position);
+        if (next != motion || displaced) {
             contactVersion++;
         }
-        placement = Optional.of(new Placement(previous.id(), Objects.requireNonNull(cell, "NPC cell")));
+        if (displaced) {
+            heading = Math.atan2(position.x() - previous.position().x(), previous.position().y() - position.y());
+        }
+        if (next != motion || motionStartStep < 0 || next == Motion.FIRE && step >= 0) {
+            motionStartStep = step;
+        }
+        placement = Optional.of(new Placement(previous.id(), position));
         motion = next;
         this.waypoint = waypoint;
     }
@@ -269,6 +330,7 @@ public final class Npc extends GameObject {
     @Override
     protected synchronized void writeAttributes(Map<String, Object> attributes) {
         super.writeAttributes(attributes);
+        species.ifPresent(value -> attributes.put("species", value.key()));
         attributes.put("npcId", npcId.toString());
         attributes.put("template", templateId);
         attributes.put("maxHealth", maxHealth);

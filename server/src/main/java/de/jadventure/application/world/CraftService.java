@@ -29,7 +29,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Authoritative fixed-duration workshop decisions for a current in-world character. */
+/**
+ * Confirm workshop work, materials and results for a current character visit.
+ *
+ * <p>Check a recipe at its required station, then begin with a new order ID, the confirmed recipe and inventory
+ * revisions, and the selected tool and any input piece. The resulting booking gives the server's ready and expiry
+ * times. Finish or cancel the same order. {@link #receipt(Visit, UUID)} recovers a confirmed result after a lost
+ * reply.</p>
+ *
+ * <p>The service owns the workshop checks and durable effects on the character's holdings, tool wear and profession
+ * progress. The wire adapter translates those decisions for the requester.</p>
+ */
 @Singleton
 public final class CraftService {
     /** One independently confirmable unit takes two seconds. */

@@ -21,7 +21,13 @@ import static de.jadventure.client.CombatAccountProbe.op;
 import static de.jadventure.client.CombatAccountProbe.require;
 import static de.jadventure.client.CombatAccountProbe.state;
 
-/** Drive the actual desktop visit adapter on two accounts against the packaged area clock. */
+/**
+ * Exercise two desktop visits against the packaged area's combat clock.
+ *
+ * <p>Select actors using released observations and watch confirmed timing, gestures,
+ * cancellation and outcome events on the desktop models. Separate accounts let
+ * the probe check what remains visible to a second observer.</p>
+ */
 final class DesktopCombatProbe {
     /** Name of the original passive opponent in the temporary world. */
     private static final String OPPONENT = "Training Ogre";

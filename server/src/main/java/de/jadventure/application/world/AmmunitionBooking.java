@@ -7,7 +7,14 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.util.List;
 
-/** Commit the staged consumption of an area's released rounds outside the visit registry. */
+/**
+ * Confirm released projectile consumption as one coordinated ownership change.
+ *
+ * <p>The area simulation supplies staged charges for its current ordered release. On an uncertain storage result, read
+ * back the exact saved player state and require the expected identity and revision before recognizing the charge.
+ * {@link CombatService} owns release scheduling and resumes the ordered phase only after it can determine the booking
+ * outcome.</p>
+ */
 @Singleton
 final class AmmunitionBooking {
     /** Contains concrete player and identified inventory snapshots. */

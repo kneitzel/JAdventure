@@ -3,7 +3,14 @@ package de.jadventure.business.world.player;
 import de.jadventure.business.world.item.ItemPiece;
 import java.math.BigInteger;
 
-/** Carrying policy applied to a confirmed inventory and the character's current effective strength. */
+/**
+ * Carrying policy applied to a confirmed inventory and the character's current effective strength.
+ *
+ * <p>{@link #capacity(int)} derives the threshold from effective strength. Use
+ * {@link #load(BigInteger, long)} to classify the complete carried mass for movement and intake.
+ * {@link #permits(Possessions, Possessions, long)} compares an original and proposed inventory
+ * so a character already over a threshold can still reduce their carried load.</p>
+ */
 public final class CarryingRules {
     /** Total personal entry cap, including storage, equipped items and containers. */
     public static final int OWNED_ENTRIES = 256;

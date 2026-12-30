@@ -31,7 +31,16 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 
-/** Complete offline definition set validated through the normal server persistence and world startup. */
+/**
+ * Validate a complete offline set of definitions and expose the resolved snapshots.
+ *
+ * <p>Construct a catalog from one world identity and its definitions and media. Validation checks identities and
+ * references together and restores definitions through the server's ordinary persistence contract. A successful catalog
+ * supplies the complete definition set used for previews and imports.</p>
+ *
+ * <p>{@link WorldFolder} owns the manifest layout and filesystem validation. {@link WorldPublication} owns activation
+ * and saved-state compatibility.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 final class WorldCatalog {

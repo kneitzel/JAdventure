@@ -12,6 +12,11 @@ import java.util.Map;
 
 /**
  * A player's ordered inventory.
+ *
+ * <p>Use this value for the original generic inventory shape shared by player construction and
+ * legacy snapshots. {@link Player} adapts identifiable pieces into {@link Possessions} while
+ * preserving the order observed by callers of {@link Player#inventory()}.</p>
+ *
  * @param elements owned example items in order
  */
 public record Inventory(@ManualAttributes("elements") List<GameObject> elements) implements AttributeObject {

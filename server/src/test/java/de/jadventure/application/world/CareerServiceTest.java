@@ -57,7 +57,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Persistent class selection, controlled training and real authoritative class effects. */
+/**
+ * Verify that a confirmed career governs class equipment, training and resources.
+ *
+ * <p>Exercise the real visit and combat paths with persistent snapshots. The examples distinguish newly granted
+ * equipment from owned gear, prove training uses confirmed course actions, and verify private projection and restored
+ * career state.</p>
+ */
 class CareerServiceTest {
     /** Fixed clock for all reward bookings. */
     private static final Instant NOW = Instant.parse("2026-01-03T10:00:00Z");

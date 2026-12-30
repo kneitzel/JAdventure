@@ -19,7 +19,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** A bounded objective and its immutable exchange receipts for one accepted assignment. */
+/**
+ * A bounded objective and its immutable exchange receipts for one accepted assignment.
+ *
+ * <p>A run keeps the accepted objective together with its original offer, onset, deadline and
+ * confirmed progress. Use {@link #phase(Instant)} for a read-time projection. Victory proofs
+ * are checked against the NPC template, area and original time via
+ * {@link #matchesVictory(String, AreaId, Instant)}. The owning {@link QuestBook} persists the
+ * receipts and scopes access to the character.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class QuestRun extends GameObject {

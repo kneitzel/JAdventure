@@ -27,7 +27,12 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Runnable examples of snapshot restoration and in-memory copying. */
+/**
+ * Verify named snapshot restoration and detached copies with real inventory data.
+ *
+ * <p>Cover inherited address rules, class-specific restoration and independent nested objects. The negative cases check
+ * missing registrations, invalid attributes and incompatible embedded types.</p>
+ */
 class PersistenceTest {
     /** Explicitly registered external game objects used by the compatibility checks. */
     private static final AttributeRegistry TYPES = GeneratedAttributeRegistry.INSTANCE.with(

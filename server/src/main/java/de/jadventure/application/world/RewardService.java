@@ -39,7 +39,17 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
-/** Books witnessed victories and transfers the exact original pieces from personal claims. */
+/**
+ * Book witnessed NPC victories and administer claims for the eligible characters.
+ *
+ * <p>Settlement consumes the confirmed defeat and its contributions from the active area. The service commits the
+ * result alongside the changed world and personal reward state. A separate claim uses the original award and piece
+ * identities, so a replay retrieves the established result.</p>
+ *
+ * <p>{@link RewardEligibility} defines who contributed and witnessed the encounter. {@link PossessionService} supplies
+ * the ownership boundary for claiming pieces. Private-stage progression shares the same booking through {@link
+ * RunLedger}.</p>
+ */
 @Singleton
 public final class RewardService {
     /** Single aggregate snapshot committed together with the affected game-object snapshots. */

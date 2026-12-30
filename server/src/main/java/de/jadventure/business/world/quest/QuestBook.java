@@ -26,7 +26,17 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Private durable runs, bounded personal pins and faction standing for one canonical character. */
+/**
+ * Private durable runs, bounded personal pins and faction standing for one canonical character.
+ *
+ * <p>Locate the book by {@link #address(String)} using the authenticated character. It owns
+ * accepted runs, faction standings and pinned guides. The authored choice is shared by
+ * {@link QuestCatalog}, but acceptance and completion advance only the owner's book.</p>
+ *
+ * <p>{@link #prove(UUID, String, AreaId, Instant)} records qualifying confirmed victories
+ * for already active runs. Use {@link #receipt(UUID)} or {@link #bookedOffer(UUID)} to look up
+ * earlier results without repeating their consequences.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class QuestBook extends GameObject {

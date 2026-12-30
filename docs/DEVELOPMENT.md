@@ -42,6 +42,7 @@
 36. [Connect wizard commands and world publication](#connect-wizard-commands-and-world-publication)
 37. [Measure personal view load](#measure-personal-view-load)
 38. [Checks](#checks)
+39. [Maintain original models and courtyard artwork](#maintain-original-models-and-courtyard-artwork)
 
 ## Build and protocol generation
 <!-- doc: id=v2.build kind=implementation audience=developer -->
@@ -77,6 +78,27 @@ application, inventory receipt validation and `Struct` operation rules
 in the corresponding adapters or application logic. Apply authorization
 and game rules before passing commands to the domain.
 [JADV-206](SPECIFICATION.md#v2-server-foundation)
+
+### Generate the local Maven site
+
+From the repository root, select the project JDK and request the documentation profile.
+
+```sh
+. .mvn/temurin.sh
+./mvnw -B -ntp -Pdocumentation test-compile site
+```
+
+Open `target/site/index.html`. The start page links to each module's JavaDoc
+and project information. The protocol reference includes the generated
+message types. The server reference expands Lombok in a temporary source tree
+so the API includes its builders. The server and client also have a separate
+test reference. The documentation run compiles the necessary sources and
+stops at test compilation.
+
+Update the English JavaDoc next to the Java changes. Explain how to use the type,
+record its guarantees where they are enforced and link to that type from callers.
+Keep examples aligned with the actual entry points and tests.
+[P258](ACCEPTANCE.md#p258-check-the-local-maven-site)
 
 ## Save a player and inventory as JSON
 <!-- doc: id=v2.persistence kind=implementation audience=developer -->
@@ -865,8 +887,43 @@ outlines omit identified actor details. Exact equipment UUIDs and the
 confirmed owner resources remain private. Visual rows contain a base
 category, a model form, its slots and the available grade. The floor
 message keeps its opaque handle and may add form and base grade.
-NPC phases follow the server,
-including flight above the ground cell.
+The [personal projection](../server/src/main/java/de/jadventure/application/world/PersonalViews.java)
+releases the current `VisibleActor.animation` with its optional
+`animation_start_step` at field 31, elapsed seconds at field 6 and
+optional `animation_duration` in seconds at field 32. The start uses
+the area's server clock in 50 ms steps. Take the actor's current
+position in metres and the heading in radians from the same observation.
+Use the elapsed time
+to initialize playback in a fresh scene. A client can render between
+confirmed observations. A changed model or equipment updates the
+meshes while the current observation keeps its phase. An omitted
+start field is valid in an older frame and provides an unanchored pose.
+
+The `Play.tick` field carries the latest confirmed area step even
+when a frame omits an unchanged actor. Within wire version 3, field 33
+adds the optional `ActorGesture` for identified players. It carries an
+`ATTACK` or `BLOCK` kind and its own start step, elapsed seconds and
+duration. Its upper-body transform can run over a confirmed gait.
+The gesture contains no target reference or result. Older clients
+ignore the additional fields.
+
+An observer seeing a landing sample at step 23 receives the following
+phase fields in the actor message.
+
+```json
+{"animation":"LANDING","animationStartStep":"21","elapsed":0.1,"animationDuration":0.2}
+```
+
+The registered dragon behavior uses `Npc.Motion` for ground motion,
+flight, landing and harmless fire. Combat can release a bite pose
+through the same observation. The scene uses the server phase to
+choose limb, wing, height and jaw transforms.
+
+For a visual change, adjust the wing amplitude in `FigureModel.poseDragon`
+and rebuild. Flight and landing share a flap cycle of sixteen 50 ms
+steps. Keep that cycle and the confirmed start field when changing
+the amplitude. Compare both observers with [P233](ACCEPTANCE.md#p233-check-the-native-account-desktop)
+and restore the previous amplitude to roll back the edit.
 
 Edit [FigureModel](../client/src/main/java/de/jadventure/client/view/FigureModel.java)
 to change the procedural presentation. Change a torso's width, rebuild
@@ -1327,6 +1384,33 @@ python3 scripts/check-rights.py packages
 ```
 
 [Acceptance steps](ACCEPTANCE.md)
+
+## Maintain original models and courtyard artwork
+<!-- doc: id=v2.original-models kind=implementation audience=developer -->
+<!-- relates: JADV-249 JADV-227 JADV-228 JADV-232 JADV-245 -->
+
+The [original renderer](../client/src/main/java/de/jadventure/client/view/OriginalModels.java)
+loads reviewed GLBs from `client/src/main/resources/original`. The
+roster and world use the same body exports. The personal scene clock
+drives gait, combat overlays and animal clips. The pose has no damage
+effect. Animal hit, death and held death poses follow confirmed
+simulation steps. A corpse has no target reference. An NPC template's
+`species` selects its model. A saved Mill Rat without the field still
+resolves through its existing template key.
+
+A map entry in `decorations` can use
+`{"x":4,"y":3,"artwork":"door","turns":2,"gate":"nordtor"}`.
+`x` increases east and `y` increases north in one-metre cells.
+`turns` accepts zero to three quarter turns. A `door` entry can
+reference a `gate` in the same cell. `earth`, `gravel`, `paving`,
+`rock`, `mud`, `shore`, `flagstones` and `planks` select the
+original floor images. The [catalogue](../protocol/src/main/java/de/jadventure/facade/game/client/protocol/SceneArtwork.java)
+also lists eight GLB pieces and seven settlement shapes.
+Change the rotation of the door and frame together in the exercise
+yard definition. Restart with the validated map and inspect the door in
+personal sight. Restore the earlier map file to revert the edit.
+A change to reviewed client resources requires a fresh client build
+and the [P257 check](ACCEPTANCE.md#p257-check-original-models-and-courtyard-kit).
 
 ---
 

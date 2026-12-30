@@ -18,7 +18,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Exercises real personal account requests and summarizes the corresponding local server recording. */
+/**
+ * Exercise personal account requests and report the resulting local recording.
+ *
+ * <p>Run with the package's loopback port to generate observations, movements and
+ * rejoins. Run the separate report command with an existing recording to
+ * summarize the collected requests. The two commands separate generated activity
+ * from measurement output.</p>
+ */
 final class PersonalViewLoadProbe {
     /** Disposable credential confined to the generated benchmark accounts. */
     private static final String PASSWORD = "Exercise-only-P252";

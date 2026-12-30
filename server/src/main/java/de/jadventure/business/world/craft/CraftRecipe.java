@@ -16,7 +16,13 @@ import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Approved recipe and its exact station, inputs, original output rating and recycling yields. */
+/**
+ * Approved recipe and its exact station, inputs, original output rating and recycling yields.
+ *
+ * <p>Store one authored recipe per stable key. The definition specifies which station can execute it,
+ * its version and bounded material quantities, and the original rating or recycling results.
+ * A reservation in {@link CraftBook.Work} binds the revision of the recipe that was selected.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class CraftRecipe extends GameObject {

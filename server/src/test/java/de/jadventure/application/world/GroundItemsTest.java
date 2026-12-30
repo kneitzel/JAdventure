@@ -37,7 +37,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers the authored ground fixtures, snapshot compatibility and refill identity. */
+/**
+ * Check authored ground placement, ownership and refill against real area saves.
+ *
+ * <p>Compare the shared zone with separate instance loads. Drive deadline-based replenishment and competing removals,
+ * then verify the exact piece identities and refusal to act through an unloaded handle.</p>
+ */
 final class GroundItemsTest {
     /** Definition shared by the zone and separate runs in the fixtures. */
     private static final String MAP = "map:fundwiese";

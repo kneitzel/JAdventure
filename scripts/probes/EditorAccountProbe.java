@@ -10,7 +10,13 @@ import de.jadventure.facade.game.client.protocol.Roster;
 import java.io.IOException;
 import java.util.UUID;
 
-/** Tests a saved editor candidate over the ordinary generated client entry point. */
+/**
+ * Verify that an authored candidate is playable through the packaged generated client.
+ *
+ * <p>Connect to a fresh isolated preview server and create its synthetic character.
+ * Confirm the expected route and quest interaction through the ordinary account
+ * contract. Use a disposable preview so earlier characters cannot affect the result.</p>
+ */
 final class EditorAccountProbe {
     /** Disposable credential only for the loopback preview test. */
     private static final String PASSWORD = "Preview-only-P247";

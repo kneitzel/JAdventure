@@ -21,7 +21,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Persistent finite stock and private buyback grants for one registered merchant placement. */
+/**
+ * Persistent finite stock and private buyback grants for one registered merchant placement.
+ *
+ * <p>The address identifies the merchant's exact registered placement and area. Its rates,
+ * finite stock and buyback entries supply the inputs to a validated cart. Stage the next
+ * stock revision with {@link #next(List, List)}, then commit it with the other affected
+ * trade snapshots. Buyback entries retain the original piece and its expiry for the owner.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class Market extends GameObject {

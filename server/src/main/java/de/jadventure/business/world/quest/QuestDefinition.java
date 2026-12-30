@@ -17,7 +17,14 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 
-/** Versioned authoring definition for an assignment with one proven victory objective. */
+/**
+ * Versioned authoring definition for an assignment with one proven victory objective.
+ *
+ * <p>The definition binds a stable key and version to the speaker, offer text and objective.
+ * Its terms give the reputation, reward and time constraints for the offer. Acceptance
+ * creates a personal {@link QuestRun} based on that revision. Editing the current definition
+ * changes subsequent offers.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class QuestDefinition extends GameObject {

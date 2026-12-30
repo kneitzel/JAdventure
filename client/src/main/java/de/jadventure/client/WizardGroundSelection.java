@@ -7,7 +7,16 @@ import de.jadventure.facade.game.client.protocol.WizardGroundObject;
 import de.jadventure.facade.game.client.protocol.WizardGroundView;
 import java.util.List;
 
-/** Separate ground-tool camera and selection tied to one published area revision. */
+/**
+ * Maintain the wizard tool's camera, object selection and destination for one region revision.
+ *
+ * <p>Adopt a released region before deriving pointer coordinates or building an
+ * operation. Selection uses the supplied ground references and the current
+ * area and revision. If a replacement release invalidates the selection,
+ * an ordinary picture of the previous area cannot be reused as a request.
+ * Send the generated request through {@link WizardDesktopState}, which checks
+ * the active operation and owns the proposal and reply lifetime.</p>
+ */
 final class WizardGroundSelection {
     /** Number of map cells on each axis in the server's camera window. */
     static final int SPAN = 16;
@@ -93,28 +102,28 @@ final class WizardGroundSelection {
         }
     }
 
-    /** @return current selected ground object or null */
+    /** {@return current selected ground object or null} */
     WizardGroundObject object() {
         return object;
     }
 
-    /** @return chosen map destination or null */
+    /** {@return chosen map destination or null} */
     Cell destination() {
         return destination;
     }
 
-    /** @return rows in the current selection page */
+    /** {@return rows in the current selection page} */
     List<WizardGroundObject> visibleObjects() {
         var objects = region.getObjectsList();
         return objects.subList(page * PAGE_SIZE, Math.min((page + 1) * PAGE_SIZE, objects.size()));
     }
 
-    /** @return zero-based page displayed by the tool */
+    /** {@return zero-based page displayed by the tool} */
     int page() {
         return page;
     }
 
-    /** @return last valid page of the current list */
+    /** {@return last valid page of the current list} */
     int lastPage() {
         return Math.max(0, region.getObjectsCount() - 1) / PAGE_SIZE;
     }

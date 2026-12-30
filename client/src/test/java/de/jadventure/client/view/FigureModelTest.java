@@ -26,7 +26,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercise the shared procedural model entry points using the packaged unshaded materials. */
+/**
+ * Verify that the desktop figure catalogue preserves cosmetic and ownership distinctions.
+ *
+ * <p>Construct figures and items using packaged unshaded materials. Check behavior
+ * when an optional asset or form is absent, when selected equipment changes,
+ * and when a two-handed held appearance is posed. The test only inspects the
+ * rendered scene graph and does not start a native window.</p>
+ */
 @Tag("JADV-232")
 @Tag("JADV-232/S")
 final class FigureModelTest {
@@ -343,7 +350,7 @@ final class FigureModelTest {
         return grade == 0 ? item.build() : item.setGroundGrade(grade).build();
     }
 
-    /** @return an isolated asset manager using only current runtime classpath materials */
+    /** {@return an isolated asset manager using only current runtime classpath materials} */
     private static DesktopAssetManager assets() {
         var assets = new DesktopAssetManager(false);
         assets.registerLocator("/", ClasspathLocator.class);

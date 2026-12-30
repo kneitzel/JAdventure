@@ -12,7 +12,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Verifies fluent construction across the game object hierarchy. */
+/**
+ * Verifies fluent construction across the game object hierarchy.
+ *
+ * <p>The scenarios construct inherited fields through the generated builders, then inspect
+ * the actual player and base object values. They also check that omitted optional attributes
+ * take their defaults and that required input and normal domain checks still apply.</p>
+ */
 @Tag("JADV-211")
 class GameObjectBuilderTest {
     /** Creates the test fixture. */

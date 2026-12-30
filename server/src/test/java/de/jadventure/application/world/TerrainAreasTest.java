@@ -38,7 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks authored terrain and area isolation through the normal server services. */
+/**
+ * Validate authored terrain and area isolation through normal movement and persistence.
+ *
+ * <p>Cross chunk boundaries, check terrain and gate admission, and race movement with unload. Independent areas can
+ * move while a blocked request waits on its own area.</p>
+ */
 class TerrainAreasTest {
     /** Test definition address. */
     private static final String MAP_ID = "map:ufer";

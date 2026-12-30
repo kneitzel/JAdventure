@@ -32,7 +32,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Reproduces local validation, identity retention and atomic offline package publication. */
+/**
+ * Exercise validation, renaming and complete package publication of local world folders.
+ *
+ * <p>Track stable identities through reference renames and round trips. Corrupt media, incompatible definitions,
+ * competing output paths and oversized inputs are rejected without modifying the source.</p>
+ */
 final class WorldFolderTest {
     /** Original world package used for the authoring examples. */
     private static final Path FIXTURE = Path.of("src/test/resources/world-folder");

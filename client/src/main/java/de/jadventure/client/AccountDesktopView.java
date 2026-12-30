@@ -22,7 +22,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Interactive owner of the V1-based desktop scene and its separately polled personal account view. */
+/**
+ * Coordinate the ordinary personal scene and visit-local tools for a native desktop.
+ *
+ * <p>Call {@link #update(long)} on the render thread to consume account replies and schedule
+ * the next operation. The view feeds observations to
+ * {@link de.jadventure.client.view.PersonalViewState} and delegates drawing to
+ * {@link de.jadventure.client.view.PersonalViewScene}. Keyboard and pointer handlers stage
+ * commands here. A command changes the displayed durable state through a confirmed reply
+ * or a later observation.
+ * When a visit is withdrawn, clear its scene and tools before presenting another visit.
+ * Per-tool rules for proposals and receipts belong to the corresponding tool state.</p>
+ */
 final class AccountDesktopView {
     /** Minimum time between view polls. */
     private static final long POLL_INTERVAL = TimeUnit.MILLISECONDS.toNanos(50);
@@ -100,7 +111,7 @@ final class AccountDesktopView {
     /** Remaining duration of the local demonstration gesture in seconds. */
     private float gesturing;
     /** Local animation time in seconds. */
-    private float sceneTime;
+    private double sceneTime;
     /** Whether the connection has failed and the visual grant has been withdrawn. */
     private boolean failed;
 
@@ -130,7 +141,7 @@ final class AccountDesktopView {
         socialEnabled = true;
     }
 
-    /** @return social display state and controls confined to the render thread */
+    /** {@return social display state and controls confined to the render thread} */
     DesktopSocialState social() {
         return social;
     }
@@ -140,7 +151,7 @@ final class AccountDesktopView {
         questEnabled = true;
     }
 
-    /** @return view-bound quest display state and controls confined to the render thread */
+    /** {@return view-bound quest display state and controls confined to the render thread} */
     DesktopQuestState quest() {
         return quest;
     }
@@ -150,7 +161,7 @@ final class AccountDesktopView {
         inventoryEnabled = true;
     }
 
-    /** @return visit-bound inventory state and controls confined to the render thread */
+    /** {@return visit-bound inventory state and controls confined to the render thread} */
     DesktopInventoryState inventory() {
         return inventory;
     }
@@ -296,7 +307,7 @@ final class AccountDesktopView {
         return true;
     }
 
-    /** @return whether an explicit play, social, quest or inventory action was dispatched */
+    /** {@return whether an explicit play, social, quest or inventory action was dispatched} */
     private boolean dispatchPlayerAction() {
         for (int offset = 0; offset < ACTIONS.size(); offset++) {
             int index = (nextAction + offset) % ACTIONS.size();
@@ -316,7 +327,7 @@ final class AccountDesktopView {
         return false;
     }
 
-    /** @return exact pending action for the playing surface, or null */
+    /** {@return exact pending action for the playing surface, or null} */
     private Account.Builder takePlayAction() {
         var command = intent;
         intent = null;
@@ -392,6 +403,7 @@ final class AccountDesktopView {
             } else if (result == PersonalViewState.Outcome.REBUILD) {
                 notice = "RESYNC";
                 combat.clear();
+                gesturing = 0;
                 intent = null;
                 intendedTarget = 0;
                 targetWithdrawn |= target != 0;
@@ -509,7 +521,7 @@ final class AccountDesktopView {
         }
     }
 
-    /** @return choices still released at the original pointer cell */
+    /** {@return choices still released at the original pointer cell} */
     DesktopTargetChoice.View targetChoices() {
         return targetChoice.view();
     }
@@ -604,7 +616,7 @@ final class AccountDesktopView {
         }
     }
 
-    /** @return whether the current visit has a confirmed role and private scene for the editor */
+    /** {@return whether the current visit has a confirmed role and private scene for the editor} */
     boolean wizardAvailable() {
         return !failed && !leaving && state.scene().isPresent() && account.wizard()
                 && account.visit() == visit && account.release() == release;
@@ -651,37 +663,37 @@ final class AccountDesktopView {
         }
     }
 
-    /** @return current read-only wizard display state */
+    /** {@return current read-only wizard display state} */
     WizardDesktopState.Snapshot wizard() {
         return wizard.snapshot();
     }
 
-    /** @return whether the exact personal scene has lost its authority */
+    /** {@return whether the exact personal scene has lost its authority} */
     boolean failed() {
         return failed;
     }
 
-    /** @return the latest confirmed scene or null during rebuilding or loss */
+    /** {@return the latest confirmed scene or null during rebuilding or loss} */
     PersonalViewState.Scene confirmed() {
         return leaving || failed ? null : state.scene().orElse(null);
     }
 
-    /** @return confirmed private feedback for the current personal frame */
+    /** {@return confirmed private feedback for the current personal frame} */
     List<DesktopCombatState.Event> combatEvents() {
         return confirmed() == null ? List.of() : combat.events();
     }
 
-    /** @return whether the scene withdrew a previously chosen exact target */
+    /** {@return whether the scene withdrew a previously chosen exact target} */
     boolean targetWithdrawn() {
         return !leaving && !failed && targetWithdrawn;
     }
 
-    /** @return exact actor selected in the current released scene, or null */
+    /** {@return exact actor selected in the current released scene, or null} */
     VisibleActor selected() {
         return DesktopTargetChoice.authorized(confirmed(), target);
     }
 
-    /** @return last local command status */
+    /** {@return last local command status} */
     String notice() {
         return notice;
     }
@@ -703,7 +715,7 @@ final class AccountDesktopView {
         }
     }
 
-    /** @return confirmed personal combat appearance and recent release results */
+    /** {@return confirmed personal combat appearance and recent release results} */
     CombatState combat() {
         return confirmed() == null ? CombatState.getDefaultInstance() : combat.current();
     }

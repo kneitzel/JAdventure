@@ -9,6 +9,11 @@ import java.util.regex.Pattern;
 
 /**
  * Preset starting ground location and refill settings in a map definition.
+ *
+ * <p>The placement ID identifies a site across loads. The template supplies the piece's initial attributes.
+ * Each area owns a separate {@link FindSite} that records removal and refilling independently of other
+ * loads of the same map.</p>
+ *
  * @param id stable placement ID within the map
  * @param position initial ground cell
  * @param templateId stored item template address

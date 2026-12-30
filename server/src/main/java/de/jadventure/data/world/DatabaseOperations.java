@@ -10,7 +10,13 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
 
-/** Local, offline operations on the explicitly selected single-server database. */
+/**
+ * Run offline database setup, import, backup, restore and assignment operations.
+ *
+ * <p>Use the command line with an explicit database profile and a password file supplied by the environment. The
+ * selected operation checks its required arguments and profile before delegating to {@link JdbcAttributeStore}. Local
+ * storage and cluster setup remain separate operator decisions.</p>
+ */
 public final class DatabaseOperations {
     /** Use the installed package through the operator command. */
     private DatabaseOperations() { }

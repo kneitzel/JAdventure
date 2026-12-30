@@ -38,7 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Actual visits against an original merchant fixture, with real atomic JSON snapshots. */
+/**
+ * Exercise merchant carts and direct swaps against actual visits and atomic snapshots.
+ *
+ * <p>Track exact piece identities through sale, buyback and exchange. Check stock, prices and rights before confirming
+ * both sides, then read the original receipt through repeated or recovered requests.</p>
+ */
 class TradeServiceTest {
     /** First decision time in the controlled wall clock. */
     private static final Instant NOW = Instant.parse("2026-01-03T11:00:00Z");

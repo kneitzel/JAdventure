@@ -15,8 +15,9 @@ are under `protocol/target/generated-sources/protobuf` and that
 `account.proto` and the generated `Transport.class`. The server consumes
 that artifact. The
 [GeneratedContractTest](../server/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java)
-passes five checks covering empty versus absent `Play`, entry, movement,
-an inventory precondition of zero and the possession receipt.
+passes six checks. It covers empty versus absent `Play`, entry, movement,
+an inventory precondition of zero, the possession receipt and a confirmed
+actor phase with a separate gesture and a present start at step zero.
 Start the local listener, confirm HTTP 404 on `/`, `/account` and `/play/Robin`
  and then stop the process.
 [Operations](OPERATIONS.md) · [JADV-206](SPECIFICATION.md#v2-server-foundation)
@@ -495,6 +496,17 @@ ID and carried inventory. A frame error and a malformed sight
 withdrawal each require base 0. The restart reports
 `PERSONAL_REPLAY_RESTART_OK exact=1 foreign=denied`.
 
+A native acceptance run used two accounts on macOS arm64 with a
+temporary server fixture. The fixture closed a gate while one figure
+was selected from the other window. The selection disappeared on the
+existing connection. An invalid base sent by the test driver cleared
+the world and **Karte** until the filtered baseline arrived. The
+restored view showed the observer, currently granted objects and
+personal terrain memory. The P232 commands above reproduce the server
+and client assertions for these transitions. Use
+[P233](#p233-check-the-native-account-desktop) to open the two native
+account windows for a live comparison.
+
 [JADV-227 and JADV-232](SPECIFICATION.md#v2-server-foundation) · [A-189](ASSUMPTIONS.md#implementation-choices)
 
 ## P237 Check personal loot
@@ -567,6 +579,7 @@ the server entry point and needs no desktop client.
 ./mvnw -o -B -ntp clean package
 scripts/check-personal-view-account --desktop
 scripts/check-personal-view-account --models
+scripts/check-personal-view-account --phases
 python3 scripts/check-rights.py inputs
 python3 scripts/check-rights.py packages
 python3 scripts/check-rights.py client
@@ -588,6 +601,19 @@ the feet, back and chest slots. Both accounts see the confirmed body
 and equipment silhouettes. Only the owner receives the exact item IDs.
 An unknown floor model uses the base shape and remains available to
 pick up. Expect `DESKTOP_MODELS_P233_OK`.
+
+The phases mode admits two accounts at different times into an
+isolated world. Compare the confirmed motion, phase start and elapsed
+time visible to both observers. Check walking, running, flight,
+landing and standfire, and confirm that the latter leaves combat
+resources and events untouched. A confirmed bite takes priority
+during its phase. At a change in display detail keep the current
+phase progress, then move out of sight and check that the earlier
+actor, warning and target are gone. Expect `DESKTOP_PHASES_P233_OK`.
+The packaged probe runs without visible native windows.
+[A-210](ASSUMPTIONS.md#implementation-choices)
+
+<!-- manual: JADV-219 JADV-228 JADV-232 JADV-245 -->
 
 The [geometry tests](../client/src/test/java/de/jadventure/client/view/FigureModelTest.java)
 compare the four body choices and five class features, all ten new
@@ -615,11 +641,15 @@ live check.
 
 For live acceptance, start the personal account window as in
 [Operations](OPERATIONS.md#open-the-personal-account-window) on an
-unlocked macOS arm64 desktop. Exercise two accounts and an isolated
-preferences file. Compare both races and forms in the 3D preview.
-Verify an address or login error preserves the selected endpoint.
-Check the first window stays active while a takeover offer is visible
-and clears after confirmation. Interrupt and resume within 30 seconds.
+unlocked macOS arm64 desktop. Use two accounts with the same isolated
+preferences file. Position both windows visibly apart and check that
+two pointer hits reach different controls in the respective focused
+windows. Compare both races and forms in the 3D preview. Verify an
+address or login error preserves the selected endpoint. Keep the first
+window active while the concrete takeover offer is visible in the
+second window. Confirm the offer and check that the first scene clears.
+After a controlled interruption use **Sitzung wiederaufnehmen** within
+30 seconds and compare the authorized character and confirmed position.
 Equip a visible find. Open **Ausrüstung** and check the confirmed hand
 slot while **Inventar** lists carried pieces. Focus **Ausrüstung** from
 **Ansicht** and verify that movement and targeting stay stopped for panel input.
@@ -1111,6 +1141,47 @@ expect a structured rejection without a published entry, durable
 termination after a lost reply and handle release after return. This
 procedure exercises the local JVM server. Desktop and cluster package
 probes cover their respective environments.
+
+## P257 Check original models and courtyard kit
+
+Check JADV-249 with [A-211](ASSUMPTIONS.md#implementation-choices)
+from the project root using Temurin 25.
+
+```sh
+./mvnw -o -B -ntp clean package
+python3 scripts/check-rights.py client
+```
+
+The packaged client tests load the original GLBs and check the animal
+clips, body forms, original armor, eight ground images, eight pieces
+and seven settlement shapes. The server check uses the bundled Mill
+Rat template and expects species `rat`. Its target is withdrawn when
+it becomes a corpse. The courtyard check expects the leaf, confirmed
+door state and released floor images. The rights check compares source
+and packaged bytes against their recorded checksums.
+
+<!-- manual: JADV-249 -->
+
+The native inspection complements the package checks. With a test
+account, visit Dragon Meadow and the exercise yard, observe the rat at
+the mill, inspect the original armor in use and open the north gate
+through ordinary play. Expect recognizable artwork, a leaf that reflects
+the confirmed gate state and withdrawal when the gate leaves sight.
+
+## P258 Check the local Maven site
+
+From a checkout with the project JDK run
+`./mvnw -B -ntp -Pdocumentation test-compile site`. Open the generated
+`target/site/index.html` and follow each module link. Expect four API
+indexes, a test reference for the server and client, and Maven project
+information. Open `GameObject` and its builder in the server reference and
+`Greeting` in the protocol reference. Search for `ObjectManagement` and
+follow a link to it from `ManagedObjectReference`.
+
+The profile builds a local documentation tree. The Maven execution log
+shows compilation and documentation reports. Use the normal build command
+when you need an application package.
+[JADV-250](SPECIFICATION.md#v2-server-foundation)
 
 ---
 

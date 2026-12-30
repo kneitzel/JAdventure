@@ -3,6 +3,14 @@
   "name": "erlenbrunn",
   "width": 15,
   "height": 8,
+  "decorations": [
+    {"x": 4, "y": 1, "artwork": "humanwell"},
+    {"x": 12, "y": 0, "artwork": "timberhouse"},
+    {"x": 7, "y": 0, "artwork": "tree"},
+    {"x": 5, "y": 7, "artwork": "boulder"},
+    {"x": 3, "y": 2, "artwork": "paving"},
+    {"x": 4, "y": 2, "artwork": "flagstones"}
+  ],
   "start": {
     "x": 1,
     "y": 2

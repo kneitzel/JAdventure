@@ -8,7 +8,13 @@ import de.jadventure.facade.game.client.protocol.SocialWire;
 
 import java.util.UUID;
 
-/** Translation between the generated account payload and the authorized social contract. */
+/**
+ * Translate account protocol structures to and from the authorized social contract.
+ *
+ * <p>Decode only operation fields understood by the social service. Encode the recipient's authorized snapshot, which
+ * already incorporates membership and visibility rules. {@link de.jadventure.application.world.SocialService} owns
+ * invitations, membership and delivery.</p>
+ */
 final class AccountSocial {
     /** Stateless account boundary mapping. */
     private AccountSocial() {

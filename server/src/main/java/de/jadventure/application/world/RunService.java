@@ -30,7 +30,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Owns private bindings, admission and run-local changes alongside the existing travel and reward authorities. */
+/**
+ * Manage private run binding, admission, stage state and durable termination.
+ *
+ * <p>Enter with a current source visit and a stable order ID. An eligible return can resume the same private run, while
+ * a new run obtains its own area identity. The original receipt supports recovery of completed entry and return
+ * operations.</p>
+ *
+ * <p>End a run by confirming its durable terminal marker. {@link ObjectManagement} owns the directory fence and the
+ * lifecycle observed by references to the original load. {@link RunLedger} stages progression that is confirmed with
+ * victory booking.</p>
+ */
 @Singleton
 public final class RunService {
     /** Same active session recovery window as the local account transport. */

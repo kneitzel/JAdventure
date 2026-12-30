@@ -9,7 +9,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.SequencedSet;
 
-/** Confirmed own combat display and bounded feedback for one continuous personal view. */
+/**
+ * Retain confirmed own combat state and ordered feedback for one personal visit.
+ *
+ * <p>Call {@link #frame(CombatState)} with observed status and {@link #reply(CombatOrder, CombatState)}
+ * for the exact command that received a reply. Reply handling correlates the command with
+ * the confirmed order. The bounded log suppresses repeated outcomes received through
+ * both paths. Revive and cancel controls refer to the current exact offer or order.
+ * Call {@link #clear()} on withdrawal. Formatting and filter choices belong to
+ * {@link DesktopCombatPresentation}.</p>
+ */
 final class DesktopCombatState {
     /** Maximum entries in the latest feedback, including ordinary command replies. */
     private static final int EVENT_LIMIT = 12;
@@ -24,12 +33,12 @@ final class DesktopCombatState {
     /** Recent command decisions already recorded as feedback. */
     private final SequencedSet<DecisionKey> decisions = new LinkedHashSet<>();
 
-    /** @return latest owner state, or an empty projection while authority is absent */
+    /** {@return latest owner state, or an empty projection while authority is absent} */
     CombatState current() {
         return current == null ? CombatState.getDefaultInstance() : current;
     }
 
-    /** @return immutable personal feedback in display order */
+    /** {@return immutable personal feedback in display order} */
     List<Event> events() {
         return List.copyOf(events);
     }

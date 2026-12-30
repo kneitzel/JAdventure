@@ -13,7 +13,13 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.security.SecureRandom;
 
-/** Runs the packaged account server in a fresh private workspace for a regular local client. */
+/**
+ * Start the packaged account server in a private workspace for an offline preview.
+ *
+ * <p>Supply the checked catalog, the intended map and entry, and the local port. The preview creates an isolated
+ * account and world state so a regular client can connect. It runs with the selected candidate without changing the
+ * configured live edition.</p>
+ */
 final class WorldPreview {
     /** Prevent instantiation. */
     private WorldPreview() {

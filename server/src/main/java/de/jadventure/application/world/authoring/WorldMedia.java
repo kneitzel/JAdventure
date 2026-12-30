@@ -9,7 +9,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * An opaque local media file and its evidence. A checksum verifies the bytes, not the rights claim.
+ * Pair an opaque local media file with the evidence recorded for it.
+ *
+ * <p>The record validates the declared filename and checksum against the supplied bytes and keeps the bytes detached
+ * from callers. The checksum confirms which bytes carry the recorded evidence. Rights review still determines their
+ * permitted use.</p>
+ *
  * @param evidence filename, digest, origin, licence and scope recorded in the manifest
  * @param bytes verified resource contents
  */

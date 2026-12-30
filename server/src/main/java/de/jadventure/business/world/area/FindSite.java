@@ -12,7 +12,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** A renewable ground location whose state is guarded by the owning area's monitor. */
+/**
+ * A renewable ground location whose state is guarded by the owning area's monitor.
+ *
+ * <p>A site uses its {@link ItemPlacement} to select a template and position. A successful removal
+ * reserves the replacement identity and a refill deadline. Both values survive a reload, so a retry
+ * uses the same successor. Callers observe the site through {@link View}, which can describe an empty
+ * location while the deadline is pending.</p>
+ */
 public final class FindSite extends GameObject {
     /** Current piece or null while waiting for the refill deadline. */
     @ManualAttributes("piece")

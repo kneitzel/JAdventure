@@ -49,7 +49,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises real personal observations, encounter authority and the atomic JSON book. */
+/**
+ * Exercise dialogue, witnessing and persistence through authorized personal views.
+ *
+ * <p>Test original quest proof and completion after uncertainty in the store reply. The cases also check event windows,
+ * faction limits and privacy of identifications and remembered coordinates.</p>
+ */
 class QuestServiceTest {
     /** Controlled authoritative test clock. */
     private static final Instant NOW = Instant.parse("2026-01-03T11:00:00Z");

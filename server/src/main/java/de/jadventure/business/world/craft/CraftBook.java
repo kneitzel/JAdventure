@@ -18,7 +18,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Persistent personal recipe knowledge, reserved work and original workshop decisions. */
+/**
+ * Persistent personal recipe knowledge, reserved work and original workshop decisions.
+ *
+ * <p>Use {@link #address(String)} to locate a character's own workshop record. The book tracks known
+ * recipes, skill and one reserved work item. After the workshop verifies and pays for the reservation,
+ * {@link #confirm(Receipt, String)} returns the next book with the original outcome and training
+ * increment. {@link #receipt(java.util.UUID)} recovers that outcome by the exact order ID.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class CraftBook extends GameObject {

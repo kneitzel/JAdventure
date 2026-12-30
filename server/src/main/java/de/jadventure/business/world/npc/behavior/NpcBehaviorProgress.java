@@ -8,6 +8,12 @@ import java.util.Set;
 
 /**
  * Immutable snapshot of the behavior attached to one NPC.
+ *
+ * <p>{@link #start(NpcBehaviorReference)} captures the initial state for a new actor.
+ * {@link #read(AttributeMap)} restores the reference and the existing state together, with
+ * validation by the registered behavior. Each actor keeps its own progress when several actors
+ * use the same implementation.</p>
+ *
  * @param reference behavior ID and configuration captured when the NPC was created
  * @param state current state owned by the NPC
  */

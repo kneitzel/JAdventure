@@ -7,7 +7,15 @@ import de.jadventure.facade.game.client.protocol.VisibleActor;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Formats server-confirmed combat details without deriving attacks or results from visual motion. */
+/**
+ * Format server-confirmed combat state and outcomes for native desktop tools.
+ *
+ * <p>Use {@link #status(CombatState)} for the player's status and {@link #events(List, Filter)}
+ * for the already recorded timeline. The selected actor's rows use the appearance,
+ * gesture and phase grants in its latest observation. The formatters classify and
+ * label data supplied by {@link DesktopCombatState} and the personal scene. They never
+ * advance the combat clock or turn a visual strike into a result.</p>
+ */
 final class DesktopCombatPresentation {
     /** Only static labels are needed for a visit's confirmed state. */
     private DesktopCombatPresentation() { }
@@ -81,8 +89,25 @@ final class DesktopCombatPresentation {
                 rows.add(new Row("Reichweite: " + reach + (reach == 1 ? " Feld" : " Felder"), false));
             }
         }
-        rows.add(new Row(phase(actor), false));
+        rows.add(new Row(phase(actor), "BITE".equals(actor.getAnimation())));
+        String gesture = gesture(actor);
+        if (!gesture.isEmpty()) {
+            rows.add(new Row(gesture, false));
+        }
         return List.copyOf(rows);
+    }
+
+    /**
+     * Name a confirmed combat animation alongside the ongoing movement phase.
+     * @param actor current authorized actor appearance
+     * @return localized overlay label, or empty when no confirmed action is released
+     */
+    static String gesture(VisibleActor actor) {
+        return switch (actor.getGesture().getKind()) {
+            case ATTACK -> "Greift an";
+            case BLOCK -> "Blockt";
+            default -> "";
+        };
     }
 
     /**
@@ -98,6 +123,7 @@ final class DesktopCombatPresentation {
             case "RETURNING" -> "Auf dem Heimweg";
             case "LANDING" -> "Landet";
             case "FIRE" -> "Feuergeste";
+            case "BITE" -> "Beißt";
             case "RESTING" -> "Rastet";
             case "DEFEATED" -> "Besiegt";
             default -> "In Ruhe";
@@ -241,7 +267,7 @@ final class DesktopCombatPresentation {
             this.kind = kind;
         }
 
-        /** @return current localized selector label */
+        /** {@return current localized selector label} */
         String label() {
             return label;
         }

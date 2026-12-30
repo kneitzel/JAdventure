@@ -13,7 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** One indexed store of active private runs and terminal markers. */
+/**
+ * One indexed store of active private runs and terminal markers.
+ *
+ * <p>Use {@link #run(de.jadventure.business.world.area.AreaId)} to find the stored run for an exact
+ * instance and {@link #binding(String, String, Instant)} to check a character's admission on a map.
+ * A changed run produces a replacement directory with its own snapshot revision. Expiration retains
+ * terminal records so a missing runtime load is never the evidence of a finished run.</p>
+ */
 public final class RunBook extends GameObject {
     /** Stable storage address of the private-run directory. */
     public static final String ADDRESS = "runbook/world";
@@ -102,9 +109,9 @@ public final class RunBook extends GameObject {
     }
 
     /**
-     * Confirm one changed run with a new revision.
+     * Prepare the book after replacing one stored instance record.
      * @param run staged record for an open or terminal instance
-     * @return new directory snapshot preserving all unrelated records
+     * @return the current book when it already holds this record instance, or a new revision preserving unrelated runs
      */
     public RunBook update(InstanceRun run) {
         if (runs.get(run.area()) == run) {

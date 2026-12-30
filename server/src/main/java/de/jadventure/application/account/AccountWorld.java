@@ -72,7 +72,19 @@ import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/** Authenticated play adapter for already authorized character visits. */
+/**
+ * Connect an authenticated account character to the authoritative world services.
+ *
+ * <p>Use {@link #enter(LocalAccounts.Hero)} after the account authority confirms ownership. Entry restores the
+ * canonical player snapshot or initializes a new character, then binds the admitted visit to a personal view. Reconnect
+ * and departure act on that exact visit. A failed final save can leave the visit eligible for an exact retry.</p>
+ *
+ * <h2>Simulation and replies</h2>
+ *
+ * <p>This adapter schedules independent area work and routes authorized commands to the service responsible for each
+ * decision. Frames combine personal observations with confirmed command results. The attached visit controls the
+ * perspective and access to private data.</p>
+ */
 @Singleton
 public final class AccountWorld {
     /** Scheduler diagnostics without private client input. */

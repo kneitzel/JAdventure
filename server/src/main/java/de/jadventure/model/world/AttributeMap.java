@@ -10,6 +10,14 @@ import java.util.Objects;
 
 /**
  * An immutable snapshot of named values, nested maps and ordered lists.
+ *
+ * <p>Construct a map from structured attribute values or use {@link #of(Class, Map)} to add
+ * the reserved concrete class marker. Construction detaches nested collections and
+ * normalizes integral values. {@link #require(String, Class)} and
+ * {@link #requireList(String, Class)} report a missing or incompatible value at the
+ * requested key. The map contains values only; {@link Attributes} interprets a value
+ * as an embedded object or an external reference.</p>
+ *
  * @param values attributes in document order
  */
 public record AttributeMap(Map<String, Object> values) {

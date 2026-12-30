@@ -8,7 +8,20 @@
     </parent>
     <artifactId>protocol</artifactId>
     <name>JAdventure V2 Protocol</name>
+    <description>Shared account protocol schema and Java transport types.</description>
+    <reporting>
+        <outputDirectory>${maven.multiModuleProjectDirectory}/target/site/protocol</outputDirectory>
+    </reporting>
+    <profiles>
+        <profile>
+            <id>documentation</id>
+            <properties>
+                <javadoc.main.source>${project.build.sourceDirectory}${path.separator}${project.build.directory}/generated-sources/protobuf</javadoc.main.source>
+            </properties>
+        </profile>
+    </profiles>
     <properties>
+        <site.home.href>../index.html</site.home.href>
         <protobuf.plugin.version>5.1.11</protobuf.plugin.version>
     </properties>
     <dependencies>

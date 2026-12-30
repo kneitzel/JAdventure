@@ -11,7 +11,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Terminal author workspace for typed attributes, terrain and reversible changes. */
+/**
+ * Run the terminal editing session over a private world draft.
+ *
+ * <p>The command loop interprets author requests, reports validation failures and delegates changes and history to
+ * {@link WorldDraft}. Export operates on the checked candidate through {@link WorldFolder}. Server preview and
+ * activation are explicit workflows outside in-memory editing.</p>
+ */
 final class WorldEditor {
     /** Largest accessible preview window in either direction. */
     private static final int VIEW_SIZE = 24;

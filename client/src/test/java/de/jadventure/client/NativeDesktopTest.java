@@ -47,7 +47,14 @@ import static org.lwjgl.sdl.SDLKeycode.SDLK_F11;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_F12;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_G;
 
-/** CPU-side geometry and native tool integration before the actual SDL window smoke test. */
+/**
+ * Check native desktop geometry, scene updates and profile preferences without a window.
+ *
+ * <p>Run the CPU-side layout and input components with synthetic scenes and
+ * temporary preference files. Assert separate hit areas, correct world viewport
+ * routing and independent profile settings. A native SDL window is checked by
+ * the separate local acceptance probe.</p>
+ */
 class NativeDesktopTest {
     /**
      * Keep each tab recognizable when many tools share a compact dock.
@@ -577,7 +584,7 @@ class NativeDesktopTest {
         assertFalse(layout.hitsWorld(layout.world.x() + layout.world.width(), layout.world.y() + 1));
     }
 
-    /** @return an asset loader for the existing jME unshaded geometry */
+    /** {@return an asset loader for the existing jME unshaded geometry} */
     private static DesktopAssetManager assets() {
         var assets = new DesktopAssetManager(false);
         assets.registerLocator("/", ClasspathLocator.class);

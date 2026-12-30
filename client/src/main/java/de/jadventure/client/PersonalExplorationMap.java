@@ -17,7 +17,16 @@ import de.jadventure.facade.game.client.protocol.QuestGuide;
 import de.jadventure.facade.game.client.protocol.ViewWire;
 import java.util.List;
 
-/** GUI projection of the current authorized exploration window, independent of the world camera. */
+/**
+ * Draw the released personal exploration window in an independent tool panel.
+ *
+ * <p>Draw the current or remembered symbols from the supplied terrain. Pointer
+ * coordinates are interpreted using the same north-up panel projection:
+ * {@link #knownGround(Terrain, Box, float, float)} returns a ground point only
+ * where the projection knows a cell. It neither grants movement nor changes
+ * the main camera. Quest guides and the player marker are overlays over the
+ * released terrain. Clear the node when its personal authority ends.</p>
+ */
 final class PersonalExplorationMap {
     /** Current open terrain. */
     private static final ColorRGBA FLOOR = new ColorRGBA(.27f, .52f, .29f, 1);
@@ -228,7 +237,7 @@ final class PersonalExplorationMap {
         }
     }
 
-    /** @return a unit diamond outline with a transparent center over the player marker */
+    /** {@return a unit diamond outline with a transparent center over the player marker} */
     private static Mesh questShape() {
         var shape = new Mesh();
         shape.setBuffer(VertexBuffer.Type.Position, 3, new float[] {
@@ -348,7 +357,7 @@ final class PersonalExplorationMap {
             return new Projection(east, north, columns, rows, left, top, cell);
         }
 
-        /** @return fitted vertical extent in framebuffer pixels */
+        /** {@return fitted vertical extent in framebuffer pixels} */
         private float height() {
             return rows * cell;
         }

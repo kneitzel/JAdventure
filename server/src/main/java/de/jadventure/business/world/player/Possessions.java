@@ -23,7 +23,26 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-/** Immutable value of a player's confirmed items, equipment, storage and receipts. */
+/**
+ * Immutable value of a player's confirmed items, equipment, storage and receipts.
+ *
+ * <h2>Identity and locations</h2>
+ * <p>This immutable value covers carried pieces, equipped slots and bags, personal storage,
+ * named sets and order receipts. A physical piece has one owner-local UUID even while it moves
+ * among those locations. A two-handed weapon appears in both combat hand assignments without
+ * creating a second piece.</p>
+ *
+ * <h2>Proposals</h2>
+ * <p>Operations such as {@link #equip(UUID)}, {@link #pack(UUID, UUID)} and
+ * {@link #split(UUID, int, UUID)} return complete candidate values. The candidates validate
+ * identity and local placement constraints. Their caller also checks carrying rules, exact visit
+ * authority and any in-flight reservations before persistence. {@link #confirmed(PossessionReceipt)}
+ * binds the outcome of an exact order to the validated inventory revision.</p>
+ *
+ * <p>Use {@link #receivePickup(ItemPiece)} for ground intake when compatible stacks may absorb
+ * the received amount. {@link Intake} carries the staged inventory and the piece ID referenced
+ * by the resulting receipt.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class Possessions extends GameObject {
@@ -203,7 +222,8 @@ public final class Possessions extends GameObject {
         return switch (piece.templateId()) {
             case "item:starter-boots" -> Optional.of(WearSlot.FEET);
             case "item:travel-cloak" -> Optional.of(WearSlot.BACK);
-            case "item:starter-robe" -> Optional.of(WearSlot.CHEST);
+            case "item:starter-robe", "item:starter-chest" -> Optional.of(WearSlot.CHEST);
+            case "item:starter-legs" -> Optional.of(WearSlot.LEGS);
             default -> Optional.empty();
         };
     }
@@ -843,7 +863,9 @@ public final class Possessions extends GameObject {
         FEET,
         /** Travel cloak. */
         BACK,
-        /** Robe. */
-        CHEST
+        /** Robe or breastplate. */
+        CHEST,
+        /** Leg armor. */
+        LEGS
     }
 }

@@ -8,7 +8,20 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Stable address of a game object, resolved on demand in its object manager.
+ * Typed address for an independently resolvable game object.
+ *
+ * <p>Create a link through {@link ObjectManagement#id(String, Class)}. Save {@link #id()} as an
+ * attribute when a relationship needs to survive a restart. Resolution requires the manager and
+ * the expected class, which the reader supplies when it reconstructs the link.</p>
+ *
+ * <p>Addresses use lower-case segments separated by a colon, for example {@code zone:orkvillage}.
+ * A slash is accepted on input and normalized to a colon. Equality and hashing use the normalized
+ * string alone, regardless of the owning manager, expected type or cached handle.</p>
+ *
+ * <p>Call {@link #get()} to resolve or reload. Call {@link #reference()} to inspect the last
+ * handle without loading anything. See {@link ObjectManagement} for canonical addresses,
+ * aliases and the lifetime of a shared handle.</p>
+ *
  * @param <T> expected game object type
  */
 public final class Id<T extends GameObject> {
@@ -51,6 +64,8 @@ public final class Id<T extends GameObject> {
 
     /**
      * Resolve the object on first access or after the manager has unloaded it.
+     * A populated cached handle can be read directly. The result is a snapshot of the current
+     * resolution and carries no lease against unload or a lifecycle change.
      * @return the active object
      * @throws IOException if the snapshot cannot be read or restored
      * @throws ClassCastException if the resolved object is not compatible with the expected type
@@ -65,7 +80,7 @@ public final class Id<T extends GameObject> {
 
     /**
      * Inspect the most recently resolved handle without loading.
-     * @return the cached handle, which may have been cleared by the manager
+     * @return the cached handle, empty if this ID has never resolved. A present handle may itself be empty
      */
     public Optional<ManagedObjectReference<T>> reference() {
         return reference;

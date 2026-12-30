@@ -50,6 +50,25 @@ def inputs(read, paths):
     require(expected.keys() == actual, 'Changed input set: ' + str(sorted(expected.keys() ^ actual)))
     for path, code in expected.items():
         require(digest(read(path)) == code, 'Review changed input: ' + path)
+    artwork = original_resources(read('legal/client/original-models.sha256'))
+    actual_artwork = {name for name in paths if name.startswith('client/src/main/resources/original/')}
+    require(artwork.keys() == actual_artwork, 'Changed original artwork set: ' + str(sorted(artwork.keys() ^ actual_artwork)))
+    for path, code in artwork.items():
+        require(digest(read(path)) == code, 'Review changed original artwork: ' + path)
+
+
+def original_resources(manifest):
+    """Read the reviewed stock client artwork inventory."""
+    expected = {}
+    prefix = 'client/src/main/resources/original/'
+    for line in manifest.decode().splitlines():
+        code, name = line.split('  ', 1)
+        require(re.fullmatch(r'[a-f0-9]{64}', code) and name.startswith(prefix)
+                and '..' not in Path(name).parts and name not in expected,
+                'Invalid original artwork manifest entry: ' + name)
+        expected[name] = code
+    require(expected, 'Missing original client artwork')
+    return expected
 
 
 def sources():
@@ -118,7 +137,14 @@ def client_package(headless=False):
     check_archive(archives[0], [LEGAL / 'shared' / name for name in
                               ('JAdventure-MIT.txt', 'Apache-2.0.txt', 'Protobuf-LICENSE.txt')])
     check_archive(archives[0], [path for path in (LEGAL / 'client').iterdir() if path.is_file()])
-    print('Packaged preview notices match. No distribution approval.')
+    artwork = original_resources((LEGAL / 'client/original-models.sha256').read_bytes())
+    packaged = {name.removeprefix('client/src/main/resources/'): code for name, code in artwork.items()}
+    with ZipFile(archives[0]) as jar:
+        actual = {name for name in jar.namelist() if name.startswith('original/') and not name.endswith('/')}
+        require(actual == packaged.keys(), 'Packaged original artwork set differs')
+        for path, code in packaged.items():
+            require(digest(jar.read(path)) == code, 'Packaged original artwork differs: ' + path)
+    print(f'{len(packaged)} original client resources and packaged notices match. No distribution approval.')
 
 
 def hooks(command):

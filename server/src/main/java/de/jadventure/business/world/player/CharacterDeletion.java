@@ -7,7 +7,13 @@ import de.jadventure.business.world.GameObject;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Private durable proof that one confirmed character deletion already committed. */
+/**
+ * Private durable proof that one confirmed character deletion already committed.
+ *
+ * <p>The order UUID locates the original outcome through {@link #address(UUID)}. Use
+ * {@link #matches(UUID, UUID)} before returning that outcome to a retrying caller. The account
+ * and figure are both part of the proof, so another owner's request cannot claim the result.</p>
+ */
 public final class CharacterDeletion extends GameObject {
     /** Account that owned and confirmed the character. */
     @StoredAttribute("account")

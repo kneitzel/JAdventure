@@ -8,7 +8,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Durable control of explicitly assigned areas in the PostgreSQL operating mode. */
+/**
+ * Define the server's port for durable area assignments and ownership fences.
+ *
+ * <p>Find the active assignment and coordinate time-sensitive work using the cluster clock. During activation,
+ * initialize the configured area set before permitting gameplay. Perform work through {@link #during(AreaId,
+ * Operation)} to tie it to the authority of this activation. Stop the activation when the server relinquishes the
+ * areas.</p>
+ */
 public interface ClusterAccess {
     /**
      * Load the operator's confirmed assignment without granting simulation authority.

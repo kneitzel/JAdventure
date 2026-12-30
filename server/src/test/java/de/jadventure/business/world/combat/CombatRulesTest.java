@@ -16,7 +16,13 @@ import static de.jadventure.business.world.combat.EffectiveAttributes.Operation.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Controlled examples of the ordered arithmetic independently of clocks and serialization. */
+/**
+ * Controlled examples of the ordered arithmetic independently of clocks and serialization.
+ *
+ * <p>These fixtures use fixed input values to check the arithmetic used for combat and
+ * attribute ratings. Resolving effects independently of a live world lets the assertions
+ * identify ordering and rounding problems directly.</p>
+ */
 @Tag("JADV-245")
 class CombatRulesTest {
     /** Development, addition, sum of rates, factors, priority and bounds together. */
@@ -63,6 +69,12 @@ class CombatRulesTest {
         assertEquals(new DamageResolution.Impact(0, 0, 0, 0, 0, false), DamageResolution.resolve(critical, immune));
     }
 
+    /**
+     * Use the same explicit rounding on each arithmetic fixture.
+     * @param base original integer value
+     * @param sources ordered contributions
+     * @return rule evaluated by the scenario
+     */
     private static Rule rule(long base, Source... sources) {
         return new Rule(BigDecimal.valueOf(base), List.of(sources), RoundingMode.HALF_UP);
     }

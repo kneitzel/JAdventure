@@ -14,14 +14,21 @@ import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
-/** Named selection of exact equipment pieces assigned to confirmed slots. */
+/**
+ * Named selection of exact equipment pieces assigned to confirmed slots.
+ *
+ * <p>A saved outfit records equipment slot names and exact piece UUIDs. The same two-handed
+ * weapon can occupy both hands. The set can remain stored even after a piece leaves inventory.
+ * {@link Possessions#applyEquipmentSet(String)} determines whether the arrangement is
+ * currently available and builds the proposed change.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class EquipmentSet extends GameObject {
     /** User-facing set label. */
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,31}");
     /** Current slot vocabulary shared with the equipped view. */
-    private static final Set<String> SLOTS = Set.of("MAIN", "OFF", "FEET", "BACK", "CHEST",
+    private static final Set<String> SLOTS = Set.of("MAIN", "OFF", "FEET", "BACK", "CHEST", "LEGS",
             "BAG_1", "BAG_2", "BAG_3", "BAG_4");
     /** Exact piece assigned to each included equipment slot. */
     @ManualAttributes("entries")

@@ -13,7 +13,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/** Independently addressable run of a map. */
+/**
+ * Independently addressable run of a map.
+ *
+ * <p>Each load uses its own UUID, inherited area state and personal gate openings. Separate instances
+ * can share the same immutable {@link Map} and develop independently. A snapshot stores the map
+ * address and mutable state specific to this run.</p>
+ *
+ * <p>Callers stage gate or boss changes on a detached instance and publish the confirmed result with
+ * {@link #publishPrivate(Instance, String)}. The durable run and its admission and terminal rules
+ * belong to {@link de.jadventure.business.world.dungeon.InstanceRun}.</p>
+ */
 public final class Instance extends Area {
     /** Identity preserved across unload and restore. */
     @ManualAttributes("instanceId")

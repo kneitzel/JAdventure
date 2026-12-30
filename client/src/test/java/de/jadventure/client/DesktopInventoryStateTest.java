@@ -15,7 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verify exact ownership, revision fences and separately accepted loss in one desktop visit. */
+/**
+ * Verify possession actions against an exact released piece and inventory revision.
+ *
+ * <p>Drive the reducer with generated reads and receipts. Check that the selected bag
+ * slot or loss confirmation cannot outlive its revision, and that recovery from
+ * withdrawn storage access preserves the separately released carried view.</p>
+ */
 @Tag("JADV-222")
 @Tag("JADV-232")
 @Tag("JADV-244")
@@ -313,7 +319,7 @@ final class DesktopInventoryStateTest {
                 .setHandEquipAvailable("carried".equals(place)).build();
     }
 
-    /** @return an explicit equipped bag in slot one */
+    /** {@return an explicit equipped bag in slot one} */
     private static HeldPiece bag() {
         return HeldPiece.newBuilder().setId(BAG).setWhere("equipped").setKind("BAG").addSlots("BAG_1").build();
     }

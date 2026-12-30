@@ -31,7 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises real local deletion publication with injected uncertainty around the store commit. */
+/**
+ * Exercise character deletion using the real account register and an uncertain store reply.
+ *
+ * <p>Confirm that the original deletion retires owned snapshots and can be recovered without resurrecting stale copies.
+ * The fixture injects uncertainty where the durable commit has to be read back.</p>
+ */
 class CharacterDeletionTest {
     /** Synthetic credentials for isolated fictional accounts. */
     private static final String PASSWORD = "Fixture-delete-P255";

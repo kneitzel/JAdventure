@@ -10,7 +10,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Regressions for the independent wizard camera and the exact local coordinates of a staged operation. */
+/**
+ * Verify independent wizard camera navigation and exact destination selection.
+ *
+ * <p>Adopt a region, pan by cells, select a released piece and prepare an operation
+ * bound to that object's reference and target location. A withdrawn or differently
+ * scoped region must not produce that operation.</p>
+ */
 @Tag("JADV-232")
 @Tag("JADV-232/G")
 class WizardGroundSelectionTest {

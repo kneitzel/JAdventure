@@ -14,7 +14,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.UUID;
 
-/** Exercises personal view binding through the packaged authenticated WebSocket. */
+/**
+ * Verify the visit-bound personal projection through the packaged account endpoint.
+ *
+ * <p>Use separate account visits to compare visible state, released piece references
+ * and confirmed interactions. The restart path reopens the authenticated view
+ * instead of reading or replaying raw store data.</p>
+ */
 final class PersonalAccountProbe {
     /** Synthetic disposable credential used only in the isolated P232 store. */
     private static final String PASSWORD = "Exercise-only-P232";

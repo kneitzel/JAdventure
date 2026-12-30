@@ -12,7 +12,13 @@ import java.net.ServerSocket;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-/** Packaged P233 probe through the same asynchronous native account flow and personal scene. */
+/**
+ * Exercise the desktop account worker and personal scene against a packaged server.
+ *
+ * <p>The headless probe pumps the desktop state through connection and visit admission.
+ * It waits for released observations and compares the actual scene and account
+ * properties exposed by the UI model. Native window rendering is checked separately.</p>
+ */
 final class DesktopAccountProbe {
     /** Disposable login unique to the P233 account server. */
     private static final String LOGIN = "desktop33";

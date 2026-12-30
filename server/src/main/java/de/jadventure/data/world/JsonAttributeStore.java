@@ -27,7 +27,17 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Reads and writes recursive attribute maps by ID in a local directory. */
+/**
+ * Persist recursive snapshots in a local directory with optional authored world definitions.
+ *
+ * <p>Ordinary loads consult the current committed snapshot image and saved files, with bundled definitions available
+ * where applicable. When an active world is supplied, its edition controls authored definition lookup. Retired
+ * addresses stay absent.</p>
+ *
+ * <p>An atomic batch replaces the complete commit image after applying the version and retirement checks in {@link
+ * Store}. Single snapshot files and commit images are written through the same complete-document replacement
+ * helper.</p>
+ */
 public final class JsonAttributeStore implements Store {
     /** Read unambiguous JSON with exact numeric values. */
     private static final JsonMapper JSON = JsonMapper.builder()

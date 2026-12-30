@@ -7,6 +7,13 @@ import java.util.Optional;
 
 /**
  * Closed directory mapping NPC behavior IDs to server-supplied implementations.
+ *
+ * <p>{@link #builtIns()} provides the standard set of supported behavior keys. Use
+ * {@link #require(NpcBehaviorId)} for a required implementation, or
+ * {@link #fieldRule(NpcBehaviorProgress)} to check whether an actor's behavior supplies field
+ * movement. {@link #observeGate(NpcBehaviorProgress, boolean)} applies a validated observation
+ * and returns the actor's next progress.</p>
+ *
  * @param implementations configured implementations by their typed IDs
  */
 public record NpcBehaviorRegistry(Map<NpcBehaviorId, NpcBehavior> implementations) {

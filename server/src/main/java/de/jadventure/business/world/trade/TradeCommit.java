@@ -7,7 +7,13 @@ import de.jadventure.business.world.GameObject;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Write-once address of the order that committed an issued trade proposal. */
+/**
+ * Write-once address of the order that committed an issued trade proposal.
+ *
+ * <p>{@link #address(UUID)} derives a stable lookup address from the issued proposal.
+ * After payment this binding points to the exact order recorded in the corresponding
+ * {@link TradeReceipt}, allowing proposal retries to find their original result.</p>
+ */
 public final class TradeCommit extends GameObject {
     /** Original committed order, whose receipt contains the revision and participant results. */
     @StoredAttribute("order")

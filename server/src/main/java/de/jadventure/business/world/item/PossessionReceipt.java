@@ -14,7 +14,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Durable confirmation of one submitted possession order for the owning player. */
+/**
+ * Durable confirmation of one submitted possession order for the owning player.
+ *
+ * <p>Each receipt retains the original {@link Order}, its decided result and the affected piece ID
+ * where applicable. Replay checks can distinguish a retry of the same command from a conflicting one
+ * using the same order ID. The stored revision identifies the confirmed ownership result.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class PossessionReceipt extends GameObject {

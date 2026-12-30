@@ -14,7 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks order, exact proposals and visual scope independently of the native renderer. */
+/**
+ * Verify that privileged ground-tool requests stay in the exact wizard generation.
+ *
+ * <p>Model open, prepare, close, region refresh and explicit commit using typed replies.
+ * Late or mismatched responses cannot restore a previous view. A valid commit
+ * receipt remains available while the current region refreshes.</p>
+ */
 @Tag("JADV-232")
 @Tag("JADV-232/H")
 final class WizardDesktopStateTest {
@@ -155,7 +161,7 @@ final class WizardDesktopStateTest {
         assertNull(state.next());
     }
 
-    /** @return an editor for a visit with one confirmed loose object in its first region */
+    /** {@return an editor for a visit with one confirmed loose object in its first region} */
     private static WizardDesktopState showRegion() {
         var state = new WizardDesktopState();
         state.open(0, 0);
@@ -177,7 +183,7 @@ final class WizardDesktopStateTest {
                         .setId(PIECE).setPieceId(PIECE).setX(2).setY(3).setTemplate("item:staff").setUnits("1")).build();
     }
 
-    /** @return exact existing ground move in the first confirmed area revision */
+    /** {@return exact existing ground move in the first confirmed area revision} */
     private static WizardGround move() {
         return WizardGround.newBuilder().setAction(Action.PREPARE_MOVE).setArea(AREA).setRevision(REVISION)
                 .setTarget(PIECE).setX(5).setY(6).build();

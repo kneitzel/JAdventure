@@ -26,7 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Transactional edits, checked level ranges and independent ordinary gameplay probes. */
+/**
+ * Exercise transactional editing, history and isolated balance probes.
+ *
+ * <p>Validate edits to authored levels and references before publishing the new draft. The simulation probes create
+ * fresh worlds and exercise ordinary spawn or combat behavior.</p>
+ */
 final class WorldEditorTest {
     /** Original data-only world fixture. */
     private static final Path SOURCE = Path.of("src/test/resources/editor-world");

@@ -23,7 +23,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** Packaged headless probe using the actual generated desktop adapter and browser forms. */
+/**
+ * Exercise authenticated account operations over the packaged client route and browser forms.
+ *
+ * <p>Supply the package's loopback port to {@link #main(String[])}. The caller picks the
+ * initial, restart, or deletion check. Fixture accounts and the restart state belong
+ * to the invoking acceptance script, so use the isolated server it provides.</p>
+ */
 public final class AccountPathProbe {
     /** Synthetic fixed order so the restart can request it without a second write. */
     private static final String ORDER = "00000000-0000-4000-8000-000000000031";
@@ -422,13 +428,13 @@ public final class AccountPathProbe {
         System.out.println("TRAVEL_WIRE_OK explicit-exit response-loss current-visit original-receipt");
     }
 
-    /** @return original public travel intent */
+    /** {@return original public travel intent} */
     private static Account.Builder travelOrder() {
         return op("play").setPlay(Play.newBuilder().setAction("travel").setActionId(TRAVEL_ORDER)
                 .setItem("zone:fundwiese/zum-uebungsplatz"));
     }
 
-    /** @return historical travel lookup */
+    /** {@return historical travel lookup} */
     private static Account.Builder travelReceipt() {
         return op("play").setPlay(Play.newBuilder().setAction("travel-receipt").setActionId(TRAVEL_ORDER));
     }
@@ -554,7 +560,7 @@ public final class AccountPathProbe {
                 .getReplacement();
     }
 
-    /** @return original receipt read request */
+    /** {@return original receipt read request} */
     private static Account.Builder receipt() {
         return op("frame").setPlay(Play.newBuilder().setReceiptQuery(ORDER));
     }

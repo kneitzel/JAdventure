@@ -5,6 +5,13 @@ import java.util.Objects;
 
 /**
  * Constructor input for typed attributes and restoration of nested objects.
+ *
+ * <p>Use typed readers while constructing restored state. {@link #require(String, Class)}
+ * rejects absent or incompatible data. {@link #valueOr(String, Class, Object)} supplies a
+ * default only for an absent or null value. {@link #object(String, Class)} restores an
+ * embedded snapshot and {@link #reference(String, Class)} delegates a saved address to the
+ * configured resolver. The resolver defines how external references are loaded.</p>
+ *
  * @param map saved values for the object being restored
  * @param resolver the configured resolver for nested objects
  */

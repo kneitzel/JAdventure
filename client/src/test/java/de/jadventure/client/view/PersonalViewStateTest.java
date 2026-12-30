@@ -7,9 +7,11 @@ import com.jme3.material.plugins.J3MLoader;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.ActorGesture;
 import de.jadventure.facade.game.client.protocol.ActorInspection;
 import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.TerrainDelta;
+import de.jadventure.facade.game.client.protocol.SceneDecoration;
 import de.jadventure.facade.game.client.protocol.Transport;
 import de.jadventure.facade.game.client.protocol.ViewWire;
 import de.jadventure.facade.game.client.protocol.VisualEquipment;
@@ -35,7 +37,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies loss recovery and the same binary observations released by the server fixture. */
+/**
+ * Verify reconstruction and authority loss for the server's personal frame format.
+ *
+ * <p>Consume binary fixtures and generated deltas with malformed, missing or stale
+ * bases. Rebuild must clear a view that can no longer be reconstructed. Released
+ * actor details, equipment timing and decoration may not survive a withdrawal.</p>
+ */
 class PersonalViewStateTest {
     /** First test account's visit key. */
     private static final long WEST = 7;
@@ -81,6 +89,29 @@ class PersonalViewStateTest {
         assertTrue(client.scene().isPresent());
         assertEquals(WITHDRAWN, client.apply(stale.toBuilder().setRelease(1).build()));
         assertTrue(client.scene().isEmpty());
+    }
+
+    /** The replacement terrain layer drops revoked art and rejects artwork on a merely remembered cell. */
+    @Test
+    @Tag("JADV-249")
+    void withdrawsDecorationsAndRejectsRememberedPlacements() {
+        var client = new PersonalViewState();
+        client.enter(WEST, 1);
+        var source = baseline(WEST, 1);
+        var play = source.getUpdate().getPlay().toBuilder();
+        var decoration = SceneDecoration.newBuilder().setArtwork("door").setCell(1).build();
+        var paint = play.getTerrain().toBuilder().addDecorations(decoration);
+        assertEquals(APPLIED, client.apply(source.toBuilder().setUpdate(account(play.setTerrain(paint).build())).build()));
+        assertEquals(List.of(decoration), client.scene().orElseThrow().terrain().decorations());
+
+        var hide = TerrainDelta.newBuilder().setOrigin(0).setViewport(0).setEyeX(.5).setEyeY(.5).setStrength(100)
+                .setHide(com.google.protobuf.ByteString.copyFrom(new byte[] {2}));
+        var delta = Play.newBuilder().setSequence(2).setBase(1).setTerrain(hide);
+        assertEquals(APPLIED, client.apply(source.toBuilder().setUpdate(account(delta.build())).build()));
+        assertTrue(client.scene().orElseThrow().terrain().decorations().isEmpty());
+
+        var invalid = delta.setSequence(3).setBase(2).setTerrain(hide.clearHide().addDecorations(decoration)).build();
+        assertEquals(REBUILD, client.apply(source.toBuilder().setUpdate(account(invalid)).build()));
     }
 
     /** Frame failure and incomplete visibility revocation both withdraw the complete grant. */
@@ -177,6 +208,44 @@ class PersonalViewStateTest {
         assertEquals(REBUILD, client.apply(initial.toBuilder().setUpdate(account(invalid)).build()));
     }
 
+    /** Accept a species pose and an identified player's overlay, and reject malformed or withdrawn timing details. */
+    @Test
+    @Tag("JADV-227")
+    @Tag("JADV-232/U")
+    void grantsConfirmedTimingOnlyAtItsAuthorizedDetail() {
+        var client = new PersonalViewState();
+        client.enter(WEST, 1);
+        var source = baseline(WEST, 1);
+        var dragon = VisibleActor.newBuilder().setForm("npc").setAnimal("dragon").setObservation(27)
+                .setX(1.5).setY(.5).setAnimation("LANDING").setAnimationStartStep(20)
+                .setElapsed(.10).setAnimationDuration(.20).build();
+        var block = ActorGesture.newBuilder().setKind(ActorGesture.Kind.BLOCK).setStartStep(21)
+                .setElapsed(.05).setDuration(.20).build();
+        var player = VisibleActor.newBuilder().setForm("player").setName("West").setReference(3)
+                .setX(.5).setY(.5).setAnimation("WALK").setAnimationStartStep(19).setElapsed(.15)
+                .setGesture(block).build();
+        var view = source.getUpdate().getPlay().toBuilder().setActors(0, player).addActors(dragon).setTick(22);
+        assertEquals(APPLIED, client.apply(source.toBuilder().setUpdate(account(view.build())).build()));
+        var confirmed = client.scene().orElseThrow();
+        assertEquals(22, confirmed.tick());
+        assertEquals(dragon, confirmed.actors().get(27L));
+        assertEquals(block, confirmed.actors().get(3L).getGesture());
+
+        var outline = dragon.toBuilder().setForm("outline").clearAnimal().build();
+        assertEquals(REBUILD, client.apply(source.toBuilder().setUpdate(account(view.setSequence(2).setActors(1, outline)
+                .build())).build()));
+        assertTrue(client.scene().isEmpty());
+        var anonymous = player.toBuilder().clearReference().setObservation(28).clearName().clearAnimation()
+                .clearAnimationStartStep().clearElapsed().build();
+        assertEquals(REBUILD, client.apply(source.toBuilder().setUpdate(account(view.setSequence(3).setActors(1, dragon)
+                .setActors(0, anonymous).build())).build()));
+        var malformed = dragon.toBuilder().setElapsed(Double.NaN).build();
+        assertEquals(REBUILD, client.apply(source.toBuilder().setUpdate(account(view.setSequence(4).setActors(0, player)
+                .setActors(1, malformed).build())).build()));
+        assertEquals(REBUILD, client.apply(source.toBuilder().setUpdate(account(view.setSequence(5).setActors(1, dragon)
+                .setActors(0, player.toBuilder().setGesture(block.toBuilder().setDuration(-1))).build())).build()));
+    }
+
     /** Keep supplier geometry distinct and revoke it when the journal or the current actor grant changes. */
     @Test
     @Tag("JADV-227")
@@ -220,7 +289,7 @@ class PersonalViewStateTest {
         renderer.render(Optional.of(scene));
         renderer.markQuestSuppliers(Set.of());
         assertEquals(0, rings.getQuantity());
-        assertNotNull(world.getChild("selection"));
+        assertNull(world.getChild("selection"));
 
         renderer.markQuestSuppliers(Set.of(41L));
         assertEquals(1, rings.getQuantity());

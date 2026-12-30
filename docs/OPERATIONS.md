@@ -21,6 +21,7 @@
 15. [Check the reference worlds locally](#check-the-reference-worlds-locally)
 16. [Operate the cluster mode on PostgreSQL](#operate-the-cluster-mode-on-postgresql)
 17. [Publish a world and use wizard tools](#publish-a-world-and-use-wizard-tools)
+18. [Inspect the original models in play](#inspect-the-original-models-in-play)
 
 ## Start the server locally
 <!-- doc: id=v2.start kind=troubleshooting audience=operator -->
@@ -495,6 +496,13 @@ Scroll through these tools with the mouse wheel or Up and Down while
 the tool is focused.
 Press G to play a local gesture.
 
+On the Dragon Meadow, move within sight of the dragon to watch it
+walk, run, fly, land and breathe harmless fire while standing. A second
+observer entering during flight sees the flight already under way.
+A confirmed bite can interrupt the fire pose. Move behind an obstruction
+or beyond sight to withdraw the dragon's pose, warning and selected target.
+The local gesture still leaves the server's combat state untouched.
+
 An equipped bow uses a compatible quiver stack first, then an ordinary
 carried compatible stack. The server consumes a round when the scheduled
 shot releases. Ordinary equipment and inventory operations retain the exact
@@ -647,6 +655,17 @@ moving your character or an idle NPC, editing loose ground pieces and
 refilling a waiting find site. `cancel` discards the proposal. Ending the
 visit or revoking the role ends privileged access.
 [JADV-241](SPECIFICATION.md#v2-server-foundation) · [P249](ACCEPTANCE.md#p249-check-wizard-tools-and-world-publication)
+
+## Inspect the original models in play
+<!-- doc: id=v2.original-models-play kind=procedure audience=operator -->
+<!-- relates: JADV-249 -->
+
+Open the Dragon Meadow in the account client and go to the mill.
+Identify the **Ratte am Mühlenrad** from its long tail and small ears.
+The Find Meadow leads to the exercise yard with the courtyard pieces
+and north gate. **Ausrüstung** shows the **Brust** and **Beine** slots
+for chest and leg garments. For damaged resources check the full
+client package with [P257](ACCEPTANCE.md#p257-check-original-models-and-courtyard-kit).
 
 ---
 

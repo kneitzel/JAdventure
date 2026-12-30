@@ -1,0 +1,161 @@
+{
+  "id": "human-female",
+  "body": "human",
+  "detail": "full",
+  "rig": "MeadowHuman",
+  "file": "human-female.glb",
+  "anchors": {
+    "main": "grip.R",
+    "off": "grip.L"
+  },
+  "clips": {
+    "idle": "idle",
+    "walk": "walk",
+    "run": "run",
+    "attack": "attack",
+    "block": "block"
+  },
+  "styles": {
+    "base": {
+      "boots": [
+        "base_boots_upper",
+        "base_boots_cuff",
+        "base_boots_sole",
+        "base_boots_trim"
+      ],
+      "legs": [
+        "base_legs_pants"
+      ],
+      "chest": [
+        "base_chest_tunic",
+        "base_chest_scarf",
+        "base_chest_trim",
+        "base_chest_belt",
+        "base_chest_pouch"
+      ],
+      "shoulders": [
+        "base_shoulders_sleeve",
+        "base_shoulders_edge"
+      ],
+      "arms": [
+        "base_arms_shirt",
+        "base_arms_cuff",
+        "base_arms_strap",
+        "base_arms_stud"
+      ],
+      "hands": [
+        "base_hands_fist",
+        "base_hands_thumb"
+      ],
+      "head": [
+        "base_head_hair",
+        "base_head_fringe"
+      ]
+    },
+    "ranger": {
+      "boots": [
+        "ranger_boots_upper",
+        "ranger_boots_cuff",
+        "ranger_boots_sole",
+        "ranger_boots_trim"
+      ],
+      "legs": [
+        "ranger_legs_pants",
+        "ranger_legs_trim",
+        "ranger_legs_pad"
+      ],
+      "chest": [
+        "ranger_chest_tunic",
+        "ranger_chest_scarf",
+        "ranger_chest_trim",
+        "ranger_chest_belt",
+        "ranger_chest_pouch"
+      ],
+      "shoulders": [
+        "ranger_shoulders_sleeve",
+        "ranger_shoulders_edge",
+        "ranger_shoulders_mantle"
+      ],
+      "arms": [
+        "ranger_arms_shirt",
+        "ranger_arms_cuff",
+        "ranger_arms_strap",
+        "ranger_arms_stud"
+      ],
+      "hands": [
+        "ranger_hands_fist",
+        "ranger_hands_thumb"
+      ],
+      "head": [
+        "ranger_head_hair",
+        "ranger_head_crown",
+        "ranger_head_rim",
+        "ranger_head_trim",
+        "ranger_head_plume"
+      ]
+    },
+    "knight": {
+      "boots": [
+        "knight_boots_upper",
+        "knight_boots_cuff",
+        "knight_boots_sole",
+        "knight_boots_trim"
+      ],
+      "legs": [
+        "knight_legs_pants",
+        "knight_legs_trim",
+        "knight_legs_pad"
+      ],
+      "chest": [
+        "knight_chest_tunic",
+        "knight_chest_scarf",
+        "knight_chest_trim",
+        "knight_chest_belt",
+        "knight_chest_plate"
+      ],
+      "shoulders": [
+        "knight_shoulders_sleeve",
+        "knight_shoulders_edge",
+        "knight_shoulders_mantle"
+      ],
+      "arms": [
+        "knight_arms_shirt",
+        "knight_arms_cuff",
+        "knight_arms_strap",
+        "knight_arms_stud"
+      ],
+      "hands": [
+        "knight_hands_fist",
+        "knight_hands_thumb"
+      ],
+      "head": [
+        "knight_head_hair",
+        "knight_head_crown",
+        "knight_head_rim",
+        "knight_head_trim",
+        "knight_head_plume"
+      ]
+    }
+  },
+  "armor": {
+    "chest": [
+      "armor_chest_tunic",
+      "armor_chest_scarf",
+      "armor_chest_trim",
+      "armor_chest_belt",
+      "armor_chest_plate"
+    ],
+    "legs": [
+      "armor_legs_pants",
+      "armor_legs_trim",
+      "armor_legs_pad"
+    ]
+  },
+  "bodyMaterials": [
+    "body_skin",
+    "body_eyes",
+    "body_linen",
+    "body_shadow",
+    "body_hair"
+  ]
+}

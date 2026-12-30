@@ -19,7 +19,17 @@ import java.util.Set;
 import java.util.HashSet;
 import java.util.UUID;
 
-/** Durable local account and character register shared by both connection adapters. */
+/**
+ * Maintain the durable account and character register shared by the local account adapters.
+ *
+ * <p>Open the register before serving account operations. First startup may create the administrator from the
+ * operator's bootstrap source. Later startups restore the existing register. The account ID and saved authorization
+ * generation let the adapters verify that a session still reflects current account authority.</p>
+ *
+ * <p>Character operations are scoped to the owning account and use stable world IDs. A durable character-deletion
+ * result permits the original operation to be recovered after an uncertain reply. {@link AccountWorld} handles the
+ * resulting in-world visit.</p>
+ */
 @Singleton
 public final class LocalAccounts {
     /** One atomically replaced register, separate from the gameplay snapshots. */

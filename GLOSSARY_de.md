@@ -22,6 +22,7 @@
 | Spieleraufenthalt | Serverseitiger Eintritt in einen Bereich. Jeder aktive Aufenthalt hat einen eigenen Bezug. |
 | Bewegungsauftrag | Serverseitiger Weg zu einer Zielzelle mit Gangart. Jeder fällige Schritt muss bestätigt werden. |
 | Gangart | Geschwindigkeit für einzelne Rasterschritte. Gehen dauert 500 Millisekunden pro Zelle, Laufen 250 Millisekunden. |
+| Bestätigte Figurenphase | Aktuelle, vom Server bestätigte Bewegung oder Aktion in der persönlichen Freigabe. Die abgelaufene Zeit gehört zur Phase und bleibt auch beim Modellwechsel erhalten. |
 | NPC-Vorlage | Wiederverwendbare Definition mit einem stabilen Schlüssel und Anfangswerten für Nichtspielerfiguren. |
 | NPC-Platzierung | Fester Schlüssel, Startzelle und Vorlagen-ID eines NPCs in der Map-Definition. |
 | NPC | Aus einer Vorlage erzeugte Nichtspielerfigur mit eigener Identität und eigenem Zustand in einer Instanz. |

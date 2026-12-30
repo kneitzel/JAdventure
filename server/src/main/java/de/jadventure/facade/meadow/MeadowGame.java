@@ -31,7 +31,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Authoritative session and projections for the opt-in Fundwiese. Called by one demo worker. */
+/**
+ * Run the opt-in Fundwiese demonstration for the two local profiles.
+ *
+ * <p>The demo worker admits each profile through its own saved state and a managed visit. Commands and outgoing frames
+ * use that profile's personal observation. On leave, the worker records the exact profile snapshot before releasing its
+ * visit.</p>
+ *
+ * <p>{@link MeadowSocket} owns transport and calls this adapter on its single demo worker.</p>
+ */
 @Singleton
 final class MeadowGame {
     /** Zone reserved for the two local profiles. */

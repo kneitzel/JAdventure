@@ -16,7 +16,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Complete durable award distribution for one defeated exemplar. */
+/**
+ * Complete durable award distribution for one defeated exemplar.
+ *
+ * <p>A receipt ties the original {@link NpcDefeat} and confirmation time to one area and a
+ * fixed list of recipients. Each {@link Award} carries the confirmed experience and the
+ * owner's original loot claims. The {@link RewardBook} stores the result for replay without
+ * calculating awards again.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class VictoryReceipt extends GameObject {

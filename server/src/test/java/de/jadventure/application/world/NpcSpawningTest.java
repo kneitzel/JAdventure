@@ -23,7 +23,12 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers template persistence and independently created NPCs. */
+/**
+ * Verify template-based spawning with real map and area persistence.
+ *
+ * <p>Create several NPCs using one reusable template. Existing saved NPCs preserve their recorded values even when
+ * later spawns use changed template data.</p>
+ */
 class NpcSpawningTest {
     /** Address of the bundled orc soldier template. */
     private static final String TEMPLATE = "npc:ork-soldat";

@@ -6,7 +6,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Consumer;
 
-/** Local acceptance probe driven through the native SDL queue of a real window. */
+/**
+ * Drive a running native meadow window for local acceptance checks.
+ *
+ * <p>Use the supplied exchange directory for command and observation files. Dispatch
+ * input through the same desktop path as normal interaction and record the
+ * confirmed result separately. The probe checks the real input path without
+ * inventing scene changes or bypassing the server projection.</p>
+ */
 final class MeadowProbe {
     /** Temporary test folder with one submitted command and one render observation. */
     private final Path directory;

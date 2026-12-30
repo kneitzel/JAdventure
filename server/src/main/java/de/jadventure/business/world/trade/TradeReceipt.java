@@ -17,7 +17,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Durable outcome of an exact confirmed merchant cart or direct swap. */
+/**
+ * Durable outcome of an exact confirmed merchant cart or direct swap.
+ *
+ * <p>{@link #address(UUID)} resolves a previously committed order even when its proposal is no
+ * longer active. The receipt contains the exact booked amounts and transferred pieces.
+ * Call {@link #forOwner(String)} with the authenticated participant to project just that
+ * owner's account of the operation.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class TradeReceipt extends GameObject {

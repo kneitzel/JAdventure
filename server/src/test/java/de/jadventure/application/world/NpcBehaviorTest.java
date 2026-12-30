@@ -25,7 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises registered behavior through templates, map guards and saved NPCs. */
+/**
+ * Exercise typed behavior bindings through restored NPCs and map guard placements.
+ *
+ * <p>Use independent guards to verify that behavior implementations can be shared while mutable guard state remains
+ * local. Invalid parameters, unknown references and malformed snapshots fail before activation.</p>
+ */
 class NpcBehaviorTest {
     /** Exercise map with a fixed guard at its north gate. */
     private static final String MAP_ID = "map:uebungsplatz";

@@ -6,7 +6,15 @@ import com.google.protobuf.Value;
 
 import java.util.List;
 
-/** Typed field helpers for the existing generated Account.special social envelope. */
+/**
+ * Build and read the generated account social envelope using exact field kinds.
+ *
+ * <p>Use the generated protobuf {@link Struct} for the {@link #OPERATION} payload.
+ * The helpers populate text, flags and structured lists. When reading a field,
+ * {@link #text(Struct, String, int)} distinguishes absent text from an invalid
+ * kind or length, and never coerces another protobuf value into a string.
+ * Business rules such as invitation scope and channel access belong to the server.</p>
+ */
 public final class SocialWire {
     /** Account operation identified independently from play and editor messages. */
     public static final String OPERATION = "social";

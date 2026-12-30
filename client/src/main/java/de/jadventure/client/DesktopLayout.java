@@ -11,7 +11,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-/** One framebuffer layout shared by drawing, hit testing and the V1 camera projection. */
+/**
+ * Resolve one framebuffer layout for drawing tools, receiving input and sizing the scene viewport.
+ *
+ * <p>Construct a layout from framebuffer dimensions, panel preferences and focus. Reuse
+ * the resulting boxes for drawing and hit testing in the same frame so an occluding
+ * tool captures the same region that it paints. Grouped tools share the active tab's
+ * geometry. Update the layout after a dimension, dock or focus change.
+ * Persistent placement and profile ownership belong to {@link DesktopPreferences}.</p>
+ */
 final class DesktopLayout {
     /** Physical framebuffer width. */
     final int width;

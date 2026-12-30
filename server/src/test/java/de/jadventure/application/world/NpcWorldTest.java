@@ -24,6 +24,8 @@ import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.data.world.JsonAttributeStore;
+import de.jadventure.facade.game.client.protocol.Play;
+import de.jadventure.facade.game.client.protocol.VisibleActor;
 import de.jadventure.model.world.AttributeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -48,7 +50,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises real registered NPC roles and replacement through managed areas and two controlled clocks. */
+/**
+ * Exercise authored NPC behavior and replacement through managed areas.
+ *
+ * <p>Combine controlled wall time and area steps for guard patrols, dragon phases, threat, group effects and timed
+ * respawning. Fixtures distinguish the expected behavior of currently loaded NPCs from state restored after a new
+ * load.</p>
+ */
 class NpcWorldTest {
     /** Fixed starting wall time independent of the simulation clock. */
     private static final Instant CLOCK = Instant.parse("2026-02-01T10:00:00Z");
@@ -214,6 +222,194 @@ class NpcWorldTest {
         assertEquals(Motion.FLYING, defaultArea.npcs().getFirst().motion());
         advance(defaultId, 15, 17);
         assertEquals(Motion.LANDING, defaultArea.npcs().getFirst().motion());
+    }
+
+    /**
+     * Verify one registered dragon's confirmed clip, facing and withdrawal across staggered observations.
+     * @throws IOException if a test fixture or personal projection cannot be persisted
+     */
+    @Test
+    @Tag("JADV-228")
+    @Tag("JADV-228/L")
+    void dragonPhasesShareOneClockAcrossPersonalObservations() throws IOException {
+        String dragon = template("lookout-dragon", "dragon", 65, java.util.Map.of("interval", 8));
+        var home = new Cell(6, 2);
+        var flight = new Cell(7, 2);
+        var patrol = new Cell(8, 2);
+        var solid = "#".repeat(32);
+        var rows = List.of(solid, solid, ".".repeat(32), solid, solid);
+        Map map = map("dragon-lookout", rows, new Cell(1, 2), java.util.Map.of("screen", new Cell(3, 2)),
+                java.util.Map.of("late", new Cell(2, 2), "distant", new Cell(31, 2)),
+                List.of(new NpcPlacement("dragon", home, dragon,
+                        new NpcHabitat(List.of(flight, patrol, home), 8, 1, 1, Respawn.NONE))), List.of());
+        var id = new AreaId("zone:dragon-lookout");
+        var area = worlds.openZone(map.id());
+        area.setGateOpen("screen", true);
+        var views = new PersonalViews(visits, persistence, combat);
+        var early = visits.enter(player("Lina"), id, "start");
+        var earlyView = views.open(early);
+        var farView = views.open(visits.enter(player("Per"), id, "distant"));
+
+        var npc = area.npcs().getFirst();
+        npc.confirmMotion(home, Motion.FIRE, npc.waypoint());
+        var beforeFirstStep = dragon(views.frame(earlyView, 0, true));
+        assertEquals("FIRE", beforeFirstStep.getAnimation());
+        assertFalse(beforeFirstStep.hasAnimationStartStep());
+        assertFalse(beforeFirstStep.hasAnimationDuration());
+
+        advance(id, 0);
+        var fire = dragon(views.frame(earlyView, 0, true));
+        assertEquals("FIRE", fire.getAnimation());
+        assertTrue(fire.hasAnimationStartStep());
+        assertEquals(0, fire.getAnimationStartStep());
+        assertEquals(home.x() + .5, fire.getX());
+        advance(id, 1, 2);
+        var flightFrame = views.frame(earlyView, 0, true);
+        var flying = dragon(flightFrame);
+        assertEquals("FLYING", flying.getAnimation());
+        assertEquals(flight.x() + .5, flying.getX());
+        assertEquals(Math.PI / 2, flying.getHeading());
+        assertEquals(2, flying.getAnimationStartStep());
+
+        var lateView = views.open(visits.enter(player("Sil"), id, "late"));
+        advance(id, 3);
+        var unchanged = views.frame(earlyView, flightFrame.getSequence(), false);
+        assertTrue(unchanged.getActorsList().stream().noneMatch(VisibleActor::hasAnimal));
+        assertEquals(3, unchanged.getTick());
+        var later = dragon(views.frame(lateView, 0, true));
+        assertEquals(flying.getAnimationStartStep(), later.getAnimationStartStep());
+        assertEquals(flying.getHeading(), later.getHeading());
+        assertEquals(flying.getX(), later.getX());
+        assertEquals(.05, later.getElapsed(), 1e-9);
+        assertNotEquals(flying.getReference(), later.getReference());
+        var outline = views.frame(farView, 0, true).getActorsList().stream()
+                .filter(row -> row.getX() == flying.getX()).findFirst().orElseThrow();
+        assertEquals("outline", outline.getForm());
+        assertEquals(0, outline.getReference());
+        assertTrue(outline.getAnimation().isEmpty());
+        assertFalse(outline.hasAnimationStartStep());
+        assertFalse(outline.hasGesture());
+
+        advance(id, 4, 6);
+        var landing = dragon(views.frame(earlyView, 0, true));
+        assertEquals("LANDING", landing.getAnimation());
+        assertEquals(5, landing.getAnimationStartStep());
+        assertEquals(.05, landing.getElapsed(), 1e-9);
+        assertEquals(.2, landing.getAnimationDuration(), 1e-9);
+        assertTrue(area.npcs().getFirst().blocksPlayers());
+        assertEquals(landing.getElapsed(), dragon(views.frame(lateView, 0, true)).getElapsed());
+        advance(id, 7, 9);
+        var walkingFrame = views.frame(earlyView, 0, true);
+        var walking = dragon(walkingFrame);
+        assertEquals("PATROL", walking.getAnimation());
+        assertEquals(patrol.x() + .5, walking.getX());
+        assertEquals(walking.getAnimation(), dragon(views.frame(lateView, 0, true)).getAnimation());
+
+        area.setGateOpen("screen", false);
+        var hidden = views.frame(earlyView, walkingFrame.getSequence(), false);
+        assertTrue(hidden.getRemovedList().contains("actor:" + walking.getReference()));
+        assertTrue(hidden.getActorsList().stream().noneMatch(VisibleActor::hasAnimal));
+        assertTrue(views.combatTarget(earlyView, walking.getReference()).isEmpty());
+        assertTrue(views.frame(lateView, 0, true).getActorsList().stream().noneMatch(VisibleActor::hasAnimal));
+    }
+
+    /**
+     * Verify actual counterattack authority and prove that the older harmless pose has no combat outcomes.
+     * @throws IOException if a test fixture or personal projection cannot be persisted
+     */
+    @Test
+    @Tag("JADV-245")
+    @Tag("JADV-245/J")
+    void confirmedBiteTakesPriorityWithoutMakingHarmlessFireHarmful() throws IOException {
+        String dragon = template("bite-dragon", "dragon", 65);
+        var home = new Cell(4, 2);
+        Map map = map("bite-view", OPEN, new Cell(1, 2), java.util.Map.of(), java.util.Map.of("opponent", new Cell(7, 2)),
+                List.of(new NpcPlacement("dragon", home, dragon)), List.of(new ProtectionZone(1, 2, 1, 1)));
+        var id = new AreaId("zone:bite-view");
+        var area = worlds.openZone(map.id());
+        var npc = area.npcs().getFirst();
+        var witness = visits.enter(player("Ivi"), id, "start");
+        var views = new PersonalViews(visits, persistence, combat);
+        var witnessView = views.open(witness);
+        var before = combat.personal(witness, null);
+        var harmless = advance(id, 0);
+        assertEquals("FIRE", dragon(views.frame(witnessView, 0, true)).getAnimation());
+        var after = combat.personal(witness, null);
+        assertEquals(before.resources(), after.resources());
+        assertEquals(before.outcomes(), after.outcomes());
+        assertFalse(after.locked());
+        assertTrue(harmless.releases().isEmpty());
+        assertTrue(harmless.contributions().isEmpty());
+        assertTrue(harmless.defeated().isEmpty());
+
+        var opponent = visits.enter(player("Rik"), id, "opponent");
+        var opponentView = views.open(opponent);
+        advance(id, 1);
+        var pursuit = dragon(views.frame(witnessView, 0, true));
+        assertEquals("CHASING", pursuit.getAnimation());
+        assertEquals(home.x() + 1.5, pursuit.getX());
+        assertEquals(30, opponent.player().combatVitals().health());
+        long releaseStep = 2;
+        while (opponent.player().combatVitals().health() == 30 && releaseStep < 5) {
+            advance(id, releaseStep++);
+        }
+        long confirmedStep = releaseStep - 1;
+        assertTrue(opponent.player().combatVitals().health() < 30);
+        // A confirmed harmless pose on the same actor cannot mask its active, already lawful release.
+        npc.confirmMotion(cell(npc), Motion.FIRE, npc.waypoint(), confirmedStep);
+        var bite = dragon(views.frame(witnessView, 0, true));
+        assertEquals("BITE", bite.getAnimation());
+        assertEquals(confirmedStep, bite.getAnimationStartStep());
+        assertEquals(.3, bite.getAnimationDuration(), 1e-9);
+        assertFalse(bite.hasTargetX());
+        assertFalse(bite.hasTargetY());
+        assertEquals(bite.getAnimationStartStep(), dragon(views.frame(opponentView, 0, true)).getAnimationStartStep());
+        assertEquals(before.resources(), combat.personal(witness, null).resources());
+        advance(id, releaseStep, confirmedStep + CombatService.BITE_STEPS);
+        assertNotEquals("BITE", dragon(views.frame(witnessView, 0, true)).getAnimation());
+    }
+
+    /**
+     * Read the single recognizable dragon from one current personal frame.
+     * @param frame observer-specific view publication
+     * @return the released dragon appearance
+     */
+    private static VisibleActor dragon(Play frame) {
+        return frame.getActorsList().stream().filter(row -> "dragon".equals(row.getAnimal())).findFirst().orElseThrow();
+    }
+
+    /**
+     * Verify repeated harmless fire gets a fresh start even when a stationary dragon keeps its ground state.
+     * @throws IOException if a test fixture or personal projection cannot be persisted
+     */
+    @Test
+    @Tag("JADV-228")
+    @Tag("JADV-228/L")
+    void stationaryDragonReleasesAnotherFirePhaseAfterThePreviousPoseExpires() throws IOException {
+        String dragon = template("stationary-dragon", "dragon", 65, java.util.Map.of("interval", 6));
+        var home = new Cell(6, 2);
+        var map = map("stationary-dragon", OPEN, new Cell(1, 2), java.util.Map.of(), java.util.Map.of(),
+                List.of(new NpcPlacement("dragon", home, dragon)), List.of());
+        var id = new AreaId("zone:stationary-dragon");
+        worlds.openZone(map.id());
+        var witness = visits.enter(player("Lin"), id, "start");
+        var views = new PersonalViews(visits, persistence, combat);
+        var view = views.open(witness);
+
+        advance(id, 0);
+        var first = dragon(views.frame(view, 0, true));
+        assertEquals("FIRE", first.getAnimation());
+        assertEquals(0, first.getAnimationStartStep());
+
+        advance(id, 1, 4);
+        assertEquals("IDLE", dragon(views.frame(view, 0, true)).getAnimation());
+        advance(id, 5, 6);
+        var later = dragon(views.frame(view, 0, true));
+        assertEquals("FIRE", later.getAnimation());
+        assertEquals(6, later.getAnimationStartStep());
+        assertEquals(0, later.getElapsed());
+        assertEquals(first.getX(), later.getX());
+        assertEquals(30, witness.player().combatVitals().health());
     }
 
     /**

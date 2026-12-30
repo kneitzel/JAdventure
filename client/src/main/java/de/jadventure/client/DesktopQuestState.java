@@ -17,7 +17,17 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Render-thread quest state for one exact authorized account visit. */
+/**
+ * Retain the journal, dialogue offers and quest guidance released for a personal visit.
+ *
+ * <p>Feed the current scene to {@link #observe(Scene, long)} so interactions are tied to
+ * visible contacts. Stage dialogue choices, previews or journal actions, then take
+ * the next generated request with {@link #next(boolean)}. Consume the reply with
+ * {@link #receive(Account)} before showing confirmed journal state.
+ * A preview binds a proposed action before confirmation. If the scene no longer
+ * authorizes the contact or the visit is withdrawn, clear the affected interaction.
+ * Separately requested receipts can still describe the server's confirmed outcome.</p>
+ */
 final class DesktopQuestState {
     /** Feedback when an expected grant or result is unavailable. */
     private static final String UNAVAILABLE = "QUEST_UNAVAILABLE";
@@ -88,7 +98,10 @@ final class DesktopQuestState {
         return contact(current, reference) != null;
     }
 
-    /** @param reference exact observed NPC reference selected for the new conversation */
+    /**
+     * Stage a conversation with a currently released contact.
+     * @param reference exact observed NPC reference selected for the new conversation
+     */
     void talk(long reference) {
         var selected = contact(scene, reference);
         if (selected == null) {
@@ -103,7 +116,10 @@ final class DesktopQuestState {
         }
     }
 
-    /** @param choice exact displayed option to preview from the current conversation */
+    /**
+     * Request the preview for one choice already released by the server.
+     * @param choice exact displayed option to preview from the current conversation
+     */
     void preview(QuestChoice choice) {
         if (contact == null || offer != null || !options.contains(choice)) {
             notice = UNAVAILABLE;
@@ -121,7 +137,10 @@ final class DesktopQuestState {
         enqueue(request);
     }
 
-    /** @param run chosen private task run whose abandonment is to be previewed */
+    /**
+     * Prepare the abandonment of an exact run from the confirmed journal.
+     * @param run chosen private task run whose abandonment is to be previewed
+     */
     void abandon(String run) {
         if (!activeRun(run) || offer != null) {
             notice = UNAVAILABLE;
@@ -169,7 +188,10 @@ final class DesktopQuestState {
         enqueue(command(pinned ? Command.PIN : Command.UNPIN).setRun(run));
     }
 
-    /** @param order exact original order for a historical receipt lookup */
+    /**
+     * Request the recorded result of an earlier quest order.
+     * @param order exact original order for a historical receipt lookup
+     */
     void receipt(String order) {
         String key = order.strip();
         if (!uuid(key)) {
@@ -181,7 +203,10 @@ final class DesktopQuestState {
         }
     }
 
-    /** @param page zero-based faction page to request without mutating standings */
+    /**
+     * Stage a read of one page of confirmed faction standings.
+     * @param page zero-based faction page to request without mutating standings
+     */
     void factionPage(int page) {
         if (page >= 0 && this.page != page) {
             this.page = page;
@@ -189,12 +214,12 @@ final class DesktopQuestState {
         }
     }
 
-    /** @return whether the worker can request a journal from a confirmed view */
+    /** {@return whether the worker can request a journal from a confirmed view} */
     boolean canRead() {
         return !ended && scene != null && pending == null;
     }
 
-    /** @return whether changed state needs a read before waiting for the normal polling interval */
+    /** {@return whether changed state needs a read before waiting for the normal polling interval} */
     boolean readRequested() {
         return readRequested;
     }
@@ -417,7 +442,7 @@ final class DesktopQuestState {
         return true;
     }
 
-    /** @return whether an explicit quest action is queued or already sent */
+    /** {@return whether an explicit quest action is queued or already sent} */
     private boolean busy() {
         return queued != null || pending != null && pending.getCommand() != Command.JOURNAL
                 && pending.getCommand() != Command.CLOSE;
@@ -498,12 +523,12 @@ final class DesktopQuestState {
         }
     }
 
-    /** @return confirmed supplier grants, independent of temporary target selection */
+    /** {@return confirmed supplier grants, independent of temporary target selection} */
     Set<Long> suppliers() {
         return journal == null ? Set.of() : journal.suppliers();
     }
 
-    /** @return immutable display state for independently docked quest tools */
+    /** {@return immutable display state for independently docked quest tools} */
     Snapshot snapshot() {
         var book = journal == null ? Journal.EMPTY : journal;
         return new Snapshot(journal != null, busy(), contact != null, contact == null ? 0 : contact.reference(),

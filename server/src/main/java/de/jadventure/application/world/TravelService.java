@@ -23,7 +23,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Authoritative public journeys across named exits and exact visit tokens. */
+/**
+ * Confirm travel from an exact active visit through authored public exits.
+ *
+ * <p>Use a stable order ID to submit a journey. The service checks that the current player can use the exit, preserves
+ * the original result on retry and coordinates departure and arrival with the active visit registry. Cluster departures
+ * also persist an exact cross-node journey so the assigned destination can admit the confirmed arrival.</p>
+ *
+ * <p>{@link RunService} owns private entry and return. {@link PlayerVisits} owns the admission and release of the
+ * original and arriving visits.</p>
+ */
 @Singleton
 public final class TravelService {
     /** Current membership and movement authority. */

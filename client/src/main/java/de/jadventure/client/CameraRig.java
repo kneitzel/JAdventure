@@ -3,7 +3,17 @@ package de.jadventure.client;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 
-/** North-up orthographic view for one visit. Stores positions and level bounds only. */
+/**
+ * Project one active view onto a north-up orthographic viewport.
+ *
+ * <p>Feed the released player position and level extent to {@link #accept(double, double, int, int)}
+ * and the current dock layout to {@link #layout(int, int, Viewport)}. Apply the result
+ * to the camera once per update. {@link #ground(double, double)} and
+ * {@link #screen(double, double, double)} use the same scale when translating pointer
+ * coordinates and placing overlays.
+ * Pan and zoom change this local camera. Following the player can be restored with
+ * {@link #centrePlayer()}, and {@link #clearTerrain()} releases the previous area's bounds.</p>
+ */
 final class CameraRig {
     /** Camera pitch above the ground in radians. */
     private static final double PITCH = Math.toRadians(48);

@@ -42,7 +42,16 @@ import static de.jadventure.facade.game.client.protocol.WizardGround.TEMPLATE_FI
 import static de.jadventure.facade.game.client.protocol.WizardGround.X_FIELD_NUMBER;
 import static de.jadventure.facade.game.client.protocol.WizardGround.Y_FIELD_NUMBER;
 
-/** Scoped live world inspection and auditable, explicitly confirmed changes to an authorized area. */
+/**
+ * Inspect an authorized live area and confirm scoped administrative object changes.
+ *
+ * <p>An administrative change uses the current operator and visit. A preview is tied to its area and proposed
+ * operation. Confirm with the proposal ID and obtain the durable receipt for recovery rather than repeating an
+ * operation after an uncertain reply.</p>
+ *
+ * <p>The ground endpoint deals with loose objects and proposals based on current server state and templates. Offline
+ * map definitions are owned by the world-authoring workflows.</p>
+ */
 @Singleton
 public final class WizardTools {
     /** Exclusive confirmation lifetime of an original preview. */

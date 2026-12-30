@@ -12,7 +12,14 @@ import com.jme3.scene.Node;
 import static de.jadventure.client.view.FigureModel.ball;
 import static de.jadventure.client.view.FigureModel.block;
 
-/** Original procedural equipment forms using only released cosmetic data. */
+/**
+ * Build fallback cosmetic equipment meshes from released appearance data.
+ *
+ * <p>The selection uses kind, form, material grade and the context in which the
+ * appearance is shown. It supplies named subgeometry for rendering and pose
+ * controls. Use {@link FigureModel} for actor or ground appearances, which selects
+ * the bundled original models when available and owns the fallback route.</p>
+ */
 final class EquipmentModel {
     /** Wrapper for the two visible string spans of a short bow. */
     static final String BOW_STRING = "bow-string";

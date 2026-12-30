@@ -38,7 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers the live native ground transaction against two saved runs of one authored map. */
+/**
+ * Verify live administrative ground changes against two saved runs of one map.
+ *
+ * <p>Check that confirmed changes affect only the targeted instance and produce neither experience nor loot. Stale area
+ * observations and protected pieces cannot become authority for a new proposal.</p>
+ */
 class WizardGroundTest {
     /** Stable address of the synthetic test map. */
     private static final String MAP = "map:wizard-ground";

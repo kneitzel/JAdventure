@@ -19,7 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Focused regressions for the private desktop group projection and live chat draft. */
+/**
+ * Verify the private group projection and the chat draft while requests are ordered.
+ *
+ * <p>Explore failures before and after a queued command, including an edited draft
+ * and a changed invitation. The reducer must distinguish a rejected send from
+ * confirmed delivery, and bound the rendered log while authority remains active.</p>
+ */
 @Tag("JADV-232")
 @Tag("JADV-234")
 @Tag("JADV-234/E")
@@ -216,14 +222,14 @@ final class DesktopSocialStateTest {
         return Account.newBuilder().setOperation("error").setMessage(reason).build();
     }
 
-    /** @return an exact incoming invitation */
+    /** {@return an exact incoming invitation} */
     private static Struct offer() {
         var row = SocialWire.text(Struct.newBuilder(), "id", OFFER.toString());
         SocialWire.text(row, "sender", "Morgan");
         return SocialWire.flag(row, "request", false).build();
     }
 
-    /** @return a connected group member with current released values */
+    /** {@return a connected group member with current released values} */
     private static Struct member() {
         var row = SocialWire.text(Struct.newBuilder(), "name", "Morgan");
         SocialWire.text(row, "area", "zone:meadow");

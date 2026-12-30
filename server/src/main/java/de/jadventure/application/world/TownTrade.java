@@ -14,7 +14,13 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
-/** Generated merchant entry points using personal NPC identification and the existing cart authority. */
+/**
+ * Connect generated account market commands with the authoritative merchant service.
+ *
+ * <p>Resolve the observed merchant reference in the issuing personal view and pass the authorized visit and merchant to
+ * {@link TradeService}. The adapter translates catalog, preview, confirm and receipt operations and withdraws controls
+ * associated with a visit that has ended.</p>
+ */
 @Singleton
 public final class TownTrade {
     /** Bound each part of the market view independently of external authored stock. */

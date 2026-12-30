@@ -13,6 +13,10 @@ Löschzustände sind unter [Spielobjekte](GameObject_de.md)
 beschrieben. Der geltende Vertrag steht in der
 [Spezifikation](SPECIFICATION_de.md#v2-servergrundlage).
 
+Das [JavaDoc von ObjectManagement](../server/src/main/java/de/jadventure/application/world/ObjectManagement.java)
+erklärt, wann eine ID oder ein Handle passt und wie Aliasadressen,
+Entladen und erneutes Laden zusammenspielen.
+
 ## Zuständigkeiten
 
 | Typ | Zuständigkeit |

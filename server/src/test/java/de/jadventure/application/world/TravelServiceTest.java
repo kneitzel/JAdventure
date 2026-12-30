@@ -39,7 +39,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Public travel across exact visits using normal Attributes snapshots and ordered combat. */
+/**
+ * Exercise public travel across exact visits through ordinary snapshots and ordered combat.
+ *
+ * <p>Check arrival admission, committed departure and pending battle outcomes before publishing the destination. Lost
+ * acknowledgements must resolve to the original journey and an unreadable outcome stays fenced.</p>
+ */
 @Tag("JADV-230")
 class TravelServiceTest {
     /** First test zone. */

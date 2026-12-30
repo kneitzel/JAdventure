@@ -11,7 +11,18 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Typed restoration functions indexed by their stable snapshot class names. */
+/**
+ * Typed restoration functions indexed by their stable snapshot class names.
+ *
+ * <p>Each {@link Binding} describes the supported concrete type, its restoration function
+ * and the generated keys it owns. {@link #require(String, Class)} resolves an explicit
+ * binding compatible with the expected type. It never uses the persisted name to load an
+ * arbitrary Java class.</p>
+ *
+ * <p>Use {@link #capture(Supplier)} when an operation must use a particular registry across
+ * all nested snapshots. Generated writers add fields from the concrete type and registered ancestors. They complement the
+ * explicit projections already written by their owners.</p>
+ */
 public final class AttributeRegistry {
     /** The registry used by one snapshot, including its embedded objects. */
     private static final ScopedValue<AttributeRegistry> CAPTURE = ScopedValue.newInstance();

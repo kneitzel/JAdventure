@@ -2,6 +2,7 @@
   "class": "de.jadventure.business.world.npc.NpcTemplate",
   "name": "Ratte am Mühlenrad",
   "key": "muehlenratte",
+  "species": "rat",
   "maxHealth": 5,
   "behavior": {
     "id": "npc-behavior:prey",

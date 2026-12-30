@@ -13,7 +13,14 @@ import static de.jadventure.client.SocialPathProbe.enter;
 import static de.jadventure.client.SocialPathProbe.op;
 import static de.jadventure.client.SocialPathProbe.require;
 
-/** P239 exercise of the native desktop's social state and worker over the packaged account route. */
+/**
+ * Check social commands through the desktop worker and ordinary account route.
+ *
+ * <p>Create separate desktop visits, submit drafts and actions through the social
+ * state, and use the package's restart phase to check what the account can
+ * recover. The desktop's live projection and an original confirmed action are
+ * observed separately.</p>
+ */
 final class DesktopSocialProbe {
     /** Static packaged check. */
     private DesktopSocialProbe() { }

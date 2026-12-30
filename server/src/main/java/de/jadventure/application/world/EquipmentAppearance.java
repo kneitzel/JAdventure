@@ -6,7 +6,14 @@ import de.jadventure.business.world.item.ItemTemplate.Kind;
 import java.util.Map;
 import java.util.OptionalInt;
 
-/** Approved cosmetic details read from confirmed pieces without exporting template identities. */
+/**
+ * Project confirmed equipment onto approved appearance keys and grades.
+ *
+ * <p>Pass a piece whose visibility or ownership the caller already established. The cosmetic form requires both a known
+ * template and its compatible equipment kind. Otherwise the projection leaves the form empty so the client can use the
+ * general model. The projected grade describes the recorded piece quality and is absent for pieces without a captured
+ * grade.</p>
+ */
 public final class EquipmentAppearance {
     /** Original template keys with an available cosmetic form and their required captured categories. */
     private static final Map<String, Form> FORMS = Map.ofEntries(
@@ -20,7 +27,9 @@ public final class EquipmentAppearance {
             Map.entry("item:ornate-key", new Form("ORNATE_KEY", Kind.MATERIAL)),
             Map.entry("item:starter-boots", new Form("BOOTS", Kind.MATERIAL)),
             Map.entry("item:travel-cloak", new Form("CLOAK", Kind.MATERIAL)),
-            Map.entry("item:starter-robe", new Form("ROBE", Kind.MATERIAL)));
+            Map.entry("item:starter-robe", new Form("ROBE", Kind.MATERIAL)),
+            Map.entry("item:starter-chest", new Form("CHEST_ARMOR", Kind.MATERIAL)),
+            Map.entry("item:starter-legs", new Form("LEG_ARMOR", Kind.MATERIAL)));
 
     /** The appearance catalogue holds no per-character state. */
     private EquipmentAppearance() { }

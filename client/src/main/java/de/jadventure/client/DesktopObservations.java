@@ -6,7 +6,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Text for docked tools derived from the current authorized personal projection. */
+/**
+ * Format character and surroundings text from one authorized personal projection.
+ *
+ * <p>The caller supplies the observed actor or released scene plus any separately
+ * confirmed vocation. Descriptions use only the fields the server has released.
+ * Use the scene's interaction selection for actions rather than treating displayed
+ * labels as object references.</p>
+ */
 final class DesktopObservations {
     /** Maximum lines offered by the surroundings tool. */
     private static final int SURROUNDINGS_LIMIT = 12;

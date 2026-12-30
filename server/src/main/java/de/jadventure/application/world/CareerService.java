@@ -20,7 +20,17 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
-/** Confirms class selection, progression and independently earned training directions. */
+/**
+ * Confirm a current character's class, training and persistent progression.
+ *
+ * <p>A class choice is confirmed once, outside combat. The service stages the starter equipment and applies the
+ * resulting limits to character resources before publishing the save. {@link StarterKits} owns the class-to-equipment
+ * mapping.</p>
+ *
+ * <p>For a training direction, start a trial at the trainer and supply its challenge ID with each proposed action.
+ * {@link TrainingCourse} supplies the ordered objectives. The service accepts advancement only after the current visit
+ * has met the required timing and instructor checks.</p>
+ */
 @Singleton
 public final class CareerService {
     /** A local solitary exercise expires when its original visit or time budget ends. */

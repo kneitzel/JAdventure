@@ -10,6 +10,11 @@ import java.util.regex.Pattern;
 
 /**
  * Authored patrol, territorial and return settings of one stable NPC placement.
+ *
+ * <p>Placement rules are relative to the authored home cell. {@link #contains(Cell, Cell)} applies the
+ * territory radius using grid distance. The spawn level range supplies the level of a particular
+ * occupant, while {@link Respawn} records the replacement policy used when that occupant dies.</p>
+ *
  * @param patrol ordered patrol destinations from the home cell
  * @param territoryRadius maximum cardinal distance from home for pursuit and patrol
  * @param minimumLevel minimum level captured at spawn

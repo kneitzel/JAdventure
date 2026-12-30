@@ -13,12 +13,22 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Confirmed personal inventory and exact piece interactions owned by one desktop visit. */
+/**
+ * Track released inventory and exact piece operations for the current desktop visit.
+ *
+ * <p>Use {@link #observe(Long)} with the possession revision carried by a personal frame.
+ * The state decides when a refresh is needed and what still belongs to the confirmed
+ * ownership view. Stage an action from a released row and send it through
+ * {@link #next(boolean)}. Apply the matched result with {@link #receive(Account)}.
+ * Actions with irreversible loss require a distinct confirmation. A changed revision
+ * or revoked visit invalidates the relevant rows and staged interactions. A displayed
+ * piece, pending shortcut, or local drag never substitutes for the server's receipt.</p>
+ */
 final class DesktopInventoryState {
     /** Equipment kinds accepted by the ordinary hand slots. */
     private static final Set<String> HAND_GEAR = Set.of("SHIELD", "SWORD", "OFF_HAND_BLADE", "TWO_HANDED");
     /** Additional displayed apparel slots authorized by the server's possession rules. */
-    private static final Set<String> CLOTHING_SLOTS = Set.of("FEET", "BACK", "CHEST");
+    private static final Set<String> CLOTHING_SLOTS = Set.of("FEET", "BACK", "CHEST", "LEGS");
     /** Kinds that can equip into a bag slot. */
     private static final Set<String> CONTAINERS = Set.of("BAG", "PACK", "QUIVER");
     /** Slot names accepted by the account command. */
@@ -49,7 +59,7 @@ final class DesktopInventoryState {
     /** Outcome of the most recent interaction or release change. */
     private String notice = "";
 
-    /** @return an immutable view of the current inventory, gesture and result */
+    /** {@return an immutable view of the current inventory, gesture and result} */
     Snapshot snapshot() {
         return new Snapshot(carrying, selection, loss, busy(), notice);
     }
@@ -102,12 +112,12 @@ final class DesktopInventoryState {
         queued = null;
     }
 
-    /** @return whether the current visit has a confirmed frame and may request inventory */
+    /** {@return whether the current visit has a confirmed frame and may request inventory} */
     boolean canRead() {
         return !revoked && sceneRevision != null;
     }
 
-    /** @return whether a fresh read should take priority over the ordinary interval */
+    /** {@return whether a fresh read should take priority over the ordinary interval} */
     boolean readRequested() {
         return readRequested;
     }
@@ -204,7 +214,7 @@ final class DesktopInventoryState {
         return true;
     }
 
-    /** @return whether the current loss proposal was confirmed */
+    /** {@return whether the current loss proposal was confirmed} */
     boolean confirmLoss() {
         return confirmLoss(loss);
     }
@@ -401,7 +411,7 @@ final class DesktopInventoryState {
         notice = "";
     }
 
-    /** @return whether an exact mutation is waiting for the worker or receipt */
+    /** {@return whether an exact mutation is waiting for the worker or receipt} */
     private boolean busy() {
         return queued != null || outstanding != null;
     }
@@ -536,12 +546,12 @@ final class DesktopInventoryState {
             this.command = command;
         }
 
-        /** @return whether this operation requires separate confirmation */
+        /** {@return whether this operation requires separate confirmation} */
         boolean loss() {
             return this == DROP || this == DESTROY;
         }
 
-        /** @return action spelling echoed by the server's receipt */
+        /** {@return action spelling echoed by the server's receipt} */
         private String receipt() {
             return name().toLowerCase(Locale.ROOT);
         }
@@ -584,7 +594,7 @@ final class DesktopInventoryState {
      */
     private record Change(String id, Selection source, Action action, String target) {
 
-        /** @return exact generated request based on the captured ownership revision */
+        /** {@return exact generated request based on the captured ownership revision} */
         private Play.Builder command() {
             var order = CarryingOrder.newBuilder();
             if (action == Action.PACK || action == Action.UNPACK) {

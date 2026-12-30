@@ -9,10 +9,33 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Storage port for snapshots addressed by ID.
+ * Reads and writes complete attribute snapshots at storage addresses.
+ *
+ * <p>The caller supplies the address in the storage form, such as {@code player/robin}, and
+ * the entire {@link AttributeMap}. {@link Persistence} handles restoration and validation.
+ * Adapters handle encoding, lookup and durability. Report an absent snapshot using
+ * {@link java.nio.file.NoSuchFileException} so callers can distinguish initial creation from
+ * a failed read of existing data.</p>
+ *
+ * <h2>Atomic changes and retirement</h2>
+ * <p>Use {@link #save(String, AttributeMap)} for a single snapshot. A store that supports
+ * {@link #saveAll(Map, Set)} commits all updates and retirements as one change. A version
+ * conflict rejects the whole batch. An address already enrolled in atomic updates must
+ * advance its saved {@linkplain AttributeMap#snapshotVersion() version} by one on each batch
+ * update. A communication failure may leave the caller uncertain whether the batch committed.</p>
+ *
+ * <p>Retirement permanently hides an exact address, including any earlier contents that would
+ * otherwise be readable. {@link #savedAddresses(String)} lists saved data for one type without
+ * bundled definitions or retired addresses. Adapters without support for one of these optional
+ * operations report it through {@link IOException}.</p>
+ *
+ * @see Persistence
  */
 public interface Store {
-    /** @return explicitly configured cluster authority, when this store owns one */
+    /**
+     * Expose the cluster authority associated with this store.
+     * @return explicitly configured cluster authority, when this store owns one
+     */
     default Optional<ClusterAccess> cluster() {
         return Optional.empty();
     }
@@ -27,8 +50,7 @@ public interface Store {
     void save(String id, AttributeMap attributes) throws IOException;
 
     /**
-     * Publish all supplied snapshots as one durable change or publish none of them on a write failure.
-     * An already enrolled address must advance its snapshot version by one.
+     * Commit a batch of snapshots atomically with the version checks described above.
      * @param snapshots complete snapshots by their ordinary save addresses
      * @throws IOException if the store cannot perform an atomic commit or a snapshot has changed
      */
@@ -40,6 +62,7 @@ public interface Store {
      * Atomically publish complete snapshots and permanently retire the supplied addresses.
      * @param snapshots complete versioned updates by address
      * @param retired exact addresses whose previous contents must never become visible again
+     *                and which must be disjoint from the updated addresses
      * @throws IOException if the store cannot perform the operation or a snapshot has changed
      */
     default void saveAll(Map<String, AttributeMap> snapshots, Set<String> retired) throws IOException {
@@ -64,6 +87,7 @@ public interface Store {
      *
      * @param id snapshot address
      * @return decoded attribute map
+     * @throws java.nio.file.NoSuchFileException if no snapshot is available at the address
      * @throws IOException if loading or decoding fails
      */
     AttributeMap load(String id) throws IOException;

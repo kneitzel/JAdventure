@@ -24,7 +24,16 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Opt-in IPv4 loopback endpoint for a packaged server and two standalone client profiles. */
+/**
+ * Expose the opt-in IPv4 loopback endpoint for the packaged Fundwiese demo.
+ *
+ * <p>Startup requires the configured writable demo snapshot directory. Socket callbacks stay on their Vert.x context
+ * and invoke mutable game work on the single demo worker. Drain accepted work and release admitted profiles when the
+ * worker shuts down.</p>
+ *
+ * <p>The demo admits its approved local profiles through {@link MeadowGame}. The account endpoint is a separate mode
+ * with its own authority.</p>
+ */
 @Singleton
 final class MeadowSocket {
     /** Diagnostics exclude message bodies and input fields. */

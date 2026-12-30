@@ -16,7 +16,14 @@ import java.awt.Font;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 
-/** Local rasterization of the host's logical sans-serif font for the native SDL interface. */
+/**
+ * Rasterize the host logical sans-serif font into a local desktop bitmap atlas.
+ *
+ * <p>Create the font through {@link #create(AssetManager)} with the current renderer's
+ * asset manager. The implementation uses locally drawn glyphs and metrics for the
+ * native panel text. The atlas is a rendering resource, so account messages and
+ * persisted desktop settings carry no font objects.</p>
+ */
 final class DesktopTypeface {
     /** Allocation in pixels for an individual glyph. */
     private static final int CELL = 48;

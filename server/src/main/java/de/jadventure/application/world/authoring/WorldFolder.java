@@ -21,7 +21,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Reads and publishes manifest-based world folders as complete offline packages. */
+/**
+ * Read and write manifest-based world folders as complete offline packages.
+ *
+ * <p>Read from a selected local root and verify the referenced definitions and media before constructing a checked
+ * catalog. Publication stages the manifest and all its files before moving the complete package to an unoccupied
+ * destination. The source remains available and the active edition remains a separate decision owned by {@link
+ * WorldPublication}.</p>
+ */
 final class WorldFolder {
     /** Single manifest for one offline definition set. */
     private static final String MANIFEST = "World.json";

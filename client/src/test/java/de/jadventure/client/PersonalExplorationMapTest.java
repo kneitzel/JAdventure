@@ -35,7 +35,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers the authorized map's drawable cells, click coordinates and lifetime. */
+/**
+ * Verify the drawable and clickable extent of the authorized exploration panel.
+ *
+ * <p>The fixtures include visible and remembered terrain, hidden cells, quest
+ * guides and changes in player position. Only known cells can be clicked. An
+ * authority change removes the old terrain and guidance from the drawn view.</p>
+ */
 @Tag("JADV-227")
 @Tag("JADV-227/L")
 @Tag("JADV-232")
@@ -231,7 +237,7 @@ class PersonalExplorationMapTest {
                 Map.of(current, (int) '~'), Map.of(current, (int) '~', ViewWire.pair(5, 5), (int) '.'));
     }
 
-    /** @return an asset manager for the existing unshaded material without an OpenGL context */
+    /** {@return an asset manager for the existing unshaded material without an OpenGL context} */
     private DesktopAssetManager assets() {
         var assets = new DesktopAssetManager(false);
         assets.registerLocator("/", ClasspathLocator.class);

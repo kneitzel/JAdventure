@@ -1,0 +1,19 @@
+{
+  "id": "alpha",
+  "body": "animals",
+  "detail": "full",
+  "rig": "Settlement_alpha",
+  "file": "alpha.glb",
+  "forward": "-Z",
+  "groundOffset": 0,
+  "clips": {
+    "idle": "idle",
+    "walk": "walk",
+    "run": "run",
+    "attack": "attack",
+    "hit": "hit",
+    "death": "death",
+    "dead": "dead"
+  },
+  "attackContact": 0.5625
+}

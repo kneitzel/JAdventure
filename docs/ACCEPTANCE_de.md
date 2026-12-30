@@ -15,8 +15,9 @@ unter `protocol/target/generated-sources/protobuf`. Das JAR
 die generierte `Transport.class`. Der Server bindet dieses Artefakt ein.
 Der
 [GeneratedContractTest](../server/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java)
-besteht fünf Prüfungen zu leeren und fehlenden `Play`-Nachrichten, Eintritt,
-Bewegung, einer expliziten Inventarrevision `0` und dem Besitzbeleg.
+besteht sechs Prüfungen zu leeren und fehlenden `Play`-Nachrichten, Eintritt,
+Bewegung, einer expliziten Inventarrevision `0`, dem Besitzbeleg und einer
+bestätigten Figurenphase mit eigener Geste und Start in Schritt Null.
 Den Listener lokal starten, HTTP 404 auf `/`, `/account` und `/play/Robin`
  prüfen und den Prozess beenden.
 [Betrieb](OPERATIONS_de.md) · [JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
@@ -529,6 +530,17 @@ Eine Fehlerantwort auf eine Sichtanfrage und ein fehlerhafter
 Sichtentzug verlangen jeweils Basis 0. Der Neustart meldet
 `PERSONAL_REPLAY_RESTART_OK exact=1 foreign=denied`.
 
+Ein nativer Abnahmelauf verwendete zwei Konten unter macOS arm64
+und einen temporären Prüfserver. Dieser schloss das Tor, während eine
+Figur im anderen Fenster ausgewählt war. Bei laufender Verbindung
+verschwand das Ziel. Eine ungültige Basis des Prüftreibers leerte
+Welt und **Karte**, bis die gefilterte Basis eintraf. Die
+wiederhergestellte Ansicht zeigte die eigene Figur, die aktuell
+freigegebenen Objekte und die persönliche Geländeerinnerung. Die
+P232-Befehle oben wiederholen die Server- und Clientprüfungen für
+diese Übergänge. [P233](#p233-den-nativen-kontoclient-prüfen)
+beschreibt das Öffnen der zwei nativen Kontofenster zum Live-Vergleich.
+
 [JADV-227 und JADV-232](SPECIFICATION_de.md#v2-servergrundlage) · [A-189](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
 
 ## P237 Persönliche Beute prüfen
@@ -604,6 +616,7 @@ läuft über den serverseitigen Einstiegspunkt und braucht keinen Client.
 ./mvnw -o -B -ntp clean package
 scripts/check-personal-view-account --desktop
 scripts/check-personal-view-account --models
+scripts/check-personal-view-account --phases
 python3 scripts/check-rights.py inputs
 python3 scripts/check-rights.py packages
 python3 scripts/check-rights.py client
@@ -626,6 +639,20 @@ und prüft Füße, Rücken und Brust. Beide Konten sehen die bestätigte
 Körperform und Ausrüstungsformen. Nur der Eigentümer erhält die genauen
 Stück-IDs. Ein unbekanntes Bodenmodell behält seine Grundform und
 lässt sich aufnehmen. Erwartet wird `DESKTOP_MODELS_P233_OK`.
+
+Der Phasenmodus lässt zwei Konten zeitversetzt in einer isolierten Welt
+eintreten. Vergleiche bestätigte Bewegung, Phasenstart und abgelaufene
+Zeit beider Beobachter. Prüfe Gehen, Laufen, Flug, Landung und Standfeuer.
+Standfeuer lässt Kampfressourcen und Ereignisse unverändert. Ein
+bestätigter Biss erhält während seiner Phase Vorrang. Beim Wechsel
+des Darstellungsdetails bleibt der Phasenfortschritt erhalten. Verlasse
+anschließend die Sichtweite und prüfe, ob die bisherige Figur, ihre
+Warnung und das Ziel verschwunden sind. Erwartet wird
+`DESKTOP_PHASES_P233_OK`. Die Paketprobe läuft ohne sichtbare native
+Fenster.
+[A-210](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+<!-- manual: JADV-219 JADV-228 JADV-232 JADV-245 -->
 
 Die [Geometrietests](../client/src/test/java/de/jadventure/client/view/FigureModelTest.java)
 vergleichen vier Körperformen, fünf Klassenmerkmale, alle zehn neuen
@@ -656,12 +683,16 @@ Das native Fenster bleibt eine Liveprobe.
 Öffne für die Liveprobe auf einer entsperrten macOS-arm64-Sitzung das
 persönliche Kontofenster wie im
 [Betriebshandbuch](OPERATIONS_de.md#persönliche-sicht-im-kontofenster-öffnen).
-Verwende zwei Konten und eine separate Einstellungsdatei. Vergleiche beide
-Rassen und Körperformen in der 3D-Vorschau. Prüfe bei Adress- und
-Anmeldefehlern die Serverauswahl. Kontrolliere, dass die erste
-Verbindung beim Angebot aktiv bleibt und nach Übernahme die Ansicht
-räumt. Unterbrich und nimm den Besuch innerhalb von 30 Sekunden wieder
-auf. Lege einen Fund an. Öffne **Ausrüstung** und prüfe den bestätigten
+Verwende zwei Konten mit derselben isolierten Einstellungsdatei. Platziere
+beide Fenster sichtbar an verschiedenen Positionen. Prüfe, dass zwei
+Zeigertreffer unterschiedliche Bedienelemente in den jeweils fokussierten
+Fenstern erreichen. Vergleiche beide Rassen und Körperformen in der
+3D-Vorschau. Prüfe bei Adress- und Anmeldefehlern die Serverauswahl.
+Die erste Verbindung bleibt aktiv, während im zweiten Fenster das
+konkrete Übernahmeangebot erscheint. Bestätige es und prüfe, ob die
+erste Szene verschwindet. Wähle nach einer kontrollierten Unterbrechung
+innerhalb von 30 Sekunden **Sitzung wiederaufnehmen** und vergleiche die
+berechtigte Figur und die bestätigte Position. Lege einen Fund an. Öffne **Ausrüstung** und prüfe den bestätigten
 Handplatz. **Inventar** listet die getragenen Stücke. Fokussiere
 **Ausrüstung** über **Ansicht** und prüfe, dass Werkzeugeingaben keine Bewegung
 oder Zielwahl auslösen. Öffne **Karte** über **Ansicht**. Klicke auf
@@ -1181,6 +1212,49 @@ Fehlergründe ohne veröffentlichten Eintrag, eine dauerhaft beendete
 Instanz nach verlorener Antwort und Freigabe des Handles nach Rückkehr.
 Dieser Lauf prüft den lokalen JVM-Server. Er ersetzt keine Desktop-
 oder Cluster-Paketprobe.
+
+## P257 Originalmodelle und Hofbaukasten prüfen
+
+Prüfe JADV-249 mit [A-211](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+vom Projektstamm mit Temurin 25.
+
+```sh
+./mvnw -o -B -ntp clean package
+python3 scripts/check-rights.py client
+```
+
+Der Paketbau lädt in den Clienttests die Original-GLBs und prüft
+alle Tierclips, Körper, die Originalrüstung sowie alle acht
+Bodenbilder, acht Bauteile und sieben Siedlungsformen. Die Serverprobe
+am eingebauten Mühlen-NPC erwartet die Art `rat` und prüft die
+Zielrücknahme beim Wechsel zur Totlage. Die Hofprobe erwartet das
+Türblatt, seinen bestätigten Zustand und die freigegebenen Bodenbilder.
+Die Rechteprüfung vergleicht Quell- und Paketdateien anhand ihrer Prüfsummen.
+
+<!-- manual: JADV-249 -->
+
+Die native Sichtprüfung ergänzt die Pakettests. Öffne mit einem
+Testkonto nacheinander Drachenwiese und Übungsplatz, beobachte die Ratte
+bei der Mühle, prüfe die Originalrüstung am Körper und öffne das Nordtor
+über den regulären Spielfluss. Die Modelle müssen erkennbar sein,
+das Türblatt muss sich mit dem bestätigten Torzustand ändern und
+bei einem Sichtentzug verschwinden.
+
+## P258 Lokale Maven-Site prüfen
+
+Führe in einem Checkout mit dem Projekt-JDK
+`./mvnw -B -ntp -Pdocumentation test-compile site` aus. Öffne
+`target/site/index.html` und folge den Modulverweisen. Erwartet werden
+vier API-Verzeichnisse, eine Testreferenz für Server und Client sowie
+Maven-Projektinformationen. Öffne `GameObject` samt Builder in der
+Serverreferenz und `Greeting` in der Protokollreferenz. Suche nach
+`ObjectManagement` und folge einem Verweis darauf von
+`ManagedObjectReference`.
+
+Das Profil erzeugt einen lokalen Dokumentationsbaum. Das Maven-Protokoll
+zeigt die Kompilierung und die Dokumentationsberichte. Verwende den
+regulären Build-Befehl, wenn du ein Anwendungspaket brauchst.
+[JADV-250](SPECIFICATION_de.md#v2-servergrundlage)
 
 ---
 

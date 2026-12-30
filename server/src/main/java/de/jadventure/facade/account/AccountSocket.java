@@ -51,7 +51,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-/** Loopback account protocol with one serial execution boundary for authority and world commands. */
+/**
+ * Serve the generated account protocol on the configured loopback server.
+ *
+ * <p>Validate incoming requests and serialize authority-changing work on the account worker. A connection authorizes a
+ * character through the account register before attaching it to {@link de.jadventure.application.account.AccountWorld}.
+ * Outgoing account and play responses are scoped to that connection's current authority.</p>
+ *
+ * <p>This endpoint manages protocol admission, credential dispatch and connection lifecycle. The authorized world
+ * services own the meaning of the requested actions.</p>
+ */
 @Singleton
 final class AccountSocket {
     /** One offer and reconnect lifetime. */

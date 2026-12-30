@@ -7,6 +7,11 @@ import java.math.BigInteger;
 
 /**
  * Protected rectangular cells in a settlement, including the origin and excluding the far edges.
+ *
+ * <p>Construction checks a valid positive-sized rectangle. Use {@link #contains(Cell)} for a single
+ * protected-cell check. {@link Map#allowsHarm(Cell, Cell)} applies these rectangles to harmful actions,
+ * including actions that cross their boundary.</p>
+ *
  * @param x first column
  * @param y first row
  * @param width number of columns in the zone

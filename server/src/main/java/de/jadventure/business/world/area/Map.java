@@ -17,7 +17,22 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Immutable definition of the geometry and placements of a playable area. */
+/**
+ * Immutable definition of the geometry and placements of a playable area.
+ *
+ * <h2>Definition and identity</h2>
+ * <p>The map name is the key used by {@link #id()}. A definition supplies terrain, authored starting
+ * cells and entries, gates, protected settlement rectangles, exits and the positions of initial game
+ * objects. Construction validates that planned objects and routing points fit the definition. Use
+ * {@link #entry(String)} for named arrival cells and {@link #allowsHarm(Cell, Cell)} for the
+ * definition-level rules of a harmful action.</p>
+ *
+ * <h2>Loaded state</h2>
+ * <p>A shared {@link Zone} and distinct {@link Instance} loads can refer to this same definition.
+ * Mutable gate, occupant and ground state belongs to {@link Area}. Its snapshot stores this map's
+ * stable address. The definition at that address is chosen from the currently available authored
+ * world when the area is restored.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class Map extends GameObject {
@@ -44,7 +59,7 @@ public final class Map extends GameObject {
     @ManualAttributes("itemPlacements")
     private final List<ItemPlacement> itemPlacements;
     /** Immutable terrain used by all managed areas of this definition. */
-    @ManualAttributes({"terrain", "elevations"})
+    @ManualAttributes({"terrain", "elevations", "decorations"})
     private final Terrain terrain;
     /** Additional named entry cells, excluding the existing default entry. */
     @ManualAttributes("entries")
@@ -216,6 +231,11 @@ public final class Map extends GameObject {
             }
             requireCell(cell);
         });
+        for (var decoration : terrain.decorations()) {
+            if (!decoration.gate().isEmpty() && !decoration.cell().equals(this.gates.get(decoration.gate()))) {
+                throw new IllegalArgumentException("Decorated door must share its gate cell: " + decoration.gate());
+            }
+        }
         var ids = new HashSet<String>();
         for (NpcPlacement placement : this.npcPlacements) {
             if (!ids.add(placement.id())) {

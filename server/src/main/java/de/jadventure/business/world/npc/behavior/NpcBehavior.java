@@ -2,7 +2,14 @@ package de.jadventure.business.world.npc.behavior;
 
 import de.jadventure.model.world.AttributeMap;
 
-/** Shared implementation whose parameters and state belong to the NPC using it. */
+/**
+ * Shared implementation whose parameters and state belong to the NPC using it.
+ *
+ * <p>Implementations validate parameters and state restored from attributes. A new actor obtains
+ * initial state from its selected behavior. Subsequent observations return replacement state
+ * for that actor. The registry may reuse the implementation across NPCs, so position, settings
+ * and progress are supplied through the caller's inputs.</p>
+ */
 public interface NpcBehavior {
     /**
      * Verify the shape and values of saved parameters.

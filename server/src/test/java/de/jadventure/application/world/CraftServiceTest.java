@@ -35,7 +35,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Reproducible workshop commands using the same real files and authored recipe as the packaged server. */
+/**
+ * Exercise workshop reservations and durable results using an authored recipe and real snapshots.
+ *
+ * <p>Check tool and piece identity across ownership and work changes. The cases verify cancellation after movement and
+ * recover an original salvage result after the confirmation response is lost.</p>
+ */
 class CraftServiceTest {
     /** Fixed time at the beginning of the workshop exercises. */
     private static final Instant NOW = Instant.parse("2026-01-03T11:00:00Z");

@@ -8,7 +8,13 @@ import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.Roster;
 import java.util.UUID;
 
-/** Run the generated private inventory and timed ground routes in the actual packaged account server. */
+/**
+ * Verify the generated carrying and ground routes against the packaged account listener.
+ *
+ * <p>The probe stages operations using the confirmed inventory, cites exact pieces
+ * in its commands and checks typed receipts and reachability as the world advances.
+ * Its generated requests use the account profile rather than direct store access.</p>
+ */
 final class CarryingAccountProbe {
     /** Synthetic disposable password scoped to the isolated package probe. */
     private static final String PASSWORD = "Exercise-only-P253";

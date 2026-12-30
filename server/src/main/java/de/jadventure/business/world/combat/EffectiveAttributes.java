@@ -8,7 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Derives an integer attribute graph from bounded, ordered and attributable sources. */
+/**
+ * Derives an integer attribute graph from bounded, ordered and attributable sources.
+ *
+ * <p>Use {@link #evaluate(Map)} for a set of named rules. Rules contribute a base and an ordered list of
+ * sources, some of which reference other values. Evaluation checks dependencies for missing names
+ * and cycles, applies each operation phase and rounds once according to each attribute's rule.
+ * Use {@link #scalar(Rule)} when every contribution is constant.</p>
+ */
 public final class EffectiveAttributes {
     /** Reject unreasonable input before beginning a complete calculation. */
     private static final int LIMIT = 64;

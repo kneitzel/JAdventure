@@ -15,7 +15,49 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Owns active objects and their lookup addresses within one server. */
+/**
+ * Resolves addresses and owns the shared directory of loaded game objects on one server.
+ *
+ * <h2>Choosing a lookup</h2>
+ * <p>Inject the manager used by the server. Use {@link #id(String, Class)} to create a typed relationship
+ * whose target can be resolved later with {@link Id#get()}. Use {@link #load(String, Class)} to resolve now
+ * and obtain the loaded object's canonical address. Persist the address from {@link Id#id()} when a
+ * relationship should survive a restart.</p>
+ *
+ * <p>For example, if the player snapshot at {@code player/alt} belongs to Robin, a call to
+ * {@code objects.load("player:alt", Player.class)} returns an ID for {@code player:robin}.
+ * While the object is loaded, both addresses resolve to the same object and share one
+ * {@link ManagedObjectReference}. A previously created ID for {@code player:alt} still has that address.
+ * The manager derives the canonical address through {@link PersistenceId} and uses the lookup address
+ * for a type without an address rule.</p>
+ *
+ * <h2>Shared handles and reloads</h2>
+ * <p>Directory lookups are serialized. A miss restores a validated object through {@link Persistence}
+ * and checks its expected type before publishing. Failed lookups can be retried. Each directory entry
+ * holds a strong reference through one handle. {@link #unload(String)} clears that handle for every
+ * holder and removes all addresses for the entry. A previously returned Java object can still be held
+ * by its caller. Keeping an ID lets the caller resolve the next loaded object, while keeping the old
+ * handle lets it observe the original load being released. A cleared handle stays empty.</p>
+ *
+ * <p>A resolved canonical ID remembers the original snapshot address in memory. If no matching entry
+ * is active, it tries the canonical snapshot first and falls back to the original source if that
+ * snapshot is missing. If the fallback now contains another object's snapshot, resolution fails.
+ * The remembered source belongs to the resolved ID. An ID reconstructed from its string after a
+ * restart has only the saved address.</p>
+ *
+ * <h2>Areas and permanent endings</h2>
+ * <p>An active area keeps its immutable map definition. If the map's directory entry has been
+ * unloaded, a subsequent map lookup can reuse the definition held by an active area.</p>
+ *
+ * <p>Ordinary unload leaves storage untouched and allows another load. Ending a private run also
+ * fences fresh resolution while its durable end is being confirmed. A handle already in use may
+ * still expose the exact object so its {@linkplain GameObject#status() lifecycle} can be observed.
+ * Gameplay callers must establish current visit or area authority before acting on a reference.
+ * After confirmation, the durable marker prevents restoration through this manager.</p>
+ *
+ * @see Id
+ * @see Persistence
+ */
 @Singleton
 public final class ObjectManagement {
     /** Existing snapshot loader. */
@@ -39,6 +81,7 @@ public final class ObjectManagement {
      * @param type expected game object type
      * @param <T> expected game object type
      * @return unresolved ID
+     * @throws IllegalArgumentException if the address has invalid syntax
      */
     public <T extends GameObject> Id<T> id(String address, Class<T> type) {
         return new Id<>(Id.normalize(address), type, this);
@@ -51,6 +94,7 @@ public final class ObjectManagement {
      * @param <T> expected game object type
      * @return resolved ID with the shared handle
      * @throws IOException if the snapshot cannot be read or restored
+     * @throws IllegalArgumentException if the address has invalid syntax
      * @throws ClassCastException if the resolved object has an incompatible type
      */
     public synchronized <T extends GameObject> Id<T> load(String address, Class<T> type) throws IOException {
@@ -62,6 +106,7 @@ public final class ObjectManagement {
 
     /**
      * Restore an existing area or publish an initial object when no snapshot exists.
+     * The factory runs only for a missing snapshot. A malformed or unreadable snapshot fails the lookup.
      * @param address expected address of a new object
      * @param type expected type of the object
      * @param initial factory for an object which has never been saved
@@ -102,6 +147,7 @@ public final class ObjectManagement {
      * @param object freshly initialized object
      * @param <T> object type
      * @return the published object
+     * @throws IllegalArgumentException if the object has no valid address rule or fails validation
      * @throws IllegalStateException if its address is already active
      * @throws IOException if a private run is ended or its terminal marker is unreadable
      */
@@ -158,12 +204,18 @@ public final class ObjectManagement {
         }
     }
 
-    /** @return exact private addresses whose terminal write is unresolved */
+    /**
+     * List private runs awaiting confirmation of their durable end.
+     * @return exact private addresses whose terminal write is unresolved
+     */
     synchronized Set<AreaId> pendingEndings() {
         return Set.copyOf(endings.keySet());
     }
 
-    /** @return detached list of current private loads without any snapshot reads */
+    /**
+     * Inspect managed private runs without reading storage.
+     * @return detached list of currently loaded private instances
+     */
     synchronized List<Instance> activeInstances() {
         return entries.values().stream().distinct().flatMap(entry -> entry.reference().reference().stream())
                 .filter(Instance.class::isInstance).map(Instance.class::cast).toList();
@@ -198,7 +250,10 @@ public final class ObjectManagement {
 
     /**
      * Clear the shared reference and evict every address for this object.
+     * An already unloaded address has no effect. If an area is active, wait for its monitor and
+     * evict only the observed entry so a concurrent replacement remains available.
      * @param address any active address of the object
+     * @throws IllegalArgumentException if the address has invalid syntax
      */
     public void unload(String address) {
         String normalized = Id.normalize(address);

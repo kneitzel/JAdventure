@@ -8,7 +8,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Bounded personal rays through immutable terrain and this area's current gate states. */
+/**
+ * Compute a personal field of view using terrain and the active area's gate state.
+ *
+ * <p>Create a sight query at the viewer's cell and use it to inspect candidate cells against the distance and
+ * obstruction rules. The query accepts only supported map dimensions. {@link PersonalViews} owns exploration memory and
+ * deciding which entities the current visit is allowed to see.</p>
+ */
 final class TerrainSight {
     /** Observation distance in metres at the current character profile's strength 100. */
     static final int RANGE = 30;

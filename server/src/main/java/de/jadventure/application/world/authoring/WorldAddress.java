@@ -13,7 +13,12 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Typed authored address in the existing server ID namespace.
+ * Represent a canonical typed address for an independently authored definition.
+ *
+ * <p>Keep the colon form while editing and comparing definitions. The storage conversion uses the slash form accepted
+ * by the world store. A definition also carries a stable authoring identity, which survives an address change and is
+ * used by {@link WorldReconciliation}.</p>
+ *
  * @param value canonical type and key separated by a colon
  */
 record WorldAddress(String value) implements Comparable<WorldAddress> {

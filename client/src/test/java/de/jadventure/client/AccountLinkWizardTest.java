@@ -14,7 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks the role metadata on matched typed and general account replies. */
+/**
+ * Verify how matched account replies change the wizard role and its visible draft.
+ *
+ * <p>The cases distinguish a reply that explicitly changes authority from a generic
+ * operation failure. They also check that the desktop can clear a failed draft
+ * without treating the wizard window itself as closed.</p>
+ */
 @Tag("JADV-232")
 @Tag("JADV-232/H")
 final class AccountLinkWizardTest {

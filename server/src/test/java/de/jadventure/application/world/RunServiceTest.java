@@ -45,7 +45,12 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Disk-backed scene, lease and original participant evidence for private run transitions. */
+/**
+ * Exercise private admission, stage progression, and confirmed termination against real snapshots.
+ *
+ * <p>Verify that lifecycle changes reach existing references and prevent competing reload. Cover recovery after loss of
+ * confirmation, seat cleanup and the scope of shared stage state and personal claims.</p>
+ */
 class RunServiceTest {
     /** Controlled authoritative time before the initial admission. */
     private static final Instant NOW = Instant.parse("2026-02-01T10:00:00Z");

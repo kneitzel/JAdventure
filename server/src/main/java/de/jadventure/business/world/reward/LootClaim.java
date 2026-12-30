@@ -11,7 +11,13 @@ import lombok.experimental.Accessors;
 import java.time.Instant;
 import java.util.Objects;
 
-/** A private claim identified by the original piece offered in it. */
+/**
+ * A private claim identified by the original piece offered in it.
+ *
+ * <p>The complete {@link ItemPiece} identity lets an owner request the original award.
+ * The claim's absolute expiry is checked against authoritative time. The {@link RewardBook}
+ * tracks whether that ID has already been collected.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public final class LootClaim extends GameObject {

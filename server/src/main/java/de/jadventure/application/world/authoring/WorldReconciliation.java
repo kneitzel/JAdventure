@@ -13,7 +13,13 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** Three-way offline reconciliation by stable identity and exact data path. */
+/**
+ * Reconcile base, active and proposed offline worlds by stable definition identity.
+ *
+ * <p>Track each definition by its authoring UUID, including when its address changes. Reconcile disjoint edits to its
+ * data paths and report conflicts when the same input changed incompatibly. Return a checked candidate for a separate
+ * publication decision.</p>
+ */
 final class WorldReconciliation {
     /** Distinguish an absent field from an explicitly represented null attribute. */
     private static final Object ABSENT = new Object();

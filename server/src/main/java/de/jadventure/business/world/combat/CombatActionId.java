@@ -5,7 +5,13 @@ import lombok.experimental.Accessors;
 
 import java.util.Arrays;
 
-/** Stable server registration keys for the available exercise combat actions. */
+/**
+ * Stable server registration keys for the available exercise combat actions.
+ *
+ * <p>Use {@link #parse(String)} to resolve an incoming action key. The identifier selects a server rule
+ * through {@link CombatActions}. Weapon, class and hand requirements are checked against the confirmed
+ * state when resolving its concrete profile.</p>
+ */
 @Getter
 @Accessors(fluent = true)
 public enum CombatActionId {

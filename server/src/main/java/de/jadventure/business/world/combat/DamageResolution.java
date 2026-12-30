@@ -1,6 +1,13 @@
 package de.jadventure.business.world.combat;
 
-/** Resolve one deterministic weapon or spell impact before simultaneous living-state accounting. */
+/**
+ * Resolve one deterministic weapon or spell impact before simultaneous living-state accounting.
+ *
+ * <p>Supply a captured {@link Hit} and {@link Defense} to {@link #resolve(Hit, Defense)}. The result
+ * separates damage to the target, diversion, absorption, reflection and life steal. Percentage
+ * inputs use {@link #BASIS} as the unit for one hundred percent. The caller combines independently
+ * resolved impacts before accounting for simultaneous changes to health.</p>
+ */
 public final class DamageResolution {
     /** Unit for whole unmodified shares or percentages. */
     public static final int BASIS = 10_000;

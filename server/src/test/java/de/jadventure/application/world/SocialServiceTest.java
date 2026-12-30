@@ -34,7 +34,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Group and live chat checks against the actual visit registry, terrain and private snapshot store. */
+/**
+ * Exercise invitations, follow controls and private delivery with actual authorized visits.
+ *
+ * <p>Use the real visit registry to observe changing membership, reattachment and leadership grace. The cases check
+ * that stale controls stay unusable and only intended recipients receive projected data.</p>
+ */
 @Tag("JADV-234")
 class SocialServiceTest {
     /** First test zone with a line-of-sight gate and a distant entry. */

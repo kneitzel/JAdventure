@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site xmlns="http://maven.apache.org/SITE/2.0.0">
+    <skin>
+        <groupId>org.apache.maven.skins</groupId>
+        <artifactId>maven-fluido-skin</artifactId>
+        <version>2.0.0-M9</version>
+    </skin>
+    <body>
+        <links>
+            <item name="All modules" href="${site.home.href}"/>
+        </links>
+        <menu ref="reports" inherit="bottom" inheritAsRef="true"/>
+    </body>
+</site>

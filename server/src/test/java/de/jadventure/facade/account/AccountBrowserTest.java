@@ -34,7 +34,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Exercises browser timeouts against the ordinary account worker and local store. */
+/**
+ * Exercise browser session and operation deadlines through the ordinary account worker.
+ *
+ * <p>Separate a write that is still queued from one that has already started. Expired attachment cannot reset the
+ * original deadline or reverse a durable in-flight result.</p>
+ */
 class AccountBrowserTest {
     /** Isolated synthetic register and initial administrator input. */
     @TempDir
