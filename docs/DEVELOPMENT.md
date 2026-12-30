@@ -81,6 +81,13 @@ in the corresponding adapters or application logic. Apply authorization
 and game rules before passing commands to the domain.
 [JADV-206](SPECIFICATION.md#v2-server-foundation)
 
+On GitHub, [Build and verify](../.github/workflows/build.yml) runs the Maven
+reactor on macOS ARM64 for pull requests and pushes to `main`. It validates
+both documentation editions, the tracked rights inputs and the packaged
+server and client notices. It selects the pinned Temurin build before Maven.
+The separate [Sol review](../.github/workflows/codex-review.yml) reviews pull
+requests using the existing repository workflow.
+
 ### Generate the local Maven site
 
 From the repository root, select the project JDK and request the documentation profile.

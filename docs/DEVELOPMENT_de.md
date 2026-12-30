@@ -79,6 +79,13 @@ prüfen Inventarbelege und die Regeln für `Struct`-Operationen. Freigaben
 und Spielregeln gelten vor der Übergabe eines Befehls an die Fachlogik.
 [JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
 
+Auf GitHub führt [Build and verify](../.github/workflows/build.yml) den
+Maven-Reaktor auf macOS ARM64 für Pull Requests und Pushes auf `main` aus.
+Die Prüfung umfasst beide Dokumentationsfassungen, die versionierten
+Rechteeingaben und die Hinweise in Server- und Clientpaket. Vor Maven wählt
+sie die festgelegte Temurin-Fassung. Der getrennte [Sol-Review](../.github/workflows/codex-review.yml)
+prüft Pull Requests über den vorhandenen Repository-Workflow.
+
 ### Lokale Maven-Site erzeugen
 
 Wähle im Projektstamm das vorgesehene JDK und aktiviere das Dokumentationsprofil.
