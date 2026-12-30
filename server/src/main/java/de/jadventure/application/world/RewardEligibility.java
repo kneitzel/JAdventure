@@ -1,0 +1,109 @@
+package de.jadventure.application.world;
+
+import de.jadventure.business.world.reward.NpcDefeat;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Effective contributors and their eligible circles for one ongoing encounter. */
+final class RewardEligibility {
+    /** New hostile circles can join through step 19 after the first effective damage. */
+    private static final long OPEN_STEPS = 20;
+    /** Earliest step with an effective hostile result. */
+    private long firstDamage = -1;
+    /** Circles that gained eligibility within the opening window. */
+    private final Set<Circle> eligible = new HashSet<>();
+    /** Characters that voluntarily left this ongoing encounter. */
+    private final Set<String> forfeited = new HashSet<>();
+    /** Credited characters in their first effective contribution order. */
+    private final Map<String, Credit> credits = new LinkedHashMap<>();
+    /** Effective quest witnesses, including circles outside the loot window. */
+    private final Set<String> witnesses = new LinkedHashSet<>();
+
+    /**
+     * Credit one already evaluated contribution. Only hostile effects open a participant's circle.
+     * @param character canonical character ID
+     * @param group current group ID, or null for a solo character
+     * @param amount actual health lost or effectively healed
+     * @param step authoritative combat step
+     * @param hostile whether the contribution is effective hostile damage
+     */
+    void credit(String character, String group, long amount, long step, boolean hostile) {
+        credit(character, group, amount, step, hostile, 1);
+    }
+
+    /**
+     * Credit an effect and remember the contributor's current confirmed level.
+     * @param character canonical character ID
+     * @param group current group ID, or null for a solo character
+     * @param amount actual health lost or effectively healed
+     * @param step authoritative combat step
+     * @param hostile whether the contribution is effective hostile damage
+     * @param level confirmed level
+     */
+    void credit(String character, String group, long amount, long step, boolean hostile, int level) {
+        if (amount <= 0 || forfeited.contains(character)) {
+            return;
+        }
+        witnesses.add(character);
+        var circle = new Circle(group != null, group == null ? character : group);
+        if (hostile) {
+            if (firstDamage < 0) {
+                firstDamage = step;
+            }
+            if (step - firstDamage < OPEN_STEPS) {
+                eligible.add(circle);
+            }
+        }
+        if (eligible.contains(circle)) {
+            credits.compute(character, (ignored, prior) -> prior == null ? new Credit(circle, level, amount)
+                    : new Credit(prior.circle(), level, Math.addExact(prior.amount(), amount)));
+        }
+    }
+
+    /**
+     * Remove an existing contributor for the remainder of this exact encounter after an authorized journey.
+     * @param character stable character identity
+     * @param engaged whether the departed visit was an actual opponent
+     */
+    void forfeit(String character, boolean engaged) {
+        witnesses.remove(character);
+        if (credits.remove(character) != null || engaged) {
+            forfeited.add(character);
+        }
+    }
+
+    /** @return distinct personal quest witnesses in their first effective contribution order */
+    List<String> witnesses() {
+        return List.copyOf(witnesses);
+    }
+
+    /** @return distinct eligible contributors with their personal and highest eligible circle levels */
+    List<NpcDefeat.Contributor> recipients() {
+        var highest = new LinkedHashMap<Circle, Integer>();
+        credits.values().forEach(credit -> highest.merge(credit.circle(), credit.level(), Math::max));
+        return credits.entrySet().stream().map(entry -> {
+            Credit credit = entry.getValue();
+            return new NpcDefeat.Contributor(entry.getKey(), credit.level(), highest.get(credit.circle()), credit.amount());
+        }).toList();
+    }
+
+    /**
+     * Actual contribution under the first eligible circle, updating the level on later credited effects.
+     * @param circle first credited circle
+     * @param level confirmed level of the most recent credited effect
+     * @param amount total effective contribution
+     */
+    private record Credit(Circle circle, int level, long amount) { }
+
+    /**
+     * An independently identified group or solo circle.
+     * @param group whether this is a shared social group
+     * @param id group identifier or the canonical solo character ID
+     */
+    private record Circle(boolean group, String id) { }
+}

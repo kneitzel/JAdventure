@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . "$root/.mvn/temurin.sh"
+fi
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    launcher="$JAVA_HOME/bin/java"
+else
+    launcher=java
+fi
+package="$root/server/target/quarkus-app"
+if [ ! -f "$package/quarkus-run.jar" ]; then
+    echo 'Build the server with ./mvnw -B -ntp -pl server -am clean package first.' >&2
+    exit 1
+fi
+
+exec "$launcher" -cp "$package/app/*:$package/lib/main/*" de.jadventure.data.world.DatabaseOperations "$@"

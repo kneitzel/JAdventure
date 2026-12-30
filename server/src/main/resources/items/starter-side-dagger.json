@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Parierdolch",
+  "key": "starter-side-dagger",
+  "kind": "OFF_HAND_BLADE",
+  "unitGrams": 350
+}

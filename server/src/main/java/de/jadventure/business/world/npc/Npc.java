@@ -1,0 +1,344 @@
+package de.jadventure.business.world.npc;
+
+import de.jadventure.persistence.ManualAttributes;
+import de.jadventure.persistence.RestoreConstructor;
+import de.jadventure.persistence.RuntimeOnly;
+import de.jadventure.business.world.GameObject;
+import de.jadventure.business.world.combat.NpcDefense;
+import de.jadventure.business.world.area.Map.Cell;
+import de.jadventure.business.world.area.Map.NpcPlacement;
+import de.jadventure.business.world.npc.behavior.NpcBehaviorProgress;
+import de.jadventure.business.world.npc.behavior.NpcBehaviorRegistry;
+import de.jadventure.business.world.npc.behavior.NpcFieldRule;
+import de.jadventure.model.world.AttributeMap;
+import de.jadventure.model.world.Attributes;
+import lombok.Getter;
+import lombok.experimental.Accessors;
+
+import java.math.BigInteger;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/** A non-player character created from a template and owned by one area. */
+@Getter
+@Accessors(fluent = true)
+public final class Npc extends GameObject {
+    /** Identity preserved when the containing instance is stored and restored. */
+    @ManualAttributes("npcId")
+    private final UUID npcId;
+    /** Address of the template used at creation. */
+    @ManualAttributes("template")
+    private final String templateId;
+    /** Maximum health captured from the template at creation. */
+    @ManualAttributes("maxHealth")
+    private final int maxHealth;
+    /** Captured effective balance stats, absent on legacy actors. */
+    @ManualAttributes("balance")
+    private final Optional<NpcBalance.Stats> balance;
+    /** Saved placement identity and position when the NPC originated from the map. */
+    @ManualAttributes("placement")
+    private volatile Optional<Placement> placement;
+    /** Level chosen from the placement interval when this exact actor was created. */
+    @ManualAttributes("level")
+    private final int level;
+    /** Visible movement phase that controls ground occupancy. */
+    @ManualAttributes("motion")
+    private volatile Motion motion = Motion.IDLE;
+    /** Changes whenever an outstanding contact can cease to describe this live NPC. */
+    @RuntimeOnly
+    private long contactVersion;
+    /** Index of the next authored patrol destination. */
+    @ManualAttributes("waypoint")
+    private volatile int waypoint;
+    /** Current health of this NPC. */
+    @ManualAttributes("health")
+    private volatile int health;
+    /** This area's NPC owns the remaining absorption budget. */
+    @ManualAttributes("defense")
+    private volatile NpcDefense defense;
+    /** Current immutable progress value of this NPC's optional behavior. */
+    @ManualAttributes("behavior")
+    private volatile Optional<NpcBehaviorProgress> behavior;
+
+    /**
+     * Create a new NPC with independent state at full health.
+     * @param template reusable initial state
+     */
+    public Npc(NpcTemplate template) {
+        this(template, Optional.empty(), UUID.randomUUID(), 1);
+    }
+
+    /**
+     * Create an independent NPC at a fixed map placement.
+     * @param template reusable initial state
+     * @param placement definition for this NPC in the map
+     * @return new NPC with the given position
+     * @throws IllegalArgumentException if the template does not match the placement
+     */
+    public static Npc atPlacement(NpcTemplate template, NpcPlacement placement) {
+        return atPlacement(template, placement, UUID.randomUUID());
+    }
+
+    /**
+     * Create an independent NPC using the exact already reserved identity for a placement cycle.
+     * @param template reusable initial state
+     * @param placement definition for the new occupant
+     * @param id exact reserved NPC identity
+     * @return placed NPC
+     * @throws IllegalArgumentException if the template does not match the placement
+     */
+    public static Npc atPlacement(NpcTemplate template, NpcPlacement placement, UUID id) {
+        if (!template.id().equals(placement.templateId())) {
+            throw new IllegalArgumentException("Wrong template for placement " + placement.id());
+        }
+        int minimum = placement.habitat().minimumLevel();
+        int span = placement.habitat().maximumLevel() - minimum + 1;
+        int level = minimum + Math.floorMod(id.hashCode(), span);
+        return new Npc(template, Optional.of(new Placement(placement.id(), placement.position())), id, level);
+    }
+
+    /**
+     * Recreate just this boss at its authored home with a fresh identity and the original drawn level.
+     * @param template reusable matching NPC definition
+     * @param placement confirmed authored home in this area
+     * @param original exact prior boss
+     * @return replacement never addressable by old action targets
+     * @throws IllegalArgumentException if the placements or template do not agree
+     */
+    public static Npc recreate(NpcTemplate template, NpcPlacement placement, Npc original) {
+        if (!template.id().equals(placement.templateId()) || !template.id().equals(original.templateId)
+                || original.placement.filter(saved -> saved.id().equals(placement.id())).isEmpty()) {
+            throw new IllegalArgumentException("Wrong template or original boss placement");
+        }
+        return new Npc(template, Optional.of(new Placement(placement.id(), placement.position())), UUID.randomUUID(), original.level);
+    }
+
+    /**
+     * Create an NPC with or without a map placement.
+     * @param template reusable initial state
+     * @param placement initial placement, if any
+     * @param id identity selected for this placement cycle
+     * @param level level captured at creation
+     */
+    private Npc(NpcTemplate template, Optional<Placement> placement, UUID id, int level) {
+        super(template.name());
+        npcId = Objects.requireNonNull(id, "NPC ID");
+        this.level = level;
+        templateId = template.id();
+        balance = template.assess(level).map(NpcBalance.Assessment::effective);
+        maxHealth = balance.map(NpcBalance.Stats::health).orElse(template.maxHealth());
+        this.placement = placement;
+        health = maxHealth;
+        defense = template.defense();
+        behavior = template.behavior().map(NpcBehaviorProgress::start);
+    }
+
+    /**
+     * Restore an existing NPC with its own identity and state.
+     * @param attributes saved NPC data
+     * @throws IllegalArgumentException if the identity, resources, level or motion is invalid for this actor
+     */
+    @RestoreConstructor
+    Npc(Attributes attributes) {
+        super(attributes);
+        String saved = attributes.require("npcId", String.class);
+        npcId = UUID.fromString(saved);
+        if (!npcId.toString().equals(saved)) {
+            throw new IllegalArgumentException("Non-canonical NPC ID: " + saved);
+        }
+        templateId = NpcTemplate.requireId(attributes.require("template", String.class));
+        maxHealth = NpcTemplate.requireMaxHealth(attributes.require("maxHealth", BigInteger.class).intValueExact());
+        balance = attributes.map().values().containsKey("balance")
+                ? Optional.of(NpcBalance.Stats.read(attributes.require("balance", AttributeMap.class))) : Optional.empty();
+        if (balance.filter(value -> value.health() != maxHealth).isPresent()) {
+            throw new IllegalArgumentException("Captured balance health does not match NPC maximum health");
+        }
+        defense = attributes.map().values().containsKey("defense") ? attributes.object("defense", NpcDefense.class) : NpcDefense.none();
+        placement = attributes.map().values().containsKey("placement")
+                ? Optional.of(Placement.read(attributes.require("placement", AttributeMap.class))) : Optional.empty();
+        level = attributes.valueOr("level", BigInteger.class, BigInteger.ONE).intValueExact();
+        waypoint = attributes.valueOr("waypoint", BigInteger.class, BigInteger.ZERO).intValueExact();
+        motion = Motion.valueOf(attributes.valueOr("motion", String.class, Motion.IDLE.name()));
+        if (level < 1 || level > 100 || waypoint < 0 || waypoint > 32 || (placement.isEmpty() && motion != Motion.IDLE)) {
+            throw new IllegalArgumentException("Invalid saved NPC movement or level");
+        }
+        behavior = attributes.map().values().containsKey("behavior")
+                ? Optional.of(NpcBehaviorProgress.read(attributes.require("behavior", AttributeMap.class)))
+                : Optional.empty();
+        requireMotion(motion, waypoint);
+        health = requireHealth(attributes.require("health", BigInteger.class).intValueExact());
+    }
+
+    /**
+     * Set this NPC's current health.
+     * @param health health from zero to the maximum
+     * @throws IllegalArgumentException if health is outside that interval
+     */
+    public void setHealth(int health) {
+        requireHealth(health);
+        if ((this.health == 0) != (health == 0)) {
+            contactVersion++;
+        }
+        this.health = health;
+    }
+
+    /**
+     * Validate the amount without changing runtime contact state.
+     * @param health candidate health
+     * @return checked health
+     */
+    private int requireHealth(int health) {
+        if (health < 0 || health > maxHealth) {
+            throw new IllegalArgumentException("NPC health is outside its maximum");
+        }
+        return health;
+    }
+
+    /** @return whether this actor occupies a confirmed ground cell for players */
+    public boolean blocksPlayers() {
+        return health > 0 && !motion.airborne() && motion != Motion.WAITING;
+    }
+
+    /** @return whether this actor occupies a confirmed ground cell for other NPCs */
+    public boolean blocksNpcs() {
+        return health > 0 && !motion.airborne() && motion != Motion.WAITING;
+    }
+
+    /** @return whether a legal harmful action can affect this living actor */
+    public boolean vulnerable() {
+        return health > 0 && motion != Motion.RETURNING && motion != Motion.WAITING && !motion.airborne();
+    }
+
+    /**
+     * Publish one movement decision already validated by the owning area.
+     * @param cell new confirmed position
+     * @param next next movement phase
+     * @param waypoint next ordered waypoint index
+     * @throws IllegalArgumentException if the phase or waypoint is incompatible with the registered behavior
+     * @throws java.util.NoSuchElementException if this NPC has no placement
+     */
+    public synchronized void confirmMotion(Cell cell, Motion next, int waypoint) {
+        Placement previous = placement.orElseThrow();
+        requireMotion(next, waypoint);
+        if (next != motion || !previous.position().equals(cell)) {
+            contactVersion++;
+        }
+        placement = Optional.of(new Placement(previous.id(), Objects.requireNonNull(cell, "NPC cell")));
+        motion = next;
+        this.waypoint = waypoint;
+    }
+
+    /**
+     * Validate phases and their progress against the stored behavior reference.
+     * @param phase candidate phase already chosen by the area's runtime or read from attributes
+     * @param progress patrol index to validate even when not moving
+     * @throws IllegalArgumentException if the registered actor cannot enter the phase
+     */
+    private void requireMotion(Motion phase, int progress) {
+        Objects.requireNonNull(phase, "NPC motion");
+        if (progress < 0 || progress > 32) {
+            throw new IllegalArgumentException("Invalid NPC patrol index: " + progress);
+        }
+        if ((phase.airborne() || phase == Motion.LANDING || phase == Motion.FIRE)
+                && !behavior.flatMap(NpcBehaviorRegistry.builtIns()::fieldRule).filter(NpcFieldRule::supportsFlight).isPresent()) {
+            throw new IllegalArgumentException("NPC behavior does not allow flight or ground fire");
+        }
+    }
+
+    /**
+     * Deliver a gate observation through the server's registry, if the NPC has behavior.
+     * @param behaviors configured server registry
+     * @param open whether the observed gate is open
+     * @throws IllegalArgumentException if the registration is missing or returns incompatible state
+     */
+    public synchronized void observeGate(NpcBehaviorRegistry behaviors, boolean open) {
+        behavior = behavior.map(progress -> behaviors.observeGate(progress, open));
+    }
+
+    /**
+     * Publish already staged consumption of this NPC's own shield.
+     * @param updated defensive profile and remaining finite budget
+     */
+    public synchronized void publishDefense(NpcDefense updated) {
+        defense = Objects.requireNonNull(updated, "NPC protection profile");
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    protected synchronized void writeAttributes(Map<String, Object> attributes) {
+        super.writeAttributes(attributes);
+        attributes.put("npcId", npcId.toString());
+        attributes.put("template", templateId);
+        attributes.put("maxHealth", maxHealth);
+        balance.ifPresent(value -> attributes.put("balance", value.attributes()));
+        attributes.put("health", health);
+        if (level != 1) {
+            attributes.put("level", level);
+        }
+        if (motion != Motion.IDLE) {
+            attributes.put("motion", motion.name());
+        }
+        if (waypoint != 0) {
+            attributes.put("waypoint", waypoint);
+        }
+        placement.ifPresent(value -> attributes.put("placement", value.attributes()));
+        behavior.ifPresent(value -> attributes.put("behavior", value.attributes()));
+        if (!defense.empty()) {
+            attributes.put("defense", defense.attributes());
+        }
+    }
+
+    /** Confirmed server movement and encounter phase. */
+    public enum Motion {
+        /** Initial or restored actor awaiting a physically usable confirmed cell. */
+        WAITING,
+        /** Stationary actor. */
+        IDLE,
+        /** Walking the authored patrol. */
+        PATROL,
+        /** Running after a selected opponent. */
+        CHASING,
+        /** Protected path back to the authored home. */
+        RETURNING,
+        /** Briefly passive at home or after spawn, until attacked. */
+        RESTING,
+        /** Airborne route without blocking either group on the ground. */
+        FLYING,
+        /** Ground occupancy confirmed after a checked landing. */
+        LANDING,
+        /** Harmless display of fire while stationary. */
+        FIRE;
+
+        /** @return whether the actor is currently airborne */
+        public boolean airborne() {
+            return this == FLYING;
+        }
+    }
+
+    /**
+     * Saved identity and position of a placed NPC.
+     * @param id stable map placement ID
+     * @param position saved position of this NPC
+     */
+    public record Placement(String id, Cell position) {
+        /**
+         * Restore the placement from NPC attributes.
+         * @param attributes saved placement
+         * @return placement with its saved position
+         */
+        private static Placement read(AttributeMap attributes) {
+            return new Placement(attributes.require("id", String.class),
+                    Cell.read(attributes.require("position", AttributeMap.class)));
+        }
+
+        /**
+         * Store this NPC's placement and position.
+         * @return detached placement attributes
+         */
+        private AttributeMap attributes() {
+            return new AttributeMap(Map.of("id", id, "position", position.attributes()));
+        }
+    }
+}

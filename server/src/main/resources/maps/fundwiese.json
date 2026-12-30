@@ -1,0 +1,19 @@
+{
+  "class": "de.jadventure.business.world.area.Map",
+  "name": "fundwiese",
+  "width": 6,
+  "height": 4,
+  "start": {"x": 1, "y": 1},
+  "gates": {},
+  "storageContacts": {"fundwiesenlager": {"x": 1, "y": 1}},
+  "entries": {"trainer": {"x": 1, "y": 1}, "mira": {"x": 1, "y": 2}, "vom-uebungsplatz": {"x": 4, "y": 1}, "von-der-drachenwiese": {"x": 4, "y": 2}},
+  "transitions": [
+    {"name": "zum-uebungsplatz", "source": {"x": 5, "y": 1}, "destination": "zone:uebungsplatz", "entry": "von-der-fundwiese"},
+    {"name": "zur-drachenwiese", "source": {"x": 4, "y": 3}, "destination": "zone:drachenwiese", "entry": "start"}
+  ],
+  "itemPlacements": [
+    {"id": "schild-am-weg", "position": {"x": 2, "y": 1}, "template": "item:uebungsschild", "refillSeconds": 30},
+    {"id": "schild-auf-der-wiese", "position": {"x": 3, "y": 2}, "template": "item:uebungsschild", "refillSeconds": 30},
+    {"id": "kiesel-am-zaun", "position": {"x": 2, "y": 3}, "template": "item:flusskiesel", "refillSeconds": 15}
+  ]
+}

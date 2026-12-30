@@ -4,6 +4,8 @@ import de.jadventure.business.world.GameObject;
 import de.jadventure.model.world.AttributeMap;
 import de.jadventure.model.world.AttributeObject;
 import de.jadventure.model.world.Attributes;
+import de.jadventure.persistence.ManualAttributes;
+import de.jadventure.persistence.RestoreConstructor;
 
 import java.util.List;
 import java.util.Map;
@@ -12,7 +14,7 @@ import java.util.Map;
  * A player's ordered inventory.
  * @param elements owned example items in order
  */
-public record Inventory(List<GameObject> elements) implements AttributeObject {
+public record Inventory(@ManualAttributes("elements") List<GameObject> elements) implements AttributeObject {
     /** Snapshot the ordered items. */
     public Inventory {
         elements = List.copyOf(elements);
@@ -22,7 +24,8 @@ public record Inventory(List<GameObject> elements) implements AttributeObject {
      * Restore the ordered game objects through their saved classes.
      * @param attributes saved inventory attributes
      */
-    public Inventory(Attributes attributes) {
+    @RestoreConstructor
+    Inventory(Attributes attributes) {
         this(attributes.objects("elements", GameObject.class));
     }
 

@@ -8,6 +8,16 @@
     </parent>
     <artifactId>protocol</artifactId>
     <name>JAdventure V2 Protocol</name>
+    <properties>
+        <protobuf.plugin.version>5.1.11</protobuf.plugin.version>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>com.google.protobuf</groupId>
+            <artifactId>protobuf-java</artifactId>
+            <version>${protobuf.version}</version>
+        </dependency>
+    </dependencies>
     <build>
         <resources>
             <resource>
@@ -18,8 +28,38 @@
                 <targetPath>META-INF/jadventure/shared</targetPath>
                 <includes>
                     <include>JAdventure-MIT.txt</include>
+                    <include>Protobuf-LICENSE.txt</include>
                 </includes>
             </resource>
         </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Let a selected downstream test run through the reactor. -->
+                    <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>io.github.ascopes</groupId>
+                <artifactId>protobuf-maven-plugin</artifactId>
+                <version>${protobuf.plugin.version}</version>
+                <configuration>
+                    <protoc>${protobuf.version}</protoc>
+                    <sourceDirectories>
+                        <sourceDirectory>${project.basedir}/src/main/resources</sourceDirectory>
+                    </sourceDirectories>
+                    <includes>
+                        <include>account.proto</include>
+                    </includes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>generate</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

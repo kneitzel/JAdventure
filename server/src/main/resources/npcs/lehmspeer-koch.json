@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Koch am Tor · Lehmspeer",
+  "key": "lehmspeer-koch",
+  "maxHealth": 28
+}

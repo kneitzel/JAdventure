@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Händler am Platz · Lehmspeer",
+  "key": "lehmspeer-haendler",
+  "maxHealth": 28
+}

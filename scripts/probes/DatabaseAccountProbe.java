@@ -1,0 +1,91 @@
+package de.jadventure.client;
+
+import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.Play;
+import de.jadventure.facade.game.client.protocol.Roster;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+
+/** Exercises ordinary typed account, possession and travel paths without access to the snapshot store. */
+public final class DatabaseAccountProbe {
+    /** Credentials for the disposable account. */
+    private static final String PASSWORD = "Disposable-player-P250";
+    /** Stable order and exact original response metadata for restart and restored process comparisons. */
+    private static final String PICKUP = "00000000-0000-4000-8000-000000000250";
+    private static final String TRAVEL = "00000000-0000-4000-8000-000000000251";
+    private static final Path RECEIPTS = Path.of("database-account-receipts.pb");
+
+    /** This proof needs no shared state. */
+    private DatabaseAccountProbe() { }
+
+    /**
+     * Book real items and travel on first run, or confirm exactly the preserved results on later runs.
+     * @param args port and optional restart mode
+     * @throws Exception if a response differs from the accepted result
+     */
+    public static void main(String[] args) throws Exception {
+        try (var connection = new AccountLink(Integer.parseInt(args[0]))) {
+            boolean first = args.length == 1;
+            if (first) {
+                reply(connection, order("register").setLogin("robin").setPassword(PASSWORD), "REGISTERED");
+            }
+            var signed = reply(connection, order("login").setLogin("robin").setPassword(PASSWORD), "SIGNED_IN");
+            var roster = first ? reply(connection, order("create").setRoster(Roster.newBuilder()
+                    .setName("Robin").setRace("human")), "CHARACTER_CREATED").getRoster() : signed.getRoster();
+            require(roster.getHeroesCount() == 1, "one confirmed character");
+            String hero = roster.getHeroes(0).getId();
+            reply(connection, order("select").setRoster(Roster.newBuilder().setSelected(hero)), "CHARACTER_SELECTED");
+            reply(connection, order("enter"), "ENTERED");
+            if (first) {
+                var ground = reply(connection, order("frame"), "").getPlay().getItems(0);
+                var picked = reply(connection, order("play").setPlay(Play.newBuilder().setAction("pickup")
+                        .setActionId(PICKUP).setItem(ground.getId())), "").getPlay().getReceipt();
+                require(picked.getMessage().equals("APPLIED"), "successful pickup and receipt");
+                reply(connection, order("play").setPlay(Play.newBuilder().setAction("move").setX(5).setY(1)), "ACCEPTED");
+                long deadline = System.nanoTime() + Duration.ofSeconds(6).toNanos();
+                while (reply(connection, order("frame"), "").getPlay().getActors(0).getX() != 5.5) {
+                    require(System.nanoTime() < deadline, "character reaches the exit");
+                    Thread.sleep(25);
+                }
+                var arrival = reply(connection, order("play").setPlay(Play.newBuilder().setAction("travel").setActionId(TRAVEL)
+                        .setItem("zone:fundwiese/zum-uebungsplatz")), "TRAVEL_CONFIRMED").getPlay();
+                require(arrival.getNotice().equals("zone:uebungsplatz"), "confirmed arrival in the second zone");
+                Files.write(RECEIPTS, Account.newBuilder().setRoster(roster).setPlay(arrival.toBuilder().setReceipt(picked))
+                        .build().toByteArray());
+            } else {
+                var baseline = Account.parseFrom(Files.readAllBytes(RECEIPTS));
+                require(baseline.getRoster().getHeroes(0).getId().equals(hero), "same character after database recovery");
+                var booked = reply(connection, order("frame").setPlay(Play.newBuilder().setReceiptQuery(PICKUP)), "").getPlay().getReceipt();
+                require(booked.equals(baseline.getPlay().getReceipt()), "same possession and original receipt");
+                var arrival = reply(connection, order("play").setPlay(Play.newBuilder().setAction("travel-receipt").setActionId(TRAVEL)),
+                        "TRAVEL_CONFIRMED").getPlay();
+                require(arrival.equals(baseline.getPlay().toBuilder().clearReceipt().build()), "same original travel receipt");
+                var view = reply(connection, order("frame"), "").getPlay();
+                require(view.getInventoryList().contains(booked.getItem()) && view.getActors(0).getX() == 1.5,
+                        "same acquired piece and confirmed arrival");
+            }
+            reply(connection, order("leave"), "LEFT");
+        }
+    }
+
+    /** Create an operation using the shared generated account contract. */
+    private static Account.Builder order(String name) {
+        return Account.newBuilder().setOperation(name);
+    }
+
+    /** Send an operation and check its actual status without inspecting any server files. */
+    private static Account reply(AccountLink link, Account.Builder order, String expected) throws Exception {
+        Account response = link.request(order);
+        require(response.getMessage().equals(expected), order.getOperation() + " returned " + response.getMessage());
+        return response;
+    }
+
+    /** Fail the probe on a mismatched observable result. */
+    private static void require(boolean condition, String detail) {
+        if (!condition) {
+            throw new IllegalStateException(detail);
+        }
+    }
+}

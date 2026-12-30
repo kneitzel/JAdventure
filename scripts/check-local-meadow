@@ -1,0 +1,246 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+. ./.mvn/temurin.sh
+case "${1:-}:$#" in
+    :0|--wire-only:1) ;;
+    *) echo 'Usage: scripts/check-local-meadow [--wire-only]' >&2; exit 2 ;;
+esac
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+
+exec python3 - "$JAVA_HOME/bin/java" "$root" "${1:-}" <<'PY'
+from contextlib import ExitStack
+from http.client import HTTPConnection
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+java, root, mode = sys.argv[1:]
+wire_only = mode == '--wire-only'
+evidence = 'projection' if wire_only else 'marker'
+peer_kind = 'generated wire peer' if wire_only else 'native window'
+root = Path(root)
+app = root / 'client/target/app'
+client, = app.glob('client-*.jar')
+server = root / 'server/target/quarkus-app/quarkus-run.jar'
+profiles = ('Robin', 'Mira')
+target = '2.5 1.5'
+pickup_positions = {'Robin': '2.5 0.5', 'Mira': '2.5 2.5'}
+saved_positions = {'Robin': '3.5 0.5', 'Mira': '1.5 2.5'}
+
+
+def wait_for(label, predicate):
+    deadline = time.monotonic() + 18
+    while time.monotonic() < deadline:
+        if result := predicate():
+            return result
+        time.sleep(.025)
+    raise RuntimeError(f'Timed out waiting for {label}')
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(6)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def spawn(stack, log, command, folder):
+    with log.open('wb') as output:
+        process = subprocess.Popen(command, cwd=folder, stdout=output, stderr=subprocess.STDOUT)
+    stack.callback(stop, process)
+    return process
+
+
+def launch_server(stack, home, port, name, enabled):
+    log = home / f'{name}.log'
+    process = spawn(stack, log, [
+        java, f'-Dquarkus.http.port={port}',
+        f'-Djadventure.v2.persistence.directory={home / "snapshots"}',
+        f'-Djadventure.v2.meadow.enabled={str(enabled).lower()}', '-jar', str(server),
+    ], home)
+    wait_for(name + ' to start', lambda: 'Listening on:' in log.read_text())
+    return process
+
+
+def get(port, path, headers=None):
+    connection = HTTPConnection('127.0.0.1', port, timeout=3)
+    try:
+        connection.request('GET', path, headers=headers or {})
+        response = connection.getresponse()
+        return response.status
+    finally:
+        connection.close()
+
+
+def open_window(stack, home, name, profile, port):
+    folder = home / name
+    folder.mkdir()
+    if wire_only:
+        process = spawn(stack, home / f'{name}.log', [
+            java, '-cp', f'{app}/lib/*', str(root / 'scripts/probes/MeadowWireProbe.java'),
+            profile, str(port), str(folder),
+        ], folder)
+        return process, folder
+    process = spawn(stack, home / f'{name}.log', [
+        java, '-XstartOnFirstThread', '--enable-native-access=ALL-UNNAMED',
+        '-Djava.awt.headless=true', '-Dorg.lwjgl.system.allocator=system',
+        f'-Duser.home={folder}', f'-Djava.io.tmpdir={folder}',
+        f'-Dorg.lwjgl.system.SharedLibraryExtractPath={folder}', '-cp', f'{client}:{app}/lib/*',
+        'de.jadventure.client.PreviewClient', '--meadow', profile, str(port), str(folder),
+    ], folder)
+    return process, folder
+
+
+def read(window):
+    process, folder = window
+    if process.poll() is not None:
+        raise RuntimeError(f'{folder.name} exited before completing the current step')
+    path = folder / 'observation'
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def issue(window, command):
+    _, folder = window
+    (folder / 'dispatched').unlink(missing_ok=True)
+    (folder / 'sending').write_text(command + '\n')
+    (folder / 'sending').rename(folder / 'command')
+
+
+def has(window, *lines):
+    found = read(window)
+    return all(line in found for line in lines)
+
+
+def leave(window, expect_confirmed=True):
+    issue(window, 'leave')
+    process, folder = window
+    wait_for(folder.name + ' to close after leave', lambda: process.poll() is not None)
+    if process.returncode:
+        raise RuntimeError(f'{folder.name} exited with {process.returncode}')
+    if expect_confirmed and 'status LEFT' not in (folder / 'observation').read_text().splitlines():
+        raise RuntimeError(f'{folder.name} stopped without a confirmed leave')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-meadow-') as work:
+    home = Path(work)
+    (home / 'snapshots').mkdir()
+    with socket.socket() as reserve:
+        reserve.bind(('127.0.0.1', 0))
+        port = reserve.getsockname()[1]
+    try:
+        with ExitStack() as stack:
+            disabled = launch_server(stack, home, port, 'disabled-server', False)
+            assert get(port, '/local/meadow') == 404, 'Demo endpoint was present without opt-in'
+            stop(disabled)
+            running = launch_server(stack, home, port, 'first-server', True)
+            origin = get(port, '/local/meadow', {'Origin': 'http://example.invalid'})
+            host = get(port, '/local/meadow', {'Host': 'example.invalid'})
+            assert origin == 403 and host in (400, 403), f'Unexpected HTTP status for Origin or Host: {origin}, {host}'
+
+            windows = {profile: open_window(stack, home, profile, profile, port) for profile in profiles}
+            for profile, window in windows.items():
+                wait_for(profile + ' render of both players', lambda: has(window, 'status ENTERED',
+                                                                          f'{evidence} actor Robin', f'{evidence} actor Mira'))
+            robin, mira = windows.values()
+            shield = next(row.split()[1] for row in read(robin)
+                          if row.startswith('ground ') and row.endswith('SHIELD ' + target))
+            ground = f'ground {shield} SHIELD {target}'
+            assert has(robin, ground, f'{evidence} ground {shield}') and has(mira, ground, f'{evidence} ground {shield}')
+            print(f'Two {peer_kind}s observed one shared shield {shield}', flush=True)
+
+            duplicate = open_window(stack, home, 'Robin-duplicate', 'Robin', port)
+            wait_for('duplicate profile rejection', lambda: has(duplicate, 'status PROFILE_ACTIVE'))
+            leave(duplicate, expect_confirmed=False)
+            assert has(robin, 'status ENTERED') and has(mira, 'status ENTERED')
+
+            for profile, window in windows.items():
+                issue(window, f'click {pickup_positions[profile]}')
+                wait_for(profile + ' confirmed movement',
+                         lambda: has(robin, f'actor {profile} {pickup_positions[profile]}')
+                         and has(mira, f'actor {profile} {pickup_positions[profile]}'))
+            print(f'Both {peer_kind}s observed independent confirmed positions', flush=True)
+
+            # Hold the isolated child server until both actual SDL click handlers have submitted their command.
+            running.send_signal(signal.SIGSTOP)
+            try:
+                for window in windows.values():
+                    issue(window, 'click ' + target)
+                for profile, window in windows.items():
+                    wait_for(profile + ' pickup input', lambda: (window[1] / 'dispatched').exists())
+            finally:
+                running.send_signal(signal.SIGCONT)
+
+            def decisions():
+                return {profile: rows[0] for profile, window in windows.items()
+                        if (rows := [line for line in read(window) if line.startswith('outcome pickup ')])}
+
+            outcomes = wait_for('both pickup receipts', lambda: result if len(result := decisions()) == 2 else None)
+            assert sorted(outcomes.values()) == ['outcome pickup APPLIED', 'outcome pickup UNAVAILABLE'], outcomes
+            winner = next(profile for profile in profiles if outcomes[profile] == 'outcome pickup APPLIED')
+            loser = next(profile for profile in profiles if profile != winner)
+            wait_for('private inventory with the original shield', lambda: has(windows[winner], f'inventory {shield}'))
+            assert not has(windows[loser], f'inventory {shield}')
+            for window in windows.values():
+                assert not has(window, ground) and not has(window, f'{evidence} ground {shield}')
+            issue(windows[winner], 'equip')
+            for profile, window in windows.items():
+                wait_for(profile + ' rendered equipped shield', lambda: has(window, f'{evidence} shield {winner}'))
+            assert has(windows[winner], 'outcome equip APPLIED', f'equipped OFF {shield}')
+            print(f'{winner} alone received the shield and both {peer_kind}s observed it equipped', flush=True)
+
+            # Make the final positions differ from the snapshots committed by the possession service.
+            expected_positions = []
+            for profile, window in windows.items():
+                target_position = saved_positions[profile]
+                expected = f'actor {profile} {target_position}'
+                issue(window, f'click {target_position}')
+                wait_for(profile + ' confirmed position after booking', lambda: has(robin, expected) and has(mira, expected))
+                expected_positions.append(expected)
+            for window in windows.values():
+                leave(window)
+            stop(running)
+            restarted = launch_server(stack, home, port, 'restarted-server', True)
+            restored = {profile: open_window(stack, home, f'{profile}-restored', profile, port)
+                        for profile in profiles}
+            for profile, window in restored.items():
+                wait_for(profile + ' renderer after server restart',
+                         lambda: has(window, 'status ENTERED', *expected_positions, f'{evidence} shield {winner}'))
+                assert not has(window, ground) and not has(window, f'{evidence} ground {shield}')
+            assert has(restored[winner], f'equipped OFF {shield}') and not has(restored[loser], f'equipped OFF {shield}')
+            shutdown_position = '4.5 0.5'
+            issue(restored['Robin'], f'click {shutdown_position}')
+            wait_for('confirmed movement before server shutdown',
+                     lambda: all(has(window, f'actor Robin {shutdown_position}') for window in restored.values()))
+            stop(restarted)
+            for profile, window in restored.items():
+                wait_for(profile + ' closed after server shutdown',
+                         lambda: has(window, 'status CONNECTION_CLOSED') or has(window, 'status CONNECTION_FAILED'))
+                leave(window, expect_confirmed=False)
+            launch_server(stack, home, port, 'shutdown-restart-server', True)
+            last_window = open_window(stack, home, 'Robin-after-shutdown', 'Robin', port)
+            wait_for('active profile saved by shutdown',
+                     lambda: has(last_window, 'status ENTERED', f'actor Robin {shutdown_position}'))
+            leave(last_window)
+            for log in home.glob('*server.log'):
+                assert 'RejectedExecutionException' not in log.read_text(), log
+                assert 'Timed out saving the local meadow' not in log.read_text(), log
+            result = 'MEADOW_WIRE_OK' if wire_only else 'MEADOW_WINDOWS_OK'
+            print(f'{result} profiles=2 duplicate=rejected pickup=1 equip=visible restart=restored shutdown=restored')
+    except (RuntimeError, AssertionError, OSError):
+        for log in sorted(home.glob('*.log')):
+            print(f'\n{log.name}\n{log.read_text()}', file=sys.stderr)
+        for observation in sorted(home.glob('*/observation')):
+            print(f'\n{observation.parent.name}\n{observation.read_text()}', file=sys.stderr)
+        raise
+PY

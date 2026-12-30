@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Wegwart am Grenzpfad",
+  "key": "grenzwart",
+  "maxHealth": 30
+}

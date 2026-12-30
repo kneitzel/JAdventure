@@ -1,0 +1,106 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+exec python3 - "$root" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+from hashlib import sha256
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+root = Path(sys.argv[1])
+source = root / 'server/src/test/resources/editor-world'
+changes = root / 'server/src/test/resources/editor-changes.json'
+editor = root / 'scripts/world-folder'
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}{os.pathsep}{client.parent}/lib/*'
+jdk = Path(os.environ['JAVA_HOME']) / 'bin' if os.environ.get('JAVA_HOME') else Path('.')
+
+
+def command(*args, text=None):
+    """Use the packaged editor command and return its inspected output."""
+    return subprocess.run([editor, *args], input=text, capture_output=True, text=True, check=True, timeout=30).stdout
+
+
+def hashes(directory):
+    """Read exact source and snapshot bytes for the isolation check."""
+    return {path.relative_to(directory): sha256(path.read_bytes()).hexdigest()
+            for path in directory.rglob('*') if path.is_file()}
+
+
+def wait_for_preview(process, port):
+    """Wait for the actual packaged account endpoint with a bounded deadline."""
+    deadline = time.monotonic() + 15
+    while process.poll() is None and time.monotonic() < deadline:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('The isolated preview did not start')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-p247-') as location:
+    work = Path(location)
+    saved = work / 'candidate'
+    active = work / 'active'
+    active.mkdir()
+    (active / 'accounts~local.json').write_text('Deliberate active-state sentinel.\n', encoding='utf-8')
+    original_hashes, active_hashes = hashes(source), hashes(active)
+    invalid = work / 'absolute.json'
+    invalid.write_text(json.dumps({'changes': [{'id': 'npc:fox', 'path': '/balance'},
+                                               {'id': 'npc:fox', 'path': '/maxHealth', 'value': 9999}]}), encoding='utf-8')
+    transcript = command('edit', source, text=f'apply {invalid}\napply {changes}\nundo\nredo\nview map:river-yard 0 0\nsave {saved}\nquit\n')
+    assert all(value in transcript for value in ('checked budget: npc:fox', 'Applied checked changes',
+                                                 'Undone', 'Redone', '..#.#..', 'Wrote '))
+    assert command('validate', saved.resolve('World.json')).startswith('Valid world ')
+    balances = command('balance', source, saved)
+    assert 'level=2 reference=' in balances and 'level=3 reference=' in balances and 'health=77' in balances
+    scenario = ('fight', saved, 'map:river-yard', 'lookout', 'fox', '5', '770', '1', 'item:practice-blade')
+    trial = command(*scenario)
+    assert trial == command(*scenario)
+    for technique in ('WARRIOR_STRIKE', 'FIREBALL', 'RENEWAL', 'QUICK_STRIKE', 'LAY_HANDS'):
+        assert f'{technique}=' in trial, trial
+    print('EDITOR_P247_OK edit-undo-redo rejected-absolute-budget save-reopen released-five-class-techniques', flush=True)
+    classes = work / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', classes, root / 'scripts/probes/EditorAccountProbe.java'],
+                   cwd=work, check=True, timeout=20)
+    candidate_hashes = hashes(saved)
+    for number in range(2):
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        log = work / f'preview-{number}.log'
+        environment = os.environ | {'JADVENTURE_V2_PERSISTENCE_DIRECTORY': str(active)}
+        with log.open('wb') as output:
+            preview = subprocess.Popen([editor, 'preview', saved, 'map:river-yard', 'lookout', str(port)],
+                                       cwd=work, stdout=output, stderr=subprocess.STDOUT, env=environment)
+        try:
+            wait_for_preview(preview, port)
+            subprocess.run([str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}', 'de.jadventure.client.EditorAccountProbe', str(port)],
+                           cwd=work, check=True, timeout=30)
+        except (RuntimeError, subprocess.SubprocessError):
+            print(log.read_text(encoding='utf-8'), file=sys.stderr)
+            raise
+        finally:
+            preview.terminate()
+            preview.wait(timeout=12)
+        temporary = re.search(r'Temporary admin password file: (.+)/initial-password', log.read_text(encoding='utf-8'))
+        assert temporary and not Path(temporary.group(1)).exists(), 'isolated snapshots must be removed after shutdown'
+    assert hashes(source) == original_hashes and hashes(active) == active_hashes and hashes(saved) == candidate_hashes
+    print('EDITOR_ISOLATION_P247_OK source candidate active-state byte-identical; preview state removed', flush=True)
+PY

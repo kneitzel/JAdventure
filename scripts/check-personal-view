@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+work=$(mktemp -d "${TMPDIR:-/tmp}/jadventure-v2-view.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+./mvnw -o -B -ntp -Dgroups=JADV-227 -Djadventure.view.fixture="$work" test
+test -s "$work/west-rebuild.bin"
+test -s "$work/east-baseline.bin"
+echo 'PERSONAL_VIEW_OK private=2 chunk=32 rebuild=filtered'

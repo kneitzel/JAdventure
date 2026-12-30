@@ -13,6 +13,8 @@ import java.util.Objects;
  * @param values attributes in document order
  */
 public record AttributeMap(Map<String, Object> values) {
+    /** Optional version of a root snapshot changed by an atomic multi-object commit. */
+    public static final String SNAPSHOT_VERSION = "snapshotVersion";
     /** Reserved name for the full Java class name of a typed map. */
     private static final String CLASS = "class";
 
@@ -87,6 +89,23 @@ public record AttributeMap(Map<String, Object> values) {
             }
             return elementType.cast(value);
         }).toList();
+    }
+
+    /**
+     * Read the committed version of a snapshot with zero as the legacy default.
+     * @return nonnegative snapshot version
+     * @throws IllegalArgumentException if the saved version is not a nonnegative integer
+     * @throws ArithmeticException if the saved version exceeds the long range
+     */
+    public long snapshotVersion() {
+        if (!values.containsKey(SNAPSHOT_VERSION)) {
+            return 0;
+        }
+        long version = require(SNAPSHOT_VERSION, BigInteger.class).longValueExact();
+        if (version < 0) {
+            throw new IllegalArgumentException("Negative snapshot version");
+        }
+        return version;
     }
 
     /**

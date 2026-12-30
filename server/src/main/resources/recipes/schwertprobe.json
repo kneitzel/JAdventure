@@ -1,0 +1,16 @@
+{
+  "class": "de.jadventure.business.world.craft.CraftRecipe",
+  "name": "schwertprobe",
+  "revision": 1,
+  "craft": "schmieden",
+  "area": "zone:uebungsplatz",
+  "entry": "schmiede",
+  "tool": "item:schmiedehammer",
+  "output": "item:schmiedeschwert",
+  "materials": {"item:roheisen": 3, "item:schmiedekohle": 2},
+  "salvage": {"item:roheisen": 1},
+  "level": 4,
+  "slot": "MAIN_HAND",
+  "quality": "WHITE",
+  "weights": {"PRIMARY": 67, "CONSTITUTION": 33}
+}

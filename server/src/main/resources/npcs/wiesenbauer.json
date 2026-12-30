@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Bauer am Weidenzaun",
+  "key": "wiesenbauer",
+  "maxHealth": 30
+}

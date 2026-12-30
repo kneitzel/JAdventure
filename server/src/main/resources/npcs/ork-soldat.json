@@ -1,0 +1,10 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Ork-Soldat",
+  "key": "ork-soldat",
+  "maxHealth": 30,
+  "behavior": {
+    "id": "npc-behavior:gate-watch",
+    "parameters": {"checksBeforeAlert": 2}
+  }
+}

@@ -8,7 +8,9 @@
     <name>jadventure-v2</name>
     <modules>
         <module>protocol</module>
+        <module>persistence-processor</module>
         <module>server</module>
+        <module>client</module>
     </modules>
 
     <properties>

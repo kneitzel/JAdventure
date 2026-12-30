@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Hasenfell",
+  "key": "hasenfell",
+  "kind": "MATERIAL",
+  "unitGrams": 80
+}

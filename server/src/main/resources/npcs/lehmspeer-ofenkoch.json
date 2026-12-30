@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Köchin am Steinofen · Lehmspeer",
+  "key": "lehmspeer-ofenkoch",
+  "maxHealth": 28
+}

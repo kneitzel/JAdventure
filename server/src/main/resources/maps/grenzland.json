@@ -1,0 +1,60 @@
+{
+  "class": "de.jadventure.business.world.area.Map",
+  "name": "grenzland",
+  "width": 16,
+  "height": 8,
+  "start": {
+    "x": 1,
+    "y": 2
+  },
+  "gates": {},
+  "entries": {
+    "von-erlenbrunn": {
+      "x": 14,
+      "y": 2
+    },
+    "von-lehmspeer": {
+      "x": 14,
+      "y": 6
+    }
+  },
+  "npcPlacements": [
+    {
+      "id": "wegwart",
+      "position": {
+        "x": 4,
+        "y": 2
+      },
+      "template": "npc:grenzwart"
+    }
+  ],
+  "transitions": [
+    {
+      "name": "zur-drachenwiese",
+      "source": {
+        "x": 0,
+        "y": 2
+      },
+      "destination": "zone:drachenwiese",
+      "entry": "vom-grenzland"
+    },
+    {
+      "name": "nach-erlenbrunn",
+      "source": {
+        "x": 15,
+        "y": 2
+      },
+      "destination": "zone:erlenbrunn",
+      "entry": "start"
+    },
+    {
+      "name": "nach-lehmspeer",
+      "source": {
+        "x": 15,
+        "y": 6
+      },
+      "destination": "zone:lehmspeer",
+      "entry": "start"
+    }
+  ]
+}

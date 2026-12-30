@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Roheisen",
+  "key": "roheisen",
+  "kind": "MATERIAL",
+  "stackSize": "1/100",
+  "unitGrams": 130
+}

@@ -1,0 +1,4 @@
+[documentation]
+index = "docs/README.md"
+specification = "docs/SPECIFICATION.md"
+assessments = "docs/VERIFICATION.md"

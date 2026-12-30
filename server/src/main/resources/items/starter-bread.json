@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Reisebrot",
+  "key": "starter-bread",
+  "kind": "MATERIAL",
+  "unitGrams": 90,
+  "stackSize": "1/20"
+}

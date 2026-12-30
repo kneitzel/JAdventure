@@ -1,0 +1,127 @@
+package de.jadventure.business.world.combat;
+
+import de.jadventure.business.world.career.Career;
+import de.jadventure.business.world.career.Career.Attribute;
+import de.jadventure.business.world.item.EquipmentValuation;
+import de.jadventure.business.world.item.ItemPiece;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static de.jadventure.business.world.combat.EffectiveAttributes.Operation.ADD;
+import static de.jadventure.business.world.combat.EffectiveAttributes.Operation.DEVELOPMENT;
+
+/** Resolve live class development and confirmed equipment through the same complete effective-value calculation. */
+public final class CombatRatings {
+    private CombatRatings() { }
+
+    /**
+     * Resolve effective attribute inputs from the approved pieces currently equipped.
+     * @param career character's confirmed career, if selected
+     * @param equipped original equipped pieces with distinct ownership, including appearance-only clothing
+     * @return effective combat snapshot for the current phase
+     */
+    public static Rating rate(Optional<Career> career, List<ItemPiece> equipped) {
+        return new Rating(EffectiveAttributes.evaluate(attributeRules(career, equipped)), career);
+    }
+
+    /**
+     * Derive class resource maxima from permanent confirmed progression.
+     * @param career current class profile
+     * @return complete positive resource capacities
+     */
+    public static CombatVitals classVitals(Career career) {
+        var rules = attributeRules(Optional.of(career), List.of());
+        rules.put("health", rule(50, dependency(Attribute.CONSTITUTION, 10)));
+        var resource = career.profession().resource();
+        rules.put("resource", switch (resource) {
+            case STAMINA -> rule(50, dependency(Attribute.CONSTITUTION, 5), dependency(Attribute.STRENGTH, 2));
+            case MANA -> rule(20, dependency(Attribute.INTELLIGENCE, 8), dependency(Attribute.WISDOM, 2));
+            case ENERGY -> rule(100);
+        });
+        var resolved = EffectiveAttributes.evaluate(rules);
+        return CombatVitals.full(resource, resolved.get("health"), resolved.get("resource"));
+    }
+
+    /**
+     * Capture declaration-order development and flat equipped sources before any dependency is evaluated.
+     * @param career current trained attributes
+     * @param equipped exact durable equipment
+     * @return candidate attribute rules with all confirmed sources
+     */
+    private static Map<String, EffectiveAttributes.Rule> attributeRules(Optional<Career> career, List<ItemPiece> equipped) {
+        var sources = new EnumMap<Attribute, List<EffectiveAttributes.Source>>(Attribute.class);
+        for (Attribute attribute : Attribute.values()) {
+            int progression = career.map(value -> value.stats().get(attribute.ordinal()) - initial(career, attribute)).orElse(0);
+            sources.put(attribute, new ArrayList<>(List.of(new EffectiveAttributes.Source("career-growth", DEVELOPMENT, progression))));
+        }
+        equipped.stream().filter(item -> item.kind().held() && item.value() != null
+                        && (item.wear() == null || item.wear().remaining() > 0))
+                .forEach(item -> EquipmentValuation.effective(item.value(), career).points().forEach((name, amount) -> {
+                    Attribute field = switch (name) {
+                        case "PRIMARY" -> Attribute.STRENGTH;
+                        case "SECONDARY" -> Attribute.DEXTERITY;
+                        default -> Attribute.valueOf(name);
+                    };
+                    sources.get(field).add(new EffectiveAttributes.Source(item.pieceId().toString(), ADD, amount, null, 0, true));
+                }));
+        var rules = new LinkedHashMap<String, EffectiveAttributes.Rule>();
+        sources.forEach((attribute, modifiers) -> rules.put(attribute.name(),
+                new EffectiveAttributes.Rule(BigDecimal.valueOf(initial(career, attribute)), modifiers, RoundingMode.HALF_UP)));
+        return rules;
+    }
+
+    /**
+     * Resolve the original class allocation or a neutral legacy allocation.
+     * @param career current confirmed profession if present
+     * @param attribute stable attribute identity
+     * @return starting value before development and added equipment
+     */
+    private static int initial(Optional<Career> career, Attribute attribute) {
+        return career.map(value -> value.profession().initial().get(attribute.ordinal())).orElse(0);
+    }
+
+    private static EffectiveAttributes.Rule rule(int base, EffectiveAttributes.Source... sources) {
+        return new EffectiveAttributes.Rule(BigDecimal.valueOf(base), List.of(sources), RoundingMode.HALF_UP);
+    }
+
+    private static EffectiveAttributes.Source dependency(Attribute attribute, int amount) {
+        return new EffectiveAttributes.Source("capacity-" + attribute.name(), ADD, BigDecimal.valueOf(amount), attribute.name(), 0, false);
+    }
+
+    /**
+     * Exact effective combat attributes and their original baseline for rating weapon and defense outputs.
+     * @param values complete checked integer attributes
+     * @param career source of innate attributes
+     */
+    public record Rating(Map<String, Integer> values, Optional<Career> career) {
+        /** Hold the candidate independently of later training or item mutations. */
+        public Rating {
+            values = Map.copyOf(values);
+        }
+
+        /**
+         * Resolve the bonus over the initial class value.
+         * @param attribute rated combat attribute
+         * @return effective confirmed increment
+         */
+        public int bonus(Attribute attribute) {
+            return values.get(attribute.name()) - initial(career, attribute);
+        }
+
+        /**
+         * Resolve the complete effective value.
+         * @param attribute rated combat attribute
+         * @return confirmed effective value
+         */
+        public int value(Attribute attribute) {
+            return values.get(attribute.name());
+        }
+    }
+}

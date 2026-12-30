@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Verstärkter Übungsschild",
+  "key": "verstaerkter-schild",
+  "kind": "SHIELD",
+  "unitGrams": 1700
+}

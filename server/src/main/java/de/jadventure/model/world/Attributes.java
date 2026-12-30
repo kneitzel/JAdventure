@@ -9,7 +9,7 @@ import java.util.Objects;
  * @param resolver the configured resolver for nested objects
  */
 public record Attributes(AttributeMap map, Resolver resolver) {
-    /** Require a snapshot and a resolver. */
+    /** Require a snapshot and resolver. */
     public Attributes {
         Objects.requireNonNull(map, "attribute map");
         Objects.requireNonNull(resolver, "object resolver");
@@ -24,6 +24,20 @@ public record Attributes(AttributeMap map, Resolver resolver) {
      */
     public <T> T require(String name, Class<T> type) {
         return map.require(name, type);
+    }
+
+    /**
+     * Read a UUID in its canonical form.
+     * @param name key holding the UUID
+     * @return the exact saved identity
+     */
+    public java.util.UUID canonicalUuid(String name) {
+        String value = require(name, String.class);
+        var uuid = java.util.UUID.fromString(value);
+        if (!uuid.toString().equals(value)) {
+            throw new IllegalArgumentException("Non-canonical UUID at " + name + ": " + value);
+        }
+        return uuid;
     }
 
     /**
@@ -50,6 +64,18 @@ public record Attributes(AttributeMap map, Resolver resolver) {
     }
 
     /**
+     * Resolve a reference to a separately stored object.
+     * @param name attribute holding the object's ID
+     * @param type expected object type
+     * @param <T> expected object type
+     * @return restored object at that ID
+     * @throws IllegalArgumentException if the reference cannot be resolved
+     */
+    public <T extends AttributeObject> T reference(String name, Class<T> type) {
+        return resolver.load(require(name, String.class), type);
+    }
+
+    /**
      * Restore the elements of an ordered list using their saved concrete types.
      * @param name attribute name
      * @param type expected element type
@@ -62,7 +88,7 @@ public record Attributes(AttributeMap map, Resolver resolver) {
                 .toList();
     }
 
-    /** Resolves saved concrete classes through the application's constructor lookup. */
+    /** Resolves embedded attributes and links to separately stored objects. */
     @FunctionalInterface
     public interface Resolver {
         /**
@@ -73,5 +99,17 @@ public record Attributes(AttributeMap map, Resolver resolver) {
          * @return restored object
          */
         <T extends AttributeObject> T restore(AttributeMap map, Class<T> type);
+
+        /**
+         * Resolve a separately stored object.
+         * @param id stored object ID
+         * @param type expected object type
+         * @param <T> expected object type
+         * @return restored object at that ID
+         * @throws IllegalArgumentException if the reference cannot be resolved
+         */
+        default <T extends AttributeObject> T load(String id, Class<T> type) {
+            throw new IllegalArgumentException("Object reference cannot be resolved: " + id);
+        }
     }
 }

@@ -1,0 +1,145 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+case "${1-}" in
+    '') probe=QuestAccountProbe ;;
+    --desktop) probe=DesktopQuestProbe ;;
+    *) echo 'Usage: scripts/check-quest-account [--desktop]' >&2; exit 2 ;;
+esac
+. ./.mvn/temurin.sh
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+exec python3 - "$JAVA_HOME/bin" "$root" "$probe" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:3])
+probe = sys.argv[3]
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+
+
+def author(snapshots):
+    """Install original synthetic definitions in the disposable account starting zone."""
+    def save(filename, fields):
+        (snapshots / f'{filename}.json').write_text(json.dumps(fields), encoding='utf-8')
+
+    if probe == 'DesktopQuestProbe':
+        desktop_fixture(save)
+        return
+
+    save('map~fundwiese', {
+        'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese',
+        'width': 6, 'height': 4, 'start': {'x': 1, 'y': 1}, 'gates': {},
+        'npcPlacements': [{'id': 'keeper', 'position': {'x': 2, 'y': 1}, 'template': 'npc:keeper'}],
+    })
+    save('npc~keeper', {'class': 'de.jadventure.business.world.npc.NpcTemplate',
+                       'name': 'Trail Keeper', 'key': 'keeper', 'maxHealth': 30})
+    save('quest-catalog~world', {
+        'class': 'de.jadventure.business.world.quest.QuestCatalog', 'name': 'world',
+        'definitions': [{'class': 'de.jadventure.business.world.quest.QuestDefinition', 'name': 'trail-check',
+                         'version': 1, 'speaker': 'npc:keeper',
+                         'text': {'title': 'Trail Check', 'offer': 'Help keep the path clear.', 'goal': 'Watch the far trail.'},
+                         'objective': {'supplier': 'npc:keeper', 'area': 'zone:far-trail', 'east': 8, 'north': 3, 'required': 1},
+                         'terms': {'faction': 'watch', 'minimumReputation': 0, 'experience': 40,
+                                   'reputation': 12, 'timeLimit': 300, 'repeatable': False}}],
+    })
+
+
+def desktop_fixture(save):
+    """Provide one shared zone with separate nearby proofs and an undiscovered east cell."""
+    save('map~fundwiese', {
+        'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese',
+        'width': 14, 'height': 5, 'start': {'x': 1, 'y': 1}, 'gates': {},
+        'terrain': [{'x': 0, 'y': 0, 'rows': ['......#.......'] * 5}],
+        'npcPlacements': [
+            {'id': label, 'position': {'x': x, 'y': y}, 'template': f'npc:{key}'}
+            for label, x, y, key in [('keeper', 2, 1, 'keeper'), ('mud', 1, 2, 'mud-wisp'),
+                                     ('stray', 3, 2, 'reed-wisp'), ('reed', 10, 2, 'reed-wisp')]
+        ],
+    })
+    for key, name, health in [('keeper', 'Trail Keeper', 30), ('mud-wisp', 'Mud Wisp', 1),
+                               ('reed-wisp', 'Reed Wisp', 1)]:
+        save(f'npc~{key}', {'class': 'de.jadventure.business.world.npc.NpcTemplate',
+                            'name': name, 'key': key, 'maxHealth': health})
+    definitions = []
+    for key, title, source, x, faction, amount in [
+        ('mud-watch', 'Mud Watch', 'mud-wisp', 1, 'clay-watch', 12),
+        ('reed-watch', 'Reed Watch', 'reed-wisp', 10, 'reed-watch', 7),
+    ]:
+        definitions.append({
+            'class': 'de.jadventure.business.world.quest.QuestDefinition', 'name': key, 'version': 1,
+            'speaker': 'npc:keeper',
+            'text': {'title': title, 'offer': 'Help keep the path clear.', 'goal': 'Defeat one nearby wisp.'},
+            'objective': {'supplier': f'npc:{source}', 'area': 'zone:fundwiese', 'east': x, 'north': 2, 'required': 1},
+            'terms': {'faction': faction, 'minimumReputation': 0, 'experience': 40,
+                      'reputation': amount, 'timeLimit': 300, 'repeatable': False},
+        })
+    save('quest-catalog~world', {'class': 'de.jadventure.business.world.quest.QuestCatalog',
+                                'name': 'world', 'definitions': definitions})
+
+
+def expect_listener(process, port):
+    """Wait for the packaged account listener within its test budget."""
+    until = time.monotonic() + 12
+    while process.poll() is None and time.monotonic() < until:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('Isolated quest account server did not start')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-quest-account-') as folder:
+    work = Path(folder)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    author(snapshots)
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P244\n', encoding='utf-8')
+    classes = work / 'classes'
+    sources = [root / 'scripts/probes/QuestAccountProbe.java']
+    if probe == 'DesktopQuestProbe':
+        sources.append(root / 'scripts/probes/DesktopQuestProbe.java')
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), *sources],
+                   cwd=work, check=True, timeout=15)
+    for mode in ('first', 'restart'):
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        log = work / f'{mode}.log'
+        with log.open('wb') as output:
+            server = subprocess.Popen([str(jdk / 'java'), f'-Dquarkus.http.port={port}',
+                                       '-Djadventure.v2.accounts.enabled=true',
+                                       f'-Djadventure.v2.persistence.directory={snapshots}',
+                                       f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}', '-jar',
+                                       str(root / 'server/target/quarkus-app/quarkus-run.jar')],
+                                      cwd=work, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            expect_listener(server, port)
+            subprocess.run([str(jdk / 'java'), '-cp', f'{classes}:{classpath}', f'de.jadventure.client.{probe}',
+                            str(port), str(work / 'original.bin'), mode], cwd=work, check=True, timeout=45)
+        except (RuntimeError, subprocess.SubprocessError):
+            print(log.read_text(encoding='utf-8'), file=sys.stderr)
+            raise
+        finally:
+            server.terminate()
+            try:
+                server.wait(5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+PY

@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Braunes Erz",
+  "key": "wiesenerz",
+  "kind": "MATERIAL",
+  "unitGrams": 140,
+  "stackSize": "3/25"
+}

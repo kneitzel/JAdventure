@@ -2,10 +2,14 @@ package de.jadventure.application.world;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import de.jadventure.business.world.GameObject;
+import de.jadventure.business.world.career.Career;
+import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.data.world.JsonAttributeStore;
 import de.jadventure.model.world.Attributes;
+import de.jadventure.model.world.AttributeRegistry;
+import de.jadventure.model.world.GeneratedAttributeRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,8 +18,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -25,6 +29,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Runnable examples of snapshot restoration and in-memory copying. */
 class PersistenceTest {
+    /** Explicitly registered external game objects used by the compatibility checks. */
+    private static final AttributeRegistry TYPES = GeneratedAttributeRegistry.INSTANCE.with(
+            new AttributeRegistry.Binding<>(InfusedPotion.class, InfusedPotion::new, Set.of("name", "stackSize", "effect"),
+                    (potion, attributes) -> attributes.put("effect", potion.effect)),
+            new AttributeRegistry.Binding<>(SuperPlayer.class, SuperPlayer::new, Set.of("name", "stackSize", "inventory")));
+
     /** Isolated directory for each round trip. */
     @TempDir
     Path directory;
@@ -48,18 +58,19 @@ class PersistenceTest {
         assertEquals(GameObject.class.getName(), json.at("/inventory/elements/0/class").textValue());
         assertEquals("Trank", json.at("/inventory/elements/0/name").textValue());
         assertEquals("3/20", json.at("/inventory/elements/0/stackSize").textValue());
+        assertEquals("healing", json.at("/inventory/elements/1/effect").textValue());
 
         var reader = persistence();
         GameObject pangadil = reader.load("player/pangadil");
         Player restored = assertInstanceOf(Player.class, pangadil);
         assertNotSame(player, restored);
         assertNotSame(player.inventory(), restored.inventory());
-        assertEquals(player.attributes(), restored.attributes());
+        assertEquals(TYPES.capture(player::attributes), TYPES.capture(restored::attributes));
         assertEquals("3/20", restored.inventory().elements().getFirst().stackSize());
         var potion = assertInstanceOf(InfusedPotion.class, restored.inventory().elements().get(1));
         assertEquals("healing", potion.effect);
         Player typed = reader.load("player/pangadil");
-        assertEquals(player.attributes(), typed.attributes());
+        assertEquals(TYPES.capture(player::attributes), TYPES.capture(typed::attributes));
         assertThrows(IOException.class, () -> reader.load("player/unbekannt"));
     }
 
@@ -67,7 +78,7 @@ class PersistenceTest {
     @Test
     @Tag("JADV-210")
     void copiesPlayerAndInventoryInMemory() {
-        var persistence = new Persistence(new JsonAttributeStore(Optional.empty()));
+        var persistence = new Persistence(new JsonAttributeStore(Optional.empty()), TYPES);
         var stack = new GameObject("Trank", "3/20");
         var potion = new InfusedPotion("Heiltrank", "healing");
         var player = new Player("Pangadil", new Inventory(List.of(stack, potion)));
@@ -76,7 +87,7 @@ class PersistenceTest {
 
         assertEquals(player.getClass(), copy.getClass());
         assertNotSame(player, copy);
-        assertEquals(player.attributes(), copy.attributes());
+        assertEquals(TYPES.capture(player::attributes), TYPES.capture(copy::attributes));
         assertNotSame(player.inventory(), copy.inventory());
         var elements = copy.inventory().elements();
         assertNotSame(stack, elements.getFirst());
@@ -86,10 +97,29 @@ class PersistenceTest {
         assertEquals("healing", copiedPotion.effect);
     }
 
+    /**
+     * Preserve an embedded extension attribute when replacing the player's career snapshot.
+     * @throws IOException if the booked player cannot be saved or restored
+     */
+    @Test
+    @Tag("JADV-247")
+    void careerBookingUsesTheExtendedSnapshotRegistry() throws IOException {
+        var persistence = persistence();
+        var player = new Player("Pangadil", new Inventory(List.of(new InfusedPotion("Tonic", "healing"))));
+        var career = new Career(Profession.WARRIOR);
+        persistence.save(player);
+        persistence.commitCareer(player, new Player.Ownership(1, player.ownership().possessions()),
+                player.name(), career, career.fullVitals());
+
+        Player restored = persistence.load("player/pangadil");
+        assertEquals(career.attributes(), restored.career().orElseThrow().attributes());
+        assertEquals("healing", assertInstanceOf(InfusedPotion.class, restored.inventory().elements().getFirst()).effect);
+    }
+
     /** Apply the same public restoration contract to an in-memory copy. */
     @Test
     @Tag("JADV-210")
-    void rejectsCopyOfTypeWithoutPublicRestorationContract() {
+    void rejectsCopyOfUnregisteredType() {
         var persistence = new Persistence(new JsonAttributeStore(Optional.empty()));
         var object = new GameObject("Schwert") {};
 
@@ -109,7 +139,7 @@ class PersistenceTest {
         persistence.save(player);
 
         var restored = assertInstanceOf(SuperPlayer.class, persistence.load("player/pangadil"));
-        assertEquals(player.attributes(), restored.attributes());
+        assertEquals(TYPES.capture(player::attributes), TYPES.capture(restored::attributes));
     }
 
     /**
@@ -208,7 +238,7 @@ class PersistenceTest {
      * @return configured persistence workflow
      */
     private Persistence persistence() {
-        return new Persistence(new JsonAttributeStore(directory));
+        return new Persistence(new JsonAttributeStore(directory), TYPES);
     }
 
     /** A player subtype that uses the player ID rule. */
@@ -255,11 +285,5 @@ class PersistenceTest {
             this.effect = attributes.require("effect", String.class);
         }
 
-        /** {@inheritDoc} */
-        @Override
-        protected void writeAttributes(Map<String, Object> attributes) {
-            super.writeAttributes(attributes);
-            attributes.put("effect", effect);
-        }
     }
 }

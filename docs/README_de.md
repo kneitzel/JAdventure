@@ -4,6 +4,7 @@
 
 - [Betrieb und lokaler Start](OPERATIONS_de.md)
 - [Entwicklung, Protokoll und Persistenz](DEVELOPMENT_de.md)
+- [Spielobjekte](GameObject_de.md) · [Objektverwaltung](ObjectManagement_de.md)
 - [Architektur](ARCHITECTURE_de.md)
 - [Spezifikation](SPECIFICATION_de.md)
 - [Abnahme](ACCEPTANCE_de.md) · [Verifikation](VERIFICATION_de.md)

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+. ./.mvn/temurin.sh
+case "${2:-}:$#" in
+    :1|--personal:2|--personal-console:2) ;;
+    *) echo 'Usage: scripts/client-account PORT [--personal|--personal-console]' >&2; exit 2 ;;
+esac
+jar=$(find "$root/client/target/app" -maxdepth 1 -name 'client-*.jar' -type f -print)
+[ -f "$jar" ] || { echo 'Build the client with clean package' >&2; exit 2; }
+classpath="$jar:$root/client/target/app/lib/*"
+if [ "$#" -eq 1 ]; then
+    exec "$JAVA_HOME/bin/java" -cp "$classpath" de.jadventure.client.AccountConsole "$1"
+fi
+python3 scripts/check-rights.py client
+if [ "$2" = "--personal-console" ]; then
+    exec "$JAVA_HOME/bin/java" -XstartOnFirstThread --enable-native-access=ALL-UNNAMED -cp "$classpath" \
+        de.jadventure.client.AccountConsole "$1" --personal
+fi
+preferences=${JADV_DESKTOP_PREFERENCES:-"$HOME/.config/jadventure-v2/desktop.properties"}
+work=$(mktemp -d "${TMPDIR:-/tmp}/jadventure-v2-account-window.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+"$JAVA_HOME/bin/java" -XstartOnFirstThread --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true \
+    -Dorg.lwjgl.system.allocator=system "-Duser.home=$work" "-Djava.io.tmpdir=$work" \
+    "-Dorg.lwjgl.system.SharedLibraryExtractPath=$work" \
+    -cp "$classpath" de.jadventure.client.PreviewClient --account "$1" "$preferences"

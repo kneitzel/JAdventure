@@ -1,0 +1,177 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+exec python3 - "$root" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+root = Path(sys.argv[1])
+resources = root / 'server/src/test/resources'
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}{os.pathsep}{client.parent}/lib/*'
+jdk = Path(os.environ['JAVA_HOME']) / 'bin' if os.environ.get('JAVA_HOME') else Path('.')
+
+
+def command(*args, expected_error=None):
+    """Use the packaged offline command and verify the exact requested failure, if any."""
+    result = subprocess.run([root / 'scripts/world-folder', *args], capture_output=True, text=True, timeout=30)
+    if expected_error is None:
+        result.check_returncode()
+    else:
+        assert result.returncode and expected_error in result.stderr, result
+    return result.stdout.strip()
+
+
+def hashes(directory):
+    """Preserve exact input and saved snapshot bytes across offline proceedings."""
+    return {path.relative_to(directory): hashlib.sha256(path.read_bytes()).digest()
+            for path in directory.rglob('*') if path.is_file()}
+
+
+def selection(result):
+    """Parse the public activation token and immutable release identity."""
+    activation, release = result.split()
+    return activation.removeprefix('activation='), release.removeprefix('release=')
+
+
+def wait_for_account(process, port):
+    """Wait for the actual packaged account endpoint with a bounded deadline."""
+    deadline = time.monotonic() + 15
+    while process.poll() is None and time.monotonic() < deadline:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('The selected world server did not start')
+
+
+def add_ground_probe_template(directory):
+    """Provide an original second template in the disposable authoring exercise."""
+    manifest_file = directory / 'World.json'
+    manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
+    manifest['definitions'].append({
+        'id': 'item:practice-shield',
+        'uuid': '00000000-0000-0000-0000-000000000246',
+        'origin': 'JAdventure V2 synthetic wizard exercise',
+        'license': 'MIT',
+        'media': [],
+    })
+    manifest_file.write_text(json.dumps(manifest), encoding='utf-8')
+    (directory / 'definitions/item~practice-shield.json').write_text(json.dumps({
+        'class': 'de.jadventure.business.world.item.ItemTemplate',
+        'name': 'Practice Shield',
+        'key': 'practice-shield',
+        'kind': 'SHIELD',
+    }), encoding='utf-8')
+
+
+def published_maps(registry):
+    """Collect original bytes for every archived copy of the active exercise map."""
+    return {path: checksum for path, checksum in hashes(registry).items() if path.name == 'map~river-yard.json'}
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-p249-') as location:
+    work = Path(location)
+    editor_fixture = resources / 'editor-world'
+    source = work / 'editor-world'
+    shutil.copytree(editor_fixture, source)
+    add_ground_probe_template(source)
+    legacy = resources / 'legacy-world-49'
+    initial = hashes(source), hashes(legacy)
+    original_editor = hashes(editor_fixture)
+    registry, saves = work / 'registry', work / 'saves'
+    registry.mkdir()
+    saves.mkdir()
+    assert command('status', registry) == 'none'
+    first, original = selection(command('install', registry, saves, source, 'none'))
+    command('install', registry, saves, source, 'none', expected_error='Active world changed')
+    invalid_candidate = work / 'invalid-candidate'
+    shutil.copytree(source, invalid_candidate)
+    invalid_map = invalid_candidate / 'definitions/map~river-yard.json'
+    definition = json.loads(invalid_map.read_text(encoding='utf-8'))
+    definition['gates']['garden']['x'] = 1_000
+    invalid_map.write_text(json.dumps(definition), encoding='utf-8')
+    command('install', registry, saves, invalid_candidate, first, expected_error='Cell outside the map')
+    assert selection(command('status', registry)) == (first, original)
+    compatible = work / 'compatible'
+    command('reconcile', source, source, source, compatible)
+    edition, revision = selection(command('install', registry, saves, compatible, first))
+    assert revision != original and edition != first
+    selected, rolled_back = selection(command('rollback', registry, saves, original, edition))
+    assert rolled_back == original and selected not in (first, edition)
+    assert selection(command('status', registry)) == (selected, original)
+    original_published_maps = published_maps(registry)
+    assert original_published_maps
+    print('RELEASE_P249_OK selected original archive with fresh activation after offline reconciliation', flush=True)
+
+    imported = work / 'converted'
+    command('import-v1', legacy, imported)
+    manifest = json.loads((imported / 'World.json').read_text(encoding='utf-8'))
+    assert manifest['uuid'] == '00000000-0000-0000-0000-000000000491'
+    assert command('open', imported, 'map:garden').startswith('Opened map:garden ')
+    invalid = work / 'legacy-invalid'
+    shutil.copytree(legacy, invalid)
+    (invalid / 'Terrain/Plain.json').unlink()
+    rejected = work / 'rejected'
+    command('import-v1', invalid, rejected, expected_error='terrain:Plain')
+    assert not rejected.exists() and (hashes(source), hashes(legacy)) == initial
+    print('IMPORT_P249_OK stable selected V1 identity and atomic rejection of broken reference', flush=True)
+
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P249\n', encoding='utf-8')
+    classes = work / 'classes'
+    subprocess.run([jdk / 'javac', '-cp', classpath, '-d', classes, root / 'scripts/probes/WizardReleaseProbe.java'],
+                   cwd=work, check=True, timeout=20)
+    for phase in ('first', 'restart'):
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        log = work / f'{phase}.log'
+        with log.open('wb') as output:
+            server = subprocess.Popen([jdk / 'java', f'-Dquarkus.http.port={port}', '-Dquarkus.http.host=127.0.0.1',
+                                       f'-Djadventure.v2.persistence.directory={saves}',
+                                       f'-Djadventure.v2.world.registry={registry}', '-Djadventure.v2.accounts.enabled=true',
+                                       '-Djadventure.v2.accounts.start-map=map:river-yard', '-Djadventure.v2.accounts.start-entry=lookout',
+                                       f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}', '-jar',
+                                       root / 'server/target/quarkus-app/quarkus-run.jar'], cwd=work,
+                                      stdout=output, stderr=subprocess.STDOUT)
+        try:
+            wait_for_account(server, port)
+            subprocess.run([jdk / 'java', '-cp', f'{classes}{os.pathsep}{classpath}', 'de.jadventure.client.WizardReleaseProbe',
+                            str(port), work / 'receipt.bin', phase], cwd=work, check=True, timeout=30)
+            assert published_maps(registry) == original_published_maps
+            state = hashes(saves)
+            command('install', registry, saves, compatible, selected, expected_error='World registry is in use')
+            assert selection(command('status', registry)) == (selected, original) and hashes(saves) == state
+        except (RuntimeError, subprocess.SubprocessError):
+            print(log.read_text(encoding='utf-8'), file=sys.stderr)
+            raise
+        finally:
+            server.terminate()
+            try:
+                server.wait(5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+    assert (hashes(source), hashes(legacy)) == initial
+    assert hashes(editor_fixture) == original_editor and published_maps(registry) == original_published_maps
+PY

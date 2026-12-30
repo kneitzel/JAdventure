@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Schmiedehammer",
+  "key": "schmiedehammer",
+  "kind": "MATERIAL",
+  "unitGrams": 1100,
+  "toolUses": 12
+}

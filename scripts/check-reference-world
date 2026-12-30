@@ -1,0 +1,81 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+    jdk_bin=$JAVA_HOME/bin
+else
+    jdk_bin=$(dirname "$(command -v javac)")
+fi
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+exec python3 - "$jdk_bin" "$root" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:])
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+
+
+def expect_listener(process, port):
+    """Wait for the packaged account listener within its test budget."""
+    until = time.monotonic() + 12
+    while process.poll() is None and time.monotonic() < until:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('Isolated reference world server did not start')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-reference-world-') as folder:
+    work = Path(folder)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P245\n', encoding='utf-8')
+    classes = work / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
+                    str(root / 'scripts/probes/ReferenceWorldProbe.java')], cwd=work, check=True, timeout=15)
+    for mode in ('first', 'restart'):
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        log = work / f'{mode}.log'
+        with log.open('wb') as output:
+            server = subprocess.Popen([str(jdk / 'java'), f'-Dquarkus.http.port={port}',
+                                       '-Djadventure.v2.accounts.enabled=true',
+                                       f'-Djadventure.v2.persistence.directory={snapshots}',
+                                       f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}', '-jar',
+                                       str(root / 'server/target/quarkus-app/quarkus-run.jar')],
+                                      cwd=work, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            expect_listener(server, port)
+            subprocess.run([str(jdk / 'java'), '-cp', f'{classes}:{classpath}', 'de.jadventure.client.ReferenceWorldProbe',
+                            str(port), mode], cwd=work, check=True, timeout=160)
+        except (RuntimeError, subprocess.SubprocessError):
+            print(log.read_text(encoding='utf-8'), file=sys.stderr)
+            raise
+        finally:
+            server.terminate()
+            try:
+                server.wait(5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+PY

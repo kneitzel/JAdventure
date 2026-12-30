@@ -3,6 +3,9 @@ com.fasterxml.jackson.core:jackson-annotations:2.21	jackson-annotations-2.21.jar
 com.fasterxml.jackson.core:jackson-core:2.21.8	jackson-core-2.21.8.jar	The Apache Software License, Version 2.0	604ef7765013daf5cde192e40bc4c8412c4ca93f4aaf7bf8e9a62fad1e1026bb
 com.fasterxml.jackson.core:jackson-databind:2.21.8	jackson-databind-2.21.8.jar	The Apache Software License, Version 2.0	ad77f2285717e2f34c319d988b7c85783a47d0b33f33a501d1fcbf196e61bbaa
 com.google.protobuf:protobuf-java:4.35.0	protobuf-java-4.35.0.jar	BSD-3-Clause	400621a8f0aac52fab7ec88f492edd356f5a4355caa8f92028f217a8b5e4ac3b
+com.h2database:h2:2.5.252	h2-2.5.252.jar	MPL-2.0 (alternative EPL-1.0)	90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20
+io.agroal:agroal-api:3.2.1	agroal-api-3.2.1.jar	Apache-2.0	2a22fb1b0a0fce6b4890700257a9e7e57d80cf6752529cea6e4bd818cdbd64d3
+io.agroal:agroal-pool:3.2.1	agroal-pool-3.2.1.jar	Apache-2.0	ea61be29058a92f5598e77279b1bb5e94d04490a137ca6629051668df6eedaf3
 io.netty:netty-buffer:4.1.140.Final	netty-buffer-4.1.140.Final.jar	Apache License, Version 2.0	d79b3012f1cce4052cf18a89132a839019807e52c4db21bb5bc34e6e3a5248fc
 io.netty:netty-codec-dns:4.1.140.Final	netty-codec-dns-4.1.140.Final.jar	Apache License, Version 2.0	665cda522d815ebe99c542be694f692ce7cad13d2df2e31712b10f260ba180ed
 io.netty:netty-codec-haproxy:4.1.140.Final	netty-codec-haproxy-4.1.140.Final.jar	Apache License, Version 2.0	c0e93e7051d7a9886b260cf428b31fde942f4137dcf3eae0b42f5df1a29767fc
@@ -90,5 +93,6 @@ org.jboss.logmanager:jboss-logmanager:3.2.2.Final	jboss-logmanager-3.2.2.Final.j
 org.jboss.slf4j:slf4j-jboss-logmanager:2.0.2.Final	slf4j-jboss-logmanager-2.0.2.Final.jar	Apache License 2.0	ba469a975e9d1e79f34a8baa1a0afa8b01bbd8cf080537c0e0899476d31db84b
 org.jboss.threads:jboss-threads:3.9.2	jboss-threads-3.9.2.jar	Apache License 2.0	ac0fd044686122014143267d3688245852ca07c6c4474320c9172062a5af6634
 org.jctools:jctools-core:4.0.5	jctools-core-4.0.5.jar	Apache License, Version 2.0	d65e5f38bcd0984e26f87187687f1f70dd52740c4d5e046f8d104e01ab5db95f
+org.postgresql:postgresql:42.7.15	postgresql-42.7.15.jar	BSD-2-Clause and embedded original Ongres licenses	9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881
 org.slf4j:slf4j-api:2.0.18	slf4j-api-2.0.18.jar	MIT	44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55
 org.wildfly.common:wildfly-common:2.0.1	wildfly-common-2.0.1.jar	Apache License 2.0	fa4a710db7ae3e598a5f41639eb54e9f7b09de5fd0f58f56bd6070f21d956374

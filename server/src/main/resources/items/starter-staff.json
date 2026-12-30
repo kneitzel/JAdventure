@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Stab",
+  "key": "starter-staff",
+  "kind": "TWO_HANDED",
+  "unitGrams": 840
+}

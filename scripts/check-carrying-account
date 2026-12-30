@@ -1,0 +1,97 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+case "${1-}" in
+    '') probe=CarryingAccountProbe ;;
+    --desktop) probe=DesktopInventoryProbe ;;
+    --desktop-input) probe=DesktopInventoryInputProbe ;;
+    *) echo 'Usage: scripts/check-carrying-account [--desktop|--desktop-input]' >&2; exit 2 ;;
+esac
+. ./.mvn/temurin.sh
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+exec python3 - "$JAVA_HOME/bin" "$root" "$probe" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+from zipfile import ZipFile
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:3])
+probe = sys.argv[3]
+app = root / 'client/target/app'
+client, = app.glob('client-*.jar')
+server = root / 'server/target/quarkus-app'
+server_archive, = (server / 'app').glob('server-*.jar')
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-carrying-account-') as tmp:
+    work = Path(tmp)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    with ZipFile(server_archive) as package:
+        meadow = json.loads(package.read('maps/fundwiese.json'))
+    meadow['itemPlacements'].append({'id': 'probe-tasche', 'position': {'x': 1, 'y': 2},
+                                     'template': 'item:probe-tasche', 'refillSeconds': 120})
+    if probe == 'DesktopInventoryProbe':
+        meadow['itemPlacements'].append({'id': 'probe-ersatzschild', 'position': {'x': 0, 'y': 1},
+                                         'template': 'item:uebungsschild', 'refillSeconds': 120})
+    (snapshots / 'map~fundwiese.json').write_text(json.dumps(meadow), encoding='utf-8')
+    (snapshots / 'item~probe-tasche.json').write_text(json.dumps({
+        'class': 'de.jadventure.business.world.item.ItemTemplate', 'name': 'Probentasche',
+        'key': 'probe-tasche', 'kind': 'BAG',
+    }), encoding='utf-8')
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P253\n', encoding='utf-8')
+    with socket.socket() as reserve:
+        reserve.bind(('127.0.0.1', 0))
+        port = reserve.getsockname()[1]
+    classpath = f'{client}:{app}/lib/*'
+    classes = work / 'classes'
+    scripts = root / 'scripts/probes'
+    sources = [scripts / 'CarryingAccountProbe.java']
+    if probe != 'CarryingAccountProbe':
+        sources.append(scripts / f'{probe}.java')
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), *sources],
+                   cwd=work, check=True, timeout=15)
+
+    log = work / 'server.log'
+    with log.open('wb') as output:
+        process = subprocess.Popen([str(jdk / 'java'), f'-Dquarkus.http.port={port}',
+                                    '-Djadventure.v2.accounts.enabled=true',
+                                    f'-Djadventure.v2.persistence.directory={snapshots}',
+                                    f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}',
+                                    '-jar', str(server / 'quarkus-run.jar')],
+                                   cwd=work, stdout=output, stderr=subprocess.STDOUT)
+    try:
+        until = time.monotonic() + 12
+        while process.poll() is None and time.monotonic() < until:
+            connection = HTTPConnection('127.0.0.1', port, timeout=1)
+            try:
+                connection.request('GET', '/account')
+                if connection.getresponse().status == 200:
+                    break
+            except OSError:
+                time.sleep(.025)
+            finally:
+                connection.close()
+        else:
+            raise RuntimeError('Isolated carrying account server did not start')
+        subprocess.run([str(jdk / 'java'), '-cp', f'{classes}:{classpath}', f'de.jadventure.client.{probe}',
+                        str(port)], cwd=work, check=True, timeout=40)
+    except (RuntimeError, subprocess.SubprocessError):
+        print(log.read_text(), file=sys.stderr)
+        raise
+    finally:
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+PY

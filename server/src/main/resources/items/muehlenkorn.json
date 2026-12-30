@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Kornbeutel der Mühle",
+  "key": "muehlenkorn",
+  "kind": "MATERIAL",
+  "unitGrams": 95
+}

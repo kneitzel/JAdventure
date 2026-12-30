@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    entrypoint: ["/bin/sh", "/opt/jadventure/entrypoint.sh"]
+    command: ["postgres"]
+    environment:
+      POSTGRES_DB: jadventure
+      POSTGRES_USER: postgres
+    ports:
+      - "127.0.0.1:${JADV_COMPOSE_DB_PORT:-55432}:5432"
+    secrets:
+      - postgres_owner
+      - jadventure_application
+    tmpfs:
+      - /run/jadventure-private
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./scripts/compose/010-application-role.sh:/docker-entrypoint-initdb.d/010-application-role.sh:ro
+      - ./scripts/compose/entrypoint.sh:/opt/jadventure/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "jadventure", "-d", "jadventure"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+secrets:
+  postgres_owner:
+    file: ${JADV_COMPOSE_OWNER_FILE:?Set JADV_COMPOSE_OWNER_FILE to the local PostgreSQL owner credential file}
+  jadventure_application:
+    file: ${JADV_DB_PASSWORD_FILE:?Set JADV_DB_PASSWORD_FILE to the local application credential file}
+volumes:
+  database:

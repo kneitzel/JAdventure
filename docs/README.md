@@ -4,6 +4,7 @@
 
 - [Operations and local startup](OPERATIONS.md)
 - [Development, protocol and persistence](DEVELOPMENT.md)
+- [Game objects](GameObject.md) · [Object management](ObjectManagement.md)
 - [Architecture](ARCHITECTURE.md)
 - [Specification](SPECIFICATION.md)
 - [Acceptance](ACCEPTANCE.md) · [Verification](VERIFICATION.md)

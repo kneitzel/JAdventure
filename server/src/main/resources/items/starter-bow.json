@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Bogen",
+  "key": "starter-bow",
+  "kind": "TWO_HANDED",
+  "unitGrams": 570
+}

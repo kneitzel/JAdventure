@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erste Beinkleidung",
+  "key": "starter-legs",
+  "kind": "MATERIAL",
+  "unitGrams": 270
+}

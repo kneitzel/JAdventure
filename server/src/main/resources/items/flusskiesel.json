@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Flusskiesel",
+  "key": "flusskiesel",
+  "kind": "MATERIAL",
+  "stackSize": "3/20"
+}

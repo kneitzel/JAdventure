@@ -1,0 +1,160 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ -z "${JAVA_HOME:-}" ] && [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+python3 scripts/check-rights.py packages
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    python3 scripts/check-rights.py client
+else
+    python3 scripts/check-rights.py client-headless
+fi
+exec python3 - "$root" "${1:-}" <<'PY'
+from contextlib import contextmanager
+from http.client import HTTPConnection
+from pathlib import Path
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+root = Path(sys.argv[1])
+mode = sys.argv[2]
+assert mode in {'', '--postgres-local', '--compose'}, 'Expected --postgres-local or --compose'
+jdk = Path(os.environ['JAVA_HOME']) / 'bin' if 'JAVA_HOME' in os.environ else Path(shutil.which('java')).parent
+runner = root / 'server/target/quarkus-app/quarkus-run.jar'
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+world = root / 'server/src/test/resources/world-folder'
+
+
+def port():
+    with socket.socket() as reserve:
+        reserve.bind(('127.0.0.1', 0))
+        return reserve.getsockname()[1]
+
+
+def secret(path, value):
+    path.touch(mode=0o600, exist_ok=False)
+    path.write_text(value + '\n')
+    return path
+
+
+def stopping(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(12)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+@contextmanager
+def running(env, setup, listen):
+    base = 'JADVENTURE_V2_PERSISTENCE_'
+    config = os.environ | {
+        base + 'BACKEND': env['JADV_DB_ENGINE'],
+        base + 'DATABASE_LOCATION': env['JADV_DB_LOCATION'],
+        base + 'DATABASE_USER': env['JADV_DB_USER'],
+        base + 'DATABASE_PASSWORD_FILE': env['JADV_DB_PASSWORD_FILE'],
+        base + 'DATABASE_TEMPORARY': env['JADV_DB_TEMPORARY'],
+        'JADVENTURE_V2_ACCOUNTS_ENABLED': 'true',
+        'JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE': str(setup),
+    }
+    with (setup.parent / 'server.log').open('wb') as output:
+        process = subprocess.Popen([str(jdk / 'java'), f'-Dquarkus.http.port={listen}', '-jar', str(runner)],
+                                   cwd=setup.parent, env=config, stdout=output, stderr=subprocess.STDOUT)
+    try:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and process.poll() is None:
+            try:
+                request = HTTPConnection('127.0.0.1', listen, timeout=1)
+                request.request('GET', '/account')
+                ready = request.getresponse().status == 200
+                request.close()
+                if ready:
+                    break
+            except OSError:
+                pass
+            time.sleep(.05)
+        else:
+            raise RuntimeError((setup.parent / 'server.log').read_text())
+        yield
+    finally:
+        stopping(process)
+
+
+def database(env, *args):
+    subprocess.run([str(root / 'scripts/world-database'), *map(str, args)], check=True, env=env, timeout=30)
+
+
+def verify(home, source, destination, setup):
+    database(source, 'migrate')
+    database(source, 'migrate')
+    database(source, 'import', world)
+    database(source, 'import', world)
+    database(source, 'diagnose')
+    classes = home / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), str(root / 'scripts/probes/DatabaseAccountProbe.java')],
+                   cwd=home, check=True, timeout=20)
+    java = [str(jdk / 'java'), '-cp', f'{classes}:{classpath}', 'de.jadventure.client.DatabaseAccountProbe']
+    listen = port()
+    with running(source, setup, listen):
+        subprocess.run(java + [str(listen)], cwd=home, check=True, timeout=55)
+    setup.unlink()
+    with running(source, setup, listen):
+        subprocess.run(java + [str(listen), 'restart'], cwd=home, check=True, timeout=45)
+    database(source, 'backup', home / 'backup.json')
+    database(destination, 'migrate')
+    database(destination, 'restore', home / 'backup.json')
+    with running(destination, setup, listen):
+        subprocess.run(java + [str(listen), 'restart'], cwd=home, check=True, timeout=45)
+    print(f'DATABASE_ACCOUNT_P250_OK {source["JADV_DB_ENGINE"]} mode={mode or "--h2"} restart=confirmed restore=confirmed', flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-p250-') as trial:
+    home = Path(trial)
+    password = 'Disposable-local-profile-P250'
+    password_path = secret(home / 'db-password', password)
+    setup = secret(home / 'first-password', 'Bootstrap-only-P231')
+    env = os.environ | {'JADV_DB_USER': 'jadventure', 'JADV_DB_PASSWORD_FILE': str(password_path), 'JADV_DB_TEMPORARY': 'true'}
+    if not mode:
+        env['JADV_DB_ENGINE'] = 'h2'
+        verify(home, env | {'JADV_DB_LOCATION': str(home / 'source')}, env | {'JADV_DB_LOCATION': str(home / 'target')}, setup)
+    elif mode == '--postgres-local':
+        listen = port()
+        subprocess.run(['initdb', '-D', str(home / 'data'), '-U', 'jadventure', '--auth=scram-sha-256',
+                        '--pwfile', str(password_path)], check=True, stdout=subprocess.DEVNULL, timeout=40)
+        pg = ['pg_ctl', '-D', str(home / 'data')]
+        subprocess.run(pg + ['-l', str(home / 'postgres.log'), '-o', f'-h 127.0.0.1 -p {listen} -k {home}', '-w', 'start'],
+                       check=True, stdout=subprocess.DEVNULL, timeout=30)
+        try:
+            for name in ('jadventure', 'target'):
+                subprocess.run(['createdb', '-U', 'jadventure', '-h', '127.0.0.1', '-p', str(listen), name],
+                               check=True, env=os.environ | {'PGPASSWORD': password}, timeout=15)
+            env['JADV_DB_ENGINE'] = 'postgresql'
+            verify(home, env | {'JADV_DB_LOCATION': f'127.0.0.1:{listen}/jadventure'},
+                   env | {'JADV_DB_LOCATION': f'127.0.0.1:{listen}/target'}, setup)
+        finally:
+            subprocess.run(pg + ['-m', 'fast', 'stop'], check=True, stdout=subprocess.DEVNULL, timeout=25)
+    else:
+        listen = port()
+        env |= {'JADV_DB_ENGINE': 'postgresql', 'JADV_COMPOSE_DB_PORT': str(listen),
+                'JADV_COMPOSE_OWNER_FILE': str(secret(home / 'postgres-owner', password + '-owner'))}
+        compose = ['docker', 'compose', '--project-name', home.name.lower(), '-f', str(root / 'compose.yaml')]
+        subprocess.run(compose + ['config', '--quiet'], check=True, env=env, timeout=15)
+        try:
+            subprocess.run(compose + ['up', '-d', '--wait', '--wait-timeout', '90'], check=True, env=env, timeout=160)
+            subprocess.run(compose + ['exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
+                                      '-c', 'CREATE DATABASE target OWNER jadventure'], check=True, env=env, timeout=25)
+            verify(home, env | {'JADV_DB_LOCATION': f'127.0.0.1:{listen}/jadventure'},
+                   env | {'JADV_DB_LOCATION': f'127.0.0.1:{listen}/target'}, setup)
+        finally:
+            subprocess.run(compose + ['down', '--volumes'], check=False, env=env, timeout=40)
+PY

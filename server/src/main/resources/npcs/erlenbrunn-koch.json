@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Koch am Tor · Erlenbrunn",
+  "key": "erlenbrunn-koch",
+  "maxHealth": 28
+}

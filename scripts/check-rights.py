@@ -41,9 +41,10 @@ def inputs(read, paths):
     actual = {name for name in paths if name != LOCK.as_posix() and
               (name.startswith(('legal/', '.mvn/')) or Path(name).name == 'pom.xml'
                or name in ('LICENSE', 'mvnw', 'mvnw.cmd', 'protocol/src/main/resources/account.proto'))}
-    for path in ('LICENSE', 'pom.xml', 'protocol/pom.xml', 'server/pom.xml',
+    for path in ('LICENSE', 'pom.xml', 'protocol/pom.xml', 'server/pom.xml', 'client/pom.xml',
                  'protocol/src/main/resources/account.proto', 'legal/server/credits.tsv',
-                 'legal/server/SOURCES.txt', 'legal/shared/JAdventure-MIT.txt',
+                 'legal/server/SOURCES.txt', 'legal/client/credits.tsv', 'legal/client/NOTICE.txt',
+                 'legal/shared/JAdventure-MIT.txt',
                  'legal/shared/Protobuf-LICENSE.txt', 'legal/wrapper/NOTICE.txt'):
         require(path in actual, 'Missing rights input: ' + path)
     require(expected.keys() == actual, 'Changed input set: ' + str(sorted(expected.keys() ^ actual)))
@@ -61,18 +62,30 @@ def sources():
     print('Reviewed inputs match. Inspect all other files and changes manually.')
 
 
-def check_runtime():
-    """Compare packaged dependency archives by name and digest to the V2 catalogue."""
-    with (LEGAL / 'server/credits.tsv').open(encoding='utf-8') as stream:
-        expected = Counter((row['coordinate'].split(':', 1)[0] + '.' + row['file'], row['sha256'])
-                           for row in csv.DictReader(stream, delimiter='\t'))
+def protocol_archive():
+    """Find the single protocol jar built by the project."""
+    archives = sorted(Path('protocol/target').glob('protocol-*.jar'))
+    require(len(archives) == 1, 'Build the V2 protocol module with clean package')
+    return archives[0]
+
+
+def check_runtime(protocol, application='server', headless=False):
+    """Compare each application's packaged dependencies with its own V2 catalogue."""
+    server = application == 'server'
+    prefix = 'de.jadventure.' if server else ''
+    libs = (Path('server/target/quarkus-app/lib') if server else Path('client/target/app/lib'))
+    with (LEGAL / application / 'credits.tsv').open(encoding='utf-8') as stream:
+        rows = csv.DictReader(stream, delimiter='\t')
+        expected = Counter(((row['coordinate'].split(':', 1)[0] + '.' if server else '') + row['file'], row['sha256'])
+                           for row in rows if not headless or not row['file'].endswith('-natives-macos-arm64.jar'))
     require(expected, 'Missing runtime catalogue')
-    libs = Path('server/target/quarkus-app/lib')
+    catalogue_size = sum(expected.values())
+    expected[(prefix + protocol.name, digest(protocol.read_bytes()))] += 1
     actual = Counter((path.name, digest(path.read_bytes())) for path in libs.rglob('*.jar'))
     missing = sorted(name for name, _ in (expected - actual))
     extra = sorted(name for name, _ in (actual - expected))
     require(actual == expected, f'Runtime archives differ. Missing or changed: {missing}. Extra or changed: {extra}')
-    print(f'{sum(actual.values())} V2 runtime archives match.')
+    print(f'{catalogue_size} V2 {application} catalogue archives and the local protocol archive match.')
 
 
 def check_archive(archive, paths):
@@ -86,14 +99,26 @@ def check_archive(archive, paths):
 def package():
     """Check both artifacts and the accompanying runtime without approving delivery."""
     sources()
-    check_runtime()
-    protocol = sorted(Path('protocol/target').glob('protocol-*.jar'))
+    protocol = protocol_archive()
     server = sorted(Path('server/target/quarkus-app/app').glob('server-*.jar'))
-    require(len(protocol) == len(server) == 1, 'Build both V2 modules with clean package')
-    check_archive(protocol[0], [LEGAL / 'shared/JAdventure-MIT.txt'])
+    require(len(server) == 1, 'Build the V2 server with clean package')
+    check_runtime(protocol)
+    check_archive(protocol, [LEGAL / 'shared/JAdventure-MIT.txt', LEGAL / 'shared/Protobuf-LICENSE.txt'])
     check_archive(server[0], [path for area in ('shared', 'server')
                               for path in (LEGAL / area).rglob('*') if path.is_file()])
     print('Packaged notices match. No distribution approval.')
+
+
+def client_package(headless=False):
+    """Check the native macOS package or the Java-only client used by headless probes."""
+    sources()
+    archives = sorted(Path('client/target/app').glob('client-*.jar'))
+    require(len(archives) == 1, 'Build the V2 client with clean package')
+    check_runtime(protocol_archive(), 'client', headless)
+    check_archive(archives[0], [LEGAL / 'shared' / name for name in
+                              ('JAdventure-MIT.txt', 'Apache-2.0.txt', 'Protobuf-LICENSE.txt')])
+    check_archive(archives[0], [path for path in (LEGAL / 'client').iterdir() if path.is_file()])
+    print('Packaged preview notices match. No distribution approval.')
 
 
 def hooks(command):
@@ -197,9 +222,11 @@ if __name__ == '__main__':
         elif cmd == 'inputs':
             sources()
         elif cmd == 'runtime':
-            check_runtime()
+            check_runtime(protocol_archive())
         elif cmd == 'packages':
             package()
+        elif cmd in ('client', 'client-headless'):
+            client_package(cmd == 'client-headless')
         elif cmd == 'pre-commit':
             review(None)
         elif cmd == 'record':

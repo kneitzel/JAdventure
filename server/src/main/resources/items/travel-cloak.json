@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Wegmantel",
+  "key": "travel-cloak",
+  "kind": "MATERIAL",
+  "unitGrams": 410
+}
