@@ -20,7 +20,9 @@ import de.jadventure.business.world.area.Terrain.Chunk;
 import de.jadventure.business.world.area.Terrain.ChunkPosition;
 import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.npc.Npc.Motion;
+import de.jadventure.business.world.npc.NpcBalance;
 import de.jadventure.business.world.npc.NpcTemplate;
+import de.jadventure.business.world.npc.behavior.NpcHuntTiming;
 import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.data.world.JsonAttributeStore;
@@ -33,11 +35,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static de.jadventure.application.world.CombatService.Decision.ACCEPTED;
 import static de.jadventure.application.world.CombatService.Decision.TARGET;
@@ -48,6 +52,7 @@ import static de.jadventure.business.world.player.GridMovement.Gait.RUN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -593,6 +598,194 @@ class NpcWorldTest {
         assertTrue(combat.opponent(visitor, aim(area.npcs().get(2))).isEmpty());
         advance(id, 1, 2);
         assertTrue(combat.opponent(visitor, aim(area.npcs().get(2))).isEmpty());
+    }
+
+    /**
+     * Run a configured pack through lawful recruitment, loss and safe return on the real server simulation.
+     * Reopen the same instance while returning and in rest to distinguish absolute deadlines from a reset clock.
+     * @throws IOException if a fixture or the saved exact actor cannot be opened
+     */
+    @Test
+    @Tag("JADV-228/M")
+    @Tag("JADV-245/O")
+    void configuredPackKeepsItsOwnLevelAndRecoveryAcrossReopen() throws IOException {
+        var sequence = new AtomicLong();
+        worlds = new WorldMaps(objects, () -> new UUID(0, sequence.getAndIncrement()));
+        visits = new PlayerVisits(objects, worlds);
+        combat = new CombatService(visits);
+        String wolf = balancedHunt("rated-wolf", "alpha", java.util.Map.of("helpers", 1, "callRadius", 3,
+                "returnSteps", 15, "restSeconds", 4, "regenSeconds", 2, "regenPercent", 40));
+        var home = new Cell(2, 2);
+        var habitat = new NpcHabitat(List.of(), 8, 2, 6, Respawn.NONE);
+        var map = map("rated-hunt", OPEN, home, java.util.Map.of("screen", new Cell(3, 2), "home", home),
+                java.util.Map.of("opponent", new Cell(5, 2), "safe", new Cell(2, 3)),
+                List.of(new NpcPlacement("leader", home, wolf, habitat),
+                        new NpcPlacement("returning-peer", new Cell(1, 3), wolf, habitat),
+                        new NpcPlacement("helper", new Cell(1, 1), wolf, habitat),
+                        new NpcPlacement("outside", new Cell(0, 4), wolf, habitat)),
+                List.of(new ProtectionZone(2, 3, 1, 1)));
+        Instance area = worlds.createInstance(map.id());
+        Instance comparison = worlds.createInstance(map.id());
+        AreaId id = instanceId(area);
+        var leader = area.npcs().getFirst();
+        var returningPeer = area.npcs().get(1);
+        var helper = area.npcs().get(2);
+        var comparisonLeader = comparison.npcs().getFirst();
+        assertEquals(2, leader.level());
+        assertEquals(6, comparisonLeader.level());
+        assertNotEquals(leader.npcId(), comparisonLeader.npcId());
+        assertNotEquals(leader.balance(), comparisonLeader.balance());
+        NpcTemplate rated = persistence.load("npc/rated-wolf");
+        var assessment = rated.assess(leader.level()).orElseThrow();
+        assertEquals(9, assessment.behaviorCost());
+        assertEquals(assessment.reference(), leader.balance().orElseThrow());
+        assertEquals(1, assessment.offense());
+        assertEquals(1, assessment.defense());
+        assertEquals(1, assessment.reach());
+        area.setGateOpen("home", true, CLOCK);
+        var opponent = visits.enter(player("Hunter"), id, "opponent");
+        var safe = visits.enter(player("Witness"), id, "safe");
+        advance(id, 0);
+        assertTrue(combat.opponent(safe, aim(leader)).isEmpty());
+        assertTrue(combat.opponent(opponent, aim(helper)).isEmpty());
+
+        returningPeer.confirmMotion(new Cell(1, 4), Motion.RETURNING, 0, 0);
+        area.setGateOpen("screen", true, CLOCK);
+        advance(id, 1);
+        assertEquals(opponent.playerId(), combat.opponent(opponent, aim(leader)).orElseThrow());
+        assertEquals(Motion.RETURNING, returningPeer.motion());
+        assertTrue(combat.opponent(opponent, aim(returningPeer)).isEmpty());
+        assertEquals(opponent.playerId(), combat.opponent(opponent, aim(helper)).orElseThrow());
+        assertTrue(combat.opponent(opponent, aim(area.npcs().getLast())).isEmpty());
+        advance(id, 2, 10);
+        assertEquals(new Cell(3, 2), cell(leader));
+        leader.setHealth(10);
+        area.setGateOpen("home", false, CLOCK.plusSeconds(1));
+        assertTrue(visits.leave(opponent));
+        var returningAt = CLOCK.plusSeconds(1);
+        combat.advance(id, 11, returningAt, java.util.Map.of());
+        assertEquals(Motion.RETURNING, leader.motion());
+        assertTrue(combat.opponent(safe, aim(leader)).isEmpty());
+        var heal = leader.huntTiming().orElseThrow();
+        assertEquals(NpcHuntTiming.Kind.REGENERATION, heal.kind());
+        assertEquals(returningAt.plusSeconds(2), heal.dueAt());
+        assertTrue(comparisonLeader.huntTiming().isEmpty());
+        assertEquals(comparisonLeader.maxHealth(), comparisonLeader.health());
+        persistence.save(area);
+
+        initialize();
+        var reopened = objects.load(id.value(), Instance.class).get();
+        var restored = reopened.npcs().getFirst();
+        assertEquals(leader.npcId(), restored.npcId());
+        assertEquals(leader.level(), restored.level());
+        assertEquals(leader.balance(), restored.balance());
+        assertEquals(heal, restored.huntTiming().orElseThrow());
+        combat.advance(id, 0, heal.dueAt().minusMillis(1), java.util.Map.of());
+        assertEquals(10, restored.health());
+        combat.advance(id, 1, heal.dueAt(), java.util.Map.of());
+        assertEquals(10 + restored.maxHealth() * 40 / 100, restored.health());
+        assertEquals(heal.dueAt().plusSeconds(2), restored.huntTiming().orElseThrow().dueAt());
+        reopened.setGateOpen("home", true, heal.dueAt());
+        for (long step = 2; step < 15; step++) {
+            combat.advance(id, step, heal.dueAt(), java.util.Map.of());
+        }
+        assertEquals(new Cell(3, 2), cell(restored));
+        combat.advance(id, 15, heal.dueAt(), java.util.Map.of());
+        assertEquals(home, cell(restored));
+        assertEquals(restored.maxHealth(), restored.health());
+        assertEquals(Motion.RESTING, restored.motion());
+        var rest = restored.huntTiming().orElseThrow();
+        assertEquals(NpcHuntTiming.Kind.REST, rest.kind());
+        assertEquals(heal.dueAt().plusSeconds(4), rest.dueAt());
+        persistence.save(reopened);
+
+        initialize();
+        var rested = objects.load(id.value(), Instance.class).get().npcs().getFirst();
+        assertEquals(leader.npcId(), rested.npcId());
+        assertEquals(rest, rested.huntTiming().orElseThrow());
+        combat.advance(id, 0, rest.dueAt().minusMillis(1), java.util.Map.of());
+        assertEquals(Motion.RESTING, rested.motion());
+        combat.advance(id, 1, rest.dueAt(), java.util.Map.of());
+        assertEquals(Motion.IDLE, rested.motion());
+        assertTrue(rested.huntTiming().isEmpty());
+    }
+
+    /**
+     * Reject invalid authored capabilities and charge any registered advantage against the same budget as runtime.
+     * @throws IOException if the fixture records cannot be written
+     */
+    @Test
+    @Tag("JADV-239/K")
+    void rejectsUncostedAndOutOfBoundsHuntSettingsAtTheirField() throws IOException {
+        assertInvalidHunt("helper-limit", "pack", java.util.Map.of("helpers", 2), "behavior.parameters.hunt.helpers");
+        assertInvalidHunt("quiet-limit", "prey", java.util.Map.of("restSeconds", 31), "behavior.parameters.hunt.restSeconds");
+        assertInvalidHunt("return-limit", "prey", java.util.Map.of("returnSteps", -1), "behavior.parameters.hunt.returnSteps");
+        assertInvalidHunt("regen-limit", "prey", java.util.Map.of("regenPercent", 51), "behavior.parameters.hunt.regenPercent");
+        assertInvalidHunt("flight", "dragon", java.util.Map.of(), "behavior.parameters.hunt");
+        assertInvalidHunt("unregistered-power", "prey", java.util.Map.of("teleport", 1), "behavior.parameters.hunt.teleport");
+        assertInvalidHunt("cost-limit", "alpha", java.util.Map.of("callRadius", 8, "restSeconds", 1), "balance.behavior");
+        var impossible = new AttributeMap(java.util.Map.of("kind", "REST", "startedAt", CLOCK.toString(),
+                "dueAt", CLOCK.plusSeconds(31).toString()));
+        assertThrows(IllegalArgumentException.class, () -> NpcHuntTiming.read(impossible));
+    }
+
+    /**
+     * Show the invalid authored budget field before aggregate validation or integer conversion can hide it.
+     * @throws IOException if the test snapshot cannot be authored or read
+     */
+    @Test
+    @Tag("JADV-239/K")
+    void invalidAllocationNumbersKeepTheirExactOfflineField() throws IOException {
+        balancedHunt("invalid-axis", "prey", java.util.Map.of());
+        var snapshot = store.load("npc/invalid-axis");
+        var source = snapshot.require("balance", AttributeMap.class);
+        var attributes = new java.util.LinkedHashMap<>(snapshot.values());
+        for (var invalid : List.of(BigInteger.ONE.shiftLeft(80), 90, "20")) {
+            var axes = new java.util.LinkedHashMap<>(source.values());
+            axes.put("health", invalid);
+            attributes.put("balance", new AttributeMap(axes));
+            store.save("npc/invalid-axis", new AttributeMap(attributes));
+            var failure = assertThrows(IOException.class, () -> persistence.load("npc/invalid-axis"));
+            assertTrue(failure.getMessage().contains("balance.health"), failure::getMessage);
+        }
+        var validAxes = new java.util.LinkedHashMap<>(source.values());
+        validAxes.put("health", 21);
+        attributes.put("balance", new AttributeMap(validAxes));
+        store.save("npc/invalid-axis", new AttributeMap(attributes));
+        var failure = assertThrows(IOException.class, () -> persistence.load("npc/invalid-axis"));
+        assertTrue(failure.getMessage().contains("balance must allocate exactly 100 points"), failure::getMessage);
+    }
+
+    /**
+     * Store a template through the real typed boundary so a validation failure includes its authoring path.
+     * @param key exact synthetic template key
+     * @param rule registered field rule selected by the author
+     * @param settings original authored settings under the hunt profile
+     * @param field expected diagnostic field
+     * @throws IOException if the synthetic template file cannot be saved
+     */
+    private void assertInvalidHunt(String key, String rule, java.util.Map<String, ?> settings, String field) throws IOException {
+        balancedHunt(key, rule, settings);
+        var failure = assertThrows(IOException.class, () -> persistence.load("npc/" + key));
+        assertTrue(failure.getMessage().contains(field), failure::getMessage);
+    }
+
+    /**
+     * Save an original rated template with the standard allocation and explicit registered profile.
+     * @param key stable synthetic template key
+     * @param rule registered behavior name
+     * @param settings original authored fields for the hunt profile
+     * @return canonical template address
+     * @throws IOException if the template could not be saved
+     */
+    private String balancedHunt(String key, String rule, java.util.Map<String, ?> settings) throws IOException {
+        var reference = new AttributeMap(java.util.Map.of("id", "npc-behavior:" + rule,
+                "parameters", new AttributeMap(java.util.Map.of("sight", 6,
+                        "hunt", new AttributeMap(new java.util.LinkedHashMap<>(settings))))));
+        var balance = new NpcBalance(NpcBalance.REFERENCE);
+        store.save("npc/" + key, AttributeMap.of(NpcTemplate.class, java.util.Map.of("name", key, "key", key,
+                "balance", balance.attributes(), "behavior", reference)));
+        return "npc:" + key;
     }
 
     /**

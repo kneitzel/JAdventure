@@ -189,13 +189,17 @@ as a waiting NPC with its same UUID and no ground occupancy. The [registry](../s
 resolves typed behavior keys and parameters to registered rules that choose
 an intent from confirmed observations. The [encounter service](../server/src/main/java/de/jadventure/application/world/NpcEncounters.java)
 then checks traversal, target selection and protection in the live area.
+An authored [hunt profile](../server/src/main/java/de/jadventure/business/world/npc/behavior/NpcHuntProfile.java)
+uses the checked shares of the placed NPC's level. Each saved NPC owns its
+current rest or return-regeneration deadline as `huntTiming`. The snapshot
+loads that absolute deadline with the captured behavior reference and stats.
 
 [CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java) settles player effects before the NPC phase. The
 immutable area-step response records effective contributions and living-to-dead
 transitions. Downstream consumers can process the report after releasing the
 area and visit registry monitors. Area advancement resolves required templates
 before those locks. `NpcRespawnWait` stores fixed-clock deadlines and reserved
-successor IDs. Hunting deadlines, threat and opponent bindings belong to the
+successor IDs. Hunting respawn waits, threat and opponent bindings belong to the
 exact loaded simulation. [JADV-228](SPECIFICATION.md#v2-server-foundation)
 
 ## Account, connection and game visit
@@ -228,6 +232,23 @@ commits all affected snapshots atomically before live holdings are
 published. The binding resolves the original order after an interrupted
 response. Recovery refreshes each current admission independently.
 [JADV-231](SPECIFICATION.md#v2-server-foundation)
+
+### Shared sources and workshop payments
+
+A [gathering site](../server/src/main/java/de/jadventure/business/world/craft/GatheringSite.java)
+is an offline definition. The source's remaining units belong to its own
+versioned attributes. [CraftService](../server/src/main/java/de/jadventure/application/world/CraftService.java)
+checks the current visit and serializes contact work under its area
+authority. The persistence batch commits the remainder, exact wear,
+material, capped training and receipt together. Its version checks
+reject a stale shared decision.
+
+The private [CraftBook](../server/src/main/java/de/jadventure/business/world/craft/CraftBook.java)
+binds a forge series to its first valid preparation. It advances the
+ordinal only on payment. Receipt lookup uses the original order UUID
+and can reconcile live inventory after a lost reply. Legacy standalone
+orders use the same path with no series coordinates.
+[P267](ACCEPTANCE.md#p267-check-shared-gathering-and-forge-series)
 
 ## Native account desktop
 
@@ -346,8 +367,8 @@ The private-booking lock follows the area and reward locks.
 [RewardService](../server/src/main/java/de/jadventure/application/world/RewardService.java)
 uses the original NPC placement to write the area, confirmed stage and
 original loot claims in the same batch. The stable placement key also
-survives a changed display name. Reset replaces only the boss body, so
-late orders remain tied to the old target. A personal door changes
+survives a changed display name. A legacy reset replaces only the boss
+body. A personal door changes
 sight and movement only for its owner. Consuming a key atomically writes
 the inventory change and the opening. When both the write acknowledgment
 and confirmation read fail, the whole old area handle and its attached
@@ -357,6 +378,24 @@ seat before the public fallback takes over.
 
 [P241](ACCEPTANCE.md#p241-check-private-runs)
 
+### Authored boss encounters
+
+[BossEncounters](../server/src/main/java/de/jadventure/application/world/BossEncounters.java)
+stages the exact attempt and instance under the private booking lock. The
+instance stores changed gates and summoned NPCs. The run stores captured
+access and reset rules, original bodies and absolute deadlines as attributes.
+A proven rejected first booking retains the original hit time on the same
+load for the next private phase.
+[CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java)
+invalidates pending effects for each reset body after confirmed publication.
+A recreated body gets a fresh UUID. An independent authored NPC retains
+its fight. If an ambiguous write cannot be read back, the exact old area
+handle and its visits lose authority. [RunLedger](../server/src/main/java/de/jadventure/application/world/RunLedger.java)
+uses the original attempt to restore its gate and distribute at most its
+captured encounter experience budget in the atomic victory.
+
+[P278](ACCEPTANCE.md#p278-check-boss-encounters)
+
 ### Authoring and isolated play
 
 The [world editor](../server/src/main/java/de/jadventure/application/world/authoring/WorldEditor.java)
@@ -364,6 +403,24 @@ keeps up to 16 previous checked states. A draft advances only when the
 shared world catalog accepts its attributes and references. A draft can
 contain `quest-catalog:world`, maps and templates. Saving uses the same
 atomic folder publication as exporting. Definition edits retain their UUIDs.
+
+The [graphical workbench](../server/src/main/java/de/jadventure/application/world/authoring/GraphicalWorldEditor.java)
+renders a top-down cell grid through the JDK desktop toolkit. Its canvas
+projects the checked map. [MapDraft](../server/src/main/java/de/jadventure/application/world/authoring/MapDraft.java)
+converts exact cells and stock appearance keys to the existing attributes,
+checks the layer locks and sends a single world edit to the same draft
+history as the catalogue tools. Terrain strokes update the owning chunks
+and graphical exports use the common new-directory publication path.
+[P260](ACCEPTANCE.md#p260-check-the-graphical-world-editor)
+
+The definition tree and tabs share that same history. They display the
+local attribute document next to the catalogue's resolved values and
+identify the definition supplying each value. Tabs use stable UUIDs
+through rename and undo. Before export, the graphical workbench
+compares the original source and the imports contributing to the current
+revision with their checked versions. Undo and redo restore the import
+versions together with the catalogue. It reports an external conflict
+and keeps the local draft open.
 
 The optional NPC allocation belongs to its template. Spawn preparation
 validates every level of the placement and each actor saves the effective
@@ -468,7 +525,50 @@ same area. A source refund commits once with that terminal snapshot and the
 wallet. The same saved market and item ownership versions control a merchant
 booking after reassignment.
 
+The optional [private control listener](../server/src/main/java/de/jadventure/facade/cluster/NodeControlServer.java)
+uses separate generated envelopes over mutual TLS. The checked
+certificate URI supplies the stable peer name. Status reports carry an
+incarnation and bounded area readiness. An acknowledgment references an
+existing paid journey only. The destination checks both exact assignment
+fences and PostgreSQL runtime sessions under the metadata write lock
+before creating its original acknowledgment. TLS input files remain
+outside the database and application messages.
+[P269](ACCEPTANCE.md#p269-check-authenticated-node-control)
+
+[ClusterRuns](../server/src/main/java/de/jadventure/application/cluster/ClusterRuns.java)
+uses the same PostgreSQL assignments. An opted-in node advertises private-run
+capacity only after its fixed public assignments and TLS listener are ready.
+The allocator serializes proposed starts and group holds under the metadata
+lock. A bounded local worker loads the saved instance through `WorldMaps`
+before the reserved revision becomes active. A same-node replacement
+invalidates the previous managed reference before loading the saved state.
+Stage, door, binding and map
+identity remain ordinary `Instance` and `RunBook` attributes. A personal
+handoff commits character, travel journal, run index and consumed seat under
+the original source and destination fences. The next account visit starts
+on the current destination. Transport tickets remain local to each node.
+[P271](ACCEPTANCE.md#p271-check-clustered-private-runs)
+
 [JADV-243](SPECIFICATION.md#v2-server-foundation)
+
+### Maintenance and profile transfer
+
+[JdbcClusterMaintenance](../server/src/main/java/de/jadventure/data/world/JdbcClusterMaintenance.java)
+records the maintenance cutoff against the PostgreSQL clock. Booking commits
+check it under the same metadata row lock as assignment and ownership.
+Merchant sales, swaps and restitution use the store’s commerce
+commit boundary. Arrival, refund and receipt lookup use the existing journal and settlement
+rules. Status checks sessions holding runtime locks and distinguishes pending
+journeys from active and obsolete assignments.
+
+[JdbcClusterTransfer](../server/src/main/java/de/jadventure/data/world/JdbcClusterTransfer.java)
+seals the original assignment and its attribute snapshot in one transaction.
+The destination validates the two distinct profile IDs, the authored world
+fingerprint and the area scope before copying attributes and creating its
+assignment. The destination revision exceeds both local and source revisions.
+The source retirement marker rejects subsequent assignment and startup. Transfer
+and maintenance records use a separate operator-controlled metadata namespace.
+[P276](ACCEPTANCE.md#p276-check-cluster-maintenance-and-recovery)
 
 ## Offline publication and wizard tools
 

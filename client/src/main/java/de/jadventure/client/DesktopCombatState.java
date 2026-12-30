@@ -1,5 +1,6 @@
 package de.jadventure.client;
 
+import de.jadventure.facade.game.client.protocol.CombatAbility;
 import de.jadventure.facade.game.client.protocol.CombatOrder;
 import de.jadventure.facade.game.client.protocol.CombatOutcome;
 import de.jadventure.facade.game.client.protocol.CombatState;
@@ -7,6 +8,8 @@ import de.jadventure.facade.game.client.protocol.PendingCombatAction;
 import java.util.ArrayDeque;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.SequencedSet;
 
 /**
@@ -16,7 +19,9 @@ import java.util.SequencedSet;
  * for the exact command that received a reply. Reply handling correlates the command with
  * the confirmed order. The bounded log suppresses repeated outcomes received through
  * both paths. Revive and cancel controls refer to the current exact offer or order.
- * Call {@link #clear()} on withdrawal. Formatting and filter choices belong to
+ * Only ordered personal frames can update the available ability sources and invalidate local
+ * shortcuts. A correlated order reply can update feedback, while the latest frame retains
+ * authority for shortcuts. Call {@link #clear()} on withdrawal. Formatting and filter choices belong to
  * {@link DesktopCombatPresentation}.</p>
  */
 final class DesktopCombatState {
@@ -26,6 +31,12 @@ final class DesktopCombatState {
     private static final int RECENT_LIMIT = 96;
     /** Latest authorized owner projection, absent until a personal frame is confirmed. */
     private CombatState current;
+    /** Exact ranked abilities from the latest authorized frame. */
+    private Map<Integer, CombatAbility> abilities = Map.of();
+    /** Locally captured bindings for this visit only, indexed by the displayed shortcut key. */
+    private final Map<Integer, CombatAbility> bound = new LinkedHashMap<>();
+    /** Owner-only weapon ranks from the latest authorized frame. */
+    private Map<String, Integer> practice = Map.of();
     /** Displayed feedback, newest first. */
     private final ArrayDeque<Event> events = new ArrayDeque<>();
     /** Recent results seen through either the view or its order-specific reply. */
@@ -52,10 +63,60 @@ final class DesktopCombatState {
             clear();
         } else if (current == null) {
             current = replacement;
+            observeAbilities(replacement);
             replacement.getOutcomesList().forEach(outcome -> remember(outcomes, outcome));
         } else if (replacement.getStep() >= current.getStep()) {
+            observeAbilities(replacement);
             observe(replacement);
         }
+    }
+
+    /** {@return the visit's currently confirmed weapon ranks without applying direct reply snapshots} */
+    Map<String, Integer> practice() {
+        return practice;
+    }
+
+    /** {@return captured shortcut rows in numeric key order} */
+    List<Shortcut> shortcuts() {
+        return abilities.entrySet().stream().map(entry -> new Shortcut(entry.getKey(), entry.getValue(),
+                bound.containsKey(entry.getKey()))).toList();
+    }
+
+    /**
+     * Bind only the exact available row rendered in the current personal view.
+     * @param shortcut displayed row and exact confirmed ability value
+     * @return whether the row was still available and could be bound
+     */
+    boolean bind(Shortcut shortcut) {
+        if (!shortcut.ability().equals(abilities.get(shortcut.key()))) {
+            return false;
+        }
+        bound.put(shortcut.key(), shortcut.ability());
+        return true;
+    }
+
+    /**
+     * Revalidate a shortcut before the current target alias is placed in an order.
+     * @param key displayed numeric key
+     * @return exact bound source or null when the user has not bound the current ability
+     */
+    CombatAbility binding(int key) {
+        return bound.get(key);
+    }
+
+    /**
+     * Install the authorized availability image and drop stale bindings without automatically rebinding them.
+     * @param replacement latest accepted personal frame
+     */
+    private void observeAbilities(CombatState replacement) {
+        var next = new LinkedHashMap<Integer, CombatAbility>();
+        for (var ability : replacement.getAbilitiesList()) {
+            int key = "combat-action:attack".equals(ability.getTechnique()) ? 1 : 2;
+            next.putIfAbsent(key, ability);
+        }
+        abilities = next;
+        bound.entrySet().removeIf(entry -> !entry.getValue().equals(abilities.get(entry.getKey())));
+        practice = replacement.getWeaponPracticeMap();
     }
 
     /**
@@ -147,6 +208,9 @@ final class DesktopCombatState {
     /** Discard resources, warnings, offers and history before the next authorized baseline. */
     void clear() {
         current = null;
+        abilities = Map.of();
+        bound.clear();
+        practice = Map.of();
         events.clear();
         outcomes.clear();
         decisions.clear();
@@ -247,6 +311,14 @@ final class DesktopCombatState {
         }
         return true;
     }
+
+    /**
+     * Current candidate for one numeric key in the combat status tool.
+     * @param key shortcut key
+     * @param ability exact confirmed source and available rank
+     * @param bound whether that exact source is already bound to the key
+     */
+    record Shortcut(int key, CombatAbility ability, boolean bound) { }
 
     /** Categories available for the filter in the desktop event tool. */
     enum Kind {

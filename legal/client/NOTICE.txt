@@ -33,7 +33,10 @@ Google and contributors, Gson 2.14.0 (Apache 2.0) and Protocol Buffers Java
 4.35.0 (BSD-3-Clause). See ../shared/Apache-2.0.txt and
 ../shared/Protobuf-LICENSE.txt.
 
-The three macOS arm64 native archives are unchanged. JDK remains on the host.
+The regular development build retains the three original macOS arm64
+native archives and uses the host JDK. Portable images select their target
+archives separately and include the reviewed Eclipse Temurin JRE. The
+image-specific origins and rights are listed in notices/desktop.
 The preview draws original procedural geometry through jME's standard
 unshaded material. No V1 media or game data is loaded. Embedded engine
 resources and native components require review for any distribution.

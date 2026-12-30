@@ -1,5 +1,7 @@
 package de.jadventure.business.world.area;
 
+import de.jadventure.business.world.travel.Passage;
+
 import de.jadventure.persistence.ManualAttributes;
 import de.jadventure.persistence.RestoreConstructor;
 import de.jadventure.business.world.GameObject;
@@ -434,8 +436,20 @@ public final class Map extends GameObject {
      * @param source cell the departing player must occupy
      * @param destination explicit public zone address
      * @param entry configured destination entry
+     * @param passage optional terms that require a checked preview before a local journey
      */
-    public record Transition(String name, Cell source, AreaId destination, String entry) {
+    public record Transition(String name, Cell source, AreaId destination, String entry, Optional<Passage> passage) {
+        /**
+         * Define an ordinary free route with one named arrival.
+         * @param name stable exit name within the source map
+         * @param source exact departure cell
+         * @param destination explicit public zone address
+         * @param entry named destination entry
+         */
+        public Transition(String name, Cell source, AreaId destination, String entry) {
+            this(name, source, destination, entry, Optional.empty());
+        }
+
         /**
          * Validate both names and the address kind.
          * @throws IllegalArgumentException if the exit or entry name is invalid or the destination is an instance
@@ -443,8 +457,12 @@ public final class Map extends GameObject {
          */
         public Transition {
             java.util.Objects.requireNonNull(source, "source cell");
+            java.util.Objects.requireNonNull(passage, "passage terms");
             if (!KEY.matcher(name).matches() || !KEY.matcher(entry).matches() || destination.zoneMapId().isEmpty()) {
                 throw new IllegalArgumentException("Invalid public transition: " + name);
+            }
+            if (passage.filter(terms -> terms.alternatives().contains(entry)).isPresent()) {
+                throw new IllegalArgumentException("A public passage repeats its primary entry: " + name);
             }
         }
 
@@ -459,13 +477,16 @@ public final class Map extends GameObject {
             return new Transition(attributes.require("name", String.class),
                     Cell.read(attributes.require("source", AttributeMap.class)),
                     new AreaId(attributes.require("destination", String.class)),
-                    attributes.require("entry", String.class));
+                    attributes.require("entry", String.class), attributes.values().containsKey("passage")
+                    ? Optional.of(Passage.read(attributes.require("passage", AttributeMap.class))) : Optional.empty());
         }
 
         /** @return serialized exit definition */
         private AttributeMap attributes() {
-            return new AttributeMap(java.util.Map.of("name", name, "source", source.attributes(),
+            var stored = new java.util.LinkedHashMap<String, Object>(java.util.Map.of("name", name, "source", source.attributes(),
                     "destination", destination.value(), "entry", entry));
+            passage.ifPresent(terms -> stored.put("passage", terms.attributes()));
+            return new AttributeMap(stored);
         }
     }
 

@@ -4,6 +4,7 @@ import de.jadventure.persistence.Derived;
 import de.jadventure.persistence.ManualAttributes;
 import de.jadventure.persistence.RestoreConstructor;
 import de.jadventure.business.world.GameObject;
+import de.jadventure.business.world.item.EquipmentValue;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate.Kind;
 import de.jadventure.business.world.item.PossessionReceipt;
@@ -21,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Comparator;
+import java.util.function.ToIntFunction;
 import java.util.stream.Stream;
 
 /**
@@ -62,6 +65,10 @@ public final class Possessions extends GameObject {
     @Derived
     @Getter(AccessLevel.NONE)
     private final Map<String, ItemPiece> equippedBySlot;
+    /** A single ring in the right slot keeps that position across other equipment changes and restore. */
+    @ManualAttributes("rightRingOnly")
+    @Getter(AccessLevel.NONE)
+    private final boolean rightRingOnly;
     /** Separate storage with no carried mass. */
     @ManualAttributes("stored")
     private final List<ItemPiece> stored;
@@ -111,7 +118,8 @@ public final class Possessions extends GameObject {
                 attributes.require("revision", BigInteger.class).longValueExact(),
                 attributes.map().values().containsKey("bags") ? attributes.objects("bags", EquippedBag.class) : List.of(),
                 attributes.map().values().containsKey("equipmentSets")
-                        ? attributes.objects("equipmentSets", EquipmentSet.class) : List.of());
+                        ? attributes.objects("equipmentSets", EquipmentSet.class) : List.of(),
+                attributes.valueOr("rightRingOnly", Boolean.class, false));
     }
 
     /**
@@ -124,7 +132,7 @@ public final class Possessions extends GameObject {
      */
     private Possessions(List<ItemPiece> carried, List<ItemPiece> equipped, List<ItemPiece> stored,
                         List<PossessionReceipt> receipts, long revision) {
-        this(carried, equipped, stored, receipts, revision, List.of(), List.of());
+        this(carried, equipped, stored, receipts, revision, List.of(), List.of(), false);
     }
 
     /**
@@ -136,13 +144,16 @@ public final class Possessions extends GameObject {
      * @param revision current inventory revision
      * @param bags occupied container slots and their contents
      * @param equipmentSets named personal outfit references
+     * @param rightRingOnly whether the only ring is currently at its right position
      */
     private Possessions(List<ItemPiece> carried, List<ItemPiece> equipped, List<ItemPiece> stored,
-                        List<PossessionReceipt> receipts, long revision, List<EquippedBag> bags, List<EquipmentSet> equipmentSets) {
+                        List<PossessionReceipt> receipts, long revision, List<EquippedBag> bags, List<EquipmentSet> equipmentSets,
+                        boolean rightRingOnly) {
         super("possessions");
         this.carried = List.copyOf(carried);
         this.equipped = List.copyOf(equipped);
-        equippedBySlot = assignSlots(this.equipped);
+        this.rightRingOnly = rightRingOnly;
+        equippedBySlot = assignSlots(this.equipped, rightRingOnly);
         this.stored = List.copyOf(stored);
         this.receipts = List.copyOf(receipts);
         this.bags = List.copyOf(bags);
@@ -162,7 +173,8 @@ public final class Possessions extends GameObject {
      */
     private void checkOwnership() {
         var pieceIds = new HashSet<UUID>();
-        allPieces().forEach(piece -> {
+        allPieces().flatMap(piece -> piece.value() == null ? Stream.of(piece)
+                : Stream.concat(Stream.of(piece), piece.value().stone().stream())).forEach(piece -> {
             if (!pieceIds.add(piece.pieceId())) {
                 throw new IllegalArgumentException("Duplicated owned piece: " + piece.pieceId());
             }
@@ -219,6 +231,15 @@ public final class Possessions extends GameObject {
         if (piece.kind() != Kind.MATERIAL || !piece.stackSize().isEmpty()) {
             return Optional.empty();
         }
+        if (piece.value() != null) {
+            return switch (piece.value().slot()) {
+                case CHEST -> Optional.of(WearSlot.CHEST);
+                case LEGS -> Optional.of(WearSlot.LEGS);
+                case HEAD -> Optional.of(WearSlot.HEAD);
+                case FEET -> Optional.of(WearSlot.FEET);
+                default -> Optional.empty();
+            };
+        }
         return switch (piece.templateId()) {
             case "item:starter-boots" -> Optional.of(WearSlot.FEET);
             case "item:travel-cloak" -> Optional.of(WearSlot.BACK);
@@ -243,24 +264,78 @@ public final class Possessions extends GameObject {
      * @return incompatible equipped pieces in their original order, empty for an unequippable piece
      */
     public List<ItemPiece> displacedEquipment(ItemPiece candidate) {
-        if (!candidate.kind().held() && wearSlot(candidate).isEmpty()) {
-            return List.of();
-        }
-        var required = slotsOf(candidate);
-        return equipped.stream().filter(piece -> !piece.pieceId().equals(candidate.pieceId())
-                && required.stream().anyMatch(slot -> piece.equals(equippedBySlot.get(slot)))).toList();
+        return equipmentChoice(candidate, ignored -> 0).map(EquipmentChoice::displaced).orElse(List.of());
     }
+
+    /**
+     * Enumerate actual slot outcomes for the candidate, including each ring position separately.
+     * @param candidate exact piece with its original captured slot
+     * @return fixed hand or apparel outcome, both ring outcomes, or no wearable slot
+     */
+    public List<EquipmentChoice> equipmentChoices(ItemPiece candidate) {
+        if (ring(candidate)) {
+            return List.of(choice(candidate, List.of("RING_LEFT")), choice(candidate, List.of("RING_RIGHT")));
+        }
+        return candidate.kind().held() || wearSlot(candidate).isPresent()
+                ? List.of(choice(candidate, slotsOf(candidate))) : List.of();
+    }
+
+    /**
+     * Select the same ordinary swap for inspection and commitment.
+     * @param candidate exact equipment to evaluate
+     * @param level wearer-specific usable level of a displaced piece
+     * @return first free slot or weakest individual ring, preserving declaration order for a tie
+     */
+    public Optional<EquipmentChoice> equipmentChoice(ItemPiece candidate, ToIntFunction<ItemPiece> level) {
+        return equipmentChoices(candidate).stream().min(Comparator
+                .comparingInt((EquipmentChoice choice) -> choice.displaced().size())
+                .thenComparingInt(choice -> choice.displaced().stream().mapToInt(level).sum()));
+    }
+
+    /**
+     * Resolve real occupied slots without counting a two-handed incumbent twice.
+     * @param candidate exact equipment that would occupy the slots
+     * @param required exact slots affected by this alternative
+     * @return stabilized replacement plan
+     */
+    private EquipmentChoice choice(ItemPiece candidate, List<String> required) {
+        var displaced = equipped.stream().filter(piece -> !piece.pieceId().equals(candidate.pieceId())
+                && required.stream().anyMatch(slot -> piece.equals(equippedBySlot.get(slot)))).toList();
+        return new EquipmentChoice(required, displaced);
+    }
+
+    /**
+     * Determine whether a distinct rated material is already a physical ring.
+     * @param piece exact inventory piece
+     * @return whether the ring consumes one of the shared ring slots
+     */
+    private static boolean ring(ItemPiece piece) {
+        return piece.kind() == Kind.MATERIAL && piece.stackSize().isEmpty() && piece.value() != null
+                && piece.value().slot() == EquipmentValue.Slot.RING;
+    }
+
+    /**
+     * One set of slots occupied together and the distinct pieces returned to the owner.
+     * @param slots exact slots selected together
+     * @param displaced originals that would enter carried inventory
+     */
+    public record EquipmentChoice(List<String> slots, List<ItemPiece> displaced) { }
 
     /**
      * Compute the effective non-container slots of a candidate equipment collection.
      * @param equipment exact candidate pieces
+     * @param rightRingOnly true for a lone ring fixed in the right position
      * @return exact assignments in compatible slots
      * @throws IllegalArgumentException if the assignments conflict or a piece cannot be equipped
      */
-    private static Map<String, ItemPiece> assignSlots(List<ItemPiece> equipment) {
+    private static Map<String, ItemPiece> assignSlots(List<ItemPiece> equipment, boolean rightRingOnly) {
+        if (rightRingOnly && equipment.stream().filter(Possessions::ring).count() != 1) {
+            throw new IllegalArgumentException("Right ring position needs one ring");
+        }
         var result = new LinkedHashMap<String, ItemPiece>();
         for (ItemPiece piece : equipment) {
-            for (String slot : slotsOf(piece)) {
+            var slots = ring(piece) ? List.of(rightRingOnly || result.containsKey("RING_LEFT") ? "RING_RIGHT" : "RING_LEFT") : slotsOf(piece);
+            for (String slot : slots) {
                 if (result.putIfAbsent(slot, piece) != null) {
                     throw new IllegalArgumentException("More than one piece in " + slot);
                 }
@@ -302,7 +377,7 @@ public final class Possessions extends GameObject {
     public Possessions confirmed(PossessionReceipt receipt) {
         var history = new ArrayList<>(receipts);
         history.add(receipt);
-        return new Possessions(carried, equipped, stored, history, receipt.revision(), bags, equipmentSets);
+        return new Possessions(carried, equipped, stored, history, receipt.revision(), bags, equipmentSets, rightRingOnly);
     }
 
     /**
@@ -312,7 +387,7 @@ public final class Possessions extends GameObject {
      */
     public Possessions transferred(List<ItemPiece> confirmed) {
         var checked = changed(confirmed, equipped, stored);
-        return new Possessions(checked.carried, equipped, stored, receipts, Math.incrementExact(revision), bags, equipmentSets);
+        return new Possessions(checked.carried, equipped, stored, receipts, Math.incrementExact(revision), bags, equipmentSets, rightRingOnly);
     }
 
     /**
@@ -502,18 +577,29 @@ public final class Possessions extends GameObject {
         equipped.forEach(piece -> pool.put(piece.pieceId(), piece));
         var nextBags = stageBags(slots, pool);
         var nextEquipment = new ArrayList<ItemPiece>();
-        slots.entrySet().stream().filter(entry -> !entry.getKey().startsWith("BAG_")).map(Map.Entry::getValue)
+        slots.entrySet().stream().filter(entry -> !entry.getKey().startsWith("BAG_")).sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue)
                 .distinct().forEach(id -> nextEquipment.add(take(pool, id)));
-        var desired = assignSlots(nextEquipment);
+        boolean savedRightOnly = slots.containsKey("RING_RIGHT") && !slots.containsKey("RING_LEFT");
+        var desired = assignSlots(nextEquipment, savedRightOnly);
         if (!desired.entrySet().stream().allMatch(entry -> entry.getValue().pieceId().equals(slots.get(entry.getKey())))) {
             throw new IllegalArgumentException("Saved equipment assignments conflict with those pieces");
         }
         for (ItemPiece current : equipped) {
-            if (pool.containsKey(current.pieceId()) && slotsOf(current).stream().noneMatch(desired::containsKey)) {
-                nextEquipment.add(take(pool, current.pieceId()));
+            String ringSlot = current.equals(equippedBySlot.get("RING_RIGHT")) ? "RING_RIGHT" : "RING_LEFT";
+            if (pool.containsKey(current.pieceId()) && (ring(current)
+                    ? !desired.containsKey(ringSlot) : slotsOf(current).stream().noneMatch(desired::containsKey))) {
+                var retained = take(pool, current.pieceId());
+                if (ring(retained) && "RING_LEFT".equals(ringSlot) && desired.containsKey("RING_RIGHT")) {
+                    nextEquipment.add(nextEquipment.indexOf(desired.get("RING_RIGHT")), retained);
+                } else {
+                    nextEquipment.add(retained);
+                }
             }
         }
-        var result = changed(List.copyOf(pool.values()), nextEquipment, stored, nextBags, equipmentSets);
+        boolean rightOnly = nextEquipment.stream().filter(Possessions::ring).count() == 1
+                && (savedRightOnly || !slots.containsKey("RING_LEFT") && retainsLoneRightRing(nextEquipment));
+        var result = changed(List.copyOf(pool.values()), nextEquipment, stored, nextBags, equipmentSets, rightOnly);
         if (!result.matches(saved)) {
             throw new IllegalArgumentException("Saved equipment slots are incompatible");
         }
@@ -575,15 +661,53 @@ public final class Possessions extends GameObject {
      * @throws IllegalArgumentException if the piece is absent, incompatible or its swap would exceed capacity
      */
     public Possessions equip(UUID id) {
+        return equip(id, ignored -> 0);
+    }
+
+    /**
+     * Stage ordinary equipment using the same wearer-specific slot choice as private comparison.
+     * @param id carried piece to equip
+     * @param level current usable value of each competing equipped item
+     * @return staged new inventory and equipment slots
+     * @throws IllegalArgumentException if the piece or its resulting destination is unavailable
+     */
+    public Possessions equip(UUID id, ToIntFunction<ItemPiece> level) {
         ItemPiece piece = requirePiece(carried, id);
-        var displaced = displacedEquipment(piece);
+        var chosen = equipmentChoice(piece, level).orElseThrow(() -> new IllegalArgumentException("No equipment slot"));
+        return equip(piece, chosen);
+    }
+
+    /**
+     * Stage one exact private comparison alternative using the normal ownership and slot limits.
+     * @param piece candidate being compared, possibly from outside carried inventory
+     * @param choice actual choice from the current assignments
+     * @return complete prospective equipment and carried inventory
+     * @throws IllegalArgumentException if the assignment or carrying state is invalid
+     */
+    public Possessions equip(ItemPiece piece, EquipmentChoice choice) {
+        if (!equipmentChoices(piece).contains(choice)) {
+            throw new IllegalArgumentException("Equipment slots changed");
+        }
+        var displaced = choice.displaced();
         var nextCarried = new ArrayList<>(carried);
-        nextCarried.remove(piece);
+        nextCarried.removeIf(item -> item.pieceId().equals(piece.pieceId()));
         nextCarried.addAll(displaced);
         var nextEquipped = new ArrayList<>(equipped);
         nextEquipped.removeAll(displaced);
-        nextEquipped.add(piece);
-        return changed(nextCarried, nextEquipped, stored);
+        if (ring(piece) && !displaced.isEmpty()) {
+            nextEquipped.add(equipped.indexOf(displaced.getFirst()), piece);
+        } else if (ring(piece) && rightRingOnly && choice.slots().contains("RING_LEFT")) {
+            nextEquipped.add(equipped.indexOf(equippedBySlot.get("RING_RIGHT")), piece);
+        } else {
+            nextEquipped.add(piece);
+        }
+        var nextStored = new ArrayList<>(stored);
+        nextStored.removeIf(item -> item.pieceId().equals(piece.pieceId()));
+        var nextBags = bags.stream().map(bag -> bag.contents().stream().anyMatch(item -> item.pieceId().equals(piece.pieceId()))
+                ? new EquippedBag(bag.slot(), bag.bag(), without(bag.contents(), piece.pieceId())) : bag).toList();
+        boolean rightOnly = ring(piece) ? choice.slots().contains("RING_RIGHT")
+                && nextEquipped.stream().filter(Possessions::ring).count() == 1 : retainsLoneRightRing(nextEquipped);
+        return changed(nextCarried, nextEquipped, nextStored, nextBags, equipmentSets, rightOnly);
     }
 
     /**
@@ -732,7 +856,7 @@ public final class Possessions extends GameObject {
      * @return same staged locations and receipts with the next revision
      */
     public Possessions confirmStarterGifts() {
-        return new Possessions(carried, equipped, stored, receipts, Math.incrementExact(revision), bags, equipmentSets);
+        return new Possessions(carried, equipped, stored, receipts, Math.incrementExact(revision), bags, equipmentSets, rightRingOnly);
     }
 
     /**
@@ -801,13 +925,38 @@ public final class Possessions extends GameObject {
      */
     private Possessions changed(List<ItemPiece> carried, List<ItemPiece> equipped, List<ItemPiece> stored,
                                 List<EquippedBag> bags, List<EquipmentSet> sets) {
-        var proposed = new Possessions(carried, equipped, stored, receipts, revision, bags, sets);
+        return changed(carried, equipped, stored, bags, sets, retainsLoneRightRing(equipped));
+    }
+
+    /**
+     * Stage complete ownership with an explicit position for the sole right ring, if present.
+     * @param carried proposed carried pieces
+     * @param equipped proposed equipment
+     * @param stored proposed stored pieces
+     * @param bags proposed containers and contents
+     * @param sets proposed named configurations
+     * @param rightRingOnly true if the only ring is assigned to the right slot
+     * @return complete checked candidate within the existing capacity limits
+     */
+    private Possessions changed(List<ItemPiece> carried, List<ItemPiece> equipped, List<ItemPiece> stored,
+                                List<EquippedBag> bags, List<EquipmentSet> sets, boolean rightRingOnly) {
+        var proposed = new Possessions(carried, equipped, stored, receipts, revision, bags, sets, rightRingOnly);
         if (carried.size() > Math.max(CARRY_SLOTS, this.carried.size())
                 || stored.size() > Math.max(STORAGE_SLOTS, this.stored.size())
                 || proposed.ownedEntries() > Math.max(CarryingRules.OWNED_ENTRIES, ownedEntries())) {
             throw new IllegalArgumentException("Possession capacity exceeded");
         }
         return proposed;
+    }
+
+    /**
+     * Check whether changing any other equipment leaves the original ring alone in its right slot.
+     * @param candidate complete newly equipped collection
+     * @return whether the original right ring is the only retained ring
+     */
+    private boolean retainsLoneRightRing(List<ItemPiece> candidate) {
+        var right = equippedBySlot.get("RING_RIGHT");
+        return right != null && candidate.contains(right) && candidate.stream().filter(Possessions::ring).count() == 1;
     }
 
     /**
@@ -839,6 +988,9 @@ public final class Possessions extends GameObject {
         attributes.put("carried", carried.stream().map(ItemPiece::attributes).toList());
         attributes.put("equipped", equipped.stream().map(ItemPiece::attributes).toList());
         attributes.put("stored", stored.stream().map(ItemPiece::attributes).toList());
+        if (rightRingOnly) {
+            attributes.put("rightRingOnly", true);
+        }
         if (!bags.isEmpty()) {
             attributes.put("bags", bags.stream().map(EquippedBag::attributes).toList());
         }
@@ -857,7 +1009,7 @@ public final class Possessions extends GameObject {
         OFF
     }
 
-    /** Fixed appearance-only clothing positions. */
+    /** Fixed apparel positions that may carry published equipment effects. */
     public enum WearSlot {
         /** Pair of boots. */
         FEET,
@@ -866,6 +1018,8 @@ public final class Possessions extends GameObject {
         /** Robe or breastplate. */
         CHEST,
         /** Leg armor. */
-        LEGS
+        LEGS,
+        /** Helmet. */
+        HEAD
     }
 }

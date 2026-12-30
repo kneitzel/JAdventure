@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Exercise the production local TLS profile with a disposable Compose project."""
+from contextlib import contextmanager
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORLD = ROOT / "server" / "src" / "test" / "resources" / "world-folder"
+BOOTSTRAP = "Bootstrap-only-P277-Local"
+ADMIN = "Updated-admin-P277-Local"
+
+
+def port():
+    """Choose a free scoped IPv4 loopback port for the next process."""
+    with socket.socket() as reserve:
+        reserve.bind(("127.0.0.1", 0))
+        return reserve.getsockname()[1]
+
+
+def private_file(path, content):
+    """Provide one disposable credential file with private permissions."""
+    path.touch(mode=0o600)
+    path.write_text(content + "\n", encoding="utf-8")
+    return str(path)
+
+
+def identity(home, name):
+    """Generate an independent short-lived private test leaf for the fixed account address."""
+    certificate = home / f"{name}.pem"
+    key = home / f"{name}-key.pem"
+    subprocess.run(["openssl", "req", "-new", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "1",
+                    "-subj", "/CN=JAdventure Private Test", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "extendedKeyUsage=serverAuth",
+                    "-keyout", str(key), "-out", str(certificate)], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25)
+    key.chmod(0o600)
+    return certificate, key
+
+
+def reachable(value):
+    """Read whether this exclusively selected TLS port already has an accepting process."""
+    try:
+        with socket.create_connection(("127.0.0.1", value), timeout=.2):
+            return True
+    except OSError:
+        return False
+
+
+def browser(certificate):
+    """Build a bounded HTTPS browser session with trust only from the selected local leaf."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cafile=certificate)
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context),
+                                       urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+@contextmanager
+def process(home, env, target, certificate, *arguments):
+    """Run the actual launcher and wait until the protected browser service answers."""
+    destination = home / "server.log"
+    with destination.open("w", encoding="utf-8") as output:
+        server = subprocess.Popen([str(ROOT / "scripts" / "local-play"), *arguments],
+                                  env=env, cwd=home, stdout=output, stderr=subprocess.STDOUT)
+    url = f"https://127.0.0.1:{target}/account"
+    try:
+        checker = browser(certificate)
+        deadline = time.monotonic() + 55
+        while server.poll() is None and time.monotonic() < deadline:
+            try:
+                with checker.open(url, timeout=1) as response:
+                    if response.status == 200:
+                        break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise RuntimeError(destination.read_text())
+        yield url
+    finally:
+        if server.poll() is None:
+            server.terminate()
+            try:
+                server.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+
+
+def administration(certificate, url):
+    """Confirm real HTTPS browser login, password change, origin rejection and administrator access."""
+    web = browser(certificate)
+    with web.open(url, timeout=6) as page:
+        assert any("Secure" in value and "HttpOnly" in value for value in page.headers.get_all("Set-Cookie"))
+    origin = url.removesuffix("/account")
+
+    def form(fields, source=origin):
+        """Submit the rendered token with the trusted browser's latest cookie."""
+        with web.open(url, timeout=6) as page:
+            csrf = re.search(r"name=csrf value=([A-Za-z0-9_-]+)", page.read().decode())[1]
+        data = urllib.parse.urlencode(fields | {"csrf": csrf}).encode()
+        request = urllib.request.Request(url, data, {"Content-Type": "application/x-www-form-urlencoded", "Origin": source})
+        with web.open(request, timeout=8) as result:
+            return result.read().decode(), result.headers.get_all("Set-Cookie", [])
+
+    try:
+        form({"action": "login", "login": "admin", "password": BOOTSTRAP}, origin.replace("https:", "http:"))
+        raise AssertionError("plain origin unexpectedly authorized")
+    except urllib.error.HTTPError as rejection:
+        assert rejection.code == 403
+    result, cookies = form({"action": "login", "login": "admin", "password": BOOTSTRAP})
+    assert "SIGNED_IN" in result and any("jadv-account=" in value and "Secure" in value for value in cookies)
+    assert "PASSWORD_CHANGED" in form({"action": "change", "password": BOOTSTRAP, "replacement": ADMIN})[0]
+    assert "Kontoverwaltung" in form({"action": "login", "login": "admin", "password": ADMIN})[0]
+    print("LOCAL_TLS_P277_ADMIN_HTTPS_OK secure-cookie=1 rejected-plain-origin=1", flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix="jadventure-p277-") as work:
+    home = Path(work)
+    security = home / "TLS files"
+    security.mkdir()
+    selected, key = identity(security, "selected")
+    other, _ = identity(security, "untrusted")
+    db, tls, plain = port(), port(), port()
+    bootstrap = private_file(home / "bootstrap", BOOTSTRAP)
+    password = private_file(home / "application-password", "Disposable-application-P277")
+    conflicting = (f"config_ordinal=700\nquarkus.http.insecure-requests=enabled\nquarkus.http.port={plain}\n"
+                   "jadventure.v2.persistence.backend=json\n")
+    external = home / "external.properties"
+    external.write_text(conflicting, encoding="utf-8")
+    local_config = home / "config"
+    local_config.mkdir()
+    (local_config / "application.properties").write_text(conflicting, encoding="utf-8")
+    (home / ".env").write_text(f"QUARKUS_CONFIG_LOCATIONS={external.as_uri()}\n", encoding="utf-8")
+    env = os.environ | {
+        "COMPOSE_PROJECT_NAME": home.name, "JADV_COMPOSE_DB_PORT": str(db),
+        "JADV_COMPOSE_OWNER_FILE": private_file(home / "owner-password", "Disposable-owner-P277"),
+        "JADV_DB_ENGINE": "postgresql", "JADV_DB_USER": "jadventure",
+        "JADV_DB_PASSWORD_FILE": password, "JADV_DB_TEMPORARY": "true",
+        "JADV_DB_LOCATION": f"127.0.0.1:{db}/jadventure", "JADV_LOCAL_WORLD": str(WORLD),
+        "JADV_LOCAL_CERTIFICATE": str(selected), "JADV_LOCAL_KEY": str(key),
+        "JADV_LOCAL_TLS_PORT": str(tls), "QUARKUS_HTTP_PORT": str(plain),
+        "QUARKUS_CONFIG_LOCATIONS": external.as_uri(),
+        "JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE": bootstrap,
+        "JAVA_TOOL_OPTIONS": f"-Dquarkus.http.insecure-requests=enabled -Dquarkus.http.port={plain} "
+                             "-Djadventure.v2.persistence.backend=json -Dquarkus.http.host=0.0.0.0",
+    }
+    clean_env = env.copy()
+    clean_env.pop("JAVA_TOOL_OPTIONS")
+    clean_env.pop("QUARKUS_CONFIG_LOCATIONS")
+    compose = ["docker", "compose", "-f", str(ROOT / "compose.yaml")]
+    runtime = Path(env["JAVA_HOME"]) / "bin" if "JAVA_HOME" in env else Path(shutil.which("java")).parent
+    app, = (ROOT / "client" / "target" / "app").glob("client-*.jar")
+    cp = f"{app}{os.pathsep}{app.parent}/lib/*"
+    subprocess.run([str(runtime / "javac"), "-cp", cp, "-d", str(home),
+                    str(ROOT / "scripts/probes/DatabaseAccountProbe.java")], check=True, timeout=25)
+    probe = [str(runtime / "java"), "-cp", f"{home}{os.pathsep}{cp}", "de.jadventure.client.DatabaseAccountProbe"]
+
+    def game(mode, host, certificate, *arguments):
+        """Use Java's actual packaged transport and database gameplay probe."""
+        subprocess.run(probe + [mode, host, str(tls), str(certificate), *arguments],
+                       cwd=home, env=clean_env, check=True, timeout=55)
+
+    try:
+        assert not reachable(tls)
+        invalid_world = home / "invalid-world"
+        invalid_world.mkdir()
+        refused = subprocess.run([str(ROOT / "scripts/local-play")],
+                                 env=env | {"JADV_LOCAL_WORLD": str(invalid_world)}, capture_output=True, timeout=160)
+        assert refused.returncode != 0 and not reachable(tls) and not reachable(plain)
+        assert b"SCHEMA_READY" in refused.stdout
+        wrong_password = private_file(home / "incorrect-password", "Incorrect-role-secret-P277")
+        denied = subprocess.run([str(ROOT / "scripts/local-play"), "--existing-database"],
+                                env=env | {"JADV_DB_PASSWORD_FILE": wrong_password}, capture_output=True, timeout=45)
+        assert denied.returncode != 0 and not reachable(tls) and not reachable(plain)
+        assert b"SCHEMA_READY" not in denied.stdout
+        with process(home, env, tls, selected) as url:
+            assert not reachable(plain)
+            print("LOCAL_TLS_P277_CONFIGURATION_OK packaged-runtime=1 plain-endpoint=closed", flush=True)
+            administration(selected, url)
+            game("--reject-tls", "localhost", selected)
+            game("--reject-tls", "127.0.0.1", other)
+            game("--tls", "127.0.0.1", selected)
+        subprocess.run(compose + ["up", "-d", "--force-recreate", "--wait", "postgres"], env=env, check=True, timeout=120)
+        with process(home, env, tls, selected):
+            game("--tls", "127.0.0.1", selected, "restart")
+        backup = home / "controlled-backup.json"
+        database = [str(ROOT / "scripts" / "world-database")]
+        subprocess.run(database + ["backup", str(backup)], env=clean_env, check=True, timeout=25)
+        subprocess.run(compose + ["exec", "-T", "postgres", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1",
+                                  "-c", "CREATE DATABASE recovery OWNER jadventure"], env=env, check=True, timeout=25)
+        recovered = clean_env | {"JADV_DB_LOCATION": f"127.0.0.1:{db}/recovery"}
+        subprocess.run(database + ["migrate"], env=recovered, check=True, timeout=25)
+        subprocess.run(database + ["restore", str(backup)], env=recovered, check=True, timeout=25)
+        expected = json.loads(backup.read_text())
+        expected["snapshots"] = [row for row in expected["snapshots"] if not row["address"].startswith("player/")]
+        mismatched = home / "mismatched-backup.json"
+        private_file(mismatched, json.dumps(expected))
+        refused = subprocess.run([str(ROOT / "scripts/local-play"), "--restored-from", str(mismatched)],
+                                 env=recovered, capture_output=True, timeout=45)
+        assert refused.returncode != 0 and b"WORLD_READY " in refused.stdout and not reachable(tls)
+        assert b"does not match the selected original backup" in refused.stderr
+        with process(home, recovered, tls, selected, "--restored-from", str(backup)):
+            assert "RESTORE_VERIFIED" in (home / "server.log").read_text()
+            game("--tls", "127.0.0.1", selected, "restart")
+        print("LOCAL_TLS_P277_OK startup-gated=1 replacement=confirmed world=restored possession=exact travel=exact", flush=True)
+    finally:
+        subprocess.run(compose + ["down", "--volumes"], env=env, check=False, timeout=45)

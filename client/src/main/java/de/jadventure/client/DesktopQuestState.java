@@ -128,7 +128,7 @@ final class DesktopQuestState {
         var request = command(Command.PREVIEW).setChoice(choice.getChoice()).setSpeaker(contact.reference());
         if (choice.getChoice() == Choice.ACCEPT) {
             request.setQuest(choice.getQuest());
-        } else if (choice.getChoice() == Choice.COMPLETE) {
+        } else if (choice.getChoice() == Choice.COMPLETE || choice.getChoice() == Choice.DELIVER) {
             request.setRun(choice.getRun());
         } else {
             notice = UNAVAILABLE;

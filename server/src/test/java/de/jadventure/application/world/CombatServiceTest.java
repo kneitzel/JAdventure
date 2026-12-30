@@ -1,5 +1,6 @@
 package de.jadventure.application.world;
 
+import de.jadventure.application.account.AccountWorld;
 import de.jadventure.application.world.CombatService.NpcTarget;
 import de.jadventure.application.world.CombatService.Order;
 import de.jadventure.application.world.CombatService.PlayerTarget;
@@ -16,6 +17,14 @@ import de.jadventure.business.world.area.Terrain.Chunk;
 import de.jadventure.business.world.area.Terrain.ChunkPosition;
 import de.jadventure.business.world.combat.CombatActionId;
 import de.jadventure.business.world.combat.CombatVitals;
+import de.jadventure.business.world.combat.CombatActions.Weapon;
+import de.jadventure.business.world.combat.NpcDefense;
+import de.jadventure.business.world.combat.WeaponPractice;
+import de.jadventure.business.world.career.Career;
+import de.jadventure.business.world.career.Profession;
+import de.jadventure.business.world.dungeon.RunCatalog;
+import de.jadventure.business.world.dungeon.RunDefinition;
+import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.item.ItemTemplate.Kind;
@@ -25,6 +34,8 @@ import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.Possessions.Hand;
 import de.jadventure.data.world.JsonAttributeStore;
 import de.jadventure.facade.game.client.protocol.ActorGesture;
+import de.jadventure.facade.game.client.protocol.CombatOrder;
+import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -202,6 +213,400 @@ class CombatServiceTest {
         assertThrows(IllegalArgumentException.class, () -> combat.submit(visit, new Order(attack.id(), HEAL, target(visit))));
         assertThrows(IllegalStateException.class, () -> combat.advance(visit, 17));
         assertThrows(IllegalStateException.class, () -> combat.advance(visit, 19));
+    }
+
+    /**
+     * Award an exact confirmed sword tenth after release, and retain it across replacement, booking and restart.
+     * @throws IOException if a real fixture or durable booking cannot be read or written
+     */
+    @Test
+    @Tag("JADV-245/L")
+    void practicesTheActualWeaponAndRetainsItsOriginalReceipt() throws IOException {
+        var area = run("practice-arena", false, false, false);
+        var sword = piece(Kind.SWORD);
+        var player = player("Ada", sword);
+        var visit = enter(player, area, "near");
+        equip(visit, sword);
+        assertFalse(persistence.<Player>load("player/ada").attributes().values().containsKey("weaponPractice"));
+        assertEquals(150, player.weaponPractice().rank(Weapon.SWORD));
+        combat.advance(visit, 0);
+        var current = combat.personal(visit, null, Instant.EPOCH);
+        var binding = current.abilities().getFirst();
+        assertEquals(150, current.practice().get("SWORD"));
+        assertEquals(sword.pieceId().toString(), binding.equipment());
+        assertTrue(combat.personal(visit, null).practice().isEmpty());
+        assertEquals(TARGET, combat.submit(visit, order(ATTACK, target(visit))).decision());
+        var attack = new Order(UUID.randomUUID(), ATTACK, orc(area), false, 0, binding);
+        var receipt = combat.submit(visit, attack);
+        assertEquals(ACCEPTED, receipt.decision());
+        combat.advance(visit, 1);
+        assertEquals(150, player.weaponPractice().rank(Weapon.SWORD));
+        assertEquals(ACCEPTED, combat.advance(visit, 2).getFirst().result());
+        assertEquals(151, player.weaponPractice().rank(Weapon.SWORD));
+        assertEquals(150, player.weaponPractice().rank(Weapon.FIST));
+        assertEquals(receipt, combat.submit(visit, attack));
+        var staleRank = new Order(UUID.randomUUID(), ATTACK, orc(area), false, 0, binding);
+        assertEquals(CombatService.Decision.ABILITY_CHANGED, combat.submit(visit, staleRank).decision());
+
+        Player former = persistence.load("player/ada");
+        assertEquals(150, former.weaponPractice().rank(Weapon.SWORD));
+        Visit replacement = enter(former, area, "near");
+        assertEquals(151, former.weaponPractice().rank(Weapon.SWORD));
+        book(replacement, PossessionReceipt.Action.UNEQUIP, sword);
+        persistence.save(area);
+        start();
+        Player restored = persistence.load("player/ada");
+        assertEquals(151, restored.weaponPractice().rank(Weapon.SWORD));
+        assertEquals(150, restored.weaponPractice().rank(Weapon.FIST));
+        var restoredVisit = visits.restore(restored);
+        assertTrue(combat.personal(restoredVisit, attack.id()).practiceBooked());
+        assertEquals(CombatService.Decision.RELEASE_RECORDED, combat.submit(restoredVisit, attack).decision());
+
+        var views = new PersonalViews(visits, persistence, combat);
+        var account = accountWorld(views);
+        var status = Play.newBuilder().setCombatOrder(CombatOrder.newBuilder().setOperation(CombatOrder.Operation.STATUS)
+                .setOrderId(attack.id().toString())).build();
+        var original = account.play(restoredVisit, status, 1, views.open(restoredVisit)).getPlay().getCombatState();
+        assertEquals(CombatService.Decision.RELEASE_RECORDED.name(), original.getDecision());
+        assertEquals(attack.id().toString(), original.getOrderId());
+        assertEquals(151, original.getWeaponPracticeOrThrow("SWORD"));
+        var witness = visits.enter(player("Witness"), restoredVisit.location().areaId(), "far");
+        var other = account.play(witness, status, 2, views.open(witness)).getPlay().getCombatState();
+        assertTrue(other.getDecision().isEmpty());
+        assertEquals(150, other.getWeaponPracticeOrThrow("SWORD"));
+        assertEquals(151, restored.weaponPractice().rank(Weapon.SWORD));
+    }
+
+    /**
+     * Check both level ceilings and exclusions using actual fully mitigated and nonordinary attacks.
+     * @throws IOException if the fixture definitions or visits cannot be initialized
+     */
+    @Test
+    @Tag("JADV-245/L")
+    void excludesFullyDefendedTargetsBossesAndIsolatedBalanceProbes() throws IOException {
+        var shielded = new NpcTemplate("practice-shield", "Practice shield", 30,
+                new NpcDefense(0, 10_000, 10_000, 0, 0, "", 0));
+        persistence.save(shielded);
+        var map = new Map("training-shield", 6, 3, new Cell(2, 1), java.util.Map.of(),
+                List.of(new NpcPlacement("guard", new Cell(3, 1), "npc:practice-shield")));
+        persistence.save(map);
+        var defended = worlds.createInstance(map.id());
+        var trainee = player("Mira");
+        var defendedVisit = enter(trainee, defended, "start");
+        combat.advance(defendedVisit, 0);
+        assertEquals(ACCEPTED, combat.submit(defendedVisit, order(ATTACK, orc(defended))).decision());
+        combat.advance(defendedVisit, 1);
+        var stopped = combat.advance(defendedVisit, 2).getFirst();
+        assertEquals(0, stopped.damage());
+        assertEquals(150, trainee.weaponPractice().rank(Weapon.FIST));
+
+        var bossMap = run("practice-boss", false, false, false);
+        var config = new RunDefinition("practice-boss", new AreaId("zone:uebungsplatz"), new Cell(0, 0), "near",
+                new RunDefinition.Limits(2, 60, 30, 10), List.of(),
+                List.of(new RunDefinition.Stage("victory", "guard", true, "")));
+        persistence.save(new RunCatalog(List.of(config)));
+        var bossVisit = enter(player("Kai"), bossMap, "near");
+        Instant time = Instant.parse("2026-04-04T10:00:00Z");
+        combat.advance(bossVisit, 3, time, java.util.Map.of());
+        assertEquals(ACCEPTED, combat.submit(bossVisit, order(ATTACK, orc(bossMap))).decision());
+        combat.advance(bossVisit, 4, time, java.util.Map.of());
+        var bossHit = combat.advance(bossVisit, 5, time, java.util.Map.of()).releases().getFirst();
+        assertTrue(bossHit.damage() > 0);
+        assertEquals(150, bossVisit.player().weaponPractice().rank(Weapon.FIST));
+
+        var trialArea = run("practice-probe", false, false, false);
+        var trialVisit = enter(player("Sam"), trialArea, "near");
+        var probe = CombatService.forBalanceTrial(visits, null, new java.util.Random(1));
+        probe.advance(trialVisit, 0);
+        assertEquals(ACCEPTED, probe.submit(trialVisit, order(ATTACK, orc(trialArea))).decision());
+        probe.advance(trialVisit, 1);
+        assertTrue(probe.advance(trialVisit, 2).getFirst().damage() > 0);
+        assertEquals(150, trialVisit.player().weaponPractice().rank(Weapon.FIST));
+
+        var practice = WeaponPractice.baseline();
+        for (int count = 0; count < 30; count++) {
+            practice = practice.advance(UUID.randomUUID(), java.util.Map.of(Weapon.SWORD, 1));
+        }
+        assertEquals(170, practice.rank(Weapon.SWORD));
+        practice = practice.advance(UUID.randomUUID(), java.util.Map.of(Weapon.SWORD, 2, Weapon.DAGGER, 2));
+        assertEquals(171, practice.rank(Weapon.SWORD));
+        assertEquals(151, practice.rank(Weapon.DAGGER));
+        practice = practice.advance(UUID.randomUUID(), java.util.Map.of(Weapon.SWORD, 1));
+        assertEquals(171, practice.rank(Weapon.SWORD));
+    }
+
+    /**
+     * Reject a class shortcut with an equal rank supplied by a different active direction.
+     * @throws IOException if the visit cannot be initialized
+     */
+    @Test
+    @Tag("JADV-233/E")
+    void revalidatesTheExactClassSourceWhenDue() throws IOException {
+        var area = run("practice-specialization", false, false, false);
+        var actor = player("Jo");
+        var career = new Career(Profession.MAGE).advance(4_500).learn("fire").learn("frost");
+        career = career.specialize("fire", career.version());
+        actor.publishCareer(career, career.fullVitals());
+        var visit = enter(actor, area, "near");
+        combat.advance(visit, 0);
+        var binding = combat.personal(visit, null, Instant.EPOCH).abilities().stream()
+                .filter(ability -> ability.action() == CombatActionId.FIREBALL).findFirst().orElseThrow();
+        var action = new Order(UUID.randomUUID(), CombatActionId.FIREBALL, orc(area), false, 0, binding);
+        assertEquals(ACCEPTED, combat.submit(visit, action).decision());
+        var frost = career.specialize("frost", career.version());
+        actor.publishCareer(frost, frost.fullVitals());
+        var current = combat.personal(visit, null, Instant.EPOCH).abilities().stream()
+                .filter(ability -> ability.action() == CombatActionId.FIREBALL).findFirst().orElseThrow();
+        assertEquals(binding.rankTenths(), current.rankTenths());
+        assertFalse(binding.source().equals(current.source()));
+        combat.advance(visit, 1);
+        assertEquals(CombatService.Decision.ABILITY_CHANGED, combat.advance(visit, 2).getFirst().result());
+    }
+
+    /**
+     * Keep an independently paid mage school locked without blocking another school.
+     * @throws IOException if the fixture or its authorized actors cannot be restored
+     */
+    @Test
+    @Tag("JADV-225/Q")
+    void locksOnlyTheReleasedSchoolAndProjectsItsExactDirectionRank() throws IOException {
+        var area = run("separate-schools", false, false, false);
+        var actor = player("Sian");
+        train(actor, Profession.MAGE, "fire");
+        var visit = enter(actor, area, "near");
+        var npc = orc(area);
+        combat.advance(visit, 0);
+        assertEquals(CombatService.Decision.TRAINING, combat.submit(visit, order(CombatActionId.ARCANE_SCHOOL, npc)).decision());
+        var rule = combat.personal(visit, null, Instant.EPOCH).abilities().stream()
+                .filter(ability -> ability.action() == CombatActionId.FIRE_SCHOOL).findFirst().orElseThrow();
+        assertEquals(10, rule.rankTenths());
+        assertEquals(ACCEPTED, combat.submit(visit, order(CombatActionId.FIRE_SCHOOL, npc)).decision());
+        combat.advance(visit, 1);
+        assertTrue(combat.advance(visit, 2).stream().anyMatch(release -> release.damage() > 0));
+        assertEquals(CombatService.Decision.COOLDOWN, combat.submit(visit, order(CombatActionId.FIREBALL, npc)).decision());
+        assertEquals(ACCEPTED, combat.submit(visit, order(CombatActionId.FROST_FIELD, npc)).decision());
+    }
+
+    /**
+     * Cancel a double strike when its second original weapon has changed during windup.
+     * @throws IOException if a persistent equipment operation cannot complete
+     */
+    @Test
+    @Tag("JADV-225/Q")
+    void doubleStrikeBindsBothOriginalWeaponsBeforeItsRelease() throws IOException {
+        var area = run("double-strike", false, false, false);
+        var sword = piece(Kind.SWORD);
+        var dagger = piece(Kind.OFF_HAND_BLADE);
+        var replacement = piece(Kind.OFF_HAND_BLADE);
+        var actor = player("Rowan", sword, dagger, replacement);
+        train(actor, Profession.WARRIOR, "arms");
+        var visit = enter(actor, area, "near");
+        equip(visit, sword);
+        combat.advance(visit, 0);
+        var npc = orc(area);
+        assertEquals(EQUIPMENT, combat.submit(visit, order(CombatActionId.DOUBLE_STRIKE, npc)).decision());
+        equip(visit, dagger);
+        var shown = combat.personal(visit, null, Instant.EPOCH).abilities().stream()
+                .filter(ability -> ability.action() == CombatActionId.DOUBLE_STRIKE).findFirst().orElseThrow();
+        assertEquals(sword.pieceId().toString(), shown.equipment());
+        assertEquals(dagger.pieceId().toString(), shown.offHand());
+        var original = order(CombatActionId.DOUBLE_STRIKE, npc);
+        assertEquals(ACCEPTED, combat.submit(visit, original).decision());
+        book(visit, PossessionReceipt.Action.UNEQUIP, dagger);
+        equip(visit, replacement);
+        combat.advance(visit, 1);
+        assertEquals(EQUIPMENT, combat.advance(visit, 2).getFirst().result());
+        var next = combat.submit(visit, order(CombatActionId.DOUBLE_STRIKE, npc));
+        assertEquals(ACCEPTED, next.decision());
+        combat.advance(visit, 3);
+        assertTrue(combat.advance(visit, 4).stream().anyMatch(release -> release.damage() > 0));
+    }
+
+    /**
+     * Grant a nearby observer visibility while withdrawing the exact prior alias from a distant observer.
+     * @throws IOException if a visit or personal fog snapshot cannot be created
+     */
+    @Test
+    @Tag("JADV-225/Q")
+    void grantsConcealmentSeparatelyForEachObserver() throws IOException {
+        var area = run("observer-concealment", false, false, false);
+        var actor = player("Rowan");
+        train(actor, Profession.ROGUE, "assassin");
+        var rogue = enter(actor, area, "near");
+        var nearby = enter(player("Mira"), area, "far");
+        var distant = enter(player("Tarin"), area, "start");
+        var observer = new PersonalViews(visits, persistence, combat);
+        var closeFrame = observer.open(nearby);
+        var farFrame = observer.open(distant);
+        combat.advance(rogue, 0);
+        long original = observer.frame(farFrame, 0, true).getActorsList().stream()
+                .filter(visible -> "Rowan".equals(visible.getName())).findFirst().orElseThrow().getReference();
+        assertTrue(combat.observable(distant, rogue));
+        assertEquals(ACCEPTED, combat.submit(rogue, order(CombatActionId.STEALTH, target(rogue))).decision());
+        combat.advance(rogue, 1);
+        assertTrue(combat.observable(nearby, rogue));
+        assertFalse(combat.observable(distant, rogue));
+        assertTrue(observer.combatTarget(farFrame, original).isEmpty());
+        assertFalse(observer.approach(farFrame, original, CombatService.STEP_NANOS));
+        assertTrue(observer.frame(closeFrame, 0, true).getActorsList().stream().anyMatch(visible -> "Rowan".equals(visible.getName())));
+        assertFalse(observer.frame(farFrame, 0, true).getActorsList().stream().anyMatch(visible -> "Rowan".equals(visible.getName())));
+    }
+
+    /**
+     * Recheck the original group at every fixed healing pulse.
+     * @throws IOException if a confirmed encounter cannot be initialized
+     */
+    @Test
+    @Tag("JADV-245/P")
+    void groupCircleOnlyHealsPresentMembersOfTheCurrentGroup() throws IOException {
+        var area = run("circle-membership", false, false, false);
+        var priest = player("Priest");
+        train(priest, Profession.PRIEST, "renewal");
+        var caster = enter(priest, area, "near");
+        var ally = enter(player("Ally"), area, "far");
+        wound(caster, 10);
+        wound(ally, 5);
+        var group = java.util.Map.of(caster.playerId(), "party", ally.playerId(), "party");
+        combat.advance(caster, 0, Instant.EPOCH, group);
+        var spell = order(CombatActionId.GROUP_CIRCLE, target(caster));
+        assertEquals(ACCEPTED, combat.submit(caster, spell).decision());
+        var first = combat.advance(caster, 1, Instant.EPOCH.plusMillis(50), group);
+        assertEquals(11, first.releases().getFirst().healing());
+        int withdrawn = ally.player().combatVitals().health();
+        combat.advance(caster, 2, Instant.EPOCH.plusMillis(100), java.util.Map.of());
+        var following = combat.advance(caster, 3, Instant.EPOCH.plusMillis(150), java.util.Map.of());
+        assertEquals(4, following.releases().getFirst().healing());
+        assertEquals(withdrawn, ally.player().combatVitals().health());
+    }
+
+    /**
+     * Reject a lethal expense and then publish the exact 15 percent debit jointly with effective healing.
+     * @throws IOException if the current participants cannot be stored
+     */
+    @Test
+    @Tag("JADV-245/P")
+    void sacrificeChargesTheOriginalHealthLimitAndLeavesAtLeastOneLife() throws IOException {
+        var area = run("sacrifice-reserve", false, false, false);
+        var paladin = player("Paladin");
+        train(paladin, Profession.PALADIN, "vindicator");
+        var source = enter(paladin, area, "near");
+        var ally = enter(player("Ally"), area, "far");
+        var group = java.util.Map.of(source.playerId(), "party", ally.playerId(), "party");
+        int expense = (int) Math.ceilDiv(15L * paladin.combatVitals().healthLimit(), 100L);
+        wound(source, paladin.combatVitals().healthLimit() - expense);
+        wound(ally, 10);
+        combat.advance(source, 0, Instant.EPOCH, group);
+        assertEquals(RESOURCE, combat.submit(source, order(CombatActionId.SACRIFICE, target(ally))).decision());
+        wound(source, paladin.combatVitals().healthLimit() - expense - 1);
+        assertEquals(ACCEPTED, combat.submit(source, order(CombatActionId.SACRIFICE, target(ally))).decision());
+        var confirmed = combat.advance(source, 1, Instant.EPOCH.plusMillis(50), group);
+        assertEquals(1, paladin.combatVitals().health());
+        assertEquals(expense, confirmed.usage().get(source.playerId()).life());
+        assertEquals(10, confirmed.releases().getFirst().healing());
+    }
+
+    /**
+     * Keep the short combat recall scoped to the current death, original caster, and current group.
+     * @throws IOException if a current exact actor cannot be restored
+     */
+    @Test
+    @Tag("JADV-245/P")
+    void recallsOnlyTheBoundDeathAndConsumesTheOriginalOfferOnce() throws IOException {
+        var area = run("bounded-recall", false, false, false);
+        var priest = player("Priest");
+        train(priest, Profession.PRIEST, "devotion");
+        var caster = enter(priest, area, "near");
+        var dead = enter(player("Ally"), area, "far");
+        wound(dead, dead.player().combatVitals().healthLimit());
+        var group = java.util.Map.of(caster.playerId(), "party", dead.playerId(), "party");
+        combat.advance(caster, 0, Instant.EPOCH, group);
+        var order = order(CombatActionId.COMBAT_RECALL, target(dead));
+        assertEquals(ACCEPTED, combat.submit(caster, order).decision());
+        combat.advance(caster, 1, Instant.EPOCH.plusMillis(50), group);
+        combat.advance(caster, 2, Instant.EPOCH.plusMillis(100), group);
+        assertEquals(order.id(), combat.revivalOffer(dead).orElseThrow().id());
+        var position = dead.location();
+        assertFalse(combat.revive(dead, UUID.randomUUID()));
+        assertFalse(combat.revive(dead, order.id(), java.util.Map.of()));
+        assertFalse(order.id().equals(combat.personal(dead, null, Instant.EPOCH, java.util.Map.of()).revival().id()));
+        assertFalse(dead.player().combatVitals().alive());
+        assertTrue(combat.revive(dead, order.id()));
+        assertFalse(combat.revive(dead, order.id()));
+        assertEquals(position, dead.location());
+        assertEquals(Math.max(1, dead.player().combatVitals().healthLimit() / 4), dead.player().combatVitals().health());
+    }
+
+    /**
+     * Keep a legal attack on its original target if the guardian is within ally range but outside the NPC's reach.
+     * @throws IOException if the fixture or its visits cannot be initialized
+     */
+    @Test
+    @Tag("JADV-225/Q")
+    void interceptChecksTheAttackersCurrentReachToTheGuard() throws IOException {
+        var area = run("interception-reach", false, false, false);
+        var defender = player("Defender");
+        train(defender, Profession.WARRIOR, "defender");
+        var guard = enter(defender, area, "far");
+        var ally = enter(player("Ally"), area, "near");
+        var group = java.util.Map.of(guard.playerId(), "party", ally.playerId(), "party");
+        int before = ally.player().combatVitals().health();
+        int guardsLife = guard.player().combatVitals().health();
+        combat.advance(ally, 0, Instant.EPOCH, group);
+        assertEquals(ACCEPTED, combat.submit(guard, order(CombatActionId.INTERCEPT, target(ally))).decision());
+        assertEquals(ACCEPTED, combat.submit(ally, order(ATTACK, orc(area))).decision());
+        for (long step = 1; step <= 3; step++) {
+            combat.advance(ally, step, Instant.EPOCH.plusMillis(step * 50), group);
+        }
+        assertTrue(ally.player().combatVitals().health() < before);
+        assertEquals(guardsLife, guard.player().combatVitals().health());
+    }
+
+    /**
+     * Keep the bounded spirit tied to the original caster and hostile target across its paid releases.
+     * @throws IOException if the fixture or its visits cannot be initialized
+     */
+    @Test
+    @Tag("JADV-245/P")
+    void elementalSpiritMakesExactlyThreePaidReleasesWithoutCreatingALootActor() throws IOException {
+        var area = run("bound-spirit", false, false, false);
+        var mage = player("Mage");
+        train(mage, Profession.MAGE, "arcane");
+        var caster = enter(mage, area, "near");
+        var target = orc(area);
+        area.npcs().getFirst().setHealth(30);
+        combat.advance(caster, 0);
+        var order = order(CombatActionId.ELEMENTAL_SPIRIT, target);
+        assertEquals(ACCEPTED, combat.submit(caster, order).decision());
+        var released = new java.util.ArrayList<Long>();
+        for (long step = 1; step <= 23; step++) {
+            combat.advance(caster, step).stream().filter(result -> result.order().equals(order) && result.result() == ACCEPTED)
+                    .map(CombatService.Release::step).forEach(released::add);
+        }
+        assertEquals(List.of(2L, 12L, 22L), released);
+        assertEquals(1, area.npcs().size());
+        assertEquals(target, orc(area));
+    }
+
+    /**
+     * Prepare an exact health deficit while preserving ordinary resource limits and effects.
+     * @param visit current fixture actor
+     * @param missing confirmed amount below full health
+     */
+    private void wound(Visit visit, int missing) {
+        var vitals = visit.player().combatVitals();
+        visits.publishCombat(visit, vitals.withValues(vitals.healthLimit() - missing, vitals.energy()), visit.player().combatEffects());
+    }
+
+    /**
+     * Give an authorized fixture character one confirmed direction without sharing runtime state.
+     * @param actor fixture character before admission
+     * @param profession original class
+     * @param direction exact learned direction of that class
+     */
+    private static void train(Player actor, Profession profession, String direction) {
+        var learned = new Career(profession).advance(4_500).learn(direction);
+        var career = learned.specialize(direction, learned.version());
+        actor.publishCareer(career, career.fullVitals());
     }
 
     /**
@@ -871,6 +1276,22 @@ class CombatServiceTest {
                 protection ? List.of(new ProtectionZone(2, 1, 1, 1)) : List.of());
         persistence.save(map);
         return worlds.createInstance(map.id());
+    }
+
+    /**
+     * Build the normal generated account command route over the current restored fixtures.
+     * @param views private observation scopes of the restored world
+     * @return account entry point for generated combat status and order queries
+     */
+    private AccountWorld accountWorld(PersonalViews views) {
+        var rewards = new RewardService(visits, persistence, possessions);
+        var travel = new TravelService(visits, combat, persistence);
+        return new AccountWorld(worlds, visits, possessions, persistence, views, travel,
+                new SocialService(visits, combat, persistence),
+                new CareerService(visits, combat, possessions, rewards, persistence),
+                new QuestService(views, rewards, combat, persistence), combat, null,
+                new RunService(visits, worlds, combat, persistence, travel, possessions), rewards,
+                new TownTrade(views, new TradeService(visits, combat, persistence)));
     }
 
     /**

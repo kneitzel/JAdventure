@@ -3,6 +3,8 @@ package de.jadventure.business.world.npc.behavior;
 import de.jadventure.business.world.npc.Npc.Motion;
 import de.jadventure.model.world.AttributeMap;
 
+import java.util.Optional;
+
 /**
  * Registered world behavior that selects an intent from server-confirmed observations.
  *
@@ -49,8 +51,14 @@ public interface NpcFieldRule extends NpcBehavior {
      * @param interval movement cadence in simulation steps
      * @param helpers maximum other pack members recruited by the initial attacker
      * @param packMember whether a call may select this actor
+     * @param hunt optional checked outbound recruitment and durable recovery settings
      */
-    record Profile(boolean aggressive, int sight, int interval, int helpers, boolean packMember) {
+    record Profile(boolean aggressive, int sight, int interval, int helpers, boolean packMember,
+                   Optional<NpcHuntProfile> hunt) {
+        /** {@return maximum separation allowed when attempting to recruit a helper} */
+        public int callRadius() {
+            return hunt.map(NpcHuntProfile::callRadius).orElse(5);
+        }
     }
 
     /** Separate intended modes, later checked against terrain and physical occupancy. */

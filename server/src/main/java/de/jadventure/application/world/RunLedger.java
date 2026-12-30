@@ -13,6 +13,7 @@ import java.nio.file.NoSuchFileException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -68,7 +69,7 @@ final class RunLedger {
         }
         var run = bound.orElseThrow();
         if (!run.openAt(now)) {
-            return new StageResult(null, true);
+            return new StageResult(null, true, 0, Set.of());
         }
         var definition = definition(persistence, run.mapId());
         if (definition.isEmpty()) {
@@ -85,17 +86,34 @@ final class RunLedger {
         }
         var milestone = stage.orElseThrow();
         if (run.objectives().contains(milestone.placement())) {
-            return new StageResult(null, true);
+            return new StageResult(null, true, 0, Set.of());
+        }
+        int bonus = 0;
+        Set<String> removed = Set.of();
+        if (milestone.boss() && run.attempt().filter(attempt -> attempt.boss().equals(defeat.npc())).isPresent()
+                && run.attempt().orElseThrow().encounter().isPresent()) {
+            var attempt = run.attempt().orElseThrow();
+            var encounter = attempt.encounter().orElseThrow();
+            var bodies = BossEncounters.ownedSummons((Instance) live, attempt.id());
+            var defeated = bodies.stream().filter(body -> body.health() == 0)
+                    .map(body -> body.summon().orElseThrow().slot()).collect(Collectors.toSet());
+            bonus = encounter.rule().summons().stream().filter(slot -> defeated.contains(slot.id()))
+                    .mapToInt(de.jadventure.business.world.dungeon.BossEncounter.Summon::experience).sum();
+            removed = live.npcs().stream().filter(body -> body.summon()
+                    .filter(owner -> owner.attempt().equals(attempt.id()) || owner.dormant()).isPresent())
+                    .map(body -> body.placement().orElseThrow().id()).collect(Collectors.toUnmodifiableSet());
+            BossEncounters.restoreGate((Instance) candidate, encounter, now);
+            ((Instance) candidate).stageSummons(java.util.List.of(), removed);
         }
         if (!milestone.opens().isEmpty()) {
-            candidate.setGateOpen(milestone.opens(), true);
+            candidate.setGateOpen(milestone.opens(), true, now);
         }
         var required = options.stages().stream().map(RunDefinition.Stage::placement).collect(Collectors.toSet());
         var confirmed = run.confirm(milestone.placement(), required, now.plusSeconds(options.limits().exit()));
         if (milestone.boss()) {
             confirmed = confirmed.attempt(Optional.empty());
         }
-        return new StageResult(book.update(confirmed), false);
+        return new StageResult(book.update(confirmed), false, bonus, removed);
     }
 
     /**
@@ -115,7 +133,9 @@ final class RunLedger {
             }
         }
         for (var stage : definition.stages()) {
-            area.npcPlacement(stage.placement());
+            var bossSite = area.npcPlacement(stage.placement());
+            stage.encounter().ifPresent(encounter -> encounter.validateMap(map, bossSite.position(), gate -> definition.doors().stream()
+                    .anyMatch(door -> door.gate().equals(gate) && door.personal())));
             if (!stage.opens().isEmpty() && (!map.gates().containsKey(stage.opens()) || definition.doors().stream()
                     .anyMatch(door -> door.gate().equals(stage.opens()) && door.personal()))) {
                 throw new IllegalArgumentException("A run stage requires a shared gate");
@@ -127,9 +147,11 @@ final class RunLedger {
      * Optional stage root and ordinary payout authority for the same victory batch.
      * @param runs staged private index, or null for a victory without a milestone change
      * @param suppress whether this milestone already paid or the exact run is terminal
+     * @param experience bounded award rolled into the one original boss victory
+     * @param removed exact owned summon placements withdrawn by the completed boss
      */
-    record StageResult(RunBook runs, boolean suppress) {
+    record StageResult(RunBook runs, boolean suppress, int experience, Set<String> removed) {
         /** Normal rewards for a victory outside private milestone rules. */
-        private static final StageResult ORDINARY = new StageResult(null, false);
+        private static final StageResult ORDINARY = new StageResult(null, false, 0, Set.of());
     }
 }

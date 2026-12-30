@@ -31,6 +31,13 @@
       "media": []
     },
     {
+      "id": "item:custom-blade",
+      "uuid": "00000000-0000-0000-0000-000000000246",
+      "origin": "Local V2 test exercise",
+      "license": "MIT",
+      "media": []
+    },
+    {
       "id": "quest-catalog:world",
       "uuid": "00000000-0000-0000-0000-000000000245",
       "origin": "JAdventure V2 synthetic editor exercise",

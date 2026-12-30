@@ -3,6 +3,25 @@
   "name": "erlenbrunn",
   "area": "zone:erlenbrunn",
   "placement": "haendler",
+  "visitorRules": {
+    "faction": "erlenbrunn",
+    "categories": [
+      {
+        "priority": 10,
+        "condition": {
+          "faction": "erlenbrunn",
+          "standing": 0,
+          "rank": 1,
+          "membership": "MEMBER",
+          "negated": false
+        },
+        "excluded": false,
+        "rates": [
+          {"template": "item:uebungsschild", "buying": 0, "selling": -1}
+        ]
+      }
+    ]
+  },
   "rates": [
     {
       "template": "item:hasenfell",

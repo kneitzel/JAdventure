@@ -2,17 +2,20 @@ package de.jadventure.application.world;
 
 import de.jadventure.application.cluster.ClusterAccess;
 import de.jadventure.business.world.GameObject;
+import de.jadventure.business.world.item.EquipmentProfile;
 import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Instance;
 import de.jadventure.business.world.area.Map;
 import de.jadventure.business.world.career.Career;
 import de.jadventure.business.world.craft.CraftBook;
+import de.jadventure.business.world.craft.GatheringStock;
 import de.jadventure.business.world.combat.CombatVitals;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.PlayerLocation;
 import de.jadventure.business.world.dungeon.RunBook;
 import de.jadventure.business.world.quest.QuestBook;
+import de.jadventure.business.world.trade.Wallet;
 import de.jadventure.business.world.reward.RewardBook;
 import de.jadventure.business.world.travel.TravelJournal;
 import de.jadventure.model.world.AttributeMap;
@@ -21,6 +24,7 @@ import de.jadventure.model.world.AttributeRegistry;
 import de.jadventure.model.world.GeneratedAttributeRegistry;
 import de.jadventure.model.world.Attributes;
 import jakarta.inject.Inject;
+import io.quarkus.runtime.Startup;
 import jakarta.inject.Singleton;
 
 import de.jadventure.business.world.wizard.WizardRecord;
@@ -30,6 +34,7 @@ import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Converts game objects to and from attribute snapshots and coordinates their durable writes.
@@ -68,6 +73,10 @@ public final class Persistence {
     private final Store store;
     /** Typed constructors for supported snapshots. */
     private final AttributeRegistry registry;
+    /** Immutable authored valuation effective for this persistence session. */
+    private volatile EquipmentProfile equipmentProfile;
+    /** Dedicated once-only initialization for standalone users outside server startup. */
+    private final Object equipmentProfileLock = new Object();
     /** Resolver for independent snapshot loads and copies. */
     private final Attributes.Resolver standalone = resolver(null, null);
 
@@ -88,6 +97,45 @@ public final class Persistence {
     public Persistence(Store store, AttributeRegistry registry) {
         this.store = Objects.requireNonNull(store, "store");
         this.registry = Objects.requireNonNull(registry, "attribute registry");
+    }
+
+    /** Initialize the server's published valuation before admitting its first character. */
+    @Startup
+    void initializeEquipmentProfile() {
+        equipmentProfile();
+    }
+
+    /**
+     * Resolve the published profile once for this runtime or standalone valuation.
+     * @return checked valuation definition shared for this persistence session
+     * @throws IllegalArgumentException if the currently published profile cannot be restored
+     */
+    public EquipmentProfile equipmentProfile() {
+        var initialized = equipmentProfile;
+        if (initialized != null) {
+            return initialized;
+        }
+        synchronized (equipmentProfileLock) {
+            if (equipmentProfile == null) {
+                equipmentProfile = readEquipmentProfile();
+            }
+            return equipmentProfile;
+        }
+    }
+
+    /**
+     * Read the active definition once and preserve legacy behavior when absent.
+     * @return startup valuation profile
+     * @throws IllegalArgumentException if an authored profile cannot be validated
+     */
+    private EquipmentProfile readEquipmentProfile() {
+        try {
+            return load(EquipmentProfile.ADDRESS);
+        } catch (NoSuchFileException absent) {
+            return EquipmentProfile.standard();
+        } catch (IOException | ClassCastException malformed) {
+            throw new IllegalArgumentException("Invalid published equipment profile: " + malformed.getMessage(), malformed);
+        }
     }
 
     /**
@@ -292,9 +340,12 @@ public final class Persistence {
      * @param rewards detached next reward book version
      * @param runs changed private stage and lifetime, or null when no run advances
      * @param quests personal progress recorded by this exact victory
+     * @param wallets versioned exact shares of the original copper payout
+     * @param owners still-existing account character snapshots authorizing this booking
      * @throws IOException if the store rejects or cannot atomically write the batch
      */
-    void commitVictory(Area area, RewardBook rewards, RunBook runs, List<QuestBook> quests) throws IOException {
+    void commitVictory(Area area, RewardBook rewards, RunBook runs, List<QuestBook> quests, List<Wallet> wallets,
+                       Set<String> owners) throws IOException {
         var snapshots = new LinkedHashMap<String, AttributeMap>();
         includeSnapshot(snapshots, area);
         includeSnapshot(snapshots, rewards);
@@ -302,6 +353,18 @@ public final class Persistence {
             includeSnapshot(snapshots, runs);
         }
         quests.forEach(quest -> includeSnapshot(snapshots, quest));
+        wallets.forEach(wallet -> includeSnapshot(snapshots, wallet));
+        store.saveForOwners(snapshots, owners);
+    }
+
+    /**
+     * Confirm a private loot preference or a batch receipt that changed no inventory.
+     * @param rewards exact next reward book version
+     * @throws IOException if a conflicting owner action or storage failure prevents publication
+     */
+    void commitLootState(RewardBook rewards) throws IOException {
+        var snapshots = new LinkedHashMap<String, AttributeMap>();
+        includeSnapshot(snapshots, rewards);
         store.saveAll(snapshots);
     }
 
@@ -369,11 +432,25 @@ public final class Persistence {
     }
 
     /**
-     * Confirm a quest item removal with experience, reputation and the original quest receipt.
-     * @param quests staged personal run closure
-     * @param rewards staged cumulative reward ledger
+     * Save the exact private incident settlement and its associated currency payment together.
+     * @param quests complete staged private book with the original settlement receipt
+     * @param wallet exact owner's staged wallet
+     * @throws IOException if the expected versions cannot be committed together
+     * @throws de.jadventure.application.cluster.ClusterAccess.BookingClosed if new cluster commerce is paused
+     */
+    void commitRestitution(QuestBook quests, Wallet wallet) throws IOException {
+        var snapshots = new LinkedHashMap<String, AttributeMap>();
+        includeSnapshot(snapshots, quests);
+        includeSnapshot(snapshots, wallet);
+        store.saveCommerce(snapshots);
+    }
+
+    /**
+     * Confirm a quest item issue or removal with the matching original decision and any resulting experience.
+     * @param quests staged personal acceptance, delivery or closure
+     * @param rewards staged cumulative reward ledger, or null for a partial delivery or issued letter
      * @param player live player whose unrelated attributes and position are preserved
-     * @param ownership staged possession state without the delivered item
+     * @param ownership staged possession state containing the issued item or excluding the delivered item
      * @param displayName previously saved display spelling
      * @throws IOException if the joint batch cannot be committed
      */
@@ -381,7 +458,9 @@ public final class Persistence {
                              String displayName) throws IOException {
         var snapshots = new LinkedHashMap<String, AttributeMap>();
         includeSnapshot(snapshots, quests);
-        includeSnapshot(snapshots, rewards);
+        if (rewards != null) {
+            includeSnapshot(snapshots, rewards);
+        }
         var character = snapshot(player, ownership, displayName);
         requireStorable(player, character);
         snapshots.put(PersistenceId.getId(player), character);
@@ -468,6 +547,19 @@ public final class Persistence {
      */
     Player.Ownership commitLocation(Player player, PlayerLocation arrival, java.util.List<? extends GameObject> roots)
             throws IOException {
+        var booking = locationBooking(player, arrival, roots);
+        store.saveAll(booking.snapshots());
+        return booking.ownership();
+    }
+
+    /**
+     * Stage ordinary attributes for a location commit whose cluster scope is checked by the placement adapter.
+     * @param player live character carrying the most recently confirmed ownership
+     * @param arrival staged location
+     * @param roots separately addressed source bookings
+     * @return detached candidate attributes and version to publish only after confirmation
+     */
+    LocationBooking locationBooking(Player player, PlayerLocation arrival, List<? extends GameObject> roots) {
         var current = player.ownership();
         var next = new Player.Ownership(Math.incrementExact(current.snapshotVersion()), current.possessions());
         var values = new LinkedHashMap<>(snapshot(player, next, player.name()).values());
@@ -475,9 +567,15 @@ public final class Persistence {
         var snapshots = new LinkedHashMap<String, AttributeMap>();
         addSnapshot(snapshots, player, new AttributeMap(values));
         roots.forEach(root -> addSnapshot(snapshots, root, snapshot(root)));
-        store.saveAll(snapshots);
-        return next;
+        return new LocationBooking(next, java.util.Map.copyOf(snapshots));
     }
+
+    /**
+     * Detached location handoff using the same snapshot versions as ordinary travel.
+     * @param ownership original possessions with the proposed next version
+     * @param snapshots complete atomic snapshot roots
+     */
+    record LocationBooking(Player.Ownership ownership, java.util.Map<String, AttributeMap> snapshots) { }
 
     /**
      * Confirm every validated projectile cost for the same simultaneously resolved area step.
@@ -508,6 +606,7 @@ public final class Persistence {
      * @param roots separately addressed staged objects
      * @throws IOException if the batch cannot be committed
      * @throws IllegalArgumentException if two staged objects use the same address
+     * @throws de.jadventure.application.cluster.ClusterAccess.BookingClosed if new cluster commerce is paused
      */
     void commitTrade(java.util.List<TradePlayer> players, java.util.List<? extends GameObject> roots)
             throws IOException {
@@ -515,7 +614,7 @@ public final class Persistence {
         players.forEach(staged -> addSnapshot(snapshots, staged.live(),
                 snapshot(staged.live(), staged.ownership(), staged.displayName())));
         roots.forEach(root -> addSnapshot(snapshots, root, snapshot(root)));
-        store.saveAll(snapshots);
+        store.saveCommerce(snapshots);
     }
 
     /**
@@ -552,17 +651,20 @@ public final class Persistence {
     }
 
     /**
-     * Commit consumed materials, original work result and learning in one atomic image.
+     * Commit consumed inputs, work receipt, training and any shared stock in one atomic image.
      * @param player currently admitted player
      * @param displayName previously saved display spelling
      * @param ownership staged complete possession result
      * @param book new private work and training history
+     * @param stock checked shared remainder when a gathering is paid
      * @throws IOException if the batch cannot be committed
      */
-    void commitCraft(Player player, String displayName, Player.Ownership ownership, CraftBook book) throws IOException {
+    void commitCraft(Player player, String displayName, Player.Ownership ownership, CraftBook book,
+                     Optional<GatheringStock> stock) throws IOException {
         var snapshots = new LinkedHashMap<String, AttributeMap>();
         addSnapshot(snapshots, player, snapshot(player, ownership, displayName));
         addSnapshot(snapshots, book, snapshot(book));
+        stock.ifPresent(source -> addSnapshot(snapshots, source, snapshot(source)));
         store.saveAll(snapshots);
     }
 

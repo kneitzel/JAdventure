@@ -18,6 +18,8 @@ import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -41,6 +43,9 @@ public final class Market extends GameObject {
     /** Fixed tariffs by canonical item template. */
     @ManualAttributes("rates")
     private final Map<String, Rate> rates;
+    /** Optional directed entry, exclusion and category rules for the current visitor. */
+    @ManualAttributes("visitorRules")
+    private final Optional<TradeRules> visitorRules;
     /** Individual public pieces, shared by all eligible buyers. */
     @ManualAttributes("stock")
     private final List<ItemPiece> stock;
@@ -62,7 +67,21 @@ public final class Market extends GameObject {
      * @throws IllegalStateException if the tariffs contain duplicate templates
      */
     public Market(String name, AreaId area, String placement, List<Rate> rates, List<ItemPiece> stock) {
-        this(name, area, placement, rates, stock, List.of(), 0);
+        this(name, area, placement, rates, stock, Optional.empty());
+    }
+
+    /**
+     * Register a market with an optional directed rule set for its ordinary prices.
+     * @param name stable market ID
+     * @param area area containing the merchant
+     * @param placement authored merchant placement ID
+     * @param rates baseline tariff rules
+     * @param stock initial pieces
+     * @param visitorRules optional conditions and category prices for this merchant
+     */
+    public Market(String name, AreaId area, String placement, List<Rate> rates, List<ItemPiece> stock,
+                  Optional<TradeRules> visitorRules) {
+        this(name, area, placement, rates, stock, List.of(), visitorRules, 0);
     }
 
     /**
@@ -80,7 +99,7 @@ public final class Market extends GameObject {
                 placement, attributes.map().requireList("rates",
                 AttributeMap.class).stream().map(Rate::read).toList(), attributes.objects("stock",
                 ItemPiece.class), attributes.map().requireList("buybacks", AttributeMap.class).stream()
-                .map(row -> Buyback.read(attributes, row)).toList(), attributes.map().snapshotVersion());
+                .map(row -> Buyback.read(attributes, row)).toList(), readRules(attributes), attributes.map().snapshotVersion());
     }
 
     /**
@@ -91,17 +110,20 @@ public final class Market extends GameObject {
      * @param rates unique tariffs
      * @param stock ordinary pieces
      * @param buybacks private pieces
+     * @param visitorRules optional directed entry and tariff rules
      * @param version store version
      */
     private Market(String name, AreaId area, String placement, List<Rate> rates, List<ItemPiece> stock,
-                   List<Buyback> buybacks, long version) {
+                   List<Buyback> buybacks, Optional<TradeRules> visitorRules, long version) {
         super(name);
         if (!name.matches("[a-z0-9][a-z0-9_-]*") || !placement.matches("[a-z0-9][a-z0-9_-]*") || version < 0) {
             throw new IllegalArgumentException("Invalid market identity or version");
         }
-        this.area = java.util.Objects.requireNonNull(area);
+        this.area = Objects.requireNonNull(area);
         this.placement = placement;
         this.rates = rates.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Rate::template, rate -> rate));
+        this.visitorRules = Objects.requireNonNull(visitorRules, "visitor rules");
+        this.visitorRules.ifPresent(rules -> rules.validate(this.rates));
         this.stock = List.copyOf(stock);
         this.buybacks = List.copyOf(buybacks);
         this.version = version;
@@ -111,6 +133,17 @@ public final class Market extends GameObject {
                 || buybacks.stream().anyMatch(row -> row.piece().starter() != null || !identities.add(row.piece().pieceId()))) {
             throw new IllegalArgumentException("Invalid or duplicate market piece");
         }
+    }
+
+    /**
+     * Restore directed pricing, preserving merchant behavior for older snapshots.
+     * @param attributes saved market fields
+     * @return the authored rules if present
+     */
+    private static Optional<TradeRules> readRules(Attributes attributes) {
+        return attributes.map().values().containsKey("visitorRules")
+                ? Optional.of(TradeRules.read(attributes.require("visitorRules", AttributeMap.class)))
+                : Optional.empty();
     }
 
     /** @return address of this stock and its configured placement */
@@ -127,7 +160,7 @@ public final class Market extends GameObject {
      * @throws ArithmeticException if the market version overflows
      */
     public Market next(List<ItemPiece> nextStock, List<Buyback> nextBuybacks) {
-        return new Market(name(), area, placement, List.copyOf(rates.values()), nextStock, nextBuybacks,
+        return new Market(name(), area, placement, List.copyOf(rates.values()), nextStock, nextBuybacks, visitorRules,
                 Math.incrementExact(version));
     }
 
@@ -138,6 +171,7 @@ public final class Market extends GameObject {
         attributes.put("area", area.value());
         attributes.put("rates", rates.values().stream().sorted(java.util.Comparator.comparing(Rate::template))
                 .map(Rate::attributes).toList());
+        visitorRules.ifPresent(rules -> attributes.put("visitorRules", rules.attributes()));
         attributes.put("stock", stock.stream().map(ItemPiece::attributes).toList());
         attributes.put("buybacks", buybacks.stream().map(Buyback::attributes).toList());
         if (version > 0) {
@@ -146,16 +180,16 @@ public final class Market extends GameObject {
     }
 
     /**
-     * Per-unit tariff for a specific template. Zero is a valid free price and minus one disables sale.
+     * Per-unit tariff for a specific template. Zero is a valid free price and minus one disables a direction.
      * @param template canonical template key
-     * @param buying amount the customer pays per unit
+     * @param buying amount the customer pays per unit, or minus one if the shop withholds the piece
      * @param selling amount the customer receives per unit, or minus one if the shop refuses this item
      */
     public record Rate(String template, long buying, long selling) {
         /** Check pricing and exclude profitable buying and selling loops at the same market. */
         public Rate {
             ItemTemplate.requireId(template);
-            if (buying < 0 || selling < -1 || selling > buying) {
+            if (buying < -1 || selling < -1 || buying >= 0 && selling > buying) {
                 throw new IllegalArgumentException("Invalid or inverted market tariff");
             }
         }
@@ -165,13 +199,13 @@ public final class Market extends GameObject {
          * @param row saved tariff attributes
          * @return validated pricing rule
          */
-        private static Rate read(AttributeMap row) {
+        static Rate read(AttributeMap row) {
             return new Rate(row.require("template", String.class), row.require("buying", BigInteger.class).longValueExact(),
                     row.require("selling", BigInteger.class).longValueExact());
         }
 
         /** @return persistence attributes of this rate */
-        private AttributeMap attributes() {
+        AttributeMap attributes() {
             return new AttributeMap(Map.of("template", template, "buying", buying, "selling", selling));
         }
     }

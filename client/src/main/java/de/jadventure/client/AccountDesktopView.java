@@ -5,6 +5,7 @@ import com.jme3.scene.Node;
 import de.jadventure.client.view.PersonalViewScene;
 import de.jadventure.client.view.PersonalViewState;
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.CombatAbility;
 import de.jadventure.facade.game.client.protocol.CombatOrder;
 import de.jadventure.facade.game.client.protocol.CombatState;
 import de.jadventure.facade.game.client.protocol.Play;
@@ -14,6 +15,7 @@ import de.jadventure.facade.game.client.protocol.VisibleActor;
 import de.jadventure.facade.game.client.protocol.WizardGround;
 import de.jadventure.facade.game.client.protocol.WizardGroundObject;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -26,7 +28,9 @@ import java.util.concurrent.TimeUnit;
  * Coordinate the ordinary personal scene and visit-local tools for a native desktop.
  *
  * <p>Call {@link #update(long)} on the render thread to consume account replies and schedule
- * the next operation. The view feeds observations to
+ * the next operation. Pushed observations are applied on this same thread and
+ * confirmed by the account worker. The polled profile follows the same reducer.
+ * The view feeds observations to
  * {@link de.jadventure.client.view.PersonalViewState} and delegates drawing to
  * {@link de.jadventure.client.view.PersonalViewScene}. Keyboard and pointer handlers stage
  * commands here. A command changes the displayed durable state through a confirmed reply
@@ -45,27 +49,34 @@ final class AccountDesktopView {
     private static final long INVENTORY_INTERVAL = TimeUnit.MILLISECONDS.toNanos(450);
     /** Round-robin order for explicitly submitted actions across the same worker. */
     private static final List<Exchange> ACTIONS = List.of(
-            Exchange.PLAY, Exchange.SOCIAL_ACTION, Exchange.QUEST_ACTION, Exchange.INVENTORY_ACTION);
+            Exchange.PLAY, Exchange.SOCIAL_ACTION, Exchange.QUEST_ACTION, Exchange.INVENTORY_ACTION, Exchange.TRANSACTION,
+            Exchange.CAREER, Exchange.LOOT);
     /** Already authenticated account connection exclusively used by this window while it is open. */
     private final AccountLink account;
     /** Exact visit and release accepted opening this window. */
-    private final long visit;
+    private long visit;
     /** Exact scope of the window's authorized observation. */
-    private final long release;
+    private long release;
     /** Confirmed generated frame consumer. */
     private final PersonalViewState state = new PersonalViewState();
     /** Private editor state shares the exact lifecycle of this admitted visit. */
-    private final WizardDesktopState wizard = new WizardDesktopState();
+    private WizardDesktopState wizard = new WizardDesktopState();
     /** Group and chat state for this exact desktop visit. */
-    private final DesktopSocialState social = new DesktopSocialState();
+    private DesktopSocialState social = new DesktopSocialState();
     /** Only the full native account desktop presents social data and consumes live messages. */
     private boolean socialEnabled;
     /** Quest journal and contact state for this exact desktop visit. */
-    private final DesktopQuestState quest = new DesktopQuestState();
+    private DesktopQuestState quest = new DesktopQuestState();
     /** Only the full account desktop provides a quest tool and its actions. */
     private boolean questEnabled;
     /** Personal inventory and possession actions bound to this exact account visit. */
-    private final DesktopInventoryState inventory = new DesktopInventoryState();
+    private DesktopInventoryState inventory = new DesktopInventoryState();
+    /** Native contact, work and payment previews sharing the exact current visit. */
+    private final DesktopTransactions transactions = new DesktopTransactions();
+    /** Personal class tool and its action grant barrier for this exact admission. */
+    private final DesktopCareer career = new DesktopCareer();
+    /** Current own loot list, collection and original receipt for the exact admission. */
+    private final DesktopLoot loot = new DesktopLoot();
     /** Whether the native tools consume the carrying projection. */
     private boolean inventoryEnabled;
     /** Owner state and confirmed feedback for the latest authorized combat view. */
@@ -82,6 +93,8 @@ final class AccountDesktopView {
     private long intendedTarget;
     /** At most one asynchronous account round trip. */
     private Future<Transport> pending;
+    /** One applied or discarded observation awaiting feedback on the account worker. */
+    private ViewFeedback feedback;
     /** Kind of the last request, including the current outstanding request. */
     private Exchange requested;
     /** Earliest next poll of the confirmed scene. */
@@ -176,19 +189,41 @@ final class AccountDesktopView {
         }
     }
 
+    /** @return current native transaction controls and private presentation */
+    DesktopTransactions transactions() {
+        return transactions;
+    }
+
+    /** {@return career status and ordered class controls for the exact current visit} */
+    DesktopCareer career() {
+        return career;
+    }
+
+    /** {@return allowed loot controls and latest private owner results for this visit} */
+    DesktopLoot loot() {
+        return loot;
+    }
+
     /**
      * Apply completed network work on the graphical owner and schedule at most one next operation.
      * @param now monotonic desktop time
      * @return window title derived from the current local selection and confirmation
      */
     String update(long now) {
-        if (!failed && (!account.available() || account.visit() != visit || account.release() != release)) {
-            withdraw();
-        }
         if (!failed && pending != null && pending.isDone()) {
             receive();
         }
+        if (!failed && (!account.available() || !transactions.blocksPlay()
+                && (account.visit() != visit || account.release() != release))) {
+            withdraw();
+        }
+        if (!failed && !leaving && !transactions.blocksPlay() && account.pushed()) {
+            receivePersonalView();
+        }
         var frame = confirmed();
+        var own = frame == null ? null : frame.actors().values().stream().filter(VisibleActor::getOwn).findFirst().orElse(null);
+        long contact = transactions.snapshot().contact();
+        transactions.observe(own, contact == 0 ? null : DesktopTargetChoice.authorized(frame, contact), System.currentTimeMillis());
         quest.observe(frame, System.currentTimeMillis());
         if (inventoryEnabled && !leaving) {
             inventory.observe(frame == null ? null : frame.inventoryRevision());
@@ -233,6 +268,13 @@ final class AccountDesktopView {
      * @param now monotonic desktop time used for ordinary view polls
      */
     private void dispatch(long now) {
+        if (transactions.blocksPlay()) {
+            var travel = transactions.next(now);
+            if (travel != null) {
+                issue(Exchange.TRANSACTION, travel);
+            }
+            return;
+        }
         if (intendedTarget > 0 && (intendedTarget != target || selected() == null)) {
             intent = null;
             intendedTarget = 0;
@@ -244,11 +286,20 @@ final class AccountDesktopView {
         }
         boolean afterPoll = requested == Exchange.VIEW || requested == Exchange.SOCIAL_READ
                 || requested == Exchange.QUEST_READ || requested == Exchange.INVENTORY_READ;
-        if (afterPoll && dispatchPlayerAction()) {
+        if (afterPoll && dispatchPlayerAction(now)) {
             return;
         }
-        if (!dispatchPoll(now) && !afterPoll) {
-            dispatchPlayerAction();
+        if (dispatchPoll(now) || !afterPoll && dispatchPlayerAction(now)) {
+            return;
+        }
+        if (feedback != null) {
+            var control = feedback;
+            feedback = null;
+            requested = Exchange.VIEW_CONTROL;
+            pending = worker.submit(() -> {
+                sendFeedback(control);
+                return null;
+            });
         }
     }
 
@@ -266,7 +317,7 @@ final class AccountDesktopView {
         }
         long due = now;
         Exchange oldest = null;
-        if (now >= nextPoll) {
+        if (!account.pushed() && now >= nextPoll) {
             oldest = Exchange.VIEW;
             due = nextPoll;
         }
@@ -307,8 +358,12 @@ final class AccountDesktopView {
         return true;
     }
 
-    /** {@return whether an explicit play, social, quest or inventory action was dispatched} */
-    private boolean dispatchPlayerAction() {
+    /**
+     * Rotate between normal player controls and modal requests sharing the same account link.
+     * @param now monotonic time for pending receipt and directed offer checks
+     * @return whether a queued player action was dispatched
+     */
+    private boolean dispatchPlayerAction(long now) {
         for (int offset = 0; offset < ACTIONS.size(); offset++) {
             int index = (nextAction + offset) % ACTIONS.size();
             var kind = ACTIONS.get(index);
@@ -316,6 +371,9 @@ final class AccountDesktopView {
                 case SOCIAL_ACTION -> socialEnabled ? social.next(false) : null;
                 case QUEST_ACTION -> questEnabled ? quest.next(false) : null;
                 case INVENTORY_ACTION -> inventoryEnabled && !wizard.snapshot().open() ? inventory.next(false) : null;
+                case TRANSACTION -> transactions.next(now);
+                case CAREER -> confirmed() != null ? career.next() : null;
+                case LOOT -> confirmed() != null ? loot.next() : null;
                 default -> takePlayAction();
             };
             if (command != null) {
@@ -333,6 +391,9 @@ final class AccountDesktopView {
         intent = null;
         intendedTarget = 0;
         if (command != null && command.getPlay().hasCombatOrder()) {
+            if (career.blocksAbilities() && command.getPlay().getCombatOrder().hasBinding()) {
+                return null;
+            }
             var order = command.getPlay().getCombatOrder();
             boolean current = switch (order.getOperation()) {
                 case CANCEL -> combat.pending(order.getOrderId());
@@ -354,19 +415,76 @@ final class AccountDesktopView {
     private void issue(Exchange kind, Account.Builder command) {
         requested = kind;
         outstandingCombat = kind == Exchange.PLAY && command.getPlay().hasCombatOrder() ? command.getPlay().getCombatOrder() : null;
-        pending = worker.submit(() -> account.requestEnvelope(command, visit, release));
+        var control = feedback;
+        feedback = null;
+        long currentVisit = visit;
+        long currentRelease = release;
+        boolean detached = kind == Exchange.TRANSACTION && transactions.detachedTravel();
+        pending = worker.submit(() -> {
+            if (detached) {
+                return account.requestEnvelope(command);
+            }
+            sendFeedback(control);
+            return account.requestEnvelope(command, currentVisit, currentRelease);
+        });
+    }
+
+    /**
+     * Send feedback from the sole account worker, without using a command sequence.
+     * @param control previously applied or discarded observation, or null
+     * @throws java.io.IOException if the control message cannot be written
+     * @throws InterruptedException if waiting for transmission is interrupted
+     */
+    private void sendFeedback(ViewFeedback control) throws java.io.IOException, InterruptedException {
+        if (control != null) {
+            account.personalFeedback(visit, release, control.sequence(), control.rebuild());
+        }
+    }
+
+    /** Apply one scoped observation and queue feedback once the renderer has its confirmed state. */
+    private void receivePersonalView() {
+        Transport observation = account.takePersonalView(visit, release);
+        if (observation != null) {
+            var result = state.apply(observation);
+            var frame = observation.getUpdate().getPlay();
+            displayObservation(result, frame);
+            if (result == PersonalViewState.Outcome.APPLIED || result == PersonalViewState.Outcome.REBUILD) {
+                feedback = new ViewFeedback(frame.getSequence(), result == PersonalViewState.Outcome.REBUILD);
+            }
+        }
     }
 
     /** Adopt the completed network result on the render thread or withdraw an invalidated scene. */
     private void receive() {
         try {
             Transport message = pending.get();
-            if (message.getVisit() != visit || message.getRelease() != release
+            if (requested == Exchange.VIEW_CONTROL) {
+                return;
+            }
+            boolean activeTravel = requested == Exchange.TRANSACTION && transactions.travelExchange();
+            if (!activeTravel && (message.getVisit() != visit || message.getRelease() != release)
                     || "ACCOUNT_REQUIRED".equals(message.getResponse().getMessage())) {
                 withdraw();
                 return;
             }
             if (leaving) {
+                return;
+            }
+            if (requested == Exchange.TRANSACTION) {
+                boolean arrival = transactions.receive(message.getResponse(), message.getVisit() > 0);
+                if (arrival && (message.getVisit() != visit || message.getRelease() != release)) {
+                    adoptArrival(message);
+                } else if (activeTravel && transactions.blocksPlay()) {
+                    suspendSource();
+                }
+                return;
+            }
+            if (requested == Exchange.LOOT) {
+                loot.receive(message.getResponse());
+                return;
+            }
+            if (requested == Exchange.CAREER) {
+                career.receive(message.getResponse());
                 return;
             }
             if (requested == Exchange.WIZARD) {
@@ -390,33 +508,11 @@ final class AccountDesktopView {
                 return;
             }
             var response = message.getResponse();
-            var result = requested == Exchange.VIEW ? state.applyFrameReply(message) : PersonalViewState.Outcome.IGNORED;
-            if (result == PersonalViewState.Outcome.APPLIED) {
-                var frame = response.getPlay();
-                combat.frame(frame.hasCombatState() ? frame.getCombatState() : null);
-                var terrain = state.scene().orElseThrow().terrain();
-                camera.accept(terrain.eyeX(), terrain.eyeY(), ViewWire.x(terrain.extent()) + 1,
-                        ViewWire.y(terrain.extent()) + 1);
-                if ("CONNECTING".equals(notice) || "RESYNC".equals(notice)) {
-                    notice = "READY";
-                }
-            } else if (result == PersonalViewState.Outcome.REBUILD) {
-                notice = "RESYNC";
-                combat.clear();
-                gesturing = 0;
-                intent = null;
-                intendedTarget = 0;
-                targetWithdrawn |= target != 0;
-                target = 0;
-                targetChoice.close();
-                camera.clearTerrain();
-                wizard.close();
-            } else if (result == PersonalViewState.Outcome.WITHDRAWN) {
-                withdraw();
-            } else if (requested == Exchange.PLAY && state.scene().isPresent()) {
+            if (requested == Exchange.VIEW) {
+                displayObservation(state.applyFrameReply(message), response.getPlay());
+            } else if (requested == Exchange.PLAY) {
                 receivePlay(response);
             }
-            scene.render(state.scene());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             withdraw();
@@ -426,6 +522,78 @@ final class AccountDesktopView {
             pending = null;
             outstandingCombat = null;
         }
+    }
+
+    /** Clear the old area when a charged journey has no current arrival authority yet. */
+    private void suspendSource() {
+        state.withdraw();
+        scene.render(state.scene());
+        camera.clearTerrain();
+        combat.clear();
+        intent = null;
+        intendedTarget = 0;
+        target = 0;
+        targetChoice.close();
+        feedback = null;
+        wizard.revoke();
+        social.revoke();
+        quest.revoke();
+        inventory.revoke();
+    }
+
+    /**
+     * Bind subsequent scene updates and controls to the exact authorized arrival.
+     * @param arrived correlated travel reply carrying the destination's visit and release
+     */
+    private void adoptArrival(Transport arrived) {
+        suspendSource();
+        visit = arrived.getVisit();
+        release = arrived.getRelease();
+        state.enter(visit, release);
+        wizard = new WizardDesktopState();
+        social = new DesktopSocialState();
+        quest = new DesktopQuestState();
+        inventory = new DesktopInventoryState();
+        career.reset();
+        loot.reset();
+        camera.centrePlayer();
+        nextPoll = nextSocialPoll = nextQuestPoll = nextInventoryPoll = 0;
+        storagePosition = null;
+        notice = "TRAVEL_CONFIRMED";
+    }
+
+    /**
+     * Reconcile visible state with a matched scene observation from either negotiated profile.
+     * @param result outcome of the personal view reducer
+     * @param frame wire state containing the owner's combat projection
+     */
+    private void displayObservation(PersonalViewState.Outcome result, Play frame) {
+        if (result == PersonalViewState.Outcome.APPLIED) {
+            combat.frame(frame.hasCombatState() ? frame.getCombatState() : null);
+            if (frame.hasCombatState()) {
+                career.observe(frame.getCombatState().getStep());
+            }
+            var terrain = state.scene().orElseThrow().terrain();
+            camera.accept(terrain.eyeX(), terrain.eyeY(), ViewWire.x(terrain.extent()) + 1,
+                    ViewWire.y(terrain.extent()) + 1);
+            if ("CONNECTING".equals(notice) || "RESYNC".equals(notice)) {
+                notice = "READY";
+            }
+        } else if (result == PersonalViewState.Outcome.REBUILD) {
+            notice = "RESYNC";
+            combat.clear();
+            gesturing = 0;
+            intent = null;
+            intendedTarget = 0;
+            targetWithdrawn |= target != 0;
+            target = 0;
+            targetChoice.close();
+            camera.clearTerrain();
+            wizard.close();
+        } else if (result == PersonalViewState.Outcome.WITHDRAWN) {
+            withdraw();
+        }
+        scene.render(state.scene());
     }
 
     /**
@@ -456,6 +624,7 @@ final class AccountDesktopView {
     /** Drop the local grant when the connection or visit ends. */
     private void withdraw() {
         failed = true;
+        feedback = null;
         intent = null;
         intendedTarget = 0;
         combat.clear();
@@ -469,6 +638,9 @@ final class AccountDesktopView {
         social.revoke();
         quest.revoke();
         inventory.revoke();
+        transactions.revoke();
+        career.reset();
+        loot.reset();
         state.withdraw();
         scene.render(state.scene());
     }
@@ -720,6 +892,49 @@ final class AccountDesktopView {
         return confirmed() == null ? CombatState.getDefaultInstance() : combat.current();
     }
 
+    /** {@return the ranked shortcut rows confirmed for the current authorized visit} */
+    List<DesktopCombatState.Shortcut> combatShortcuts() {
+        return confirmed() == null || career.blocksAbilities() ? List.of() : combat.shortcuts();
+    }
+
+    /** {@return the owner-only practice values from the latest authorized frame} */
+    Map<String, Integer> weaponPractice() {
+        return confirmed() == null ? Map.of() : combat.practice();
+    }
+
+    /**
+     * Capture the exact rendered ability for this visit's shortcut.
+     * @param shortcut currently displayed candidate
+     */
+    void bindCombatShortcut(DesktopCombatState.Shortcut shortcut) {
+        if (confirmed() != null && !career.blocksAbilities()) {
+            combat.bind(shortcut);
+        }
+    }
+
+    /**
+     * Submit a bound ability using the current identified target or the legal default self target.
+     * @param key exact numeric shortcut key
+     * @param expected source for the already rendered control, or null for a keyboard invocation
+     */
+    void useCombatShortcut(int key, CombatAbility expected) {
+        CombatAbility binding = combat.binding(key);
+        if (confirmed() == null || career.blocksAbilities() || binding == null || expected != null && !expected.equals(binding)) {
+            return;
+        }
+        var targetActor = selected();
+        long reference = targetActor == null || binding.getSelfAllowed() && targetActor.getRace().isBlank()
+                ? 0 : targetActor.getReference();
+        if (reference > 0 || binding.getSelfAllowed()) {
+            var order = CombatOrder.newBuilder().setOperation(CombatOrder.Operation.SUBMIT).setOrderId(UUID.randomUUID().toString())
+                    .setTechnique(binding.getTechnique()).setBinding(binding);
+            if (reference > 0) {
+                order.setTarget(reference);
+            }
+            queue(Play.newBuilder().setCombatOrder(order), reference);
+        }
+    }
+
     /**
      * Request a normal attack with the exact still released personal target.
      * @param followup whether to queue or replace the next pending attack
@@ -798,11 +1013,17 @@ final class AccountDesktopView {
      * @return whether no worker is using it and no new work was queued
      */
     boolean canReturnLink() {
-        return pending == null && intent == null;
+        return pending == null && intent == null && !transactions.blocksPlay();
     }
 
     /** Stop sending new view polls while returning control to the account pane. */
     void stopPolling() {
+        if (transactions.blocksPlay()) {
+            return;
+        }
+        transactions.close();
+        career.reset();
+        loot.reset();
         leaving = true;
         intent = null;
         intendedTarget = 0;
@@ -841,10 +1062,19 @@ final class AccountDesktopView {
     private record StoragePosition(int x, int y, boolean locked) {
     }
 
+    /**
+     * Control result from consuming one observation on the render thread.
+     * @param sequence issued view confirmed or discarded by this window
+     * @param rebuild whether a new filtered baseline is needed
+     */
+    private record ViewFeedback(long sequence, boolean rebuild) { }
+
     /** Distinguish the kind of reply expected from the single account worker. */
     private enum Exchange {
         /** Personal-view refresh. */
         VIEW,
+        /** Standalone acknowledgement with no matching account reply. */
+        VIEW_CONTROL,
         /** Wizard editor operation. */
         WIZARD,
         /** Social authority and live inbox refresh. */
@@ -859,6 +1089,12 @@ final class AccountDesktopView {
         INVENTORY_READ,
         /** Exact user inventory mutation with its captured revision. */
         INVENTORY_ACTION,
+        /** Exact ordered market, barter, workshop or travel action. */
+        TRANSACTION,
+        /** Private class, point allocation or exercise request. */
+        CAREER,
+        /** Private loot list, collection or original receipt lookup. */
+        LOOT,
         /** Explicit playing-surface action. */
         PLAY
     }

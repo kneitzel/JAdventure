@@ -2,18 +2,28 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
-. ./.mvn/temurin.sh
-case "${1:-}:$#" in
+mode=${1:-}
+image=
+case "$mode:$#" in
     :0|--wire-only:1) ;;
-    *) echo 'Usage: scripts/check-local-meadow [--wire-only]' >&2; exit 2 ;;
+    --image:2) image=$(CDPATH= cd -- "$2" && pwd) ;;
+    *) echo 'Usage: scripts/check-local-meadow [--wire-only | --image IMAGE]' >&2; exit 2 ;;
 esac
-python3 scripts/check-rights.py packages
-python3 scripts/check-rights.py client
+cd "$root"
+if [ -n "$image" ]; then
+    python3 scripts/build-desktop-image --verify "$image"
+    java="$image/runtime/bin/java"
+else
+    . ./.mvn/temurin.sh
+    python3 scripts/check-rights.py packages
+    python3 scripts/check-rights.py client
+    java="$JAVA_HOME/bin/java"
+fi
 
-exec python3 - "$JAVA_HOME/bin/java" "$root" "${1:-}" <<'PY'
+exec python3 - "$java" "$root" "$mode" "$image" <<'PY'
 from contextlib import ExitStack
 from http.client import HTTPConnection
+import os
 from pathlib import Path
 import signal
 import socket
@@ -22,14 +32,23 @@ import sys
 import tempfile
 import time
 
-java, root, mode = sys.argv[1:]
+java, root, mode, image = sys.argv[1:]
 wire_only = mode == '--wire-only'
 evidence = 'projection' if wire_only else 'marker'
 peer_kind = 'generated wire peer' if wire_only else 'native window'
 root = Path(root)
-app = root / 'client/target/app'
-client, = app.glob('client-*.jar')
-server = root / 'server/target/quarkus-app/quarkus-run.jar'
+if image:
+    image = Path(image)
+    server = image / 'server/quarkus-run.jar'
+    if os.name == 'nt':
+        java += '.exe'
+        launcher = [os.environ['COMSPEC'], '/d', '/c', 'call', str(image / 'jadventure.cmd')]
+    else:
+        launcher = [str(image / 'jadventure')]
+else:
+    app = root / 'client/target/app'
+    client, = app.glob('client-*.jar')
+    server = root / 'server/target/quarkus-app/quarkus-run.jar'
 profiles = ('Robin', 'Mira')
 target = '2.5 1.5'
 pickup_positions = {'Robin': '2.5 0.5', 'Mira': '2.5 2.5'}
@@ -90,6 +109,11 @@ def open_window(stack, home, name, profile, port):
         process = spawn(stack, home / f'{name}.log', [
             java, '-cp', f'{app}/lib/*', str(root / 'scripts/probes/MeadowWireProbe.java'),
             profile, str(port), str(folder),
+        ], folder)
+        return process, folder
+    if image:
+        process = spawn(stack, home / f'{name}.log', [
+            *launcher, '--meadow', profile, str(port), str(folder),
         ], folder)
         return process, folder
     process = spawn(stack, home / f'{name}.log', [
@@ -172,14 +196,17 @@ with tempfile.TemporaryDirectory(prefix='jadventure-v2-meadow-') as work:
             print(f'Both {peer_kind}s observed independent confirmed positions', flush=True)
 
             # Hold the isolated child server until both actual SDL click handlers have submitted their command.
-            running.send_signal(signal.SIGSTOP)
+            can_pause = hasattr(signal, 'SIGSTOP')
+            if can_pause:
+                running.send_signal(signal.SIGSTOP)
             try:
                 for window in windows.values():
                     issue(window, 'click ' + target)
                 for profile, window in windows.items():
                     wait_for(profile + ' pickup input', lambda: (window[1] / 'dispatched').exists())
             finally:
-                running.send_signal(signal.SIGCONT)
+                if can_pause:
+                    running.send_signal(signal.SIGCONT)
 
             def decisions():
                 return {profile: rows[0] for profile, window in windows.items()
@@ -218,25 +245,31 @@ with tempfile.TemporaryDirectory(prefix='jadventure-v2-meadow-') as work:
                          lambda: has(window, 'status ENTERED', *expected_positions, f'{evidence} shield {winner}'))
                 assert not has(window, ground) and not has(window, f'{evidence} ground {shield}')
             assert has(restored[winner], f'equipped OFF {shield}') and not has(restored[loser], f'equipped OFF {shield}')
-            shutdown_position = '4.5 0.5'
-            issue(restored['Robin'], f'click {shutdown_position}')
-            wait_for('confirmed movement before server shutdown',
-                     lambda: all(has(window, f'actor Robin {shutdown_position}') for window in restored.values()))
-            stop(restarted)
-            for profile, window in restored.items():
-                wait_for(profile + ' closed after server shutdown',
-                         lambda: has(window, 'status CONNECTION_CLOSED') or has(window, 'status CONNECTION_FAILED'))
-                leave(window, expect_confirmed=False)
-            launch_server(stack, home, port, 'shutdown-restart-server', True)
-            last_window = open_window(stack, home, 'Robin-after-shutdown', 'Robin', port)
-            wait_for('active profile saved by shutdown',
-                     lambda: has(last_window, 'status ENTERED', f'actor Robin {shutdown_position}'))
-            leave(last_window)
+            if os.name == 'nt':
+                for window in restored.values():
+                    leave(window)
+                shutdown_result = 'not-checked-on-windows'
+            else:
+                shutdown_position = '4.5 0.5'
+                issue(restored['Robin'], f'click {shutdown_position}')
+                wait_for('confirmed movement before server shutdown',
+                         lambda: all(has(window, f'actor Robin {shutdown_position}') for window in restored.values()))
+                stop(restarted)
+                for profile, window in restored.items():
+                    wait_for(profile + ' closed after server shutdown',
+                             lambda: has(window, 'status CONNECTION_CLOSED') or has(window, 'status CONNECTION_FAILED'))
+                    leave(window, expect_confirmed=False)
+                launch_server(stack, home, port, 'shutdown-restart-server', True)
+                last_window = open_window(stack, home, 'Robin-after-shutdown', 'Robin', port)
+                wait_for('active profile saved by shutdown',
+                         lambda: has(last_window, 'status ENTERED', f'actor Robin {shutdown_position}'))
+                leave(last_window)
+                shutdown_result = 'restored'
             for log in home.glob('*server.log'):
                 assert 'RejectedExecutionException' not in log.read_text(), log
                 assert 'Timed out saving the local meadow' not in log.read_text(), log
             result = 'MEADOW_WIRE_OK' if wire_only else 'MEADOW_WINDOWS_OK'
-            print(f'{result} profiles=2 duplicate=rejected pickup=1 equip=visible restart=restored shutdown=restored')
+            print(f'{result} profiles=2 duplicate=rejected pickup=1 equip=visible restart=restored shutdown={shutdown_result}')
     except (RuntimeError, AssertionError, OSError):
         for log in sorted(home.glob('*.log')):
             print(f'\n{log.name}\n{log.read_text()}', file=sys.stderr)

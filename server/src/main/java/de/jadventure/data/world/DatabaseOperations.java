@@ -7,8 +7,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Run offline database setup, import, backup, restore and assignment operations.
@@ -23,11 +27,11 @@ public final class DatabaseOperations {
 
     /**
      * Run one explicit operation and report only a bounded result.
-     * @param args command and its optional world folder or backup path
+     * @param args command with its required profile, window, world, assignment or backup arguments
      */
     public static void main(String[] args) {
         try {
-            if (args.length < 1 || args.length > 4) {
+            if (args.length < 1 || args.length > 6) {
                 throw new IllegalArgumentException("Expected a database or cluster operation");
             }
             var environment = System.getenv();
@@ -43,7 +47,7 @@ public final class DatabaseOperations {
                 }
                 execute(settings, args[0], args.length == 2 ? Path.of(args[1]) : null);
             }
-        } catch (IOException | IllegalArgumentException failure) {
+        } catch (IOException | IllegalArgumentException | DateTimeParseException failure) {
             System.err.println(failure.getMessage());
             System.exit(1);
         }
@@ -58,7 +62,7 @@ public final class DatabaseOperations {
      */
     private static void execute(DatabaseProfile settings, String command, Path input) throws IOException {
         boolean needsPath = switch (command) {
-            case "import", "backup", "restore" -> true;
+            case "import", "backup", "restore", "verify-world", "verify-restore" -> true;
             case "migrate", "diagnose" -> false;
             default -> throw new IllegalArgumentException("Unknown database operation");
         };
@@ -79,6 +83,13 @@ public final class DatabaseOperations {
                 }
                 case "diagnose" -> System.out.println(store.installedWorld().map(value -> "WORLD_READY " + value)
                         .orElse("AWAITING_WORLD_IMPORT"));
+                case "verify-world" -> {
+                    var expected = WorldInstallation.read(input).fingerprint();
+                    if (store.installedWorld().filter(expected::equals).isEmpty()) {
+                        throw new IOException("Installed world does not match the selected edition");
+                    }
+                    System.out.println("WORLD_READY " + expected);
+                }
                 case "backup" -> {
                     if (store.clusterPrepared()) {
                         throw new IOException("Use cluster-backup for a prepared cluster profile");
@@ -90,12 +101,32 @@ public final class DatabaseOperations {
                     System.out.println("BACKUP_READY");
                 }
                 case "restore" -> {
-                    store.restore(JsonAttributeStore.readAttributes(input));
+                    var data = JsonAttributeStore.readAttributes(input);
+                    if (data.requireList("snapshots", de.jadventure.model.world.AttributeMap.class).stream().anyMatch(entry ->
+                            JdbcClusterDirectory.PROFILE.equals(entry.require("address", String.class)))) {
+                        throw new IOException("Use cluster-restore for a prepared cluster profile");
+                    }
+                    store.restore(data);
                     System.out.println("RESTORE_READY");
                 }
+                case "verify-restore" -> verifyRestore(store, input);
                 default -> throw new IllegalStateException("Unvalidated operation");
             }
         }
+    }
+
+    /**
+     * Compare the restored single-server database with the original complete trusted backup.
+     * The check identifies the complete snapshot without printing private attributes to the operator.
+     * @param store selected current application database
+     * @param input original verified single-server backup file
+     * @throws IOException if the current or expected snapshot cannot be read, or any saved state differs
+     */
+    private static void verifyRestore(JdbcAttributeStore store, Path input) throws IOException {
+        if (store.clusterPrepared() || !store.backup().equals(JsonAttributeStore.readAttributes(input))) {
+            throw new IOException("Restored database does not match the selected original backup");
+        }
+        System.out.println("RESTORE_VERIFIED");
     }
 
     /**
@@ -133,6 +164,49 @@ public final class DatabaseOperations {
                     requireArguments(args, 2);
                     store.restoreCluster(JsonAttributeStore.readAttributes(Path.of(args[1])));
                     System.out.println("CLUSTER_RESTORE_READY");
+                }
+                case "cluster-transfer-profile" -> {
+                    requireArguments(args, 1);
+                    var identity = JdbcClusterTransfer.profile(store);
+                    System.out.println("TRANSFER_PROFILE " + identity.id() + " " + identity.fingerprint());
+                }
+                case "cluster-area-export" -> {
+                    requireArguments(args, 6);
+                    var destination = Path.of(args[5]);
+                    if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                        throw new IOException("Area transfer destination already exists");
+                    }
+                    var receiving = new JdbcClusterTransfer.Profile(UUID.fromString(args[3]), args[4]);
+                    var transfer = JdbcClusterTransfer.exportArea(store, new AreaId(args[1]), Long.parseLong(args[2]), receiving);
+                    JsonAttributeStore.writeAttributes(destination, transfer);
+                    System.out.println("AREA_SEALED " + transfer.require("transfer", String.class));
+                }
+                case "cluster-area-import" -> {
+                    requireArguments(args, 3);
+                    var transfer = JsonAttributeStore.readAttributes(Path.of(args[1]));
+                    var assignment = JdbcClusterTransfer.importArea(store, transfer, args[2]);
+                    System.out.println("AREA_COPIED " + assignment.area().value() + " " + assignment.node() + " " + assignment.revision());
+                }
+                case "cluster-maintenance-announce" -> {
+                    requireArguments(args, 2);
+                    var cutoff = args[1].equals("now") ? Optional.<Instant>empty() : Optional.of(Instant.parse(args[1]));
+                    var window = JdbcClusterMaintenance.announce(store, cutoff);
+                    System.out.println("MAINTENANCE_ANNOUNCED " + window.id() + " " + window.cutoff());
+                }
+                case "cluster-maintenance-status" -> {
+                    requireArguments(args, 1);
+                    var status = JdbcClusterMaintenance.status(store);
+                    String deadline = status.window().map(value -> value.id() + " " + value.cutoff() + " "
+                            + (value.closed() ? "CLOSED" : "ANNOUNCED")).orElse("UNSCHEDULED");
+                    System.out.println("MAINTENANCE " + deadline);
+                    System.out.println((status.clearForBackup() ? "STOPPED" : "STOP_INCOMPLETE")
+                            + " sessions=" + status.runtimeSessions() + " active=" + status.active() + " obsolete=" + status.obsolete()
+                            + " unsettled=" + status.pendingPaidJourneys());
+                }
+                case "cluster-maintenance-clear" -> {
+                    requireArguments(args, 2);
+                    JdbcClusterMaintenance.clear(store, UUID.fromString(args[1]));
+                    System.out.println("MAINTENANCE_CLEARED");
                 }
                 case "cluster-status" -> {
                     requireArguments(args, 2);

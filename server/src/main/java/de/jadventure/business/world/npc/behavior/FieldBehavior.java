@@ -5,6 +5,7 @@ import de.jadventure.model.world.AttributeMap;
 
 import java.math.BigInteger;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -28,7 +29,7 @@ enum FieldBehavior implements NpcFieldRule {
     DRAGON(true, 0, false);
 
     /** Parameter names defined by all registered world rules. */
-    private static final Set<String> FIELDS = Set.of("sight", "interval");
+    private static final Set<String> FIELDS = Set.of("sight", "interval", "hunt");
     /** World rules store position and phase on the NPC. */
     private static final AttributeMap EMPTY = new AttributeMap(Map.of());
     /** Whether the profile may engage by proximity. */
@@ -53,9 +54,8 @@ enum FieldBehavior implements NpcFieldRule {
     /** {@inheritDoc} */
     @Override
     public void validateParameters(AttributeMap parameters) {
-        if (!FIELDS.containsAll(parameters.values().keySet())) {
-            throw new IllegalArgumentException("Unknown NPC field rule parameter");
-        }
+        parameters.values().keySet().stream().filter(key -> !FIELDS.contains(key)).sorted().findFirst()
+                .ifPresent(key -> { throw new IllegalArgumentException("Unknown behavior.parameters." + key); });
         profile(parameters);
     }
 
@@ -82,8 +82,26 @@ enum FieldBehavior implements NpcFieldRule {
     /** {@inheritDoc} */
     @Override
     public Profile profile(AttributeMap parameters) {
+        Optional<NpcHuntProfile> hunt = parameters.values().containsKey("hunt")
+                ? Optional.of(huntProfile(parameters)) : Optional.empty();
         return new Profile(aggressive, bound(parameters, "sight", 6, 12), bound(parameters, "interval", 4, 100),
-                helpers, packMember);
+                hunt.map(NpcHuntProfile::helpers).orElse(helpers), packMember, hunt);
+    }
+
+    /**
+     * Resolve explicit settings for a placed ordinary hunter, excluding phase-driven dragons.
+     * @param parameters saved behavior settings
+     * @return checked additional field capabilities
+     * @throws IllegalArgumentException if the registered role does not support the requested settings
+     */
+    private NpcHuntProfile huntProfile(AttributeMap parameters) {
+        if (this == DRAGON) {
+            throw new IllegalArgumentException("behavior.parameters.hunt is not available for the dragon rule");
+        }
+        if (!(parameters.values().get("hunt") instanceof AttributeMap values)) {
+            throw new IllegalArgumentException("behavior.parameters.hunt must be an object");
+        }
+        return NpcHuntProfile.read(values, helpers);
     }
 
     /** {@inheritDoc} */
@@ -130,11 +148,13 @@ enum FieldBehavior implements NpcFieldRule {
      * @return validated value
      */
     private int bound(AttributeMap parameters, String name, int fallback, int max) {
-        int value = parameters.values().containsKey(name) ? parameters.require(name, BigInteger.class).intValueExact()
-                : fallback;
-        if (value <= 0 || value > max) {
-            throw new IllegalArgumentException("NPC field rule " + name + " must be in [1, " + max + "]");
+        if (!parameters.values().containsKey(name)) {
+            return fallback;
         }
-        return value;
+        if (!(parameters.values().get(name) instanceof BigInteger value)
+                || value.signum() <= 0 || value.compareTo(BigInteger.valueOf(max)) > 0) {
+            throw new IllegalArgumentException("behavior.parameters." + name + " must be an integer in [1, " + max + "]");
+        }
+        return value.intValue();
     }
 }

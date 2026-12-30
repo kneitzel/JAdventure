@@ -2,6 +2,7 @@ package de.jadventure.business.world.npc;
 
 import de.jadventure.business.world.npc.behavior.NpcBehaviorProgress;
 import de.jadventure.business.world.npc.behavior.NpcBehaviorReference;
+import de.jadventure.business.world.npc.behavior.NpcHuntProfile;
 import de.jadventure.business.world.npc.behavior.NpcBehaviorRegistry;
 import de.jadventure.model.world.AttributeMap;
 
@@ -15,7 +16,8 @@ import java.util.Map;
  * <p>The distribution uses exactly the reference axes and must total one hundred percent within
  * each axis's allowed range. {@link #assess(int, NpcBehaviorReference)} compares a spawn at the
  * requested level against the reference at that same level. An existing NPC keeps the effective
- * stats captured when it spawned.</p>
+ * stats captured when it spawned. The behavior allocation includes the registered movement, acquisition
+ * and recruitment and any configured additional capabilities rated by {@link NpcHuntProfile}.</p>
  *
  * @param shares exact whole percentage points on all nine axes
  */
@@ -30,28 +32,74 @@ public record NpcBalance(Map<String, Integer> shares) {
      */
     public NpcBalance {
         shares = Map.copyOf(shares);
-        if (!shares.keySet().equals(REFERENCE.keySet()) || shares.values().stream().mapToLong(Integer::longValue).sum() != 100) {
-            throw new IllegalArgumentException("NPC budget must allocate exactly 100 points across " + REFERENCE.keySet().stream().sorted().toList());
+        if (!shares.keySet().equals(REFERENCE.keySet())) {
+            throw new IllegalArgumentException("balance must include exactly " + REFERENCE.keySet().stream().sorted().toList());
         }
         for (var entry : new java.util.TreeMap<>(shares).entrySet()) {
-            int reference = REFERENCE.get(entry.getKey());
-            if (2L * entry.getValue() < reference || 2L * entry.getValue() > 3L * reference) {
-                throw new IllegalArgumentException("NPC budget axis outside reference limits: " + entry.getKey());
+            var bounds = range(entry.getKey());
+            if (entry.getValue() < bounds.minimum() || entry.getValue() > bounds.maximum()) {
+                throw axisBounds(entry.getKey(), bounds);
             }
         }
+        if (shares.values().stream().mapToInt(Integer::intValue).sum() != 100) {
+            throw new IllegalArgumentException("balance must allocate exactly 100 points");
+        }
+    }
+
+    /**
+     * Return the allowed whole-point boundaries for an authoring control.
+     * @param axis exact reference allocation key
+     * @return inclusive mathematical bounds used by the gameplay validator
+     * @throws IllegalArgumentException if the axis is unknown
+     */
+    public static Range range(String axis) {
+        var points = REFERENCE.get(axis);
+        if (points == null) {
+            throw new IllegalArgumentException("Unknown NPC budget axis: " + axis);
+        }
+        return new Range((points + 1) / 2, 3 * points / 2);
+    }
+
+    /**
+     * Describe the inclusive integer limits of one allocation axis.
+     * @param minimum smallest permitted value
+     * @param maximum largest permitted value
+     */
+    public record Range(int minimum, int maximum) {
     }
 
     /**
      * Restore a complete percentage allocation with no free absolute values.
      * @param attributes one integer percentage per axis
      * @return checked allocation
-     * @throws IllegalArgumentException if an axis or allocation is invalid
-     * @throws ArithmeticException if a number does not fit an integer
+     * @throws IllegalArgumentException if an axis is invalid or the individually valid values do not total 100
      */
     public static NpcBalance read(AttributeMap attributes) {
         var values = new LinkedHashMap<String, Integer>();
-        attributes.values().keySet().forEach(key -> values.put(key, attributes.require(key, BigInteger.class).intValueExact()));
+        attributes.values().keySet().stream().sorted().forEach(key -> {
+            if (!REFERENCE.containsKey(key)) {
+                throw new IllegalArgumentException("Unknown balance." + key);
+            }
+            var bounds = range(key);
+            if (!(attributes.values().get(key) instanceof BigInteger value)
+                    || value.compareTo(BigInteger.valueOf(bounds.minimum())) < 0
+                    || value.compareTo(BigInteger.valueOf(bounds.maximum())) > 0) {
+                throw axisBounds(key, bounds);
+            }
+            values.put(key, value.intValue());
+        });
         return new NpcBalance(values);
+    }
+
+    /**
+     * Describe the exact invalid field before converting an authored number or checking the complete allocation.
+     * @param axis rejected allocation key
+     * @param bounds inclusive range allowed by the same-level budget
+     * @return error identifying the original field and allowed values
+     */
+    private static IllegalArgumentException axisBounds(String axis, Range bounds) {
+        return new IllegalArgumentException("balance." + axis + " must be an integer in ["
+                + bounds.minimum() + ", " + bounds.maximum() + "]");
     }
 
     /** @return original authored percentages */
@@ -71,17 +119,18 @@ public record NpcBalance(Map<String, Integer> shares) {
             throw new IllegalArgumentException("NPC balance reference level must be 1 through 100");
         }
         if (behavior.parameters().values().containsKey("interval")) {
-            throw new IllegalArgumentException("A balanced NPC uses its movement allocation instead of an absolute interval");
+            throw new IllegalArgumentException("behavior.parameters.interval cannot override the balance.movement allocation");
         }
         var profile = NpcBehaviorRegistry.builtIns().fieldRule(NpcBehaviorProgress.start(behavior))
                 .filter(rule -> !behavior.id().value().equals("npc-behavior:dragon"))
                 .map(rule -> rule.profile(behavior.parameters()))
-                .orElseThrow(() -> new IllegalArgumentException("Uncosted ordinary NPC behavior: " + behavior.id().value()));
+                .orElseThrow(() -> new IllegalArgumentException("Uncosted behavior.id for a balanced NPC: " + behavior.id().value()));
         int cost = 2 + (profile.sight() + 2) / 3 + (profile.aggressive() ? 2 : 0)
-                + (profile.packMember() ? 1 : 0) + 2 * profile.helpers();
+                + (profile.packMember() ? 1 : 0) + 2 * profile.helpers()
+                + profile.hunt().map(NpcHuntProfile::extraCost).orElse(0);
         if (cost > shares.get("behavior")) {
-            throw new IllegalArgumentException("Behavior " + behavior.id().value() + " costs " + cost
-                    + " points, budget is " + shares.get("behavior"));
+            throw new IllegalArgumentException("balance.behavior has " + shares.get("behavior") + " points but " + behavior.id().value()
+                    + " requires " + cost + " at behavior.parameters");
         }
         Stats reference = new Stats(50 + 10 * level, 7 + 2 * level, 20, 5 + level / 4,
                 4 + level / 5, 10, 2 + level / 8, 2);
@@ -95,7 +144,7 @@ public record NpcBalance(Map<String, Integer> shares) {
                 * guard(reference.dodge(), effective.dodge());
         double reach = (double) effective.reach() * reference.movementSteps() / (reference.reach() * effective.movementSteps());
         if (offense > 1.65 || defense > 1.65 || reach > 1.65 || offense * defense * reach > 1.85) {
-            throw new IllegalArgumentException("NPC combined limits at level " + level + ": offense=" + offense
+            throw new IllegalArgumentException("balance combined limits at level " + level + ": offense=" + offense
                     + ", defense=" + defense + ", reach=" + reach);
         }
         return new Assessment(reference, effective, cost, offense, defense, reach);

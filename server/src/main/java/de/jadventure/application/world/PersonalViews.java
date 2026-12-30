@@ -190,6 +190,39 @@ public final class PersonalViews {
     }
 
     /**
+     * Resolve the live non-owner visit represented by a currently identified player key.
+     * @param session exact visiting observation authority
+     * @param reference positive actor key issued to the recipient
+     * @return current personally identified original visiting player, if still available
+     * @throws IOException if the current observing visit cannot be resolved
+     */
+    Optional<Visit> tradeTarget(Session session, long reference) throws IOException {
+        synchronized (session) {
+            var target = combatTarget(session, reference).filter(CombatService.PlayerTarget.class::isInstance)
+                    .map(CombatService.PlayerTarget.class::cast).orElse(null);
+            if (target == null || target.visit() == null) {
+                return Optional.empty();
+            }
+            return visits.observing(session.visit).stream().map(PlayerVisits.ObservedPlayer::visit)
+                    .filter(candidate -> candidate.token().equals(target.visit())).findFirst();
+        }
+    }
+
+    /**
+     * Resolve the live public label already issued for the exact authorized counterparty.
+     * @param session recipient's current personal observation
+     * @param counterpart exact original counterparty involved in the approved negotiation
+     * @return public actor label, when present in the last personal view
+     */
+    Optional<String> tradeName(Session session, Visit counterpart) {
+        synchronized (session) {
+            var actor = session.previous == null ? null : session.previous.actors().get(counterpart);
+            return actor == null || actor.wire().getReference() == 0 || actor.wire().getName().isEmpty()
+                    ? Optional.empty() : Optional.of(actor.wire().getName());
+        }
+    }
+
+    /**
      * Safely approach a previously issued and still identified figure, using only newly confirmed open cells.
      * @param session exact visiting observation session
      * @param reference selection reference from this observation
@@ -311,6 +344,33 @@ public final class PersonalViews {
     }
 
     /**
+     * Inspect an exact loose piece while the last issued alias remains accessible and visible.
+     * @param session exact recipient and visit
+     * @param handle ground identifier from the session's last observation
+     * @param now authoritative time when checking private protection
+     * @return original ground piece within this authorized personal view
+     * @throws IOException if the current visit cannot be resolved
+     */
+    public Optional<ItemPiece> comparisonGround(Session session, String handle, Instant now) throws IOException {
+        synchronized (session) {
+            var target = groundTarget(session, handle, now);
+            if (target.isEmpty()) {
+                return Optional.empty();
+            }
+            return visits.duringVisit(session.visit, (player, area, location) -> {
+                var sight = new TerrainSight(area, location.cell(), session.visit.playerId());
+                UUID id = target.orElseThrow();
+                if (area.groundCell(id, session.visit.playerId(), now).filter(cell -> sight.sees(cell, IDENTITY_RANGE)).isEmpty()) {
+                    return Optional.empty();
+                }
+                return java.util.stream.Stream.concat(area.visibleDrops(session.visit.playerId(), now).stream().map(drop -> drop.piece()),
+                        area.findSites().stream().flatMap(site -> site.piece().stream()))
+                        .filter(piece -> piece.pieceId().equals(id)).findFirst();
+            });
+        }
+    }
+
+    /**
      * Recheck previously identified residents against the exact currently authorized admission.
      * @param session recipient's current observation scope
      * @param action checked operation using only this admitted character and visible residents
@@ -332,7 +392,7 @@ public final class PersonalViews {
                                 Cell cell = place.position();
                                 int distance = Math.abs(cell.x() - location.cell().x()) + Math.abs(cell.y() - location.cell().y());
                                 observed.add(new ObservedNpc(npc.npcId(), prior.wire().getReference(), npc.templateId(),
-                                        npc.contactVersion(), npc.blocksPlayers() && distance <= 1));
+                                        npc.contactVersion(), npc.blocksPlayers() && distance <= 1, npc.summon().isPresent()));
                             });
                         }
                     }
@@ -349,8 +409,9 @@ public final class PersonalViews {
      * @param template reusable server-side resident definition
      * @param contactVersion changes when the NPC moves or ceases to be a valid contact
      * @param reachable whether live dialogue can take place from the recipient's current cell
+     * @param summoned whether this exact resident belongs to a temporary encounter body
      */
-    record ObservedNpc(UUID npc, long reference, String template, long contactVersion, boolean reachable) { }
+    record ObservedNpc(UUID npc, long reference, String template, long contactVersion, boolean reachable, boolean summoned) { }
 
     /**
      * Checked operation inside an active personal resident observation.
@@ -379,7 +440,8 @@ public final class PersonalViews {
     private Cell actorCell(Area area, Session session, Object target) {
         if (target instanceof Visit visit) {
             return visits.observing(session.visit).stream().filter(member -> member.visit() == visit
-                    && session.displayNames.apply(member.visit(), member.name()).isPresent())
+                    && session.displayNames.apply(member.visit(), member.name()).isPresent()
+                    && combat.observable(session.visit, member.visit()))
                     .map(PlayerVisits.ObservedPlayer::cell).findFirst().orElse(null);
         }
         return area.npcs().stream().filter(npc -> npc.npcId().equals(target) && observable(npc))
@@ -414,7 +476,8 @@ public final class PersonalViews {
         int height = area.map().height();
         int origin = ViewWire.pair(windowStart(eye.x(), width), windowStart(eye.y(), height));
         var people = visits.observing(session.visit);
-        people.stream().filter(member -> member.visit() == session.visit || sight.sees(member.cell(), TerrainSight.RANGE))
+        people.stream().filter(member -> member.visit() == session.visit || sight.sees(member.cell(), TerrainSight.RANGE)
+                        && combat.observable(session.visit, member.visit()))
                 .sorted(Comparator.comparingLong(member -> sight.distanceSquared(member.cell())))
                 .limit(ENTITY_LIMIT)
                 .forEach(member -> session.displayNames.apply(member.visit(), member.name()).ifPresent(appearance -> {

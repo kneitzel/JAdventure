@@ -14,8 +14,10 @@ import lombok.experimental.Accessors;
 
 import java.math.BigInteger;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 /**
  * Versioned authoring definition for an assignment with one proven victory objective.
@@ -43,6 +45,9 @@ public final class QuestDefinition extends GameObject {
     /** Original personally claimed item required at turn-in, or empty for proof-only quests. */
     @ManualAttributes("delivery")
     private final String delivery;
+    /** Optional individually booked delivery stages and alternative lawful turn-in contacts. */
+    @ManualAttributes("deliveryPlan")
+    private final DeliveryPlan deliveryPlan;
     /** Previously completed quest required for this next step, or empty. */
     @ManualAttributes("requiredQuest")
     private final String requiredQuest;
@@ -61,6 +66,9 @@ public final class QuestDefinition extends GameObject {
     /** Faction participation rule and personal payout. */
     @ManualAttributes("terms")
     private final Terms terms;
+    /** Optional published recipe supplying the exact private equipment reward. */
+    @ManualAttributes("rewardRecipe")
+    private final String rewardRecipe;
 
     /**
      * Validate the complete authored assignment before it can be offered.
@@ -95,6 +103,31 @@ public final class QuestDefinition extends GameObject {
     public QuestDefinition(String key, long version, Text text, String speaker, Objective objective, Terms terms,
                            String recipient, String delivery, String requiredQuest, String requiredItem,
                            String requiredRecipe, boolean requiredProfession) {
+        this(key, version, text, speaker, objective, terms, recipient, delivery, requiredQuest, requiredItem,
+                requiredRecipe, requiredProfession, "", null);
+    }
+
+    /**
+     * Validate the complete authored assignment and its optional equipment award.
+     * @param key stable quest key
+     * @param version positive authored revision
+     * @param text original player-facing prose
+     * @param speaker canonical giver template address
+     * @param objective exact source and its destination guidance
+     * @param terms duration, acceptance condition and awards
+     * @param recipient template accepting completed objectives
+     * @param delivery original personal loot template or empty for no delivery
+     * @param requiredQuest completed predecessor key or empty
+     * @param requiredItem owned item required to start or empty
+     * @param requiredRecipe own confirmed source recipe for an exact required item or empty
+     * @param requiredProfession whether the character must have chosen a profession
+     * @param rewardRecipe published recipe that determines an exact reward, or empty
+     * @param deliveryPlan optional staged delivery terms, including any original issued letter
+     * @throws IllegalArgumentException if the revision, keys or addresses are invalid
+     */
+    private QuestDefinition(String key, long version, Text text, String speaker, Objective objective, Terms terms,
+                           String recipient, String delivery, String requiredQuest, String requiredItem,
+                           String requiredRecipe, boolean requiredProfession, String rewardRecipe, DeliveryPlan deliveryPlan) {
         super(requireKey(key));
         if (version < 1) {
             throw new IllegalArgumentException("Quest version must be positive");
@@ -104,6 +137,11 @@ public final class QuestDefinition extends GameObject {
         this.speaker = NpcTemplate.requireId(speaker);
         this.recipient = NpcTemplate.requireId(recipient);
         this.delivery = delivery.isEmpty() ? "" : ItemTemplate.requireId(delivery);
+        this.deliveryPlan = deliveryPlan;
+        if (deliveryPlan != null && (this.delivery.isEmpty() || deliveryPlan.recipients().contains(this.recipient)
+                || deliveryPlan.letter().equals(this.delivery))) {
+            throw new IllegalArgumentException("Invalid quest deliveryPlan, material or alternate recipient");
+        }
         this.requiredQuest = requiredQuest.isEmpty() ? "" : requireKey(requiredQuest);
         this.requiredItem = requiredItem.isEmpty() ? "" : ItemTemplate.requireId(requiredItem);
         if (!requiredRecipe.isEmpty() && (this.requiredItem.isEmpty() || !requiredRecipe.matches("[a-z][a-z0-9_-]{0,62}"))) {
@@ -111,6 +149,10 @@ public final class QuestDefinition extends GameObject {
         }
         this.requiredRecipe = requiredRecipe;
         this.requiredProfession = requiredProfession;
+        if (!rewardRecipe.isEmpty() && !rewardRecipe.matches("[a-z0-9][a-z0-9_-]{0,62}")) {
+            throw new IllegalArgumentException("Invalid equipment reward recipe");
+        }
+        this.rewardRecipe = rewardRecipe;
         if (key.equals(requiredQuest)) {
             throw new IllegalArgumentException("Quest requires itself");
         }
@@ -134,7 +176,17 @@ public final class QuestDefinition extends GameObject {
                 String.class, attributes.require("speaker", String.class)), attributes.valueOr("delivery",
                 String.class, ""), attributes.valueOr("requiredQuest", String.class, ""),
                 attributes.valueOr("requiredItem", String.class, ""), attributes.valueOr("requiredRecipe",
-                String.class, ""), attributes.valueOr("requiredProfession", Boolean.class, false));
+                String.class, ""), attributes.valueOr("requiredProfession", Boolean.class, false), attributes.valueOr("rewardRecipe", String.class, ""),
+                java.util.Optional.ofNullable(attributes.valueOr("deliveryPlan", AttributeMap.class, null)).map(DeliveryPlan::read).orElse(null));
+    }
+
+    /**
+     * Check whether the exact contact can finalize the accepted revision.
+     * @param template confirmed reusable template of a current NPC
+     * @return whether the primary or one authored alternate may confirm the single payout
+     */
+    public boolean acceptsTurnIn(String template) {
+        return recipient.equals(template) || deliveryPlan != null && deliveryPlan.recipients().contains(template);
     }
 
     /**
@@ -173,6 +225,9 @@ public final class QuestDefinition extends GameObject {
         if (!delivery.isEmpty()) {
             attributes.put("delivery", delivery);
         }
+        if (deliveryPlan != null) {
+            attributes.put("deliveryPlan", deliveryPlan.attributes());
+        }
         if (!requiredQuest.isEmpty()) {
             attributes.put("requiredQuest", requiredQuest);
         }
@@ -187,6 +242,59 @@ public final class QuestDefinition extends GameObject {
         }
         attributes.put("objective", objective.attributes());
         attributes.put("terms", terms.attributes());
+        if (!rewardRecipe.isEmpty()) {
+            attributes.put("rewardRecipe", rewardRecipe);
+        }
+    }
+
+    /**
+     * Authored stages for exact partial arrivals. A letter, if present, is issued with acceptance.
+     *
+     * <p>The destination of the letter owns the first stage. Subsequent original personal
+     * victory items may be delivered one at a time to a valid turn-in contact. The reward
+     * can be paid once, after all configured stages and the ordinary objective are done.</p>
+     * @param required number of independently receipted material items
+     * @param recipients alternate confirmed templates in author priority order
+     * @param letter template of the original issued paper, or empty
+     * @param letterGuide exact published destination for that paper, or null when absent
+     */
+    public record DeliveryPlan(int required, java.util.List<String> recipients, String letter, Objective letterGuide) {
+        /**
+         * Validate all address references and the bounded partial schedule.
+         * @throws IllegalArgumentException if the count, alternate contacts or letter fields conflict
+         */
+        public DeliveryPlan {
+            recipients = java.util.List.copyOf(recipients);
+            recipients.forEach(NpcTemplate::requireId);
+            if (required < 1 || required > 10 || recipients.size() > 5
+                    || recipients.stream().distinct().count() != recipients.size() || letter.isEmpty() != (letterGuide == null)) {
+                throw new IllegalArgumentException("Invalid deliveryPlan stages");
+            }
+            if (!letter.isEmpty()) {
+                ItemTemplate.requireId(letter);
+            }
+        }
+
+        /** @return original authored schedule and approved alternate contacts */
+        private AttributeMap attributes() {
+            var stored = new java.util.LinkedHashMap<String, Object>(Map.of("required", required, "recipients", recipients));
+            if (letterGuide != null) {
+                stored.put("letter", letter);
+                stored.put("letterGuide", letterGuide.attributes());
+            }
+            return new AttributeMap(stored);
+        }
+
+        /**
+         * Restore the original approved plan without recomputing its order from a later world edition.
+         * @param map saved exact delivery plan
+         * @return checked detached plan
+         */
+        private static DeliveryPlan read(AttributeMap map) {
+            String letter = map.values().containsKey("letter") ? map.require("letter", String.class) : "";
+            Objective guide = map.values().containsKey("letterGuide") ? Objective.read(map.require("letterGuide", AttributeMap.class)) : null;
+            return new DeliveryPlan(Math.toIntExact(number(map, "required")), map.requireList("recipients", String.class), letter, guide);
+        }
     }
 
     /**
@@ -274,24 +382,69 @@ public final class QuestDefinition extends GameObject {
      * @param experience fixed experience awarded once
      * @param timeLimit lifetime of an accepted run in seconds
      * @param repeatable whether another run may follow completion
+     * @param minimumRank minimum membership rank required by the speaker and recipient
+     * @param membership whether current membership is required, excluded or irrelevant
+     * @param awardedRank optional membership rank set by confirming completion, including zero to leave
      */
     public record Terms(String faction, int minimumReputation, int reputation, long experience, long timeLimit,
-                        boolean repeatable) {
+                        boolean repeatable, int minimumRank, VisitorCondition.Membership membership, OptionalInt awardedRank) {
         /** Validate standing and time before a draft can be offered. */
         public Terms {
-            requireKey(faction);
-            if (minimumReputation < -1000 || minimumReputation > 1000 || reputation < -1000 || reputation > 1000
+            new VisitorCondition(faction, minimumReputation, minimumRank, membership, false);
+            Objects.requireNonNull(awardedRank, "awarded rank");
+            awardedRank.ifPresent(VisitorCondition::checkRank);
+            if (reputation < -1000 || reputation > 1000
                     || experience < 0 || experience > 1_000_000 || timeLimit < 1
                     || timeLimit > Duration.ofDays(7).toSeconds()) {
                 throw new IllegalArgumentException("Invalid quest terms");
             }
         }
 
+        /**
+         * Preserve the standing-only contract of existing quest definitions.
+         * @param faction stable faction key
+         * @param minimumReputation minimum standing at acceptance and turn-in
+         * @param reputation fixed change applied once at turn-in
+         * @param experience fixed experience awarded once
+         * @param timeLimit lifetime of an accepted run in seconds
+         * @param repeatable whether another run may follow completion
+         */
+        public Terms(String faction, int minimumReputation, int reputation, long experience, long timeLimit, boolean repeatable) {
+            this(faction, minimumReputation, reputation, experience, timeLimit, repeatable,
+                    VisitorCondition.NO_RANK, VisitorCondition.Membership.ANY, OptionalInt.empty());
+        }
+
+        /**
+         * Define rank-dependent access without a change to the visitor's membership.
+         * @param faction stable faction key
+         * @param minimumReputation minimum standing at acceptance and turn-in
+         * @param reputation fixed change applied once at turn-in
+         * @param experience fixed experience awarded once
+         * @param timeLimit lifetime of an accepted run in seconds
+         * @param repeatable whether another run may follow completion
+         * @param minimumRank minimum current membership rank
+         * @param membership membership requirement
+         */
+        public Terms(String faction, int minimumReputation, int reputation, long experience, long timeLimit,
+                     boolean repeatable, int minimumRank, VisitorCondition.Membership membership) {
+            this(faction, minimumReputation, reputation, experience, timeLimit, repeatable, minimumRank, membership, OptionalInt.empty());
+        }
+
+        /** {@return the pure condition used for both conversations and decisions} */
+        public VisitorCondition accessCondition() {
+            return new VisitorCondition(faction, minimumReputation, minimumRank, membership, false);
+        }
+
         /** @return saved acceptance condition, lifetime and award */
         private AttributeMap attributes() {
-            return new AttributeMap(Map.of("faction", faction, "minimumReputation", minimumReputation,
-                    "reputation", reputation, "experience", experience, "timeLimit", timeLimit,
-                    "repeatable", repeatable));
+            var stored = new LinkedHashMap<String, Object>(Map.of("faction", faction, "minimumReputation", minimumReputation,
+                    "reputation", reputation, "experience", experience, "timeLimit", timeLimit, "repeatable", repeatable));
+            if (minimumRank != VisitorCondition.NO_RANK || membership != VisitorCondition.Membership.ANY) {
+                stored.put("minimumRank", minimumRank);
+                stored.put("membership", membership.name());
+            }
+            awardedRank.ifPresent(rank -> stored.put("awardedRank", rank));
+            return new AttributeMap(stored);
         }
 
         /**
@@ -300,9 +453,13 @@ public final class QuestDefinition extends GameObject {
          * @return validated terms
          */
         private static Terms read(AttributeMap map) {
+            int minimumRank = map.values().containsKey("minimumRank") ? Math.toIntExact(number(map, "minimumRank")) : 0;
+            var membership = map.values().containsKey("membership")
+                    ? VisitorCondition.Membership.valueOf(map.require("membership", String.class)) : VisitorCondition.Membership.ANY;
             return new Terms(map.require("faction", String.class), Math.toIntExact(number(map, "minimumReputation")),
                     Math.toIntExact(number(map, "reputation")), number(map, "experience"), number(map, "timeLimit"),
-                    map.require("repeatable", Boolean.class));
+                    map.require("repeatable", Boolean.class), minimumRank, membership, map.values().containsKey("awardedRank")
+                    ? OptionalInt.of(Math.toIntExact(number(map, "awardedRank"))) : OptionalInt.empty());
         }
     }
 }

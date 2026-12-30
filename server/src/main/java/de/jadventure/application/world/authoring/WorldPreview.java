@@ -119,6 +119,7 @@ final class WorldPreview {
      */
     private static void stop(Process child) {
         if (child.isAlive()) {
+            boolean interrupted = Thread.interrupted();
             child.destroy();
             try {
                 if (!child.waitFor(5, TimeUnit.SECONDS)) {
@@ -126,7 +127,11 @@ final class WorldPreview {
                 }
             } catch (InterruptedException stopped) {
                 child.destroyForcibly();
-                Thread.currentThread().interrupt();
+                interrupted = true;
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }

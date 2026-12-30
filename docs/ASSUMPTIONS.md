@@ -390,6 +390,188 @@ for local browsing. Module pages link to separate API and test references.
 The alternative is a standalone HTML pipeline. The reports can be replaced
 without changing Java sources or product binaries. P258 checks the output.
 
+**A-213 · Implementation choice.** The desktop offers optional wire feature
+8 on the same connection as its account commands. Keeping one observation
+unconfirmed per admitted view lets the worker coalesce changes and leave
+room for command replies. The earlier polled profile is the fallback
+when either peer omits the feature. [P259](ACCEPTANCE.md#p259-check-server-delivered-personal-views)
+
+**A-218 · Implementation choice.** Keep movement rehearsals in the local
+world-folder tool. Both supplied cases use a generated move payload,
+their own memory store, a fixed origin for scripted ticks and the
+specified random seed for runtime identities. This makes the confirmed
+cell trace repeatable and keeps the ordinary account endpoint independent.
+The trace can later be exposed through another local authoring control
+without changing the movement service. P264 checks both cases.
+
+**A-217 · Implementation choice.** The player’s sparse practice attributes keep
+only increased family values and the original order IDs that increased them.
+An active replacement visit retains the latest in-memory practice. A departure,
+travel or booking captures it in the next successfully saved player snapshot.
+On restart the server restores the practice from that saved snapshot.
+The private view derives available bindings from exact confirmed sources and ranks.
+The two desktop shortcuts belong to the current visit. Their keys are separate
+from the F1 through F12 equipment commands.
+[P263](ACCEPTANCE.md#p263-check-weapon-practice-and-ranked-shortcuts)
+
+**A-215 · Implementation choice.** Derive the desktop’s 30-second budget
+from the first locally observed connection loss. Check the same monotonic
+deadline after each negotiated READY. The server independently decides
+whether the original lease is still recoverable. Retry transport failures
+before a ticket is sent and retry the exact server response for a temporary
+recovery failure, within the original time limit. After the first explicit
+denial, allow one more attempt for a disconnect notification still in
+flight. The account worker timestamps the matching reply. A renderer
+that was paused can adopt a timely reply after the deadline. A reply
+received at or after the cutoff returns the desktop to sign-in. If a sent
+ticket’s reply is lost, return to sign-in. [P261](ACCEPTANCE.md#p261-check-desktop-account-session-recovery)
+
+**A-216 · Implementation choice.** Definition tabs reuse the single checked
+project draft. Point changes distribute whole points in stable axis order
+among unlocked axes. The author can lock additional axes to choose which
+ones absorb the remainder. Another allocator would change suggestions but
+could retain the checked budget format and export. The animal inspector
+runs as a separate native process using the ordinary client package.
+[P262](ACCEPTANCE.md#p262-check-graphical-definitions-and-balancing)
+
+**A-220 · Implementation choice.** Field channels take the first confirmed
+target cell as their center and keep it for the original channel. Ordinary
+roster and area authority determine targets on each pulse. Actor auras remain
+portable. A personal staff aura remains active while the exact usable piece
+is equipped. Existing aura snapshots continue to represent actor effects.
+[P266](ACCEPTANCE.md#p266-check-fields-life-drain-and-aura-sources)
+
+**A-221 · Implementation choice.** A gathering source spends one unit
+after two seconds at a checked named contact. Source keys own their
+remaining stock across server restarts. A design with renewable sources
+would additionally persist a refill schedule. A series binds at most
+100 forge units to the first checked recipe and tool. Each paid unit
+teaches one tenth up to the configured cap. Old training above the cap
+retains its confirmed value. [P267](ACCEPTANCE.md#p267-check-shared-gathering-and-forge-series)
+
+**A-219 · Implementation choice.** A faction condition reads confirmed standing
+and independent membership rank in the direction from the contact to the visitor.
+Price categories supply checked absolute tariffs. The same template cannot gain
+currency by moving between categories on one market. A protected resident reports
+an identified effective offence once per encounter. For a resident without field behavior, a ten-second quiet period separates successive incidents. The owner book keeps confirmed reports even after
+the local warrant expires or is settled. [P265](ACCEPTANCE.md#p265-check-faction-conditions-prices-and-restitution)
+
+**A-223 · Implementation choice.** The private listener represents a
+destination’s acknowledgment of the place already booked by the existing
+paid departure. The original journey fixes the cell and deadline. The
+acknowledgment records both assignment scopes and is idempotent. Local
+certificate configuration and a verified PostgreSQL backend witness
+supply independent peer and write checks.
+[P269](ACCEPTANCE.md#p269-check-authenticated-node-control)
+
+**A-222 · Implementation choice.** Ship three portable archives with the
+complete upstream Temurin JRE. The macOS and Linux archives preserve
+executable permissions. Windows uses a ZIP file with a command launcher.
+The build verifies the pinned upstream archives. The launchers locate Java
+relative to the unpacked image. The local meadow launcher owns its server,
+child windows and disposable profiles. Linux uses an SDL X11 or Wayland
+video backend for the graphical client.
+[P268](ACCEPTANCE.md#p268-check-portable-desktop-images)
+
+**A-226 · Implementation choice.** The source map owns local departure terms.
+The preview freezes the named arrival picked by the required occupancy checks.
+If that choice becomes unavailable the traveler requests another preview.
+The fare and prior visit are part of the one owner-only receipt written with
+the destination and the wallet. [P272](ACCEPTANCE.md#p272-check-a-quoted-local-passage)
+
+**A-224 · Implementation choice.** Published curves interpolate cumulative
+points to effective values using the final slope above the last knot.
+Native enchantments by quality allow counts of 0, 0, 1, 2, 3 and 4.
+Production enchantments together and a separate aftermarket addition each
+have one quarter of the captured budget. A socket holds up to one fifth.
+The original material and tool booking covers fitting. Ordinary ring equip
+selects the first free position or the weaker occupied position. Confirmed
+quest equipment remains claimable for 24 hours in the owner’s inbox.
+[P270](ACCEPTANCE.md#p270-check-equipment-upgrades-and-comparison)
+
+**A-225 · Implementation choice.** Prefer an already compatible private
+placement. Otherwise compare the confirmed remaining instance capacity,
+then the stable node name. Use distinct expiry for the initial load and
+the original group hold. PostgreSQL authority and the published assignment
+remain decisive after a failed process. Live group and transport records
+stay local to their original service. Saved private bindings permit the
+original members to enter the same reassigned instance.
+[P271](ACCEPTANCE.md#p271-check-clustered-private-runs)
+
+**A-228 · Implementation choice.** An explicitly authored `hunt` profile
+uses the same budget as its registered field rule. Role caps bound recruitment.
+A longer call radius, shorter rest and stronger healing per elapsed second
+consume additional behavior points. Return cadence can only slow the captured
+movement allowance. The saved actor owns one absolute deadline during rest or
+return healing. Threat and target bindings live in the active area. Reopening
+an area applies at most one due return heal and schedules the next interval
+from the current time. Earlier behavior references use their existing cadence.
+Changing the policy requires new authored values and a fresh placement.
+[P274](ACCEPTANCE.md#p274-check-authored-npc-hunt-profiles)
+
+**A-227 · Implementation choice.** Trainer targets are private apparatus state
+owned by the original visit. Directional grants use existing account, combat and
+career roots. School locks, combo, wards, redirects, concealment, spirit
+releases and recall offers belong to the live visit and current area. Ordinary
+snapshots retain the learned directions, current resources and existing
+persistent effect contracts. [P273](ACCEPTANCE.md#p273-check-directional-combat-and-trainer-targets)
+
+**A-229 · Implementation choice.** The desktop remembers the last attempted
+receipt ID for each local profile and workflow during its application session.
+The server owns every original receipt. Each merchant confirmation previews
+one exact line. Direct barter presents both sides of one authorized revision.
+[P275](ACCEPTANCE.md#p275-check-desktop-trade-work-and-travel)
+
+**A-231 · Implementation choice.** The private profile runs the established
+Compose PostgreSQL service and the existing packaged Quarkus server on
+the host. The server opens WSS and HTTPS after the application role
+confirms the checked world edition. The desktop explicitly selects the
+server leaf certificate for this loopback address, and automatic
+connection recovery retains that same trust scope.
+[P277](ACCEPTANCE.md#p277-check-the-protected-local-postgresql-profile)
+
+**A-230 · Implementation decision.** PostgreSQL supplies the maintenance
+clock. The operator can reopen bookings using the original window ID.
+Area transfer requires detached snapshots. Accounts, wallets and order
+receipts stay in their database profile. Use a whole cluster backup to
+preserve those records together. Area export seals the stopped source
+before writing the handoff file. If writing the file fails, an exact
+retry retrieves the saved envelope. An independent receiving profile
+confirms its own ID and the same authored fingerprint before import.
+[P276](ACCEPTANCE.md#p276-check-cluster-maintenance-and-recovery)
+
+**A-232 · Implementation choice.** A configured attempt captures one
+battle footprint, one access policy and one reset policy. The quiet window
+uses wall time and requires no reachable living participant or usable
+recovery. Owned summons affect only the original boss’s experience, within
+the explicitly authored allowance. Shares divide among the original
+eligible characters. The three reset modes preserve independent authored
+inhabitants. [P278](ACCEPTANCE.md#p278-check-boss-encounters)
+
+**A-233 · Implementation choice.** Each accepted staged run contains the
+frozen terms, its exact issued letter and the mandatory claim IDs.
+The original defeat commits the claim and journal together. Carried
+pieces can be delivered, while stored pieces still occupy the allocation.
+The existing ordinary material path supports older accepted definitions.
+[P279](ACCEPTANCE.md#p279-check-staged-delivery-and-the-two-meadow-contacts)
+
+**A-234 · Implementation choice.** Each authored equipment source uses
+one million equally likely marks. The bounded waiver applies only among
+the original first circle's private floors. Copper is divided in original
+contribution order. A full wallet can pass its unused share to other
+eligible wallets. The receipt records what could be paid and any uncredited
+remainder. Required quest pieces retain their exact single-unit identity.
+Ordinary batch receipt lookup is scoped to the owner and the batch order.
+
+[P280](ACCEPTANCE.md#p280-check-weighted-personal-loot-and-collection)
+
+**A-235 · Implementation choice.** The desktop suspends older action grants on a
+career mutation and waits for a new readable status plus a strictly later
+combat projection from the same authorized visit. It remembers the last loot
+order for the exact local endpoint and figure during the desktop session.
+Reopening the tool makes the same original order available again.
+[P281](ACCEPTANCE.md#p281-check-desktop-class-training-and-personal-loot)
+
 ---
 
 [English](ASSUMPTIONS.md) · [Deutsch](ASSUMPTIONS_de.md) · [Guide index](README.md)

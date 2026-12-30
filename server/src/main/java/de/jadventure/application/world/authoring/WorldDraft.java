@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -21,7 +22,7 @@ import java.util.Set;
  *
  * <p>Apply a data-only change document as one edit. The complete candidate must pass catalog validation before it can
  * replace the prior state. Failed edits leave the current draft and its history available. Undo and redo move between
- * complete checked catalog states.</p>
+ * complete checked catalog states and restore the original inputs of staged imports.</p>
  */
 final class WorldDraft {
     /** Largest edit input, in bytes. */
@@ -33,9 +34,13 @@ final class WorldDraft {
     @Accessors(fluent = true)
     private WorldCatalog catalog;
     /** Earlier checked states, most recent first. */
-    private final ArrayDeque<WorldCatalog> undo = new ArrayDeque<>();
+    private final ArrayDeque<Revision> undo = new ArrayDeque<>();
     /** Later states available after undoing. */
-    private final ArrayDeque<WorldCatalog> redo = new ArrayDeque<>();
+    private final ArrayDeque<Revision> redo = new ArrayDeque<>();
+    /** Imported source versions contributing to the current checked draft. */
+    @Getter
+    @Accessors(fluent = true)
+    private Map<Path, WorldCatalog> importedInputs = Map.of();
 
     /**
      * Start editing the validated authoring package.
@@ -52,7 +57,35 @@ final class WorldDraft {
      * @throws IllegalArgumentException if the edit does not name a valid field or operation
      */
     void apply(Path file) throws IOException {
-        AttributeMap edit = readEditFile(file);
+        apply(readEditFile(file));
+    }
+
+    /**
+     * Apply non-map definition edits from the graphical editor's catalogue tools.
+     * Grid edits enter through their typed tools, which enforce the author's layer locks.
+     * @param file local catalogue edit document
+     * @throws IOException if the file or checked candidate is invalid
+     * @throws IllegalArgumentException if it contains a direct map change
+     */
+    void applyCatalogue(Path file) throws IOException {
+        var edit = readEditFile(file);
+        for (var change : edit.requireList("changes", AttributeMap.class)) {
+            var address = new WorldAddress(change.require("id", String.class));
+            if (address.objectType() == de.jadventure.business.world.area.Map.class) {
+                throw new IllegalArgumentException(address.value() + " " + change.require("path", String.class)
+                        + ": Use the map tools so layer locks apply");
+            }
+        }
+        apply(edit);
+    }
+
+    /**
+     * Apply structured changes from an authoring tool through the same whole-world validation.
+     * @param edit one change document using the terminal editor's attribute paths
+     * @throws IOException if the complete candidate is invalid
+     * @throws IllegalArgumentException if a change is malformed
+     */
+    void apply(AttributeMap edit) throws IOException {
         List<AttributeMap> changes = edit.requireList("changes", AttributeMap.class);
         if (!edit.values().keySet().equals(Set.of("changes")) || changes.isEmpty() || changes.size() > 128) {
             throw new IllegalArgumentException("Expected 1 to 128 changes");
@@ -152,23 +185,42 @@ final class WorldDraft {
         accept(catalog.merge(incoming));
     }
 
-    /** @return whether the prior checked project was recovered */
+    /**
+     * Import a graphical source and record its checked version with the resulting revision.
+     * A no-op import creates neither a history entry nor a new source dependency.
+     * @param incoming complete validated source package
+     * @param path canonical source directory
+     * @throws IOException if a definition, media or identity conflicts with the draft
+     */
+    void merge(WorldCatalog incoming, Path path) throws IOException {
+        var inputs = new LinkedHashMap<>(importedInputs);
+        inputs.put(path, incoming);
+        accept(catalog.merge(incoming), Map.copyOf(inputs));
+    }
+
+    /**
+     * Restore the prior checked project and remember the outgoing revision for redo.
+     * @return whether a prior checked project was recovered
+     */
     boolean undo() {
         if (undo.isEmpty()) {
             return false;
         }
-        redo.addFirst(catalog);
-        catalog = undo.removeFirst();
+        redo.addFirst(new Revision(catalog, importedInputs));
+        restore(undo.removeFirst());
         return true;
     }
 
-    /** @return whether an undone checked project was recovered */
+    /**
+     * Reapply a later checked project from the current edit history.
+     * @return whether an undone checked project was recovered
+     */
     boolean redo() {
         if (redo.isEmpty()) {
             return false;
         }
-        undo.addFirst(catalog);
-        catalog = redo.removeFirst();
+        undo.addFirst(new Revision(catalog, importedInputs));
+        restore(redo.removeFirst());
         return true;
     }
 
@@ -178,15 +230,42 @@ final class WorldDraft {
      * @throws IOException if a newly authored opponent has no approved budget
      */
     private void accept(WorldCatalog candidate) throws IOException {
+        accept(candidate, importedInputs);
+    }
+
+    /**
+     * Publish one checked state and its exact inherited input obligations together.
+     * @param candidate complete next catalog
+     * @param inputs immutable imported source versions associated with the candidate
+     * @throws IOException if a newly authored opponent has no approved budget
+     */
+    private void accept(WorldCatalog candidate, Map<Path, WorldCatalog> inputs) throws IOException {
         WorldBalance.checkPublication(catalog, candidate);
         if (!catalog.differences(candidate).isEmpty()) {
             if (undo.size() == HISTORY_LIMIT) {
                 undo.removeLast();
             }
-            undo.addFirst(catalog);
+            undo.addFirst(new Revision(catalog, importedInputs));
             catalog = candidate;
+            importedInputs = inputs;
             redo.clear();
         }
+    }
+
+    /**
+     * Restore a catalogue and the input versions required by the same draft.
+     * @param checked prior accepted revision
+     */
+    private void restore(Revision checked) {
+        catalog = checked.catalog();
+        importedInputs = checked.inputs();
+    }
+
+    /** Immutable catalogue revision and the imported versions that contributed to it.
+     * @param catalog accepted world
+     * @param inputs original checked versions by canonical local directory
+     */
+    private record Revision(WorldCatalog catalog, Map<Path, WorldCatalog> inputs) {
     }
 
     /**

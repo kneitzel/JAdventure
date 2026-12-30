@@ -13,6 +13,8 @@ import de.jadventure.business.world.npc.Npc.Motion;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.npc.behavior.NpcBehaviorRegistry;
 import de.jadventure.business.world.npc.behavior.NpcFieldRule;
+import de.jadventure.business.world.npc.behavior.NpcHuntProfile;
+import de.jadventure.business.world.npc.behavior.NpcHuntTiming;
 import de.jadventure.business.world.player.GridMovement;
 
 import java.time.Instant;
@@ -34,13 +36,16 @@ import java.util.stream.Collectors;
  *
  * <p>Advance the encounter on the area's step with the currently admitted occupants and eligible participants. The
  * encounter checks perception and behavior rules before emitting NPC actions. A departure removes the visit's encounter
- * state and an unloaded area does not carry its old threat into the next load.</p>
+ * state and an unloaded area does not carry its old threat into the next load. An authored hunt profile keeps only
+ * its wall-clock rest and regeneration schedule on the actor.</p>
  *
  * <p>{@link CombatService} coordinates the enclosing combat phase and the confirmed outcomes of those actions.</p>
  */
 final class NpcEncounters {
     /** Simulation steps per second. */
     private static final long STEPS_PER_SECOND = 20;
+    /** Quiet interval separating consecutive altercations with a resident without field behavior. */
+    private static final long STATIC_INCIDENT_QUIET = 10 * STEPS_PER_SECOND;
     /** Brief passive interval after a legal return or respawn. */
     private static final long REST_STEPS = 3 * STEPS_PER_SECOND;
     /** Recent lawful hunting actions count for this long while the performer remains in the habitat. */
@@ -55,6 +60,44 @@ final class NpcEncounters {
     private static final NpcBehaviorRegistry RULES = NpcBehaviorRegistry.builtIns();
     /** Per-actor runtime encounters, including briefly passive returning actors. */
     private final Map<UUID, Encounter> encounters = new HashMap<>();
+
+    /**
+     * Mark the first recognized offence by a character in this resident's current encounter.
+     * @param resident original living witness before a possible lethal impact
+     * @param owner identified canonical character
+     * @param step confirmed step of the recognized effective offence
+     * @return exact encounter key for a new report, empty when already recognized in this encounter
+     */
+    Optional<UUID> report(Npc resident, String owner, long step) {
+        var encounter = encounters.computeIfAbsent(resident.npcId(), ignored -> new Encounter());
+        if (rule(resident).isEmpty()) {
+            if (encounter.incidentAttempt != null && step - encounter.staticIncidentStep >= STATIC_INCIDENT_QUIET) {
+                encounter.reported.clear();
+                encounter.incidentAttempt = null;
+            }
+            encounter.staticIncidentStep = step;
+        }
+        if (!encounter.reported.add(owner)) {
+            return Optional.empty();
+        }
+        if (encounter.incidentAttempt == null) {
+            encounter.incidentAttempt = UUID.randomUUID();
+        }
+        return Optional.of(encounter.incidentAttempt);
+    }
+
+    /**
+     * Check the witness's own confirmed sight, including its configured identification range.
+     * @param area exact loaded area shared by witness and offender
+     * @param resident original living witness
+     * @param offender exact visit that caused the effective offence
+     * @return whether the resident recognizes the offender at release
+     */
+    static boolean recognizes(Area area, Npc resident, Visit offender) {
+        int sight = rule(resident).map(fieldRule -> fieldRule.profile(resident.behavior().orElseThrow().reference().parameters()).sight())
+                .orElse(3);
+        return new TerrainSight(area, cell(resident)).sees(offender.location().cell(), sight);
+    }
     /** Earliest simulation deadlines for defeated actors, discarded on unload. */
     private final Map<UUID, HuntWait> waiting = new HashMap<>();
     /** Latest lawful release by exact visit in a named hunting area. */
@@ -120,6 +163,17 @@ final class NpcEncounters {
     }
 
     /**
+     * End the transient behavior of only the targets reset by their original boss encounter.
+     * @param retired exact old or reset actor identities
+     */
+    void discard(Set<UUID> retired) {
+        retired.forEach(id -> {
+            encounters.remove(id);
+            waiting.remove(id);
+        });
+    }
+
+    /**
      * Release an exact former visit from every running NPC encounter it engaged.
      * @param visit player who has durably left the source area
      */
@@ -146,7 +200,7 @@ final class NpcEncounters {
      * @param participants eligible members for this simulation step
      * @param occupants actual living occupiers, including later visits during catch-up
      * @param step current logical step
-     * @param now explicit wall-clock time for fixed replacement
+     * @param now authoritative wall clock for fixed replacement and authored hunt deadlines
      * @param templates pre-resolved NPC templates by placement ID
      * @param groups authoritative group IDs by canonical player address
      * @param strikes lawful harmful releases from this step
@@ -163,6 +217,9 @@ final class NpcEncounters {
         var swings = new ArrayList<Swing>();
         for (Resident resident : battle.residents.values()) {
             Npc npc = resident.npc();
+            if (npc.summon().filter(Npc.Summoned::dormant).isPresent()) {
+                continue;
+            }
             if (npc.health() == 0) {
                 encounters.remove(npc.npcId());
                 replaceIfDue(battle, resident, step, now, templates, groups);
@@ -174,7 +231,7 @@ final class NpcEncounters {
                     npc.confirmMotion(cell(npc), npc.motion(), npc.waypoint(), step);
                 }
                 if (npc.motion() != Motion.WAITING && resident.rule() != null) {
-                    active(battle, resident, step).ifPresent(swings::add);
+                    active(battle, resident, step, now).ifPresent(swings::add);
                 }
             }
         }
@@ -265,9 +322,10 @@ final class NpcEncounters {
      * @param field exact active area and occupants
      * @param resident actor and its current map and rule inputs
      * @param step current logical step
+     * @param now authoritative wall clock for the active profile
      * @return possible request for a lawful response next step
      */
-    private Optional<Swing> active(Field field, Resident resident, long step) {
+    private Optional<Swing> active(Field field, Resident resident, long step, Instant now) {
         Npc npc = resident.npc();
         if (npc.motion() == Motion.LANDING && step - npc.motionStartStep() < Npc.LANDING_STEPS) {
             return Optional.empty();
@@ -280,8 +338,18 @@ final class NpcEncounters {
             return fresh;
         });
         Cell from = cell(npc);
-        if (npc.motion() == Motion.RESTING && step >= state.restUntil) {
-            npc.confirmMotion(from, Motion.IDLE, npc.waypoint(), step);
+        if (npc.motion() == Motion.RESTING) {
+            if (resident.profile().hunt().isPresent()) {
+                var profile = resident.profile().hunt().orElseThrow();
+                var rest = npc.huntTiming().orElseGet(() -> schedule(npc, NpcHuntTiming.Kind.REST, now, profile.restSeconds()));
+                if (now.isBefore(rest.dueAt())) {
+                    return Optional.empty();
+                }
+                state.restUntil = 0;
+                npc.confirmMotion(from, Motion.IDLE, npc.waypoint(), step);
+            } else if (step >= state.restUntil) {
+                npc.confirmMotion(from, Motion.IDLE, npc.waypoint(), step);
+            }
         }
         Visit target = npc.motion() == Motion.RETURNING ? null : select(field, resident, state, step);
         if (target == null && npc.motion() != Motion.FLYING && npc.motion() != Motion.RETURNING
@@ -303,7 +371,7 @@ final class NpcEncounters {
                 !resident.placement().habitat().patrol().isEmpty(), field.open(from, npc, false), step);
         NpcFieldRule.Intent intent = resident.rule().decide(observation);
         if (intent == NpcFieldRule.Intent.RETURN) {
-            returnHome(field, resident, state, step);
+            returnHome(field, resident, state, step, now);
             return Optional.empty();
         }
         if (intent == NpcFieldRule.Intent.CHASE) {
@@ -437,6 +505,8 @@ final class NpcEncounters {
 
     /**
      * Recruit at most the initial actor's configured number of compatible, visible helpers.
+     * A returning actor is unavailable through {@link Npc#vulnerable()}. Check prior withdrawals and
+     * other active fights before counting a candidate against the caller's remaining places.
      * @param field current actors and terrain
      * @param origin actor independently starting a fight
      * @param state its private encounter state
@@ -449,7 +519,8 @@ final class NpcEncounters {
         state.called = true;
         field.residents.values().stream().filter(other -> other != origin && other.rule() != null
                 && other.profile().packMember() && other.npc().vulnerable() && other.npc().motion() != Motion.RESTING
-                && NpcHabitat.distance(cell(origin.npc()), cell(other.npc())) <= 5
+                && !excludes(other.npc().npcId(), opponent)
+                && NpcHabitat.distance(cell(origin.npc()), cell(other.npc())) <= origin.profile().callRadius()
                 && field.area.clearLine(cell(origin.npc()), cell(other.npc())) && eligible(field, other, opponent))
                 .filter(other -> {
                     Encounter peer = encounters.get(other.npc().npcId());
@@ -558,13 +629,16 @@ final class NpcEncounters {
      * @param resident returning NPC
      * @param state NPC's transient encounter state
      * @param step current simulation step after combat accounting
+     * @param now authoritative wall clock for the next recovery deadline
      */
-    private void returnHome(Field field, Resident resident, Encounter state, long step) {
+    private void returnHome(Field field, Resident resident, Encounter state, long step, Instant now) {
         Npc npc = resident.npc();
         Cell from = cell(npc);
         Cell home = resident.placement().position();
         Cell next = from;
-        if (!from.equals(home) && step % movementInterval(resident) == 0
+        var profile = resident.profile().hunt();
+        int returnInterval = Math.max(movementInterval(resident), profile.map(NpcHuntProfile::returnSteps).orElse(0));
+        if (!from.equals(home) && step % returnInterval == 0
                 && field.area.map().terrain().isWalkable(home) && field.area.map().terrain().isWalkable(from)) {
             var path = GridMovement.route(from, home, cell -> field.open(cell, npc, false));
             if (path.isPresent() && !path.orElseThrow().isEmpty()) {
@@ -579,17 +653,76 @@ final class NpcEncounters {
         }
         if (next.equals(home) && field.open(home, npc, false)) {
             npc.setHealth(npc.maxHealth());
-            npc.confirmMotion(next, Motion.RESTING, 0, step);
-            state.restUntil = step + REST_STEPS;
+            rest(npc, next, resident.profile(), state, step, now);
             state.departed.clear();
             state.lostTarget = false;
             state.blocked = 0;
         } else {
             npc.confirmMotion(next, Motion.RETURNING, npc.waypoint(), step);
-            if (step % STEPS_PER_SECOND == 0) {
-                npc.setHealth((int) Math.min(npc.maxHealth(), npc.health() + Math.max(1L, npc.maxHealth() / 4L)));
+            if (profile.isPresent()) {
+                regenerate(npc, profile.orElseThrow(), now);
+            } else if (step % STEPS_PER_SECOND == 0) {
+                healReturning(npc, 25);
             }
         }
+    }
+
+    /**
+     * Start one exact rest interval at a confirmed home cell for a returning or replacement actor.
+     * @param npc exact NPC now occupying its home
+     * @param home checked home cell
+     * @param profile current actor's already-validated registered settings
+     * @param encounter private transient state for this identity
+     * @param step current combat step
+     * @param now authoritative wall clock
+     */
+    private static void rest(Npc npc, Cell home, NpcFieldRule.Profile profile, Encounter encounter, long step, Instant now) {
+        npc.confirmMotion(home, Motion.RESTING, 0, step);
+        if (profile.hunt().isPresent()) {
+            schedule(npc, NpcHuntTiming.Kind.REST, now, profile.hunt().orElseThrow().restSeconds());
+        } else {
+            encounter.restUntil = step + REST_STEPS;
+        }
+    }
+
+    /**
+     * Heal only once on a due authored return interval. Time spent outside an active area cannot queue extra ticks.
+     * @param npc exact still-returning actor
+     * @param profile its captured hunt settings
+     * @param now authoritative wall clock
+     */
+    private static void regenerate(Npc npc, NpcHuntProfile profile, Instant now) {
+        if (profile.regenPercent() == 0) {
+            return;
+        }
+        var next = npc.huntTiming().orElseGet(() -> schedule(npc, NpcHuntTiming.Kind.REGENERATION, now, profile.regenSeconds()));
+        if (!now.isBefore(next.dueAt())) {
+            healReturning(npc, profile.regenPercent());
+            schedule(npc, NpcHuntTiming.Kind.REGENERATION, now, profile.regenSeconds());
+        }
+    }
+
+    /**
+     * Increase returning health by a bounded fraction without exceeding the confirmed maximum.
+     * @param npc exact returning actor
+     * @param percent positive proportion of maximum health
+     */
+    private static void healReturning(Npc npc, int percent) {
+        npc.setHealth((int) Math.min(npc.maxHealth(), npc.health() + Math.max(1L, npc.maxHealth() * (long) percent / 100)));
+    }
+
+    /**
+     * Save the deadline on its exact actor so reopening the area does not restart this interval.
+     * @param npc bound owner of the timer
+     * @param kind authorized current motion phase
+     * @param now original scheduling instant
+     * @param seconds configured bounded duration
+     * @return deadline that was published on the owner
+     */
+    private static NpcHuntTiming schedule(Npc npc, NpcHuntTiming.Kind kind, Instant now, int seconds) {
+        var timing = NpcHuntTiming.after(kind, now, seconds);
+        npc.confirmHuntTiming(timing);
+        return timing;
     }
 
     /**
@@ -676,10 +809,9 @@ final class NpcEncounters {
         if (successor != null && template != null && field.open(placement.position(), npc, false)) {
             field.area.replaceNpc(npc, template, successor).ifPresent(replacement -> {
                 waiting.remove(npc.npcId());
-                if (resident.rule() != null) {
-                    replacement.confirmMotion(placement.position(), Motion.RESTING, 0, step);
-                    encounters.computeIfAbsent(successor, ignored -> new Encounter()).restUntil = step + REST_STEPS;
-                }
+                rule(replacement).ifPresent(replacementRule -> rest(replacement, placement.position(),
+                        replacementRule.profile(replacement.behavior().orElseThrow().reference().parameters()),
+                        encounters.computeIfAbsent(successor, ignored -> new Encounter()), step, now));
             });
         }
     }
@@ -838,6 +970,12 @@ final class NpcEncounters {
 
     /** Transient combat and rest state for one exact NPC identity. */
     private static final class Encounter {
+        /** Identified offenders already issued a personal incident in this attempt. */
+        private final Set<String> reported = new HashSet<>();
+        /** Shared authoritative key of this attempt, allocated only for a recognized offence. */
+        private UUID incidentAttempt;
+        /** Most recent recognized offence against a resident without a separate fight lifecycle. */
+        private long staticIncidentStep;
         /** Threat amounts by exact current player visit. */
         private final Map<UUID, Long> threat = new LinkedHashMap<>();
         /** Player identities that left the area during this attempt. */
@@ -852,7 +990,7 @@ final class NpcEncounters {
         private long forceUntil;
         /** Next normal response step. */
         private long nextSwing;
-        /** Exclusive end of a new or returned NPC's passive period. */
+        /** Exclusive end of a legacy actor's passive period on this loaded logical clock. */
         private long restUntil;
         /** Whether the encounter has already used its call or was recruited. */
         private boolean called;
@@ -862,6 +1000,8 @@ final class NpcEncounters {
         /** End the encounter and discard its transient hostile effects and bindings. */
         private void clear() {
             threat.clear();
+            reported.clear();
+            incidentAttempt = null;
             target = null;
             forced = null;
             forceUntil = 0;

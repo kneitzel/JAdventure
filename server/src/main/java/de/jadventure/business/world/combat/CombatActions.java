@@ -34,18 +34,56 @@ public final class CombatActions {
             Map.entry(CombatActionId.RECKLESS_STRIKE, hands -> swordTechnique(hands, 6, 14)
                     .map(rule -> rule.withPayment(3, 40))),
             Map.entry(CombatActionId.FIREBALL, hands -> Optional.of(new Profile(Effect.DAMAGE, 5, 10, 9, 2, 1, 0, null))),
+            Map.entry(CombatActionId.LIFE_DRAIN, hands -> Optional.of(new Profile(Effect.DRAIN, 4, 6, 12, 2, 1, 0, null))),
+            Map.entry(CombatActionId.FROST_FIELD, hands -> Optional.of(new Profile(Effect.AREA_DAMAGE, 5, 4, 6, 2, 3, 2, null))),
             Map.entry(CombatActionId.RENEWAL, hands -> Optional.of(new Profile(Effect.HEAL, 4, 2, 8, 1, 6, 2, null))),
             Map.entry(CombatActionId.RESTORING_AURA, hands -> Optional.of(new Profile(Effect.AURA, 4, 3, 4, 1, 1, 0, null).withPayment(0, 20))),
+            Map.entry(CombatActionId.HEALING_FIELD, hands -> Optional.of(new Profile(Effect.AREA_HEAL, 4, 3, 4, 1, 3, 2, null))),
+            Map.entry(CombatActionId.STAFF_RESTORATION, CombatActions::staffRestoration),
             Map.entry(CombatActionId.QUICK_STRIKE, hands -> swordTechnique(hands, 5, 7)),
-            Map.entry(CombatActionId.LAY_HANDS, hands -> Optional.of(new Profile(Effect.HEAL, 1, 12, 32, 1, 1, 0, null))));
+            Map.entry(CombatActionId.LAY_HANDS, hands -> Optional.of(new Profile(Effect.HEAL, 1, 12, 32, 1, 1, 0, null))),
+            Map.entry(CombatActionId.SHIELD_STANCE, CombatActions::shieldStance),
+            Map.entry(CombatActionId.INTERCEPT, hands -> Optional.of(new Profile(Effect.INTERCEPT, 15, 5, 160, 1, 1, 0, null)
+                    .withPayment(0, 160))),
+            Map.entry(CombatActionId.BERSERKER_SURGE, hands -> swordTechnique(hands, 7, 18)
+                    .map(rule -> rule.withPayment(4, 30))),
+            Map.entry(CombatActionId.DOUBLE_STRIKE, CombatActions::doubleStrike),
+            Map.entry(CombatActionId.FIRE_SCHOOL, hands -> Optional.of(new Profile(Effect.DAMAGE, 5, 12, 15, 2, 1, 0, null)
+                    .withPayment(0, 12))),
+            Map.entry(CombatActionId.FROST_SCHOOL, hands -> Optional.of(new Profile(Effect.AREA_DAMAGE, 5, 5, 8, 2, 3, 2, null)
+                    .withPayment(0, 12))),
+            Map.entry(CombatActionId.ARCANE_SCHOOL, hands -> Optional.of(new Profile(Effect.DRAIN, 5, 8, 14, 2, 1, 0, null)
+                    .withPayment(0, 12))),
+            Map.entry(CombatActionId.ELEMENTAL_SPIRIT, hands -> Optional.of(new Profile(Effect.SPIRIT, 5, 8, 5, 2, 3, 10, null)
+                    .withPayment(0, 30))),
+            Map.entry(CombatActionId.GROUP_CIRCLE, hands -> Optional.of(new Profile(Effect.GROUP_HEAL, 5, 4, 6, 1, 3, 2, null))),
+            Map.entry(CombatActionId.GUARDING_WARD, hands -> Optional.of(new Profile(Effect.WARD, 6, 7, 18, 1, 1, 0, null)
+                    .withPayment(0, 80))),
+            Map.entry(CombatActionId.COMBAT_RECALL, hands -> Optional.of(new Profile(Effect.RECALL, 8, 14, 100, 2, 1, 0, null)
+                    .withPayment(0, 40))),
+            Map.entry(CombatActionId.STEALTH, hands -> Optional.of(new Profile(Effect.STEALTH, 0, 5, 200, 1, 1, 0, null)
+                    .withPayment(0, 200))),
+            Map.entry(CombatActionId.COMBO_FINISH, hands -> swordTechnique(hands, 6, 9)),
+            Map.entry(CombatActionId.RANGER_MARK, hands -> Optional.of(new Profile(Effect.MARK, 8, 3, 100, 1, 1, 0, null))),
+            Map.entry(CombatActionId.PALADIN_GUARD, hands -> Optional.of(new Profile(Effect.PARTY_WARD, 0, 10, 12, 1, 1, 0, null)
+                    .withPayment(0, 80))),
+            Map.entry(CombatActionId.PALADIN_LIGHT, hands -> Optional.of(new Profile(Effect.PARTY_HEAL, 0, 8, 6, 1, 4, 20, null))),
+            Map.entry(CombatActionId.SACRIFICE, hands -> Optional.of(new Profile(Effect.SACRIFICE, 5, 4, 24, 1, 1, 0, null)
+                    .withPayment(0, 60))));
 
-    /** Class authorities attached to the five class-specific techniques. */
-    private static final Map<CombatActionId, Profession> CLASS_RULES = Map.of(
-            CombatActionId.WARRIOR_STRIKE, Profession.WARRIOR, CombatActionId.RECKLESS_STRIKE, Profession.WARRIOR,
-            CombatActionId.FIREBALL, Profession.MAGE,
-            CombatActionId.RENEWAL, Profession.PRIEST, CombatActionId.RESTORING_AURA, Profession.PRIEST,
-            CombatActionId.QUICK_STRIKE, Profession.ROGUE,
-            CombatActionId.LAY_HANDS, Profession.PALADIN);
+    /** Class authorities attached to the registered class techniques. */
+    private static final Map<CombatActionId, Profession> CLASS_RULES = Map.ofEntries(
+            Map.entry(CombatActionId.WARRIOR_STRIKE, Profession.WARRIOR),
+            Map.entry(CombatActionId.RECKLESS_STRIKE, Profession.WARRIOR),
+            Map.entry(CombatActionId.FIREBALL, Profession.MAGE),
+            Map.entry(CombatActionId.LIFE_DRAIN, Profession.MAGE),
+            Map.entry(CombatActionId.FROST_FIELD, Profession.MAGE),
+            Map.entry(CombatActionId.RENEWAL, Profession.PRIEST),
+            Map.entry(CombatActionId.RESTORING_AURA, Profession.PRIEST),
+            Map.entry(CombatActionId.HEALING_FIELD, Profession.PRIEST),
+            Map.entry(CombatActionId.STAFF_RESTORATION, Profession.PRIEST),
+            Map.entry(CombatActionId.QUICK_STRIKE, Profession.ROGUE),
+            Map.entry(CombatActionId.LAY_HANDS, Profession.PALADIN));
 
     /** Stateless server rule registry. */
     private CombatActions() {
@@ -87,8 +125,44 @@ public final class CombatActions {
      * @return whether the class is authorized for the action
      */
     public static boolean trainedFor(CombatActionId id, Optional<Career> career) {
+        if (DirectionTechniques.restricted(id)) {
+            return career.filter(value -> DirectionTechniques.active(value).contains(id)).isPresent();
+        }
         Profession required = CLASS_RULES.get(id);
         return required == null || career.filter(confirmed -> confirmed.profession() == required).isPresent();
+    }
+
+    /**
+     * Bind stance changes to the still-usable original shield.
+     * @param hands current confirmed hand assignments
+     * @return valid exact shield stance action
+     */
+    private static Optional<Profile> shieldStance(Map<Hand, ItemPiece> hands) {
+        return shieldBlock(hands).filter(rule -> usable(hands.get(Hand.OFF)))
+                .map(rule -> new Profile(Effect.STANCE, 0, 1, 4, 1, 1, 0, rule.equipment()));
+    }
+
+    /**
+     * Require two distinct melee weapons before authorizing a two-hand strike.
+     * @param hands current exact hand assignments
+     * @return checked main binding, with the original second hand captured by the combat phase
+     */
+    private static Optional<Profile> doubleStrike(Map<Hand, ItemPiece> hands) {
+        var main = hands.get(Hand.MAIN);
+        if (main == null || !usable(main) || offHand(hands).filter(id -> !id.equals(main.pieceId())).isEmpty()) {
+            return Optional.empty();
+        }
+        return weapon(main).filter(value -> value.range == 1)
+                .map(value -> new Profile(Effect.DOUBLE_STRIKE, 1, value.cost + 2, value.amount, 2, 1, 0, main.pieceId()));
+    }
+
+    /**
+     * Determine whether a persistent piece can still be used by a weapon or shield profile.
+     * @param piece originally equipped item
+     * @return whether the item has no wear limit or remaining durability
+     */
+    private static boolean usable(ItemPiece piece) {
+        return piece.wear() == null || piece.wear().remaining() > 0;
     }
 
     /**
@@ -102,6 +176,18 @@ public final class CombatActions {
         ItemPiece blade = hands.get(Hand.MAIN);
         return blade != null && blade.kind() == Kind.SWORD && (blade.wear() == null || blade.wear().remaining() > 0)
                 ? Optional.of(new Profile(Effect.DAMAGE, 1, cost, amount, 1, 1, 0, blade.pieceId())) : Optional.empty();
+    }
+
+    /**
+     * Bind personal restoration to the same usable staff throughout its lifetime.
+     * @param hands current confirmed hand assignments
+     * @return the staff-dependent rule or an unavailable action
+     */
+    private static Optional<Profile> staffRestoration(Map<Hand, ItemPiece> hands) {
+        ItemPiece main = hands.get(Hand.MAIN);
+        return weapon(main).filter(type -> type == Weapon.STAFF)
+                .map(ignored -> new Profile(Effect.BOUND_AURA, 0, 3, 6, 1, 1, 0, main.pieceId())
+                        .withPayment(0, 20));
     }
 
     /**
@@ -221,14 +307,68 @@ public final class CombatActions {
     public enum Effect {
         /** Player to a living hostile NPC. */
         DAMAGE,
+        /** Magical damage with healing derived from actual credited health loss. */
+        DRAIN,
+        /** Magical damage to currently eligible NPCs around the original release center. */
+        AREA_DAMAGE,
         /** Player to a lawful registered NPC, which attempts to switch to this exact actor. */
         PROVOKE,
         /** Player to a living current player in the same area, including self. */
         HEAL,
+        /** Healing to current living recipients around the original release center. */
+        AREA_HEAL,
         /** Lasting same-area aura assigned to an authorized living recipient. */
         AURA,
+        /** Personal lasting healing while its exact source piece remains usable. */
+        BOUND_AURA,
         /** Shield bearer to self. */
-        BLOCK
+        BLOCK,
+        /** Switch the guard stance of the original shield bearer. */
+        STANCE,
+        /** Personal finite redirection for an exact nearby ally. */
+        INTERCEPT,
+        /** Two independently rated original weapon hits. */
+        DOUBLE_STRIKE,
+        /** Bounded attacks assigned to the original caster. */
+        SPIRIT,
+        /** Fixed healing circle restricted to current group members. */
+        GROUP_HEAL,
+        /** A finite protection budget for one confirmed ally. */
+        WARD,
+        /** A short independent recall offer for an exact dead ally. */
+        RECALL,
+        /** Self-only concealment for nearby observers to recheck. */
+        STEALTH,
+        /** Exact personally recognized opposing actor. */
+        MARK,
+        /** Protection within the current caster's group and line of effect. */
+        PARTY_WARD,
+        /** Healing within the current caster's group and line of effect. */
+        PARTY_HEAL,
+        /** Healing in exchange for a nonlethal percentage of original maximum life. */
+        SACRIFICE;
+
+        /** {@return whether the registered action takes a living NPC as its original target} */
+        public boolean hostile() {
+            return this == DAMAGE || this == DRAIN || this == AREA_DAMAGE || this == PROVOKE
+                    || this == DOUBLE_STRIKE || this == SPIRIT || this == MARK;
+        }
+
+        /** {@return whether later pulses use the same release center} */
+        public boolean fixedCenter() {
+            return this == AREA_DAMAGE || this == AREA_HEAL || this == GROUP_HEAL;
+        }
+
+        /** {@return whether the profile requires the caster as the original target} */
+        public boolean selfOnly() {
+            return this == BLOCK || this == BOUND_AURA || this == STANCE || this == STEALTH
+                    || this == PARTY_WARD || this == PARTY_HEAL;
+        }
+
+        /** {@return whether this action installs a persistent source-bound timeline} */
+        public boolean lasting() {
+            return this == AURA || this == BOUND_AURA;
+        }
     }
 
     /**

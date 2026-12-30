@@ -12,7 +12,10 @@ import de.jadventure.business.world.area.Terrain.Chunk;
 import de.jadventure.business.world.area.Terrain.ChunkPosition;
 import de.jadventure.business.world.dungeon.RunCatalog;
 import de.jadventure.business.world.dungeon.RunBook;
+import de.jadventure.business.world.dungeon.BossEncounter;
 import de.jadventure.business.world.dungeon.RunDefinition;
+import de.jadventure.business.world.career.Career;
+import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.combat.CombatActionId;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
@@ -28,6 +31,8 @@ import de.jadventure.model.world.AttributeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -490,6 +495,382 @@ class RunServiceTest {
     }
 
     /**
+     * Check the three authored access and reset modes through one private run with a real confirmed attack.
+     * @param reset original selected recovery policy
+     * @throws IOException if a confirmed gameplay update or restored snapshot cannot be read
+     */
+    @ParameterizedTest
+    @EnumSource(BossEncounter.Reset.class)
+    @Tag("JADV-235/G")
+    @Tag("JADV-228/N")
+    void configuredBossModesKeepBoundParticipantsAndResetOnlyTheirOwnBodies(BossEncounter.Reset reset) throws IOException {
+        var access = switch (reset) {
+            case RETURN -> BossEncounter.Access.OPEN;
+            case RESET -> BossEncounter.Access.INSTANCE;
+            case RECREATE -> BossEncounter.Access.LOCAL;
+        };
+        configureEncounter(access, reset);
+        var weapon = new ItemPiece(new ItemTemplate("test-staff", "Test staff", ItemTemplate.Kind.TWO_HANDED, ""));
+        var source = world.visits().enter(new Player("Alva", new Inventory(List.of(weapon))), SQUARE, "start");
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(source, new PossessionReceipt.Order(
+                UUID.randomUUID(), PossessionReceipt.Action.EQUIP, weapon.pieceId()), NOW).result());
+        String group = UUID.randomUUID().toString();
+        var outsider = open("Beni");
+        var groups = java.util.Map.of(source.playerId(), group, outsider.playerId(), group);
+        var entered = enter(source, 0, NOW, groups);
+        var id = entered.location().areaId();
+        var area = (Instance) world.visits().currentArea(entered);
+        world.runs().openDoor(entered, "shared", NOW);
+        var original = npc(area, "boss");
+        var neighbor = npc(area, "helper");
+        long clock = walk(entered, 0, new Cell(1, 0), new Cell(2, 0), new Cell(3, 0));
+        assertThrows(IllegalArgumentException.class, () -> world.runs().encounter(entered, Optional.empty(), NOW));
+        openByAttack(entered, original, NOW, 0, groups);
+        var attempt = world.runs().status(entered, NOW.plusMillis(100)).attempt().orElseThrow();
+        assertEquals(access != BossEncounter.Access.LOCAL, area.isGateOpen("shared"));
+        assertFalse(area.isGateOpen("personal", entered.playerId()));
+        var parent = summon(area, "first");
+        assertEquals(attempt, parent.summon().orElseThrow().attempt());
+        assertTrue(area.npcs().stream().noneMatch(npc -> npc.summon().filter(value -> value.slot().equals("second")).isPresent()));
+        if (access == BossEncounter.Access.INSTANCE) {
+            assertThrows(IllegalArgumentException.class, () -> enter(outsider, 3, NOW.plusMillis(150), groups));
+        } else {
+            assertEquals(id, enter(outsider, 3, NOW.plusMillis(150), groups).location().areaId());
+        }
+        if (access == BossEncounter.Access.LOCAL) {
+            assertThrows(IllegalArgumentException.class, () -> world.runs().openDoor(entered, "shared", NOW.plusMillis(150)));
+        }
+        world.combat().advance(id, 3, NOW.plusSeconds(2).plusMillis(100), groups);
+        var child = summon(area, "second");
+        assertEquals(attempt, child.summon().orElseThrow().attempt());
+        assertNotEquals(parent.npcId(), child.npcId());
+        assertEquals(2, world.persistence().runBook().run(id).orElseThrow().attempt().orElseThrow().encounter()
+                .orElseThrow().summons().size());
+        world = world();
+        var resumed = world.runs().restore(saved("Alva"), NOW.plusSeconds(3)).orElseThrow();
+        var again = (Instance) world.visits().currentArea(resumed);
+        assertEquals(attempt, world.runs().status(resumed, NOW.plusSeconds(3)).attempt().orElseThrow());
+        assertEquals(parent.npcId(), summon(again, "first").npcId());
+        assertEquals(child.npcId(), summon(again, "second").npcId());
+        assertEquals(neighbor.npcId(), npc(again, "helper").npcId());
+        assertEquals(access != BossEncounter.Access.LOCAL, again.isGateOpen("shared"));
+        assertTrue(world.visits().leave(resumed));
+        if (access != BossEncounter.Access.INSTANCE) {
+            var unreachable = world.runs().restore(saved("Beni"), NOW.plusSeconds(3)).orElseThrow();
+            assertEquals(id, unreachable.location().areaId());
+            assertFalse(world.persistence().runBook().run(id).orElseThrow().attempt().orElseThrow().encounter()
+                    .orElseThrow().rule().contains(unreachable.location().cell()));
+        }
+        world.runs().expireDue(NOW.plusSeconds(4));
+        assertEquals(NOW.plusSeconds(6), world.persistence().runBook().run(id).orElseThrow().attempt().orElseThrow()
+                .encounter().orElseThrow().quietUntil().orElseThrow());
+        world.runs().expireDue(NOW.plusSeconds(6).minusMillis(1));
+        assertEquals(original.npcId(), npc(again, "boss").npcId());
+        world.runs().expireDue(NOW.plusSeconds(6));
+        assertTrue(world.persistence().runBook().run(id).orElseThrow().attempt().isEmpty());
+        assertTrue(again.isGateOpen("shared"));
+        assertEquals(neighbor.npcId(), npc(again, "helper").npcId());
+        var resetBoss = npc(again, "boss");
+        assertEquals(original.level(), resetBoss.level());
+        assertEquals(original.balance(), resetBoss.balance());
+        assertEquals(resetBoss.maxHealth(), resetBoss.health());
+        if (reset == BossEncounter.Reset.RECREATE) {
+            assertNotEquals(original.npcId(), resetBoss.npcId());
+            var active = world.runs().restore(saved("Alva"), NOW.plusSeconds(7)).orElseThrow();
+            world.combat().advance(id, 0, NOW.plusSeconds(7), groups);
+            for (var retired : List.of(original, parent, child)) {
+                assertEquals(CombatService.Decision.TARGET, world.combat().submit(active, new CombatService.Order(UUID.randomUUID(),
+                        CombatActionId.ATTACK, new CombatService.NpcTarget(retired.npcId()))).decision());
+            }
+            world.combat().advance(id, 1, NOW.plusSeconds(12), groups);
+            assertTrue(again.npcs().stream().noneMatch(npc -> npc.summon().isPresent()));
+        } else {
+            assertEquals(original.npcId(), resetBoss.npcId());
+        }
+        if (reset == BossEncounter.Reset.RESET) {
+            var waiting = summon(again, "first");
+            assertEquals(parent.npcId(), waiting.npcId());
+            assertTrue(waiting.summon().orElseThrow().dormant());
+            assertFalse(waiting.vulnerable());
+            resumed = world.runs().restore(saved("Alva"), NOW.plusSeconds(7)).orElseThrow();
+            walk(resumed, clock, new Cell(1, 0), new Cell(2, 0), new Cell(3, 0));
+            openByAttack(resumed, resetBoss, NOW.plusSeconds(7), 0, groups);
+            var fresh = world.runs().status(resumed, NOW.plusSeconds(8)).attempt().orElseThrow();
+            assertNotEquals(attempt, fresh);
+            assertEquals(parent.npcId(), summon(again, "first").npcId());
+            assertEquals(fresh, summon(again, "first").summon().orElseThrow().attempt());
+        } else {
+            assertTrue(again.npcs().stream().noneMatch(npc -> npc.summon().isPresent()));
+        }
+    }
+
+    /**
+     * Reject a summon placed on its own closing gate before it can modify private occupancy.
+     * @throws IOException if the authored fixture cannot be prepared
+     */
+    @Test
+    @Tag("JADV-235/G")
+    void summonHomeCannotUseTheEncounterGate() throws IOException {
+        var gate = new Cell(1, 2);
+        var rules = new BossEncounter(BossEncounter.Access.LOCAL, "shared",
+                Optional.of(new BossEncounter.Bounds(1, 0, 7, 5)), BossEncounter.Reset.RECREATE, 2,
+                List.of(new BossEncounter.Summon("threshold", "npc:trail-helper", gate, "", 0, 0)), 0);
+        saveEncounter(rules);
+        var original = open("Alva");
+        var invalid = assertThrows(IllegalArgumentException.class, () -> enter(original, 0, NOW, java.util.Map.of()));
+        assertTrue(invalid.getMessage().contains("encounter.summons.threshold.home"));
+        assertTrue(world.persistence().runBook().runs().isEmpty());
+        assertEquals(SQUARE, original.location().areaId());
+    }
+
+    /**
+     * Confirm a local attempt even when an existing drop temporarily keeps its selected gate open.
+     * @throws IOException if a confirmed piece or attempt cannot be saved
+     */
+    @Test
+    @Tag("JADV-235/G")
+    void localGateClosesAfterTheOriginalLoosePieceLeavesTheCell() throws IOException {
+        configureEncounter(BossEncounter.Access.LOCAL, BossEncounter.Reset.RECREATE);
+        var weapon = new ItemPiece(new ItemTemplate("test-staff", "Test staff", ItemTemplate.Kind.TWO_HANDED, ""));
+        var dropped = new ItemPiece(new ItemTemplate("test-token", "Test token", ItemTemplate.Kind.MATERIAL, ""));
+        var source = world.visits().enter(new Player("Alva", new Inventory(List.of(weapon))), SQUARE, "start");
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(source, new PossessionReceipt.Order(
+                UUID.randomUUID(), PossessionReceipt.Action.EQUIP, weapon.pieceId()), NOW).result());
+        var entered = enter(source, 0, NOW, java.util.Map.of());
+        var id = entered.location().areaId();
+        var area = (Instance) world.visits().currentArea(entered);
+        world.runs().openDoor(entered, "shared", NOW);
+        area.dropPiece(new Cell(1, 2), dropped);
+        walk(entered, 0, new Cell(1, 0), new Cell(2, 0), new Cell(3, 0));
+        openByAttack(entered, npc(area, "boss"), NOW, 0, java.util.Map.of());
+        var original = world.runs().status(entered, NOW.plusMillis(100)).attempt().orElseThrow();
+        assertTrue(area.isGateOpen("shared"));
+        assertEquals(dropped.pieceId(), area.drops().getFirst().piece().pieceId());
+        area.removePublicDrop(dropped.pieceId());
+        world.combat().advance(id, 3, NOW.plusMillis(150), java.util.Map.of());
+        assertFalse(area.isGateOpen("shared"));
+        assertEquals(original, world.runs().status(entered, NOW.plusMillis(150)).attempt().orElseThrow());
+    }
+
+    /**
+     * Retry the exact confirmed first hit without requiring another contribution after a rejected write.
+     * @throws IOException if a confirmed weapon, visit, or retry cannot be stored
+     */
+    @Test
+    @Tag("JADV-235/G")
+    void confirmedFirstHitRetainsItsTimeThroughARejectedStartWrite() throws IOException {
+        configureEncounter(BossEncounter.Access.LOCAL, BossEncounter.Reset.RECREATE);
+        var weapon = new ItemPiece(new ItemTemplate("test-staff", "Test staff", ItemTemplate.Kind.TWO_HANDED, ""));
+        var source = world.visits().enter(new Player("Alva", new Inventory(List.of(weapon))), SQUARE, "start");
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(source, new PossessionReceipt.Order(
+                UUID.randomUUID(), PossessionReceipt.Action.EQUIP, weapon.pieceId()), NOW).result());
+        var entered = enter(source, 0, NOW, java.util.Map.of());
+        var id = entered.location().areaId();
+        var area = (Instance) world.visits().currentArea(entered);
+        world.runs().openDoor(entered, "shared", NOW);
+        walk(entered, 0, new Cell(1, 0), new Cell(2, 0), new Cell(3, 0));
+        var boss = npc(area, "boss");
+        world.combat().advance(id, 0, NOW, java.util.Map.of());
+        assertEquals(CombatService.Decision.ACCEPTED, world.combat().submit(entered, new CombatService.Order(UUID.randomUUID(),
+                CombatActionId.ATTACK, new CombatService.NpcTarget(boss.npcId()))).decision());
+        world.combat().advance(id, 1, NOW.plusMillis(50), java.util.Map.of());
+        Instant firstHit = NOW.plusMillis(100);
+        store.reject = true;
+        assertThrows(IOException.class, () -> world.combat().advance(id, 2, firstHit, java.util.Map.of()));
+        assertTrue(world.runs().status(entered, firstHit).attempt().isEmpty());
+        assertTrue(area.isGateOpen("shared"));
+        assertTrue(boss.health() < boss.maxHealth());
+        int healthAfterHit = boss.health();
+        var retry = NOW.plusMillis(150);
+        world.combat().advance(id, 3, retry, java.util.Map.of());
+        var attempt = world.persistence().runBook().run(id).orElseThrow().attempt().orElseThrow();
+        assertEquals(firstHit, attempt.started());
+        assertEquals(healthAfterHit, boss.health());
+        assertEquals(retry, attempt.encounter().orElseThrow().summons().get("first").at());
+        assertFalse(area.isGateOpen("shared"));
+    }
+
+    /**
+     * Keep a battle active only while a defeated participant has a reachable confirmed recovery cell.
+     * @throws IOException if a confirmed hit, recall, or reset cannot be stored
+     */
+    @Test
+    @Tag("JADV-235/G")
+    void recallInTheBattleFootprintPreventsResetUntilTheCurrentGroupChanges() throws IOException {
+        configureEncounter(BossEncounter.Access.OPEN, BossEncounter.Reset.RECREATE);
+        var weapon = new ItemPiece(new ItemTemplate("test-staff", "Test staff", ItemTemplate.Kind.TWO_HANDED, ""));
+        var warrior = new Player("Alva", new Inventory(List.of(weapon)));
+        var priest = new Player("Beni", new Inventory(List.of()));
+        var learned = new Career(Profession.PRIEST).advance(4_500).learn("devotion");
+        var trained = learned.specialize("devotion", learned.version());
+        priest.publishCareer(trained, trained.fullVitals());
+        var source = world.visits().enter(warrior, SQUARE, "start");
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(source, new PossessionReceipt.Order(
+                UUID.randomUUID(), PossessionReceipt.Action.EQUIP, weapon.pieceId()), NOW).result());
+        var group = UUID.randomUUID().toString();
+        var groups = java.util.Map.of("player:alva", group, "player:beni", group);
+        var attacker = enter(source, 0, NOW, groups);
+        walk(attacker, 0, new Cell(1, 0), new Cell(2, 0), new Cell(3, 0));
+        var healer = enter(world.visits().enter(priest, SQUARE, "start"), 0, NOW, groups);
+        walk(healer, 0, new Cell(1, 0));
+        var id = attacker.location().areaId();
+        var area = (Instance) world.visits().currentArea(attacker);
+        assertEquals(id, healer.location().areaId());
+        openByAttack(attacker, npc(area, "boss"), NOW, 0, groups);
+        var attempt = world.persistence().runBook().run(id).orElseThrow().attempt().orElseThrow();
+        assertFalse(attempt.encounter().orElseThrow().rule().contains(area.map().start()));
+        assertFalse(attempt.encounter().orElseThrow().rule().contains(healer.location().cell()));
+
+        var vitals = warrior.combatVitals();
+        world.visits().publishCombat(attacker, vitals.withValues(0, vitals.energy()), warrior.combatEffects());
+        world.combat().advance(id, 3, NOW.plusSeconds(1), groups);
+        assertEquals(NOW.plusSeconds(3), world.persistence().runBook().run(id).orElseThrow()
+                .attempt().orElseThrow().encounter().orElseThrow().quietUntil().orElseThrow());
+        var recall = new CombatService.Order(UUID.randomUUID(), CombatActionId.COMBAT_RECALL,
+                new CombatService.PlayerTarget(attacker.playerId(), attacker.token()));
+        assertEquals(CombatService.Decision.ACCEPTED, world.combat().submit(healer, recall).decision());
+        world.combat().advance(id, 4, NOW.plusSeconds(1).plusMillis(50), groups);
+        world.combat().advance(id, 5, NOW.plusSeconds(1).plusMillis(100), groups);
+        assertEquals(recall.id(), world.combat().personal(attacker, null, NOW.plusSeconds(2), groups).revival().id());
+        world.combat().advance(id, 6, NOW.plusSeconds(4), groups);
+        world.runs().expireDue(NOW.plusSeconds(4));
+        var retained = world.persistence().runBook().run(id).orElseThrow().attempt().orElseThrow();
+        assertEquals(attempt.id(), retained.id());
+        assertTrue(retained.encounter().orElseThrow().quietUntil().isEmpty());
+
+        world.combat().advance(id, 7, NOW.plusSeconds(5), java.util.Map.of());
+        assertEquals(NOW.plusSeconds(7), world.persistence().runBook().run(id).orElseThrow()
+                .attempt().orElseThrow().encounter().orElseThrow().quietUntil().orElseThrow());
+        world.runs().expireDue(NOW.plusSeconds(7));
+        assertTrue(world.persistence().runBook().run(id).orElseThrow().attempt().isEmpty());
+        assertFalse(warrior.combatVitals().alive());
+    }
+
+    /**
+     * A summon can affect only its original boss's bounded, replayable payout.
+     * @throws IOException if the authoritative stage or reward cannot be stored and restored
+     */
+    @Test
+    @Tag("JADV-229/J")
+    void summonGrantsNoOwnRewardAndOneOriginalBossBonusSurvivesRestart() throws IOException {
+        configureEncounter(BossEncounter.Access.OPEN, BossEncounter.Reset.RECREATE);
+        var weapon = new ItemPiece(new ItemTemplate("test-staff", "Test staff", ItemTemplate.Kind.TWO_HANDED, ""));
+        var source = world.visits().enter(new Player("Alva", new Inventory(List.of(weapon))), SQUARE, "start");
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(source, new PossessionReceipt.Order(
+                UUID.randomUUID(), PossessionReceipt.Action.EQUIP, weapon.pieceId()), NOW).result());
+        var entered = enter(source, 0, NOW, java.util.Map.of());
+        walk(entered, 0, new Cell(1, 0), new Cell(2, 0), new Cell(3, 0));
+        var id = entered.location().areaId();
+        var area = (Instance) world.visits().currentArea(entered);
+        var boss = npc(area, "boss");
+        openByAttack(entered, boss, NOW, 0, java.util.Map.of());
+        var helper = summon(area, "first");
+        helper.setHealth(1);
+        world.combat().advance(id, 3, NOW.plusMillis(150), java.util.Map.of());
+        world.combat().advance(id, 4, NOW.plusMillis(200), java.util.Map.of());
+        var summonAttack = new CombatService.Order(UUID.randomUUID(),
+                CombatActionId.ATTACK, new CombatService.NpcTarget(helper.npcId()));
+        assertEquals(CombatService.Decision.ACCEPTED, world.combat().submit(entered, summonAttack).decision());
+        for (long step = 5; step <= 7; step++) {
+            world.combat().advance(id, step, NOW.plusMillis(step * 50), java.util.Map.of());
+        }
+        assertEquals(0, helper.health());
+        assertFalse(entered.player().weaponPractice().contains(summonAttack.id()));
+        assertTrue(world.rewards().confirm(entered, helper.npcId(), NOW.plusSeconds(1)).isEmpty());
+        assertEquals(0, world.rewards().inbox(entered, NOW.plusSeconds(1)).experience());
+        var contribution = new NpcDefeat.Contributor(entered.playerId(), 1, 1, 1);
+        boss.setHealth(0);
+        area.recordDefeat(new NpcDefeat(boss.npcId(), boss.templateId(), boss.level(), List.of(contribution)));
+        var earned = RewardService.experience(boss.level(), 1, contribution) + 7;
+        store.lose = true;
+        assertThrows(IOException.class, () -> world.rewards().confirm(entered, boss.npcId(), NOW.plusSeconds(1)));
+        world = world();
+        var restored = world.runs().restore(saved("Alva"), NOW.plusSeconds(2)).orElseThrow();
+        var victory = world.rewards().confirm(restored, boss.npcId(), NOW.plusSeconds(2)).orElseThrow();
+        assertEquals(earned, victory.experience());
+        assertEquals(earned, world.rewards().inbox(restored, NOW.plusSeconds(2)).experience());
+        assertEquals(victory.attributes(), world.rewards().confirm(restored, boss.npcId(), NOW.plusSeconds(3)).orElseThrow().attributes());
+        assertEquals(List.of("boss-cleared"), world.runs().status(restored, NOW.plusSeconds(3)).stages());
+        assertTrue(((Instance) world.visits().currentArea(restored)).npcs().stream().noneMatch(npc -> npc.summon().isPresent()));
+    }
+
+    /**
+     * Author a single local test encounter while preserving the original private-run map definition.
+     * @param access exact gate or admission policy under test
+     * @param reset selected recovery mode
+     * @throws IOException if the offline test catalogue cannot be replaced
+     */
+    private void configureEncounter(BossEncounter.Access access, BossEncounter.Reset reset) throws IOException {
+        var rules = new BossEncounter(access, access == BossEncounter.Access.LOCAL ? "shared" : "",
+                Optional.of(new BossEncounter.Bounds(2, 0, 6, 5)), reset, 2,
+                List.of(new BossEncounter.Summon("first", "npc:trail-helper", new Cell(4, 0), "", 0, 7),
+                        new BossEncounter.Summon("second", "npc:trail-helper", new Cell(5, 0), "first", 2, 0)), 7);
+        saveEncounter(rules);
+    }
+
+    /**
+     * Store a complete private definition using these exact authored encounter settings.
+     * @param rules authored attributes for the boss stage
+     * @throws IOException if the offline fixture cannot be replaced
+     */
+    private void saveEncounter(BossEncounter rules) throws IOException {
+        var definition = new RunDefinition(MAP, SQUARE, ENTRANCE, "arrive", new RunDefinition.Limits(2, 120, 45, 15),
+                List.of(new RunDefinition.Door("personal", true, "item:trial-key", true),
+                        new RunDefinition.Door("shared", false, "", false)),
+                List.of(new RunDefinition.Stage("boss-cleared", "boss", true, "victory", Optional.of(rules))));
+        world.persistence().save(new RunCatalog(List.of(definition)));
+    }
+
+    /**
+     * Move along individually checked cells on the original visit.
+     * @param visit current authorized actor
+     * @param clock starting movement time
+     * @param route ordered cells known to the original test map
+     * @return latest movement time after confirming all cells
+     * @throws IOException if an authorized move cannot be staged
+     */
+    private long walk(Visit visit, long clock, Cell... route) throws IOException {
+        for (var next : route) {
+            assertEquals(PlayerVisits.MoveResult.ACCEPTED, world.visits().requestMove(visit, next, Gait.WALK, clock));
+            clock += 1_000_000_000L;
+            assertEquals(next, world.visits().advance(visit, clock).cell());
+        }
+        return clock;
+    }
+
+    /**
+     * Open the attempt through a confirmed hit rather than calling an administrative start.
+     * @param actor actual attacking visit
+     * @param boss exact active body
+     * @param at original world time for the issued attack
+     * @param step first ordered simulation step in this test phase
+     * @param groups current checked memberships
+     * @throws IOException if the normal combat operation cannot be confirmed
+     */
+    private void openByAttack(Visit actor, de.jadventure.business.world.npc.Npc boss, Instant at, long step,
+                              java.util.Map<String, String> groups) throws IOException {
+        var area = actor.location().areaId();
+        world.combat().advance(area, step, at, groups);
+        assertEquals(CombatService.Decision.ACCEPTED, world.combat().submit(actor, new CombatService.Order(UUID.randomUUID(),
+                CombatActionId.ATTACK, new CombatService.NpcTarget(boss.npcId()))).decision());
+        assertTrue(world.runs().status(actor, at).attempt().isEmpty());
+        world.combat().advance(area, step + 1, at.plusMillis(50), groups);
+        world.combat().advance(area, step + 2, at.plusMillis(100), groups);
+        assertTrue(boss.health() > 0 && boss.health() < boss.maxHealth());
+    }
+
+    /**
+     * Lookup a dynamic body through its exact authored slot.
+     * @param area current confirmed private instance
+     * @param slot original accepted summon identity within the attempt
+     * @return observed owned summon body
+     */
+    private static de.jadventure.business.world.npc.Npc summon(Instance area, String slot) {
+        return area.npcs().stream().filter(npc -> npc.summon().filter(value -> value.slot().equals(slot)).isPresent())
+                .findFirst().orElseThrow();
+    }
+
+    /**
      * Lookup one actor by its exact authored placement rather than by display name.
      * @param area current private area
      * @param placement original authored placement
@@ -564,6 +945,8 @@ class RunServiceTest {
     private static final class FaultStore implements Store {
         /** Real underlying disk store. */
         private final Store disk;
+        /** Reject the next batch before it changes the underlying store. */
+        private boolean reject;
         /** Simulate the next successful outcome with a failed acknowledgment. */
         private boolean lose;
         /** The read directly after the next lost acknowledgment also fails. */
@@ -610,6 +993,10 @@ class RunServiceTest {
                 var observation = beforeWrite;
                 beforeWrite = null;
                 observation.run();
+            }
+            if (reject) {
+                reject = false;
+                throw new IOException("Synthetic rejected private write");
             }
             disk.saveAll(snapshots);
             if (lose) {

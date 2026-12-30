@@ -33,6 +33,8 @@
 | Besitzbuchung | Serverseitig bestätigter Auftrag, der Boden, Inventar oder Ausrüstung konsistent ändert. |
 | Auftragsbeleg | Gespeicherte Entscheidung mit Auftrags-UUID, Parametern, Ergebnis, bestätigter Revision und Serverzeit. |
 | Fundstelle | Ort eines Bereichs, der auf eine Map-Platzierung verweist. Er hält ein Stück oder die absolute Nachschubfrist mit reservierter Ersatz-ID. |
+| Sammelstelle | Definierter Kontakt in einer öffentlichen Zone. Eine bestätigte Sammlung verbraucht eine Einheit des versionierten gemeinsamen Bestands und gewährt eine Materialeinheit. |
+| Schmiedeserie | Begrenzter Plan mit genau einer Rezeptfassung und einem Werkzeug. Jede Ordnungsnummer hat ihre eigene Reservierung, Zahlung und ihren Originalbeleg. |
 | Weltordner | Offline-Sammlung von V2-Definitionen, ihren stabilen Identitäten und Medien mit in `World.json` hinterlegten Nachweisen. |
 | Definitions-UUID | Identität bei der Inhaltsbearbeitung, die bei einer neuen typisierten Serveradresse erhalten bleibt. |
 | Spielvertrag | Protobuf-Nachrichtenschema, aus dem Maven die Java-Typen für den Server erzeugt. |
@@ -44,6 +46,7 @@
 | Wiederaufnahme | Bindet die bisher gewählte Figur nach einem Verbindungsverlust innerhalb des Zeitfensters erneut an eine berechtigte Verbindung. |
 | NPC-Revier | Heimat, Patrouillenpunkte und Reichweite der Verfolgung einer NPC-Platzierung. |
 | NPC-Wiederkehr | Ein neues Exemplar, das eine besiegte Platzierung nach Ablauf der Frist an der freien Heimat übernimmt. |
+| Jagdprofil | Optionale budgetierte Reviereinstellungen für einen platzierten Gegner. Der NPC speichert seine eigene aktuelle Ruhe- oder Heimkehrheilfrist. |
 | Jagdeinheit | Ein kürzlich angreifender aktiver Einzelspieler oder die Gruppe solcher Spieler im selben Jagdgebiet. |
 | Beobachtungsfreigabe | Persönlicher Umfang freigegebener Gelände-, Figuren- und Bodendaten für den aktuellen Aufenthalt. |
 | Kartenerinnerung | Zuletzt persönlich beobachtetes festes Gelände, gespeichert je Figur und Zone oder Instanz. |

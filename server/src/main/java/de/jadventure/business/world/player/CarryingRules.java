@@ -79,6 +79,9 @@ public final class CarryingRules {
      */
     static BigInteger mass(ItemPiece piece, boolean packed) {
         var mass = piece.quantity().multiply(BigInteger.valueOf(piece.unitGrams()));
+        if (piece.value() != null && piece.value().stone().isPresent()) {
+            mass = mass.add(mass(piece.value().stone().orElseThrow(), false));
+        }
         return packed ? mass.add(BigInteger.valueOf(3)).divide(BigInteger.valueOf(4)) : mass;
     }
 

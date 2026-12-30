@@ -36,6 +36,9 @@ public final class VictoryReceipt extends GameObject {
     /** Time used to calculate the original claims' deadlines. */
     @ManualAttributes("confirmedAt")
     private final Instant confirmedAt;
+    /** Copper that could not be credited because every original recipient had reached the wallet limit. */
+    @ManualAttributes("uncreditedCopper")
+    private final long uncreditedCopper;
     /** Original awards including consumed and expired claims. */
     @ManualAttributes("awards")
     private final List<Award> awards;
@@ -49,7 +52,24 @@ public final class VictoryReceipt extends GameObject {
      * @throws IllegalArgumentException if the benefits differ from eligible contributors
      */
     public VictoryReceipt(AreaId area, NpcDefeat defeat, Instant confirmedAt, List<Award> awards) {
+        this(area, defeat, confirmedAt, awards, 0);
+    }
+
+    /**
+     * Capture every participant's award and any uncredited copper before publishing the decision.
+     * @param area original area address
+     * @param defeat witnessed defeat
+     * @param confirmedAt authoritative server time
+     * @param awards beneficiaries in the defeat's original order
+     * @param uncreditedCopper remainder that could not fit in any eligible wallet
+     * @throws IllegalArgumentException if the original recipients or monetary result are inconsistent
+     */
+    public VictoryReceipt(AreaId area, NpcDefeat defeat, Instant confirmedAt, List<Award> awards, long uncreditedCopper) {
         super(defeat.name());
+        if (uncreditedCopper < 0) {
+            throw new IllegalArgumentException("Invalid uncredited copper amount");
+        }
+        this.uncreditedCopper = uncreditedCopper;
         this.area = Objects.requireNonNull(area, "victory area");
         this.defeat = defeat;
         this.confirmedAt = Objects.requireNonNull(confirmedAt, "confirmation time");
@@ -73,7 +93,8 @@ public final class VictoryReceipt extends GameObject {
     @RestoreConstructor
     VictoryReceipt(Attributes attributes) {
         this(new AreaId(attributes.require("area", String.class)), attributes.object("defeat", NpcDefeat.class),
-                Instant.parse(attributes.require("confirmedAt", String.class)), attributes.objects("awards", Award.class));
+                Instant.parse(attributes.require("confirmedAt", String.class)), attributes.objects("awards", Award.class),
+                attributes.valueOr("uncreditedCopper", BigInteger.class, BigInteger.ZERO).longValueExact());
         if (!name().equals(attributes.require("name", String.class))) {
             throw new IllegalArgumentException("Victory identity differs from its defeated NPC");
         }
@@ -87,6 +108,9 @@ public final class VictoryReceipt extends GameObject {
         attributes.put("defeat", defeat.attributes());
         attributes.put("confirmedAt", confirmedAt.toString());
         attributes.put("awards", awards.stream().map(Award::attributes).toList());
+        if (uncreditedCopper != 0) {
+            attributes.put("uncreditedCopper", uncreditedCopper);
+        }
     }
 
     /** A single beneficiary's experience and original claims in a victory receipt. */
@@ -96,6 +120,9 @@ public final class VictoryReceipt extends GameObject {
         /** Rounded personal experience, calculated once at confirmation. */
         @ManualAttributes("experience")
         private final long experience;
+        /** Exact smallest-unit currency credited once with this original victory. */
+        @ManualAttributes("copper")
+        private final long copper;
         /** Original material and equipment claims, in roll order. */
         @ManualAttributes("claims")
         private final List<LootClaim> claims;
@@ -108,11 +135,24 @@ public final class VictoryReceipt extends GameObject {
          * @throws IllegalArgumentException if experience is negative
          */
         public Award(String character, long experience, List<LootClaim> claims) {
+            this(character, experience, 0, claims);
+        }
+
+        /**
+         * Capture a beneficiary's complete exact payout before committing the source.
+         * @param character canonical character ID
+         * @param experience personal experience issued from the original contribution circle
+         * @param copper exact quotient and any deterministic remainder currency
+         * @param claims reserved personal pieces
+         * @throws IllegalArgumentException if either amount is negative
+         */
+        public Award(String character, long experience, long copper, List<LootClaim> claims) {
             super(character);
-            if (experience < 0) {
-                throw new IllegalArgumentException("Victory experience cannot be negative");
+            if (experience < 0 || copper < 0) {
+                throw new IllegalArgumentException("Victory awards cannot be negative");
             }
             this.experience = experience;
+            this.copper = copper;
             this.claims = List.copyOf(claims);
         }
 
@@ -123,7 +163,8 @@ public final class VictoryReceipt extends GameObject {
         @RestoreConstructor
         Award(Attributes attributes) {
             this(attributes.require("name", String.class), attributes.require("experience", BigInteger.class)
-                    .longValueExact(), attributes.objects("claims", LootClaim.class));
+                    .longValueExact(), attributes.valueOr("copper", BigInteger.class, BigInteger.ZERO).longValueExact(),
+                    attributes.objects("claims", LootClaim.class));
         }
 
         /** {@inheritDoc} */
@@ -131,6 +172,9 @@ public final class VictoryReceipt extends GameObject {
         protected void writeAttributes(Map<String, Object> attributes) {
             super.writeAttributes(attributes);
             attributes.put("experience", experience);
+            if (copper != 0) {
+                attributes.put("copper", copper);
+            }
             attributes.put("claims", claims.stream().map(LootClaim::attributes).toList());
         }
     }

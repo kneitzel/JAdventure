@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Assemble, inventory and verify reviewed standalone desktop images."""
+
+import argparse
+import csv
+from hashlib import file_digest
+import os
+from pathlib import Path
+from shutil import copy2, copyfileobj, copytree
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+from urllib.request import urlopen
+from zipfile import BadZipFile, ZipFile
+
+REPO = Path(__file__).resolve().parents[1]
+TARGETS = {
+    'macos-arm64': ('Darwin', 'aarch64', 'jadventure', 'tar.gz'),
+    'linux-x64': ('Linux', 'x86_64', 'jadventure', 'tar.gz'),
+    'windows-x64': ('Windows', 'x86_64', 'jadventure.cmd', 'zip'),
+}
+RELEASE = 'Temurin-25.0.5.1+2'
+INVENTORY = 'FILES.sha256'
+
+
+def digest(path):
+    """Hash the exact bytes at a file path."""
+    with path.open('rb') as stream:
+        return file_digest(stream, 'sha256').hexdigest()
+
+
+def catalog():
+    """Read the reviewed runtime origins and archive fingerprints."""
+    with (REPO / 'legal/desktop/sources.tsv').open(encoding='utf-8', newline='') as stream:
+        return list(csv.DictReader(stream, delimiter='\t'))
+
+
+def obtain(record, cache):
+    """Use or fetch one immutable approved input and check its identity before use."""
+    cached = cache / record['file']
+    if not cached.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as temporary:
+            incoming = Path(temporary.name)
+        try:
+            with urlopen(record['url'], timeout=45) as source, incoming.open('wb') as destination:
+                copyfileobj(source, destination)
+            if digest(incoming) != record['sha256']:
+                raise ValueError(f'Origin checksum differs for {record["file"]}')
+            incoming.replace(cached)
+        finally:
+            incoming.unlink(missing_ok=True)
+    if digest(cached) != record['sha256']:
+        raise ValueError(f'Cached checksum differs for {record["file"]}')
+    return cached
+
+
+def install_java(archive, temporary, image):
+    """Copy the complete upstream runtime with its original legal notices."""
+    extracted = temporary / 'upstream'
+    extracted.mkdir()
+    if archive.suffix == '.zip':
+        with ZipFile(archive) as source:
+            source.extractall(extracted)
+    else:
+        with tarfile.open(archive, 'r:gz') as source:
+            source.extractall(extracted, filter='data')
+    release, = extracted.rglob('release')
+    copytree(release.parent, image / 'runtime')
+
+
+def app_artifacts(image):
+    """Reuse the verified Maven artifacts while selecting native jars for the image separately."""
+    app = REPO / 'client/target/app'
+    command = 'client' if any((app / 'lib').glob('*-natives-macos-arm64.jar')) else 'client-headless'
+    for check in ('packages', command):
+        subprocess.run([sys.executable, 'scripts/check-rights.py', check], cwd=REPO, check=True)
+    target = image / 'app'
+    target.mkdir()
+    client, = app.glob('client-*.jar')
+    copy2(client, target)
+    for jar in (app / 'lib').glob('*.jar'):
+        if '-natives-' not in jar.name:
+            copy2(jar, target)
+    copytree(REPO / 'server/target/quarkus-app', image / 'server')
+
+
+def inventory(image, omit=None):
+    """Capture hashes of regular files in stable path order."""
+    files = sorted((path.relative_to(image).as_posix(), path) for path in image.rglob('*'))
+    if any(path.is_symlink() for _, path in files):
+        raise ValueError(f'Unexpected symbolic link in image: {image.name}')
+    return ''.join(f'{digest(path)}  {name}\n' for name, path in files if name != omit and path.is_file())
+
+
+def expected_jars(area):
+    """Read exact dependency archive names and hashes from the V2 notices catalogue."""
+    with (REPO / 'legal' / area / 'credits.tsv').open(encoding='utf-8', newline='') as stream:
+        rows = csv.DictReader(stream, delimiter='\t')
+        if area == 'server':
+            return {f'{row["coordinate"].split(":", 1)[0]}.{row["file"]}': row['sha256'] for row in rows}
+        return {row['file']: row['sha256'] for row in rows if '-natives-' not in row['file']}
+
+
+def verify_jars(directory, expected):
+    """Reject missing, unexpected or changed dependency archives independently of the image manifest."""
+    jars = list(directory.rglob('*.jar'))
+    actual = {path.name: digest(path) for path in jars}
+    if len(actual) != len(jars):
+        raise ValueError(f'Duplicate required archives in {directory.name}')
+    if actual != expected:
+        changed = sorted(name for name in actual.keys() | expected.keys() if actual.get(name) != expected.get(name))
+        raise ValueError(f'Wrong required archives in {directory.name}: {", ".join(changed)}')
+
+
+def required_glob(directory, pattern):
+    """Select exactly one required archive from a versioned Maven filename pattern."""
+    files = list(directory.glob(pattern))
+    if len(files) != 1:
+        raise ValueError(f'Expected one required archive {pattern} in {directory.name}')
+    return files[0]
+
+
+def require_archive(path, entry=None):
+    """Require a nonempty archive with its defining entry when one is specified."""
+    if not path.is_file():
+        raise ValueError(f'Missing required archive: {path.name}')
+    with ZipFile(path) as archive:
+        entries = archive.namelist()
+        if not entries:
+            raise ValueError(f'Empty required archive: {path.name}')
+        if entry is not None and entry not in entries:
+            raise ValueError(f'Missing required entry {entry} in {path.name}')
+
+
+def verify_applications(image, platform):
+    """Require both packaged launch paths, their complete dependencies and the shared wire contract."""
+    app = image / 'app'
+    server = image / 'server'
+    client = required_glob(app, 'client-*.jar')
+    protocol = required_glob(app, 'protocol-*.jar')
+    backend = required_glob(server / 'app', 'server-*.jar')
+    require_archive(client, 'de/jadventure/client/DesktopLaunch.class')
+    require_archive(protocol, 'de/jadventure/facade/game/client/protocol/Transport.class')
+    require_archive(backend, 'META-INF/MANIFEST.MF')
+    require_archive(server / 'quarkus-run.jar', 'META-INF/MANIFEST.MF')
+    require_archive(server / 'quarkus/generated-bytecode.jar')
+    require_archive(server / 'quarkus/transformed-bytecode.jar')
+    if not (server / 'quarkus/quarkus-application.dat').is_file():
+        raise ValueError('Missing required Quarkus application metadata')
+    natives = {row['file']: row['sha256'] for row in catalog()
+               if row['platform'] == platform and row['component'].startswith('lwjgl')}
+    if len(natives) != 3:
+        raise ValueError('Missing reviewed native library inventory for this platform')
+    verify_jars(app, {**expected_jars('client'), **natives, client.name: digest(client), protocol.name: digest(protocol)})
+    verify_jars(server / 'lib', {**expected_jars('server'), f'de.jadventure.{protocol.name}': digest(protocol)})
+
+
+def verify_notices(image):
+    """Check every original notice independently of the image manifest."""
+    for area in ('desktop', 'shared', 'client', 'server'):
+        original = REPO / 'legal' / area
+        packaged = image / 'notices' / area
+        if inventory(original) != inventory(packaged):
+            raise ValueError(f'Missing or changed required notices: {area}')
+
+
+def verify(image):
+    """Check every packaged file, its platform, exact native inputs and retained upstream notices."""
+    raw = (image / 'PLATFORM.txt').read_text(encoding='utf-8').strip()
+    if raw not in TARGETS:
+        raise ValueError('Unknown desktop image platform')
+    system, architecture, launcher, _ = TARGETS[raw]
+    actual = (image / 'runtime/release').read_text(encoding='utf-8').splitlines()
+    expected = {f'IMPLEMENTOR_VERSION="{RELEASE}"', f'OS_NAME="{system}"', f'OS_ARCH="{architecture}"'}
+    if not expected.issubset(actual):
+        raise ValueError('The bundled runtime release or platform differs from its inventory')
+    executable = image / 'runtime/bin' / ('java.exe' if system == 'Windows' else 'java')
+    if not (image / launcher).is_file() or not executable.is_file():
+        raise ValueError('Missing desktop launcher or Java executable')
+    if system != 'Windows' and (not (image / launcher).stat().st_mode & stat.S_IXUSR
+                                or not executable.stat().st_mode & stat.S_IXUSR):
+        raise ValueError('Missing executable permissions on the launcher or Java')
+    if digest(image / launcher) != digest(REPO / 'scripts/desktop' / launcher):
+        raise ValueError('Changed required desktop launcher')
+    expected_runtime = (REPO / 'legal/desktop' / f'runtime-{raw}.sha256').read_text(encoding='utf-8')
+    if inventory(image / 'runtime') != expected_runtime:
+        raise ValueError('The complete bundled runtime does not match the reviewed upstream files')
+    verify_applications(image, raw)
+    verify_notices(image)
+    measured = inventory(image, INVENTORY)
+    if measured != (image / INVENTORY).read_text(encoding='utf-8'):
+        raise ValueError('Desktop image file checksums differ')
+    print(f'DESKTOP_IMAGE_OK {raw} files={len(measured.splitlines())} runtime={RELEASE}')
+
+
+def archive_image(image, destination):
+    """Archive an audited image with the target platform's normal extraction format."""
+    if destination.suffix == '.zip':
+        from zipfile import ZIP_DEFLATED
+        with ZipFile(destination, 'w', compression=ZIP_DEFLATED) as output:
+            for path in sorted(image.rglob('*')):
+                output.write(path, path.relative_to(image.parent))
+    else:
+        with tarfile.open(destination, 'w:gz') as output:
+            output.add(image, arcname=image.name)
+
+
+def build(target, output, cache):
+    """Build an isolated image, check its full content and publish the archive only on success."""
+    launcher, extension = TARGETS[target][2:]
+    output = output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    records = [row for row in catalog() if row['platform'] == target]
+    archives = {record['component']: obtain(record, cache) for record in records}
+    with tempfile.TemporaryDirectory(prefix='.desktop-', dir=output) as location:
+        temporary = Path(location)
+        image = temporary / f'JAdventure V2 {target}'
+        image.mkdir()
+        (image / 'PLATFORM.txt').write_text(target + '\n', encoding='utf-8')
+        install_java(archives.pop('Temurin'), temporary, image)
+        app_artifacts(image)
+        for path in archives.values():
+            copy2(path, image / 'app')
+        for area in ('desktop', 'shared', 'client', 'server'):
+            copytree(REPO / 'legal' / area, image / 'notices' / area)
+        copy2(REPO / 'scripts/desktop' / launcher, image)
+        (image / INVENTORY).write_text(inventory(image, INVENTORY), encoding='utf-8', newline='\n')
+        verify(image)
+        name = f'jadventure-v2-{target}.{extension}'
+        archive = temporary / name
+        archive_image(image, archive)
+        checksum = temporary / f'{name}.sha256'
+        checksum.write_text(f'{digest(archive)}  {name}\n', encoding='ascii')
+        os.replace(archive, output / archive.name)
+        os.replace(checksum, output / checksum.name)
+        print(output / name)
+
+
+def main():
+    """Run image creation or verify an extracted image against the reviewed inputs."""
+    options = argparse.ArgumentParser(description=__doc__)
+    mode = options.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--target', choices=TARGETS)
+    mode.add_argument('--verify', type=Path, metavar='IMAGE')
+    options.add_argument('--output', type=Path, default=REPO / 'target/desktop')
+    options.add_argument('--cache', type=Path, default=REPO / 'target/desktop-inputs')
+    args = options.parse_args()
+    try:
+        if args.verify:
+            verify(args.verify)
+        else:
+            build(args.target, args.output, args.cache)
+    except (OSError, ValueError, BadZipFile, tarfile.TarError, subprocess.CalledProcessError) as failure:
+        options.exit(1, f'{failure}\n')
+
+
+if __name__ == '__main__':
+    main()

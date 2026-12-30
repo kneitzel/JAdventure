@@ -1,6 +1,8 @@
 package de.jadventure.facade.game.client.protocol;
 
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Identify which decorative map placements the stock client can render.
@@ -21,9 +23,20 @@ public final class SceneArtwork {
             "torch-holder", "niche");
     /** Existing V1 scenery styles. */
     private static final Set<String> SCENERY = Set.of("humanwell", "timberhouse", "orcfire", "orcpalisade", "orchut", "tree", "boulder");
+    /** Stable alphabetical palette exposed to offline authoring tools. */
+    private static final List<String> KEYS = Stream.of(FLOOR, KIT, SCENERY)
+            .flatMap(Set::stream).sorted().toList();
 
     /** Catalogue only. */
     private SceneArtwork() { }
+
+    /**
+     * List the stock appearance choices supported by the regular client.
+     * @return immutable catalogue keys in alphabetical order
+     */
+    public static List<String> keys() {
+        return KEYS;
+    }
 
     /**
      * Check whether the name resolves to an approved cosmetic placement.

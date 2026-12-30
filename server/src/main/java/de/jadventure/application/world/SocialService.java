@@ -1,6 +1,7 @@
 package de.jadventure.application.world;
 
 import de.jadventure.application.world.PlayerVisits.Visit;
+import de.jadventure.application.cluster.ClusterAccess.MaintenanceWindow;
 import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.combat.CombatVitals;
 import de.jadventure.business.world.player.GridMovement.Gait;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -68,6 +70,8 @@ public final class SocialService {
     private final Map<UUID, Offer> offers = new LinkedHashMap<>();
     /** Server routes that exist only while this exact endpoint has consent. */
     private final Map<String, Follow> follows = new HashMap<>();
+    /** Latest confirmed cluster announcement, delivered to each newly connected visit. */
+    private Optional<MaintenanceWindow> maintenance = Optional.empty();
     /** Kept separately from reconnectable seats and incoming messages. */
     private final Map<String, ArrayDeque<Instant>> rates = new HashMap<>();
 
@@ -104,7 +108,9 @@ public final class SocialService {
         }
         visits.requireCurrent(visit);
         invalidateControls(player);
-        actors.put(player, new Actor(visit, name, ignore));
+        var actor = new Actor(visit, name, ignore);
+        actors.put(player, actor);
+        maintenance.ifPresent(window -> notice(actor, maintenanceNotice(window)));
         Team team = membership.get(player);
         if (team != null) {
             team.seats.put(player, new Seat(name, null));
@@ -652,6 +658,30 @@ public final class SocialService {
         while (!times.isEmpty() && !times.getFirst().isAfter(now.minus(CHAT_WINDOW))) {
             times.removeFirst();
         }
+    }
+
+    /**
+     * Deliver a confirmed cluster announcement or the closing transition to currently authorized visits.
+     * @param window latest PostgreSQL decision for the current process
+     * @return whether a new notice reached any live endpoints
+     */
+    public synchronized boolean maintenance(Optional<MaintenanceWindow> window) {
+        if (window.equals(maintenance)) {
+            return false;
+        }
+        maintenance = window;
+        if (window.isEmpty()) {
+            return false;
+        }
+        String message = maintenanceNotice(window.orElseThrow());
+        var active = actors.values().stream().filter(actor -> current(actor.visit)).toList();
+        active.forEach(actor -> notice(actor, message));
+        return !active.isEmpty();
+    }
+
+    /** @return bounded system text using the same displayed deadline in either transition */
+    private static String maintenanceNotice(MaintenanceWindow window) {
+        return (window.closed() ? "CLUSTER_MAINTENANCE_CLOSED " : "CLUSTER_MAINTENANCE_ANNOUNCED ") + window.cutoff();
     }
 
     /**

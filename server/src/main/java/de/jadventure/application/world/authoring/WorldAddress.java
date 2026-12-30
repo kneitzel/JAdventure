@@ -3,9 +3,11 @@ package de.jadventure.application.world.authoring;
 import de.jadventure.business.world.GameObject;
 import de.jadventure.business.world.area.Map;
 import de.jadventure.business.world.craft.CraftRecipe;
+import de.jadventure.business.world.craft.GatheringSite;
 import de.jadventure.business.world.dungeon.RunCatalog;
 import de.jadventure.business.world.trade.Market;
 import de.jadventure.business.world.item.ItemTemplate;
+import de.jadventure.business.world.item.EquipmentProfile;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.quest.QuestCatalog;
 
@@ -23,7 +25,7 @@ import java.util.regex.Pattern;
  */
 record WorldAddress(String value) implements Comparable<WorldAddress> {
     /** A package contains only the definition types understood by the test world. */
-    private static final Pattern ID = Pattern.compile("(?:(?:map|npc|item|market|recipe):[a-z0-9][a-z0-9_-]*|(?:quest-catalog|run-catalog):world)");
+    private static final Pattern ID = Pattern.compile("(?:(?:map|npc|item|market|recipe|gathering-site):[a-z0-9][a-z0-9_-]*|(?:quest-catalog|run-catalog|equipment-profile):world)");
 
     /**
      * Reject runtime snapshot types and invalid keys in a world folder.
@@ -47,7 +49,9 @@ record WorldAddress(String value) implements Comparable<WorldAddress> {
             case "quest-catalog" -> QuestCatalog.class;
             case "run-catalog" -> RunCatalog.class;
             case "market" -> Market.class;
+            case "equipment-profile" -> EquipmentProfile.class;
             case "recipe" -> CraftRecipe.class;
+            case "gathering-site" -> GatheringSite.class;
             default -> throw new IllegalStateException("Unsupported definition " + value);
         };
     }

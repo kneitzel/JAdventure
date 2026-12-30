@@ -211,7 +211,10 @@ als wartender NPC mit derselben UUID ohne Bodensperren gespeichert. Die [Registr
 übersetzt typisierte Verhaltenskennungen und bekannte Parameter in registrierte
 Regeln. Diese wählen Absichten aus bestätigten Beobachtungen. Die
 [Begegnungslogik](../server/src/main/java/de/jadventure/application/world/NpcEncounters.java) prüft anschließend Bewegung, Gegnerwahl und
-Schutz am laufenden Bereich.
+Schutz am laufenden Bereich. Ein definiertes [Jagdprofil](../server/src/main/java/de/jadventure/business/world/npc/behavior/NpcHuntProfile.java)
+verwendet das geprüfte Budget der gezogenen Stufe. Jeder gespeicherte NPC
+besitzt seine aktuelle Ruhe- oder Heimkehrheilfrist als `huntTiming`. Der
+Snapshot lädt diese absolute Frist mit Verhaltensreferenz und Werten.
 
 Der [CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java) berechnet zuerst die Spielereffekte und führt
 anschließend den NPC-Schritt aus. In der Auftragsantwort für den Server
@@ -219,7 +222,7 @@ stehen unveränderliche wirksame Beiträge und lebend-zu-tot-Übergänge. Ein
 nachgelagerter Verbraucher braucht die Bereichs- und Registermonitore für
 seine eigene Speicherung nicht zu halten. Der Area-Aufruf löst die benötigten
 Vorlagen vor diesen Monitoren auf. Gespeichert werden feste Fristen und
-Nachfolger-IDs über `NpcRespawnWait`. Jagdfristen, Bedrohung und
+Nachfolger-IDs über `NpcRespawnWait`. Jagd-Wiederkehrfristen, Bedrohung und
 Gegnerbindungen gehören zur exakten aktuellen Simulationsladung. [JADV-228](SPECIFICATION_de.md#v2-servergrundlage)
 
 ## Konto, Verbindung und Spielbesuch
@@ -253,6 +256,23 @@ Snapshots atomar. Danach wird der Laufzeitbesitz veröffentlicht. Die
 Zuordnung liefert bei einer unterbrochenen Antwort den ursprünglichen
 Auftrag. Der Abgleich aktualisiert jeden laufenden Aufenthalt einzeln.
 [JADV-231](SPECIFICATION_de.md#v2-servergrundlage)
+
+### Gemeinsame Quellen und Werkstattbuchungen
+
+Eine [Sammelstelle](../server/src/main/java/de/jadventure/business/world/craft/GatheringSite.java)
+ist eine Offline-Definition. Ihr Restbestand hat eigene versionierte
+Attribute. [CraftService](../server/src/main/java/de/jadventure/application/world/CraftService.java)
+prüft den aktuellen Besuch und reiht die Arbeit am Kontakt in den
+Bereich ein. Der Speicher bucht Restbestand, Verschleiß, Material,
+begrenzten Lernzuwachs und Beleg zusammen. Die Versionsprüfung sperrt
+Werke auf veralteter gemeinsamer Basis.
+
+Das persönliche [CraftBook](../server/src/main/java/de/jadventure/business/world/craft/CraftBook.java)
+bindet die Schmiedeserie an ihre erste gültige Vorbereitung. Erst die
+Buchung rückt ihre Ordnungsnummer weiter. Der Originalauftrag findet
+seinen Beleg und gleicht nach Antwortverlust den Live-Besitz ab.
+Bisherige Einzelaufträge nutzen denselben Weg ohne Serienangaben.
+[P267](ACCEPTANCE_de.md#p267-sammelstellen-und-schmiedeserien-prüfen)
 
 ## Nativer Kontoclient
 
@@ -380,8 +400,8 @@ Die Etappensperre folgt nach der Bereichs- und Belohnungssperre. Der
 bindet den Sieg an die ursprüngliche NPC-Platzierung und schreibt den
 Bereich, den Etappenmarker und die ursprünglichen Beuteansprüche gemeinsam.
 Der nachgewiesene Platzierungsschlüssel bleibt bei späterer Änderung des
-Namens stabil. Rücksetzung erneuert nur den Bosskörper, womit verspätete
-Befehle das alte Ziel behalten. Persönliche Türen ändern Sicht und
+Namens stabil. Die Rücksetzung einer Etappe ohne Begegnungsregeln ersetzt
+nur den Bosskörper. Persönliche Türen ändern Sicht und
 Bewegung nur für die berechtigte Figur. Ein Schlüsselverbrauch schreibt
 Tür- und Inventarzustand gemeinsam. Wenn Schreibantwort und Nachlesen
 scheitern, zieht der Server den alten Bereich mitsamt seinen angehängten
@@ -391,6 +411,26 @@ ihren reservierten Platz vor der öffentlichen Rückkehr frei.
 
 [P241](ACCEPTANCE_de.md#p241-private-durchläufe-prüfen)
 
+### Konfigurierte Bossbegegnungen
+
+[BossEncounters](../server/src/main/java/de/jadventure/application/world/BossEncounters.java)
+bereitet unter der Sperre für private Buchungen den genauen Versuch und
+die zugehörige Instanz vor. Die Instanz speichert geänderte Türen und
+beschworene NPCs. Der Durchlauf speichert die übernommenen Zutritts- und
+Rücksetzregeln, Originalkörper und absolute Fristen als Attribute. Nach
+einer nachweislich abgewiesenen ersten Buchung behält dieselbe
+Bereichsladung den Zeitpunkt des ersten Treffers für die nächste Phase.
+[CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java)
+verwirft nach der Bestätigung ausstehende Wirkungen für jeden betroffenen
+Körper. Ein neu erzeugter Körper erhält eine frische UUID. Ein unabhängiger
+platzierter NPC behält seinen Kampf. Kann ein unklarer Schreibvorgang
+nicht nachgelesen werden, verlieren die alte Bereichsreferenz und ihre
+Besuche die Freigabe. [RunLedger](../server/src/main/java/de/jadventure/application/world/RunLedger.java)
+stellt die Tür aus dem ursprünglichen Versuch wieder her und verteilt
+dessen begrenzte Erfahrung in der atomaren Siegbuchung.
+
+[P278](ACCEPTANCE_de.md#p278-bossbegegnungen-prüfen)
+
 ### Redaktion und isolierte Spielprobe
 
 Der [Welteditor](../server/src/main/java/de/jadventure/application/world/authoring/WorldEditor.java)
@@ -399,6 +439,25 @@ wenn der gemeinsame Weltkatalog alle Attribut- und Referenzprüfungen besteht.
 Ein Entwurf darf den Dialogkatalog `quest-catalog:world`, Karten und Vorlagen
 enthalten. `save` verwendet dieselbe atomare Ordnerausgabe wie `export`.
 Beim Ändern einer Definition bleibt ihre UUID erhalten.
+
+Die [grafische Werkfläche](../server/src/main/java/de/jadventure/application/world/authoring/GraphicalWorldEditor.java)
+zeigt die geprüfte Karte mit dem Desktop-Werkzeugkasten des JDK als Raster
+von oben. [MapDraft](../server/src/main/java/de/jadventure/application/world/authoring/MapDraft.java)
+wandelt Rasterzellen und Katalogschlüssel in die bestehenden Attribute um,
+prüft die Ebenensperren und übergibt einen gebündelten Entwurfsschritt an
+denselben Verlauf wie die Katalogwerkzeuge. Ein Geländepinsel aktualisiert
+die zuständigen Chunks. Der grafische Export verwendet die gemeinsame
+Ausgabe in ein neues Verzeichnis.
+[P260](ACCEPTANCE_de.md#p260-den-grafischen-welteditor-prüfen)
+
+Projektbaum und Definitionsreiter teilen diesen Verlauf. Sie zeigen lokale
+Attribute neben den aufgelösten Katalogwerten und nennen für jedes Feld
+die Herkunftsdefinition. Die Reiter folgen auch bei Umbenennen und
+Rücknahme der stabilen UUID. Vor dem Export vergleicht der grafische
+Editor die ursprüngliche Quelle und die zum aktuellen Stand gehörenden
+Importe mit den geprüften Fassungen. Rücknahme und Wiederholung stellen
+den Katalog samt Importfassungen wieder her. Ein externer Konflikt wird
+gemeldet und der lokale Entwurf bleibt geöffnet.
 
 Die optionale NPC-Budgetverteilung gehört zur Vorlage. Beim Spawn validiert
 die Anwendung jede Stufe der Platzierung und das Exemplar schreibt die Werte
@@ -506,7 +565,52 @@ zusammen mit diesem Abschluss und dem Wallet. Der gespeicherte Marktbestand
 und die bestätigten Besitzversionen steuern eine Händlerbuchung auch nach
 der Neuzuordnung.
 
+Der optionale [private Steuerlistener](../server/src/main/java/de/jadventure/facade/cluster/NodeControlServer.java)
+verwendet eigene generierte Nachrichten über gegenseitiges TLS. Der
+geprüfte Zertifikats-URI enthält den stabilen Peer-Namen. Eine begrenzte
+Statusantwort überträgt Aktivierung und Bereitschaft der zugeordneten
+Gebiete. Die Bestätigung bezieht sich auf eine bereits bezahlte Reise.
+Der Zielknoten prüft beide exakten Zuordnungen und PostgreSQL-Sitzungen
+unter der Metadatensperre. Lokale TLS-Eingabedateien bleiben außerhalb
+von Datenbank und Protokoll.
+[P269](ACCEPTANCE_de.md#p269-authentifizierte-knotensteuerung-prüfen)
+
+[ClusterRuns](../server/src/main/java/de/jadventure/application/cluster/ClusterRuns.java)
+verwendet dieselben PostgreSQL-Zuordnungen. Ein freigeschalteter Knoten
+meldet Kapazität für private Durchläufe erst nach seinen festen öffentlichen
+Zuordnungen und dem TLS-Listener. Starts und Gruppenreservierungen nutzen
+die Metadatensperre. Ein lokaler Worker lädt die gespeicherte Instanz über
+`WorldMaps`, bevor ihre reservierte Revision aktiv wird. Auch auf demselben
+Knoten wird vor dem erneuten Laden die ManagedObjectReference des vorigen
+Standes ungültig. Etappen, Tore,
+Bindungen und Map-ID bleiben Attribute von `Instance` und `RunBook`. Eine
+persönliche Übergabe bucht Figur, Reisebeleg, Laufindex und Platz unter den
+ursprünglichen Zuständigkeiten von Quelle und Ziel gemeinsam. Der nächste
+Kontobesuch beginnt auf dem aktuellen Zielknoten. Verbindungstickets
+bleiben beim ausstellenden Knoten.
+[P271](ACCEPTANCE_de.md#p271-private-durchläufe-im-verbund-prüfen)
+
 [JADV-243](SPECIFICATION_de.md#v2-servergrundlage)
+
+### Wartung und Profiltransfer
+
+[JdbcClusterMaintenance](../server/src/main/java/de/jadventure/data/world/JdbcClusterMaintenance.java)
+speichert den Wartungsbeginn anhand der PostgreSQL-Uhr. Dieselbe
+Metadatensperre schützt Buchungen, Zuordnungen und Besitzprüfung.
+Handel, Tausch und Ausgleich verwenden den gemeinsamen Commit für
+Handelsbuchungen. Ankunft, Erstattung und Belegabfrage verwenden weiterhin die bestehenden
+Journale und Abschlussregeln. Der Status prüft Knotensitzungen mit
+Laufzeitsperre und unterscheidet offene Reisen sowie aktive und veraltete
+Zuordnungen.
+
+[JdbcClusterTransfer](../server/src/main/java/de/jadventure/data/world/JdbcClusterTransfer.java)
+versiegelt Quellzuordnung und Attributzustand in einer Transaktion. Das Ziel
+prüft beide verschiedenen Profil-IDs, die Inhaltskennung und den Gebietsumfang,
+bevor es die Attribute kopiert und seine Zuordnung speichert. Die Zielrevision
+übersteigt die lokale und die Quellrevision. Die Markierung an der Quelle
+sperrt spätere Zuordnungen und Starts. Transfer- und Wartungsdaten liegen in
+einem eigenen Metadatenbereich für Betreiber.
+[P276](ACCEPTANCE_de.md#p276-wartung-und-wiederanlauf-im-verbund-prüfen)
 
 ## Offline-Freigabe und Magierwerkzeuge
 

@@ -15,34 +15,36 @@
 9. [Admit a player to an area](#admit-a-player-to-an-area)
 10. [Configure a registered NPC behavior](#configure-a-registered-npc-behavior)
 11. [Move a player on the server](#move-a-player-on-the-server)
-12. [Desktop client boundary](#desktop-client-boundary)
-13. [Define terrain, entries and protection zones](#define-terrain-entries-and-protection-zones)
-14. [Place and refill ground pieces](#place-and-refill-ground-pieces)
-15. [Commit a possession order](#commit-a-possession-order)
-16. [Maintain an offline world folder](#maintain-an-offline-world-folder)
-17. [Connect the local Find Meadow](#connect-the-local-find-meadow)
-18. [Simulate combat steps](#simulate-combat-steps)
-19. [Connect local accounts and sessions](#connect-local-accounts-and-sessions)
-20. [Configure NPC habitats and respawn](#configure-npc-habitats-and-respawn)
-21. [Synchronize personal sight](#synchronize-personal-sight)
-22. [Confirm personal victories](#confirm-personal-victories)
-23. [Define public zone transitions](#define-public-zone-transitions)
-24. [Commit merchant carts and direct swaps](#commit-merchant-carts-and-direct-swaps)
-25. [Maintain the native account desktop](#maintain-the-native-account-desktop)
-26. [Connect groups and private chat](#connect-groups-and-private-chat)
-27. [Connect careers and training](#connect-careers-and-training)
-28. [Connect personal quests](#connect-personal-quests)
-29. [Configure custody and carrying limits](#configure-custody-and-carrying-limits)
-30. [Connect workshops and equipment valuation](#connect-workshops-and-equipment-valuation)
-31. [Configure private instances](#configure-private-instances)
-32. [Edit and balance a world draft](#edit-and-balance-a-world-draft)
-33. [Connect weapon phases and effects](#connect-weapon-phases-and-effects)
-34. [Maintain the reference worlds](#maintain-the-reference-worlds)
-35. [Verify separately assigned nodes](#verify-separately-assigned-nodes)
-36. [Connect wizard commands and world publication](#connect-wizard-commands-and-world-publication)
-37. [Measure personal view load](#measure-personal-view-load)
-38. [Checks](#checks)
-39. [Maintain original models and courtyard artwork](#maintain-original-models-and-courtyard-artwork)
+12. [Assemble portable desktop images](#assemble-portable-desktop-images)
+13. [Desktop client boundary](#desktop-client-boundary)
+14. [Define terrain, entries and protection zones](#define-terrain-entries-and-protection-zones)
+15. [Place and refill ground pieces](#place-and-refill-ground-pieces)
+16. [Commit a possession order](#commit-a-possession-order)
+17. [Maintain an offline world folder](#maintain-an-offline-world-folder)
+18. [Connect the local Find Meadow](#connect-the-local-find-meadow)
+19. [Simulate combat steps](#simulate-combat-steps)
+20. [Connect local accounts and sessions](#connect-local-accounts-and-sessions)
+21. [Configure NPC habitats and respawn](#configure-npc-habitats-and-respawn)
+22. [Synchronize personal sight](#synchronize-personal-sight)
+23. [Confirm personal victories](#confirm-personal-victories)
+24. [Define public zone transitions](#define-public-zone-transitions)
+25. [Commit merchant carts and direct swaps](#commit-merchant-carts-and-direct-swaps)
+26. [Maintain the native account desktop](#maintain-the-native-account-desktop)
+27. [Connect groups and private chat](#connect-groups-and-private-chat)
+28. [Connect careers and training](#connect-careers-and-training)
+29. [Connect personal quests](#connect-personal-quests)
+30. [Configure custody and carrying limits](#configure-custody-and-carrying-limits)
+31. [Connect workshops and equipment valuation](#connect-workshops-and-equipment-valuation)
+32. [Configure private instances](#configure-private-instances)
+33. [Edit and balance a world draft](#edit-and-balance-a-world-draft)
+34. [Connect weapon phases and effects](#connect-weapon-phases-and-effects)
+35. [Maintain the reference worlds](#maintain-the-reference-worlds)
+36. [Verify separately assigned nodes](#verify-separately-assigned-nodes)
+37. [Work with the private node protocol](#work-with-the-private-node-protocol)
+38. [Connect wizard commands and world publication](#connect-wizard-commands-and-world-publication)
+39. [Measure personal view load](#measure-personal-view-load)
+40. [Checks](#checks)
+41. [Maintain original models and courtyard artwork](#maintain-original-models-and-courtyard-artwork)
 
 ## Build and protocol generation
 <!-- doc: id=v2.build kind=implementation audience=developer -->
@@ -422,6 +424,27 @@ to `(2, 1)` and start the server. With the gate closed in the zone,
 offline and run P224 to check the original behavior.
 [JADV-219](SPECIFICATION.md#v2-server-foundation) · [P224](ACCEPTANCE.md#p224-check-server-side-movement)
 
+## Assemble portable desktop images
+<!-- doc: id=v2.portable-image-build kind=implementation audience=developer -->
+<!-- relates: JADV-224 JADV-232 JADV-242 -->
+
+Build the ordinary Maven packages first. `scripts/build-desktop-image`
+combines the verified client and server packages, the platform's pinned
+LWJGL archives and the unmodified upstream Temurin JRE. The builder works
+on any development platform with Python 3.12 or later and accepts a local
+`--cache` of the pinned inputs. The build outputs an archive and its
+SHA-256 sidecar. The archive includes `FILES.sha256`, the provenance sheet
+and all original notices. `--verify IMAGE` checks the unpacked package
+against the required archives, original notices and the complete reviewed
+JRE file list independently of `FILES.sha256`. The exact Temurin source
+archive is listed for every target in the
+[desktop provenance](../legal/desktop/sources.tsv).
+
+[DesktopLaunch](../client/src/main/java/de/jadventure/client/DesktopLaunch.java)
+starts each child with the bundled runtime. Only the macOS window needs
+the macOS first-thread flag. `PreviewClient` checks X11 or Wayland before
+starting the Linux event loop. [P268](ACCEPTANCE.md#p268-check-portable-desktop-images)
+
 ## Desktop client boundary
 <!-- doc: id=v2.client-boundary kind=implementation audience=developer -->
 <!-- relates: JADV-218 -->
@@ -612,7 +635,28 @@ name is free and then moves the staged tree there atomically. On POSIX, the
 atomic move replaces the tool's own empty destination reservation. Failures
 clean up the unpublished staging tree and any unused reservation. Review the
 content rights and provenance separately before any reuse or distribution.
+The graphical editor's [grid adapter](../server/src/main/java/de/jadventure/application/world/authoring/MapDraft.java)
+edits ordinary map attributes. Change the catalogue in
+[SceneArtwork](../protocol/src/main/java/de/jadventure/facade/game/client/protocol/SceneArtwork.java)
+when adding an appearance supported by the regular client. The
+[graphical editor check](ACCEPTANCE.md#p260-check-the-graphical-world-editor)
+covers validated placement edits, chunk coordinates, export and client release.
+
 [P246](ACCEPTANCE.md#p246-check-the-offline-world-folder)
+
+[DefinitionDraft](../server/src/main/java/de/jadventure/application/world/authoring/DefinitionDraft.java)
+uses checked catalogue inheritance to display each field's origin. Its
+tabs follow manifest UUIDs. A reset removes the local first-level key;
+a rename delegates typed reference updates to the catalogue. The workbench
+checks the opened and imported catalogues again before offline export.
+[WorldBalance](../server/src/main/java/de/jadventure/application/world/authoring/WorldBalance.java)
+restores ordinary class gear and compares the resolved combat rule with
+accepted releases in a fresh store. The optional final class argument of
+`world-folder fight` runs the same single-class report as the workbench.
+[AnimalAuthorPreview](../client/src/main/java/de/jadventure/client/view/AnimalAuthorPreview.java)
+samples the same original rigs as the ordinary client at a chosen phase
+fraction. The server's detached NPC supplies the collision flag.
+[P262](ACCEPTANCE.md#p262-check-graphical-definitions-and-balancing)
 
 ## Connect the local Find Meadow
 <!-- doc: id=v2.local-meadow kind=implementation audience=developer -->
@@ -670,11 +714,27 @@ to the running process.
 
 [JADV-225](SPECIFICATION.md#v2-server-foundation) · [P236](ACCEPTANCE.md#p236-check-combat-steps)
 
+The combat turn derives eligible weapon use from actual health loss after defense
+and health allocation. It combines opponents by weapon family and uses the highest
+eligible level for each family in the original release. [WeaponPractice](../server/src/main/java/de/jadventure/business/world/combat/WeaponPractice.java)
+owns the tenth-rank arithmetic and sparse attributes with original order UUIDs.
+Player snapshots reuse this state during departure, travel, career and item booking.
+The generated private combat view exposes ranks and exact primary ability sources.
+The desktop uses authorized frames to maintain shortcuts. A correlated reply
+can update feedback independently. [P263](ACCEPTANCE.md#p263-check-weapon-practice-and-ranked-shortcuts)
+
+
 ## Connect local accounts and sessions
 <!-- doc: id=v2.account-access kind=implementation audience=developer -->
 <!-- relates: JADV-226 -->
 
 `AccountWire` negotiates the local v3 profile with correlation and authority generations before credentials are sent. `AccountLink` tracks request ID, visit and generation. Browser forms and WebSocket requests use the same account service on the account worker. `AccountWorld` opens a real `PlayerVisits.Visit` from the selected character UUID and validates that visit on gameplay orders and receipt lookup. Responses contain status codes and authorized game data.
+
+`Account.account_admin` advertises the current account role on its own
+playable roster. Outside the world, `admin-roster` accepts the target
+login and returns `Account.admin_roster`. `LocalAccounts` rechecks the
+exact authorization generation and role while reading the register.
+The typed result contains only name and race.
 
 `delete-preview` and `delete-confirm` use `Roster.selected` for the character UUID and `Account.replacement` for the accepted order UUID. Browser forms keep their own offer. `LocalAccounts` publishes the new register after atomic storage. `Store.saveAll` can retire exact addresses together with the updated snapshots. A retired legacy save cannot load after restart. `AccountSocket` retries cleanup per character. `CombatService` releases the visit after the quiet period.
 
@@ -705,6 +765,29 @@ replacement policy.
   }
 }
 ```
+
+For a budgeted guard, prey, pack member or alpha, add an optional
+`behavior.parameters.hunt` object. Use this example with the reference
+allocation and the registered alpha role.
+
+```json
+{"helpers":1,"callRadius":3,"returnSteps":15,"restSeconds":4,"regenSeconds":2,"regenPercent":40}
+```
+
+A live encounter recruits at most `helpers` eligible pack members once.
+The rule caps the setting at zero for guards and prey, one for pack
+members and two for alphas. The optional `callRadius` ranges from 1 to 8
+cells and requires an authorized helper. The default radius is 5.
+`returnSteps` ranges from 0 to 100 and applies as a minimum interval over
+the NPC's normal movement interval. `restSeconds` and `regenSeconds`
+range from 1 to 30. Defaults are 3 and 1. `regenPercent` ranges from 0
+to 50 and defaults to 25. Zero disables healing during the return.
+The destination still has to be walkable and unoccupied before the NPC can
+regain full health and rest. Only the original NPC stores its `huntTiming`
+when the area is saved. The timer never carries a target into the next
+load. Compare the budget and run the [P274 check](ACCEPTANCE.md#p274-check-authored-npc-hunt-profiles)
+before publishing. Restore the earlier profile in the offline draft to
+revert it for NPCs created from that draft.
 
 For hunting clocks, set `kind` to `HUNT` and supply `minimumSeconds` and
 `huntArea`. Placements with the same hunting region ID share observed
@@ -765,7 +848,18 @@ revalidates the reference through `AccountDesktopView` and the existing
 generated play request. A baseline gap, withdrawal or visit change clears
 the map, open choices and obsolete targets.
 
-The account greeting requires features 16 and 32 together. An aware client rejects downgrade to the narrow view. This mode polls a single frame at a time. A new visit or account takeover assigns a new release and starts the sequence again. Public character labels come from the verified account roster. Storage identities stay on the server. After an uncertain possession response, the owner can query the original receipt by order UUID.
+The account greeting requires features 16 and 32 together. The native
+desktop also offers optional feature 8 before login. When the server
+offers feature 8 in its greeting, the server sends one `Transport.update`
+at a time for the exact visit and release. The account pulse combines
+world changes while the renderer holds that credit. The render thread
+applies a matching delta and the account worker sends `Transport.applied`
+with its sequence. A gap clears the scene and sends `Transport.rebuild`
+for the discarded sequence. In either case the next observation is
+constructed under the same sight rules as a poll. View feedback carries
+no command request number. The separate response queue delivers action
+replies and original receipts while the observer still owes a confirmation.
+Clients with the earlier profile continue to poll one frame at a time. A new visit or account takeover assigns a new release and starts the sequence again. Public character labels come from the verified account roster. Storage identities stay on the server. After an uncertain possession response, the owner can query the original receipt by order UUID.
 
 A personal pickup commits its opaque release alias alongside the
 possession receipt. The exact retry returns that receipt after
@@ -809,6 +903,36 @@ have separate integration points.
 
 [JADV-229](SPECIFICATION.md#v2-server-foundation) · [P237](ACCEPTANCE.md#p237-check-personal-loot)
 
+### Author a private reward policy
+
+An NPC template may embed `loot` with `copper`, `openDragon`, `partyRadius`,
+`sources` and optional `required`. A source declares exact chance marks for
+`GREY`, `WHITE`, `GREEN`, `BLUE`, `SILVER`, `GOLD` and `empty` totaling
+1,000,000. Publish even zero values. Give each positive grade an authored
+choice for every class. A choice has `grade`, the reusable rated item
+`template`, `professions` and a relative `weight`. An empty profession list
+allows all classes. Each chosen template must bear the same original grade.
+A required entry contains one `quest` and its matching delivery `template`.
+The original active quest and matching confirmed source authorize that
+indivisible claim. The separate `rewardMaterials` list remains guaranteed.
+
+The ordinary hostile window admits further circles through step 19. Set
+`openDragon` only on a dragon to admit later circles. A positive
+`partyRadius` enables direct proximity through terrain for living members
+of an already eligible ordinary group. The server stores the original
+class and only gives the first circle access to the private waiver budget.
+
+Send `LootExchange.SET_PREFERENCE` under `Play.loot` with minimum quality
+0 through 6. Six declines optional equipment. Send `CLAIM_BATCH` with an
+original order UUID and up to ten selected IDs. An empty selection uses
+the oldest available claims. Read an original decision with
+`BATCH_RECEIPT` and the same UUID. Failed attempts with no transfer leave
+no batch receipt. The batch order namespace belongs to the authenticated
+character and loot command. `LIST` gives the owner their recorded
+experience, copper balance, preference and remaining-claims hint.
+
+[P280](ACCEPTANCE.md#p280-check-weighted-personal-loot-and-collection)
+
 ## Define public zone transitions
 <!-- doc: id=v2.travel kind=implementation audience=developer -->
 <!-- relates: JADV-230 -->
@@ -818,6 +942,15 @@ Add a `transitions` array to the map snapshot. Each definition holds `name`, a z
 The generated account contract uses `Play.action = travel`, a UUID in `action_id` and `item = zone:<source>/<exit>`. Private lookup uses `travel-receipt` with that UUID. `TRAVEL_CONFIRMED` carries the source exit, target zone ID in `notice` and integer arrival coordinates in `x` and `y`. Historical responses keep the current visit generation.
 
 [P240](ACCEPTANCE.md#p240-check-public-zone-travel)
+
+Set `passage` inside an authored transition for a local fare or access gate.
+Set `price` in minor units, `groupRequired` for a current group and `capacity`
+for the maximum number of current visits in the destination. Use zero capacity
+for ordinary per-cell checks. `alternatives` lists checked named entries in
+order. `condition`, when present, reads the visitor's confirmed faction and
+membership facts. Use `travel-preview`, then `travel-confirm` with the original
+order UUID in the account terminal. `travel-receipt` reads the stored result.
+[P272](ACCEPTANCE.md#p272-check-a-quoted-local-passage)
 
 ## Commit merchant carts and direct swaps
 <!-- doc: id=v2.trade kind=implementation audience=developer -->
@@ -867,6 +1000,21 @@ Location and other attributes remain in the normal player snapshot.
 
 [P242](ACCEPTANCE.md#p242-check-merchants-and-swaps)
 
+A merchant may include `visitorRules` with its faction and an ordered array
+of exclusions or price categories. Each category supplies a priority,
+condition and optional absolute rates for specific templates. The condition
+reads the visitor’s confirmed standing, membership and rank. The market
+validates equal-priority overlap and opposite-direction tariff limits when
+loaded. For a quest use `minimumRank` and `membership` in its terms.
+
+A protected NPC template uses `factionProtection` with `faction`,
+`standingLoss` and `restitution`. The copied rule applies to the actual
+placed witness. Its combat phase queues only an identified effective event.
+`QuestBook` owns the durable incident and original receipt. The generated
+market contract lists the owner’s local incidents and prepares a separate
+explicit payment. The book and wallet commit in the same versioned batch.
+[P265](ACCEPTANCE.md#p265-check-faction-conditions-prices-and-restitution)
+
 ## Maintain the native account desktop
 <!-- doc: id=v2.native-desktop kind=implementation audience=developer -->
 <!-- relates: JADV-232 -->
@@ -875,7 +1023,13 @@ The desktop reuses the V1-derived jME application and SDL event stream.
 [DesktopAccount](../client/src/main/java/de/jadventure/client/DesktopAccount.java)
 owns the single outstanding login, roster or recovery request. It hands
 the link to the world view after admission and receives it back when the
-last poll finishes. [PersonalViewState](../client/src/main/java/de/jadventure/client/view/PersonalViewState.java)
+last poll finishes. The desktop records the original deadline before scene
+cleanup. After `AccountLink` completes READY, the recovery worker checks the
+same deadline again before sending its only permitted operation, `resume`.
+The worker timestamps the matching reply. The renderer can adopt an
+on-time reply after a long render frame. A late, lost or cancelled recovery
+returns ownership to the sign-in pane.
+[PersonalViewState](../client/src/main/java/de/jadventure/client/view/PersonalViewState.java)
 withdraws released models and selection on a gap or revoked visit.
 
 The [generated schema](../protocol/src/main/resources/account.proto)
@@ -1011,6 +1165,56 @@ a separate trainer exercise state.
 
 [P238](ACCEPTANCE.md#p238-check-careers-and-training)
 
+A trainer response uses the exact private `PracticeCue.id` and the original
+challenge. The cue carries a separate stable exercise target, a phase and
+ordered timing. `TrainingCourse` builds the isolated targets while
+`CareerService` confirms the current visit and saved progression. A new
+interaction identity prevents a delayed response to a repeated action from
+confirming a later step.
+
+`DirectionTechniques` names the active direction's registered grants.
+`CombatActions` owns equipment requirements. `CombatService` checks the
+current actor, group, targets and resources before the release. The
+source spends life and energy in the same combat phase. Live area effects
+carry exact source and target visit keys.
+
+`DesktopTransactions` owns native staged display and binds queued
+requests to their originating dialog generation. `AccountDesktopView`
+sends all commands on the one ordered account worker. A departure
+withdraws the old scene and interactive view authority. The matching
+arrival envelope binds the new scene and tools. The original view does not
+consume the new visit’s pushed frames. A settled receipt with no attached
+visit stops status polling and offers an explicit return to the authenticated
+roster. The window retains the original order key across transport recovery for owner-only retrieval.
+
+`TownTrade` resolves the counterparty through an issued personal player
+reference. `TradeService` owns the shared offer revision and atomic
+ownership transfer. `TravelService` supplies the currently reachable
+exits. Its existing quote and booking authority retain fees, permissions,
+arrival and the original receipt.
+
+[P275](ACCEPTANCE.md#p275-check-desktop-trade-work-and-travel)
+
+### Native class and personal loot
+
+`DesktopCareer` reduces the authorized `CareerOrder` replies and exact
+`PracticeCue`. Class equipment previews read the same `StarterKits` definitions
+as the confirmed choice. A versioned point or direction change suspends
+previously available combat shortcuts. `AccountDesktopView` accepts a newer
+personally applied combat step beyond the career reply's world step before
+re-enabling them. The career order and the latest authorized combat step are
+kept separate from the reproducible class and point result.
+
+`DesktopLoot` sends `LootExchange` owner collections and read-only
+`BATCH_RECEIPT` queries through the same account worker. The tool retains the
+attempt ID and its exact selection under the local profile for recovery. The
+private `LIST` carries the confirmed wallet, cumulative experience and the
+server's rest hint. A `LootBatchResult` matches the original order before it
+can settle the pending display. Both tools withdraw their private view when
+the visit changes.
+[P281](ACCEPTANCE.md#p281-check-desktop-class-training-and-personal-loot)
+
+
 ## Connect personal quests
 <!-- doc: id=v2.personal-quests kind=implementation audience=developer -->
 <!-- relates: JADV-227 JADV-232 JADV-236 -->
@@ -1124,6 +1328,48 @@ Store approved recipes as `CraftRecipe`. The station is a named map entry. `Craf
 
 [P243](ACCEPTANCE.md#p243-check-crafting-and-equipment-valuation)
 
+Author a `gathering-site:KEY` definition with a named contact in a public
+zone, a durable tool, an output material and the initial number of
+available units. [The bundled example](../server/src/main/resources/gathering-sites/erzader.json)
+uses six units of raw iron. The ordinary world loader validates the contact,
+tool and material in an offline package. At runtime the source remainder
+uses `gathering-stock/KEY` and the private work book retains its
+original receipt. Use a new source key to author a separately stocked site.
+
+In `CraftExchange`, `SITE` releases the authored terms at the contact.
+`BEGIN` with `GATHER` addresses the source using `recipe`. Serial
+`FORGE` additionally sends `series`, `series_unit` and `series_count`
+together on begin, finish and cancel. Check the original order by
+`RECEIPT` after a lost response. The optional definition attributes
+`minimumExperience` and `trainingLimit` express whole tenths. Legacy
+recipes default to 0 and 300. Gathering defaults to 0 and 200.
+[P267](ACCEPTANCE.md#p267-check-shared-gathering-and-forge-series)
+
+Publish `equipment-profile:world` to bind a valuation at server start.
+`pointsPerLevel` and optional `slotFactors` define the base production
+budget. `factors` contains effective units per point. `curves` holds
+increasing `cost` and `value` pairs starting at 0/0. For a curve, interpolate
+between the surrounding costs and use the final slope above the last knot.
+Each of the six career attributes, `PRIMARY`, `SECONDARY` and `BLOCK` needs
+exactly one conversion. Editions without a profile use the original linear
+values.
+
+`CraftRecipe` can supply `nativeBonuses`, `wearer` and `upgrade`.
+`ItemTemplate.initialRating` provides the original rating for an individual
+find or loot piece. A quest can name a `rewardRecipe` to offer exact private
+equipment from its turn-in. The workshop, equipment comparisons and live
+combat share the current profile.
+
+`UPGRADE_PREVIEW` returns the proposed values and a 30-second
+`upgrade_preview`. Include the exact original selection again on `BEGIN`.
+`COMPARE` selects the usual authorized source using `comparison_source`.
+Merchant stock and repurchase use `identified_contact`. Direct swaps use
+`source_order` and `source_version`. A quest reward uses its exact private
+`source_order`. `piece` carries the observed alias for a ground find.
+The reply contains original allocation, active and potential properties,
+and each legal set of equipment slots with its projected changes.
+[P270](ACCEPTANCE.md#p270-check-equipment-upgrades-and-comparison)
+
 ## Configure private instances
 <!-- doc: id=v2.private-runs kind=implementation audience=developer -->
 <!-- relates: JADV-235 -->
@@ -1144,8 +1390,8 @@ definitions with the server stopped.
 Send `Play.run` through `operation=play` on the personal account channel.
 `ENTER` takes the map key and a stable order UUID. `RETURN` takes a new
 order UUID. Replay that UUID if the response is lost. `OPEN_DOOR` takes
-the exact nearby gate. `START_ATTEMPT` explicitly opens the configured
-boss attempt. `RESET_ATTEMPT` needs the prior confirmed attempt UUID.
+the exact nearby gate. `START_ATTEMPT` explicitly opens a legacy boss
+attempt. A stage with `encounter` waits for a confirmed hostile action. `RESET_ATTEMPT` needs the prior confirmed attempt UUID.
 `STATUS` returns the caller’s door state, confirmed stages and capacity.
 Before processing a world action after expiry, the server returns the
 character to its original location. `RUN_ENDED` carries the replacement
@@ -1157,6 +1403,43 @@ once when the return is blocked and retries the affected journey. The client
 applies the confirmed new authorization from the generated return update.
 
 [P241](ACCEPTANCE.md#p241-check-private-runs)
+
+### Configure a boss encounter
+
+Add an optional `encounter` object to the existing boss stage. Use
+`OPEN` for standard admission or `INSTANCE` to suspend new bindings
+during the attempt. For `LOCAL`, select one shared map gate and bounds
+that contain the boss and each summons home. The origin is included and
+the outer edge is excluded. Reset after a quiet interval of 1 through
+120 seconds with `RETURN`, `RESET` or `RECREATE`. `RETURN` returns the
+original boss. `RESET` keeps previously spawned owned bodies dormant
+for the next attempt. `RECREATE` creates a new boss UUID. Provide at
+most 12 summon slots in parent-first order. Each uses a walkable free
+home and a known NPC template at the boss’s level. Keep the summon
+homes and authored find sites off the chosen encounter gate. A dropped
+piece delays the closing until the gate cell is clear. A child waits for
+its parent’s confirmed appearance and its own configured duration.
+The individual experience allowances must fit the total `rewardBudget`.
+With the default zero no summon adds experience.
+
+```json
+{
+  "access": "LOCAL",
+  "gate": "shared",
+  "bounds": {"x": 2, "y": 0, "width": 6, "height": 5},
+  "reset": "RECREATE",
+  "quietSeconds": 2,
+  "rewardBudget": 7,
+  "summons": [
+    {"id": "first", "template": "npc:trail-helper", "home": {"x": 4, "y": 0},
+     "afterSeconds": 0, "experience": 7},
+    {"id": "second", "template": "npc:trail-helper", "home": {"x": 5, "y": 0},
+     "parent": "first", "afterSeconds": 2}
+  ]
+}
+```
+
+[P278](ACCEPTANCE.md#p278-check-boss-encounters)
 
 ## Edit and balance a world draft
 <!-- doc: id=v2.world-editor kind=implementation audience=developer -->
@@ -1261,6 +1544,18 @@ Confirmed craft values enter `CombatRatings` using eligible bonuses from `Equipm
 [P254](ACCEPTANCE.md#p254-check-weapon-phases-and-effects)
 
 
+The combat turn captures the first field release cell in the scheduled phase.
+The battlefield rechecks the original target and the current center-to-recipient
+segments. The turn credits effective damage before requesting drain healing
+and settles that healing together with reflection and other simultaneous
+changes. [CombatEffects](../server/src/main/java/de/jadventure/business/world/combat/CombatEffects.java)
+owns portable actor and exact equipment sources, refresh and absolute pulse
+cursors. Each current authorized recipient gets a private source projection.
+A source slot is a display ordinal. The projection omits foreign identities
+and original order UUIDs.
+[P266](ACCEPTANCE.md#p266-check-fields-life-drain-and-aura-sources)
+
+
 ## Maintain the reference worlds
 <!-- doc: id=v2.reference-worlds kind=implementation audience=developer -->
 <!-- relates: JADV-238 -->
@@ -1313,6 +1608,55 @@ arrival and both nodes after an account password change. Independent JDBC
 sessions exercise the market checkout, refund after the real PostgreSQL
 deadline and loss of the owning session before activation publishes readiness.
 Each run creates a private PostgreSQL cluster and separate restore database.
+
+## Work with the private node protocol
+<!-- doc: id=v2.private-node-protocol kind=implementation audience=developer -->
+<!-- relates: JADV-226 JADV-242 JADV-243 -->
+
+The shared Protobuf schema generates separate `NodeControlRequest` and
+`NodeControlReply` types. The private JSSE connection carries one
+length-prefixed exchange after reciprocal certificate and peer checks.
+The account envelope and its credentials are absent. The status route
+reports only a bounded view of the local activation.
+
+[ClusterAccess](../server/src/main/java/de/jadventure/application/cluster/ClusterAccess.java)
+is the authority port. The JDBC adapter keeps a PostgreSQL backend
+witness on each activation and rechecks both original runtime locks
+under the same metadata transaction as an acknowledgment. It derives
+the original reserved cell and deadline from the paid journey. The
+listener can confirm the place, while account admission and the original
+travel debit remain in their normal gameplay paths.
+[P269](ACCEPTANCE.md#p269-check-authenticated-node-control)
+
+
+### Check private placement and group entry
+
+P271 sends ordinary generated `RunExchange.ENTER` requests with a stable
+order UUID. A transfer response contains the chosen instance and
+`target_node`. Both parts of a handoff use the existing account route.
+The dispatcher checks the exact source area before booking, and the
+JDBC adapter checks the ready destination again inside the metadata
+transaction. `RunBook` remains the domain authority for the remembered
+map, stages, deadlines and personal return point.
+
+The packaged proof tests simultaneous requests, higher available capacity,
+a single group hold, separate used and expired seats, actual stage progress,
+loss of the original backend and entry into the same saved instance after
+operator reassignment.
+An intentionally failed warmup and a stale local assignment
+leave a second start and an independent run expiry available.
+[P271](ACCEPTANCE.md#p271-check-clustered-private-runs)
+
+### Verify maintenance, backup and recovery
+
+Run `scripts/check-cluster-maintenance` with PostgreSQL tools on `PATH`.
+The probe builds on the packaged account and private-node workflows. It uses
+its own database profiles, identities and synthetic players. It checks
+concurrent buyers against a single stock row, keeps a paid departure pending
+across process stop and reassignment and reconnects using the original orders.
+The restore uses a separate empty profile. The transfer fixture compares the
+source, the successful destination and a profile with another authored world.
+[P276](ACCEPTANCE.md#p276-check-cluster-maintenance-and-recovery)
 
 ## Connect wizard commands and world publication
 <!-- doc: id=v2.wizard-release kind=implementation audience=developer -->

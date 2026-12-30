@@ -1,12 +1,18 @@
 package de.jadventure.application.world;
 
+import de.jadventure.business.world.quest.FactionIncident;
+import de.jadventure.facade.game.client.protocol.LocalIncident;
+
 import de.jadventure.application.world.PersonalViews.Session;
 import de.jadventure.application.world.PlayerVisits.Visit;
+import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.trade.TradeReceipt.Direction;
 import de.jadventure.business.world.trade.TradeReceipt.Line;
 import de.jadventure.facade.game.client.protocol.MarketExchange;
 import de.jadventure.facade.game.client.protocol.MarketLine;
 import de.jadventure.facade.game.client.protocol.MarketSelection;
+import de.jadventure.facade.game.client.protocol.SwapExchange;
+import de.jadventure.facade.game.client.protocol.SwapItem;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
@@ -78,9 +84,161 @@ public final class TownTrade {
                     UUID.fromString(request.getOrder()), now));
             case RECEIPT -> decision(response, trades.receipt(visit, UUID.fromString(request.getOrder()))
                     .filter(result -> result.revision() == 0).orElseThrow(TownTrade::unavailable));
+            case INCIDENTS -> trades.incidents(visit, now).stream().map(TownTrade::incident).forEach(response::addIncidents);
+            case PREVIEW_RESTITUTION -> {
+                var contact = contact(session, request.getMerchant());
+                var quote = trades.previewRestitution(visit, contact.market(), contact.npc(),
+                        UUID.fromString(request.getIncidentId()), now);
+                response.setQuote(quote.id().toString()).setUntilMs(quote.until().toEpochMilli())
+                        .setPaid(quote.incident().terms().restitution()).setRestitution(incident(quote.incident()));
+            }
+            case CONFIRM_RESTITUTION -> response.setRestitution(incident(trades.confirmRestitution(visit,
+                    UUID.fromString(request.getQuote()), UUID.fromString(request.getOrder()), now)));
+            case RESTITUTION_RECEIPT -> response.setRestitution(incident(trades.restitutionReceipt(visit,
+                    UUID.fromString(request.getOrder())).orElseThrow(TownTrade::unavailable)));
             default -> throw unavailable();
         }
         return response.build();
+    }
+
+    /**
+     * Dispatch one directed trade action through the ordinary visit, holdings and receipt authority.
+     * @param visit exact authenticated character
+     * @param session current recipient observation
+     * @param request checked generated swap intent
+     * @param now authoritative decision time
+     * @return bounded private proposal or original booked payment
+     * @throws IOException if approved holdings or the durable decision cannot be read or booked
+     * @throws IllegalArgumentException if the target, shape, version or exact ownership is unavailable
+     */
+    public SwapExchange swap(Visit visit, Session session, SwapExchange request, Instant now) throws IOException {
+        var fields = switch (request.getCommand()) {
+            case STATUS -> Set.<Integer>of();
+            case OPEN -> Set.of(1, 2);
+            case OFFER -> Set.of(1, 3, 4, 6, 7);
+            case CONSENT, CANCEL -> Set.of(1, 3, 4);
+            case CONFIRM -> Set.of(1, 3, 4, 5);
+            case RECEIPT -> Set.of(1, 5);
+            default -> throw unavailable();
+        };
+        if (!session.belongsTo(visit) || !request.getUnknownFields().asMap().isEmpty() || request.getOfferedCount() > 16
+                || request.getAllFields().keySet().stream().anyMatch(field -> !fields.contains(field.getNumber()))) {
+            throw unavailable();
+        }
+        var answer = SwapExchange.newBuilder().setCommand(request.getCommand());
+        switch (request.getCommand()) {
+            case STATUS -> { }
+            case OPEN -> trades.openSwap(visit, views.tradeTarget(session, request.getParticipant()).orElseThrow(TownTrade::unavailable), now);
+            case OFFER -> trades.offer(visit, exactId(request.getProposal()), request.getRevision(), new TradeService.Terms(
+                    request.getOfferedList().stream().map(TownTrade::exactId).toList(), request.getMoney()), now);
+            case CONSENT -> trades.consent(visit, exactId(request.getProposal()), request.getRevision(), now);
+            case CANCEL -> {
+                trades.cancel(visit, exactId(request.getProposal()), request.getRevision(), now);
+                return answer.build();
+            }
+            case CONFIRM -> {
+                return swapReceipt(answer, trades.confirmSwap(visit, exactId(request.getProposal()), request.getRevision(),
+                        exactId(request.getOrder()), now));
+            }
+            case RECEIPT -> {
+                return swapReceipt(answer, trades.receipt(visit, exactId(request.getOrder())).filter(result -> result.revision() > 0)
+                        .orElseThrow(TownTrade::unavailable));
+            }
+            default -> throw unavailable();
+        }
+        trades.presentSwap(visit, now).ifPresent(current -> views.tradeName(session, current.counterpart())
+                .ifPresent(name -> swapTerms(answer, current, name)));
+        return answer.build();
+    }
+
+    /**
+     * Emit only the exact selected original transfer from the caller's perspective.
+     * @param answer authorized generated result
+     * @param result original confirmed private decision
+     * @return durable outcome for this participant
+     */
+    private static SwapExchange swapReceipt(SwapExchange.Builder answer, TradeService.Result result) {
+        var statement = result.statement();
+        answer.setBooked(true).setOrder(result.order().toString()).setProposal(result.proposal().toString())
+                .setRevision(result.revision()).setMoney(statement.paid()).setTheirMoney(statement.received()).setBalance(statement.balance());
+        statement.pieces().forEach(piece -> {
+            if (piece.direction() == Direction.GIVE) {
+                answer.addGiving(swapLine(piece));
+            } else {
+                answer.addReceiving(swapLine(piece));
+            }
+        });
+        return answer.build();
+    }
+
+    /**
+     * Project both offered sides with separate consent for the exact shared revision.
+     * @param answer private generated reply
+     * @param current currently reachable terms scoped to the participant
+     * @param name public personally identified counterparty name
+     */
+    private static void swapTerms(SwapExchange.Builder answer, TradeService.SwapPresentation current, String name) {
+        var proposal = current.proposal();
+        boolean left = current.left();
+        var own = left ? proposal.left() : proposal.right();
+        var peer = left ? proposal.right() : proposal.left();
+        answer.setProposal(proposal.id().toString()).setRevision(proposal.revision()).setUntilMs(proposal.until().toEpochMilli())
+                .setCounterpart(name).setOwnTerms(own.isPresent()).setTheirTerms(peer.isPresent())
+                .setOwnConsent(left ? proposal.leftAccepted() : proposal.rightAccepted())
+                .setTheirConsent(left ? proposal.rightAccepted() : proposal.leftAccepted());
+        own.ifPresent(terms -> answer.setMoney(terms.money()));
+        peer.ifPresent(terms -> answer.setTheirMoney(terms.money()));
+        (left ? proposal.leftPieces() : proposal.rightPieces()).stream().map(TownTrade::swapLine).forEach(answer::addGiving);
+        (left ? proposal.rightPieces() : proposal.leftPieces()).stream().map(TownTrade::swapLine).forEach(answer::addReceiving);
+    }
+
+    /**
+     * Project an identified offered whole piece without unrelated holdings or owner IDs.
+     * @param line original canonical transfer line
+     * @return generated exact item, label and whole quantity
+     */
+    private static SwapItem swapLine(Line line) {
+        return SwapItem.newBuilder().setPiece(line.item().toString()).setLabel(line.label()).setUnits(line.units().toString()).build();
+    }
+
+    /**
+     * Decode a generated exact original identity.
+     * @param text canonical wire identity
+     * @return exact UUID
+     * @throws IllegalArgumentException if the binding is malformed
+     */
+    private static UUID exactId(String text) {
+        UUID id = UUID.fromString(text);
+        if (!id.toString().equals(text)) {
+            throw unavailable();
+        }
+        return id;
+    }
+
+    /**
+     * Reuse the normal merchant or directed swap authority for private comparison.
+     * @param visit current authorized character
+     * @param session exact personal view for merchant offers; swap authority uses its own visit tokens
+     * @param merchant personally identified living contact for merchant offers
+     * @param source optional exact proposal identity for direct swap instead of a merchant
+     * @param version displayed proposal revision for a direct swap
+     * @param piece exact item from the shown offer
+     * @param buyback whether to check the caller's timed private rights
+     * @param now authoritative time
+     * @return the same exact piece currently held by its authorized source
+     * @throws IOException if the relevant confirmed snapshots cannot be read
+     * @throws IllegalArgumentException if the participant, contact or item is unavailable
+     */
+    public ItemPiece comparison(Visit visit, Session session, long merchant, UUID source, long version, UUID piece,
+                                boolean buyback, Instant now) throws IOException {
+        if (source != null) {
+            return trades.comparisonSwap(visit, source, version, piece, now);
+        }
+        if (session == null || !session.belongsTo(visit)) {
+            throw unavailable();
+        }
+        var contact = contact(session, merchant);
+        return trades.comparisonMarket(visit, contact.market(), contact.npc(), piece, buyback, CATALOG_LIMIT, now);
     }
 
     /**
@@ -102,12 +260,28 @@ public final class TownTrade {
             case PREVIEW -> Set.of(1, 2, 3);
             case CONFIRM -> Set.of(1, 4, 5);
             case RECEIPT -> Set.of(1, 5);
+            case INCIDENTS -> Set.of(1);
+            case PREVIEW_RESTITUTION -> Set.of(1, 2, 12);
+            case CONFIRM_RESTITUTION -> Set.of(1, 4, 5);
+            case RESTITUTION_RECEIPT -> Set.of(1, 5);
             default -> throw unavailable();
         };
         if (!request.getUnknownFields().asMap().isEmpty() || request.getSelectionsCount() > 16
                 || request.getAllFields().keySet().stream().anyMatch(field -> !allowed.contains(field.getNumber()))) {
             throw unavailable();
         }
+    }
+
+    /**
+     * Project an owner's warrant or original receipt without the witness's internal identity.
+     * @param row already authorized private incident
+     * @return owner-only data for this response
+     */
+    private static LocalIncident.Builder incident(FactionIncident row) {
+        var result = LocalIncident.newBuilder().setId(row.identity().toString()).setFaction(row.terms().faction())
+                .setUntilMs(row.until().toEpochMilli()).setAmount(row.terms().restitution());
+        row.payment().ifPresent(receipt -> result.setOrder(receipt.order().toString()).setCommittedAtMs(receipt.at().toEpochMilli()));
+        return result;
     }
 
     /**

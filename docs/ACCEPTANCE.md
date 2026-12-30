@@ -648,8 +648,11 @@ windows. Compare both races and forms in the 3D preview. Verify an
 address or login error preserves the selected endpoint. Keep the first
 window active while the concrete takeover offer is visible in the
 second window. Confirm the offer and check that the first scene clears.
-After a controlled interruption use **Sitzung wiederaufnehmen** within
-30 seconds and compare the authorized character and confirmed position.
+After a controlled interruption check the automatic recovery countdown
+within the original 30 seconds. On success, compare the authorized figure
+and its confirmed position. [P261](#p261-check-desktop-account-session-recovery)
+covers the automatic flow. Earlier P233 window evidence used a manual
+recovery button.
 Equip a visible find. Open **Ausrüstung** and check the confirmed hand
 slot while **Inventar** lists carried pieces. Focus **Ausrüstung** from
 **Ansicht** and verify that movement and targeting stay stopped for panel input.
@@ -1182,6 +1185,685 @@ The profile builds a local documentation tree. The Maven execution log
 shows compilation and documentation reports. Use the normal build command
 when you need an application package.
 [JADV-250](SPECIFICATION.md#v2-server-foundation)
+
+## P259 Check server-delivered personal views
+
+From the checkout root with the project JDK, build the packages and
+run the isolated two-account probe.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/check-pushed-personal-view
+```
+
+Check JADV-206, JADV-226 and JADV-227 with A-213. Both peers negotiate
+before signing in. The stationary view receives the other character's
+movement without any view request. Its closed-gate fixture conceals the
+actor behind the obstacle. A delayed confirmation limits observations
+while a pickup returns its original correlated receipt. The probe
+discards a raised gap, requests a filtered baseline and ignores another
+scope. A reconnect using the earlier feature pair polls a frame.
+The probe also releases held view credit and sends a movement command on
+the same connection. It counts observations before the correlated
+movement response and checks for at most two.
+
+Expect `PERSONAL_PUSH_OK peers=2 passive=move+closed-gate-filter credit=bounded receipt=exact rebuild=filtered legacy=poll`.
+Expect `PERSONAL_PUSH_READY_CREDIT_OK views_before_move_reply=N limit=2` with
+`N` between zero and two.
+For a native check open two isolated desktop profiles using
+[P233](#p233-check-the-native-account-desktop). Keep one figure still
+and move the other through its field of view. Check that the still
+desktop updates without input and stops targeting the mover when the
+closed gate obscures it. Inject one invalid observation base in the
+isolated test driver. Check that the old scene, map and target clear
+and that the new baseline respects the closed gate. Interrupt the
+moving figure's connection as in [P261](#p261-check-desktop-account-session-recovery).
+Its window shows the recovery countdown and returns to the same figure
+and cell under a new visit. The other window keeps its visit and its own
+private inventory.
+
+## P260 Check the graphical world editor
+
+Build the server and client packages with the standard Maven package command.
+Run `scripts/check-world-editor` and expect `EDITOR_GRID_P260_OK` and
+`EDITOR_GRID_ISOLATION_P260_OK`. The real account client transport checks the
+exported porch entry, two placed wall occurrences, the changed position and
+quarter turn of the second, and the painted collision boundary. Movement onto
+the painted obstacle is rejected. Movement onto the cell with a cosmetic wall
+is accepted. The probe checks that the original folder, exported copy and
+fixture active data keep their file contents.
+
+<!-- manual: JADV-239 -->
+
+For the window check, open the original sample in the
+[operations chapter](OPERATIONS.md#edit-a-world-draft-graphically).
+On `map:lantern-yard`, place `straight-wall` at (29, 3) and (33, 3).
+Select the second placement, rotate it once and move it to (32, 3). Remove
+and undo its removal. Drag the opaque brush from (31, 5) through (32, 5).
+Check both edited tiles, the cross-chunk line and the orientation of the
+selected piece. Hide and show Collision. Lock Buildings and attempt
+another wall placement. The rejection names the field and the locked
+layer. Undo and redo the terrain change. Export and open the new copy.
+Select `porch`, start a preview and enter with the ordinary desktop
+client. Verify the two wall shapes, their turns and the blocked boundary.
+[JADV-239](SPECIFICATION.md#v2-server-foundation)
+
+## P264 Repeat a local movement scenario
+
+From the checkout root, build the server package with the project JDK.
+Run the offline tool with the same character and seed twice.
+
+```sh
+./mvnw -o -B -ntp -pl server -am package
+scripts/world-folder movement
+scripts/world-folder movement detour Mira 42
+scripts/world-folder movement closing-gate Mira 42
+```
+
+Check JADV-219 with A-218. Both runs begin at the named `start` entry.
+The detour refuses the closed gate as a target, reaches the far cell on
+foot and confirms one running step before stopping. Closing a gate on
+an active route stops the character before the gate. Reopening it leaves
+the character in place until the next movement order. Compare the traces
+for equality when repeating a scenario. An unknown case fails before
+creating its private world. The ordinary account service provides the
+regular movement commands and the offline tool controls the scenario.
+
+## P263 Check weapon practice and ranked shortcuts
+
+Run the targeted checks on JDK 25.
+
+```sh
+./mvnw -o -B -ntp -Dtest=CombatServiceTest,DesktopCombatStateTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+With a saved character and an equipped sword, check that its rank starts
+at 15.0 and that a confirmed effective sword hit takes it to 15.1. The fist
+rank stays at 15.0. A fully defended hit, authored boss and isolated probe
+do not train. Check that the originally booked increase is returned after
+restarting with the same snapshots. A stale rank or a same-rank
+specialization switch must invalidate the old shortcut.
+
+<!-- manual: JADV-232 -->
+
+For a separate native check, use a regular client as described in
+[P233](#p233-check-the-native-account-desktop). Open **Status** and **Werte**.
+Bind the confirmed weapon with **1 belegen**, select an eligible target and
+press 1. Confirm the rank increase and the return of **1 belegen**. Bind the
+new rank and change the equipped piece. Verify that pressing 1 has no effect
+until the new source is bound. For the class shortcut repeat with **2 belegen**
+and a confirmed change of specialization.
+
+[JADV-232, JADV-233, JADV-245](SPECIFICATION.md#v2-server-foundation)
+
+## P261 Check desktop account session recovery
+
+Build the packages with the standard Maven package command and run the
+isolated account and desktop probes.
+
+```sh
+scripts/check-local-accounts --desktop-session
+scripts/check-personal-view-account --desktop
+```
+
+Expect `DESKTOP_SESSION_P261_OK offers=11 admin=name+race foreign-admission=denied`
+and `DESKTOP_RECOVERY_P261_OK automatic=true cancel=sign-in ready-deadline=original reply-deadline=worker`.
+The account probe keeps all eleven offers open simultaneously, rejects the
+next offer, confirms one exact offer and checks the original possession
+receipt after a lost reply and a process restart. The two signed-in accounts
+exercise ordinary and administrative access. The desktop probe verifies the
+endpoint errors, registration, voluntary password change, sign-out and
+cancellation. At the original deadline, it lets a real transport finish
+READY. A separate link can still redeem the ticket, proving the expired
+client sent no resume request.
+The deadline probe also delays the rendering step. It adopts a reply the
+worker matched before expiry and rejects a reply matched at the cutoff.
+
+<!-- manual: JADV-232 -->
+
+In the [native account window](OPERATIONS.md#open-the-personal-account-window),
+sign in on an isolated local server and enter the world. Interrupt only
+that world connection. While the server still offers the original lease,
+check the attempt and remaining seconds, then the restored figure and
+“Sitzung wiederaufgenommen”. Repeat with an exact takeover from a second
+client, and check that the first window briefly shows recovery, then the
+failure and an enabled sign-in for the same endpoint. During an ongoing
+recovery use **Abbrechen und neu anmelden** to return to sign-in immediately.
+Check JADV-226, JADV-232 and JADV-246 with A-215.
+
+## P262 Check graphical definitions and balancing
+
+From the checkout root, build both packages with the project JDK. Run the
+automated check and the ordinary account transport probe.
+
+```sh
+./mvnw -o -B -ntp package
+scripts/check-world-editor
+```
+
+The definition tests verify inherited origin and reset, typed rename and
+undo, a source conflict with no export, exact budget locks, and collision
+for hit and corpse phases. Expect
+`EDITOR_DEFINITION_ACCOUNT_P262_OK combat-action:warrior-strike` and
+`EDITOR_DEFINITION_ISOLATION_P262_OK`. The chosen class, starter kit and
+confirmed technique agree with a repeated seeded trial of the checked copy
+and with the release confirmed by a separate ordinary account server.
+The account server runs on its ordinary clock. It owns disposable accounts
+and saves. The source and exported copy keep their bytes.
+[JADV-239](SPECIFICATION.md#v2-server-foundation) · [A-216](ASSUMPTIONS.md#implementation-choices)
+
+<!-- manual: JADV-239 -->
+
+In a logged-in macOS arm64 desktop session, open the editor exercise.
+
+```sh
+scripts/world-folder graphical server/src/test/resources/editor-world
+```
+
+Open **Definitions and balancing…**, then **item:custom-blade** and
+**item:practice-blade**. Reset the custom **name** and inspect the
+effective name and its parent origin. Rename the parent, undo and redo
+while keeping both tabs open. Select **npc:fox**, add the **species**
+value `"wolf"`, then open **Balance and preview…**. Lock **behavior**
+and **attackSpeed**, change **health** from 20 to 21, and apply the checked
+100-point allocation. Lock the other available axes and try another
+health value. Inspect the bounds diagnosis. Reload the checked allocation.
+With **lookout**, class **WARRIOR**, **class-starter**, level 1 and seed
+770, run the isolated trial. In the native animal window choose **HIT**
+at 50% and inspect the ground line, occupied cell boundary and hit
+marker. Use **DEAD** for an unoccupied cell, and try **FLYING** to see
+the wolf's phase rejection. Export to an unused directory, open that copy
+and verify the candidate through the ordinary account preview.
+[JADV-239](SPECIFICATION.md#v2-server-foundation)
+
+## P266 Check fields, life drain and aura sources
+
+Run the targeted checks from the project root using JDK 25.
+
+```sh
+./mvnw -o -B -ntp -Dtest=CombatEffectsTest,CombatServiceTest,CareerServiceTest,AttributeContractTest,NativeDesktopTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Release a frost field at its initial target. Move that target out of the
+center, open the gate and verify the next pulse still reaches the original
+ground, including through the newly open line. The protected NPC keeps all
+health. Closing the line to the original target or moving it under settlement
+protection stops later pulses. When an aura and healing field pulse together,
+the field reports only its own healing. Canceling or replacing its original
+visit leaves the unpaid pulses unapplied. A shielded and reflecting target diverts part
+of a drain spell to its protector. Check original health loss, absorption,
+effective healing and the caster’s survival in the same step. Then travel
+and restore two sources from the same caster and remove just the original
+staff source before the next portable aura pulse.
+
+[CareerServiceTest](../server/src/test/java/de/jadventure/application/world/CareerServiceTest.java)
+checks the private wire projection, and
+[NativeDesktopTest](../client/src/test/java/de/jadventure/client/NativeDesktopTest.java)
+checks separate presentation and expiry of the source rows.
+
+[JADV-225, JADV-227, JADV-245](SPECIFICATION.md#v2-server-foundation)
+
+## P267 Check shared gathering and forge series
+
+Build both packages with the project JDK from the checkout root and run
+the isolated workshop probe.
+
+```sh
+./mvnw -o -B -ntp package
+scripts/check-craft-account --series
+```
+
+[CraftServiceTest](../server/src/test/java/de/jadventure/application/world/CraftServiceTest.java)
+races two visitors against one final source unit, loses the winner’s
+commit response, and verifies that the private receipt, exact wear,
+material and learning survive a restart. Separate checks reject lost
+contact, a reserved tool and reduced capacity. Forge tests exercise
+early requests, an incorrect cancellation and a valid retry, the retained
+minimum training and teaching cap, and fresh material for each paid unit.
+
+The packaged account check uses the generated contract over IPv4 loopback
+with disposable snapshots. Expect `CRAFT_SERIES_P267_OK` and
+`CRAFT_SERIES_RESTART_P267_OK`. The exhausted source and both original
+receipts survive the process restart. The tested path is the packaged
+account protocol.
+[JADV-237](SPECIFICATION.md#v2-server-foundation) · [A-221](ASSUMPTIONS.md#implementation-choices)
+
+## P265 Check faction conditions, prices and restitution
+
+Run the focused checks from the V2 project root with the documented JDK.
+
+```sh
+./mvnw -o -B -ntp -Dtest=TradeServiceTest,QuestServiceTest,FactionReportsTest,AttributeContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Check JADV-231 and JADV-236 with A-219. One market has an ordinary charge,
+a free member category and an exclusion that takes precedence at a higher
+membership rank. Changing the owner's facts invalidates an existing cart.
+A conflicting tied category cannot load. A withheld item and an unrepresentable
+cart total produce separate failures. Two characters see different dialogue
+choices and changing the eligible member's rank invalidates her old offer.
+
+Two effective strikes against the same protected NPC produce one recognized
+incident for the attacker. The other visitor sees no report. Book restitution
+for one of two incidents. A lost acknowledgement and a restart preserve the
+original order and debit. The owner's other incident and permanent standing
+loss remain. Check private report and receipt operations through the generated
+market messages. A payment closes only its exact original warrant.
+
+Run `scripts/check-reference-world` from the freshly built package. The
+confirmed Erlenbrunn turn-in grants membership rank one through the normal
+account workflow, and the same character buys the exact shield at the
+member price. The saved original quest receipt survives restart.
+
+## P269 Check authenticated node control
+
+Package the normal reactor with JDK 25 and run the disposable
+PostgreSQL probe. The workstation supplies PostgreSQL and the selected
+JDK keytool.
+
+```sh
+./mvnw -o -B -ntp package
+scripts/check-node-control
+```
+
+Expect `NODE_CONTROL_P269_BOOKING_OK valid-peers same-receipt unlisted-denied lost-original-session`
+and `NODE_CONTROL_P269_OK mutual-tls original-reservation fenced-source independent-play`.
+Two packaged account processes open separate private listeners. The probe
+checks both stable identities and area revisions. An unlisted certificate
+and a stale request leave the database without an acknowledgment. The
+authorized original and two repetitions return the same receipt and place.
+The probe terminates only the source’s original PostgreSQL session. Its
+private port reports the original scope as unavailable. The destination
+rejects the old scope and permits independent account play and the
+previously paid arrival. The probe also checks that disposable database,
+bootstrap and store passphrases are absent from both server logs.
+
+[JADV-226, JADV-242, JADV-243](SPECIFICATION.md#v2-server-foundation)
+
+## P268 Check portable desktop images
+
+Build the regular Maven packages, then use the image builder for each target.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/build-desktop-image --target macos-arm64
+scripts/build-desktop-image --target linux-x64
+scripts/build-desktop-image --target windows-x64
+```
+
+Compare the archive SHA-256 with its sidecar. Unpack each image on its
+own platform into a path containing spaces. Run
+`scripts/build-desktop-image --verify IMAGE` from the checkout and expect
+`DESKTOP_IMAGE_OK` with the platform and runtime. Run
+`python3 scripts/probes/DesktopImageCheck.py IMAGE` and expect
+`P268_IMAGE_COMPLETENESS_OK omitted=7`. The probe removes required files
+on a disposable copy, recalculates the image manifest and checks that
+verification still refuses each omission. In the unpacked image,
+run `jadventure --version` or `jadventure.cmd --version` with a search
+path without Java. The printed runtime path belongs to the image.
+
+<!-- manual: JADV-224 JADV-232 -->
+
+Start `--meadow` from the image to open both disposable profiles. Check
+two windows and close them separately. Run `scripts/check-local-meadow
+--image IMAGE` from the checkout to repeat P230 with the image's launchers,
+Java and server. The Windows probe records its separate limit for
+signal-based shutdown recovery. Start `--account PORT PROFILE` against an
+isolated account server and apply the relevant [P232](#p232-check-personal-sight-and-resynchronization)
+and [P233](#p233-check-the-native-account-desktop) steps. `--check` drives
+the SDL and OpenGL preview as a separate desktop check.
+
+For Linux, clear `DISPLAY`, `WAYLAND_DISPLAY` and `SDL_VIDEODRIVER` before
+starting `--check`. Expect exit status `2` and a diagnostic naming X11 or
+Wayland. Repeat with a reachable display. Record the platform and graphics
+backend for each run. Report a graphical runner gap with the attempted
+step and its diagnostic. The private Windows Server 2022 runner used
+Microsoft Hyper-V Video and failed to provide OpenGL 3.2 core. The two
+Windows windows and account rendering require a capable graphical machine.
+The Windows package and bundled runtime were verified on that runner.
+Check JADV-224, JADV-232 and JADV-242 with A-222.
+
+## P272 Check a quoted local passage
+
+Build the regular packages with JDK 25. Run the existing free route and the
+isolated paid variant through the normal generated account connection.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/check-local-accounts --travel
+scripts/check-local-accounts --paid-travel
+```
+
+Expect `LOCAL_PASSAGE_P272_OK fare=4 original-receipt=retained response-loss=recovered`
+and `LOCAL_PASSAGE_RESTART_P272_OK original-fare=4 original-arrival=confirmed`.
+The paid variant seeds a disposable wallet, walks to the exit and confirms
+the exact quote. The client closes its connection before consuming the reply.
+Read the original fare and arrival after resuming and after restarting the server.
+
+[TravelServiceTest](../server/src/test/java/de/jadventure/application/world/TravelServiceTest.java)
+checks the required group and faction rank, the alternate named entry, superseded preview identities and the capacity of a fresh area load. It also checks the expired quote, the exact
+original debit and the store acknowledgment lost after a successful batch.
+The established free and cross-node scenarios remain in P240 and P251.
+
+## P270 Check equipment upgrades and comparison
+
+```sh
+. ./.mvn/temurin.sh
+./mvnw -o -B -ntp package
+scripts/check-craft-account --equipment
+```
+
+The packaged account probe reports `EQUIPMENT_P270_OK` and
+`EQUIPMENT_RESTART_P270_OK`. It forges an original, checks dormant native
+and stone effects, fits two identified stones in turn and requires a fresh
+replacement preview. After restarting with an offline factor and cost
+curve it reads the same piece, gem, quality, allocated points and payment.
+
+`WorldPublicationTest` rejects a missing cost during publication.
+`CraftServiceTest` compares empty and occupied ring slots and exact one- and
+two-hand replacements. `TradeServiceTest` checks private buyback at the
+original price, preserving both exact pieces. The faction checks also deny
+comparison for active warrants or excluded stock. `QuestServiceTest` proves
+one original turn-in with both rank and equipment, including replay after
+a lost reply and server restart.
+
+[JADV-237](SPECIFICATION.md#v2-server-foundation) · [A-224](ASSUMPTIONS.md#implementation-choices)
+
+## P271 Check clustered private runs
+
+Run the dedicated probe from a packaged checkout.
+
+```sh
+scripts/check-cluster-runs
+```
+
+The probe uses two packaged account nodes, a disposable PostgreSQL cluster
+and temporary mutual TLS identities. The east node has four available
+instance places and the west node one. Two account connections send entry
+for the same group. The pending result keeps the old visit. Both requests
+choose the same east instance and share one group hold. Two places are
+consumed and the third expires on the PostgreSQL clock. An unrelated profile
+cannot enter the same instance.
+
+The probe completes an authored stage through ordinary combat and observes
+the shared gate open. Reassignment on the same living node invalidates
+the still-connected old visit. A new visit restores the stage and gate.
+The probe then ends that owning backend, rejects further
+commands from that visit and confirms that the public source area still
+answers. The operator reassigns the saved instance to the west node. The
+original character reconnects there and retains the stage, gate and instance
+ID. Expect `CLUSTER_RUN_P271_BOOKING_OK` and `CLUSTER_RUN_P271_OK`.
+A separate fixture pauses its destination process, reserves two independent
+starts and makes only the first saved instance unreadable. The second
+start still becomes ready. After reassignment with the original process
+still running, another loaded run confirms its own terminal marker on
+time. Expect `CLUSTER_RUN_P271_ISOLATION_OK`.
+Check JADV-213, JADV-234, JADV-235 and JADV-243 with A-225.
+
+## P274 Check authored NPC hunt profiles
+
+Build and run the packaged author tools from the project root.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/world-folder validate server/src/test/resources/npc-hunt-world
+scripts/world-folder balance server/src/test/resources/npc-hunt-world server/src/test/resources/npc-hunt-world
+scripts/world-folder fight server/src/test/resources/npc-hunt-world map:hunt-yard watch leader 4 23 1 bare WARRIOR
+```
+
+The balance report presents the same-level reference and effective values for
+levels 2 through 6, with a behavior cost of 9 for the configured wolf.
+Run the combat trial twice and compare the reports byte for byte. It uses the
+normal registered behavior and combat service with a seeded placement draw.
+In a disposable copy of the fixture, set `helpers` to `3` for the alpha.
+Validation rejects `behavior.parameters.hunt.helpers`. Set `callRadius`
+to `8` in the same copy with the original helper count. The behavior
+allocation rejects the additional cost if it exceeds the budget. A `balance.health`
+value of `90`, or an integer too large for the allowed range, identifies
+`balance.health` before the complete budget is added.
+
+`NpcWorldTest` checks the same application simulation using two instances.
+A visible lawful opponent can draw a bounded call. Terrain and protection
+exclude the other targets. The returning NPC waits for the checked cadence
+and a free home. Reopening the saved area preserves the same actor UUID,
+level, captured values and healing deadline before and at expiry. A second
+reopen preserves and expires the same rest deadline. The other instance
+keeps its own health, level and progress.
+
+[JADV-228, JADV-239, JADV-245](SPECIFICATION.md#v2-server-foundation) · [A-228](ASSUMPTIONS.md#implementation-choices)
+
+## P273 Check directional combat and trainer targets
+
+<!-- doc: id=v2.directional-combat-check kind=procedure audience=tester -->
+<!-- relates: JADV-225 JADV-233 JADV-239 JADV-245 -->
+
+[JADV-225, JADV-233, JADV-239 and JADV-245](SPECIFICATION.md#v2-server-foundation)
+
+Build from the project root and run the focused trainer and combat tests.
+
+```sh
+./mvnw -o -B -ntp -pl server -am   -Dtest=CareerServiceTest,CombatServiceTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The trainer cases complete all fifteen courses using separate private targets,
+reject replaced interactions, early responses and an expired arcane cast.
+Two different defender targets precede ten one-second protection steps. The
+tests compare the confirmed possessions, experience and resources before and
+after training. A different direction can only be activated after it is
+learned. The private generated cue carries the exact response and target
+identities with the original phase and interval.
+
+Confirm that different mage schools can release independently, that replacing
+one of two original weapons during preparation cancels the double strike, and
+that each observer loses or keeps a concealed opponent according to their
+distance. Group healing rereads membership for subsequent pulses. Sacrifice
+leaves one health point at the permitted minimum. Recall consumes the original
+eligible death offer once and revives at the checked cell.
+
+Run `scripts/check-world-editor` against the fresh package. Expect
+`EDITOR_P247_OK` for all five professions against the same placed opponent,
+level, equipment and deterministic random input. The report includes the mean
+and range of survival, duration, damage, protection and paid resources.
+
+## P275 Check desktop trade, work and travel
+
+```sh
+. ./.mvn/temurin.sh
+./mvnw -o -B -ntp package
+scripts/check-desktop-transactions
+scripts/check-desktop-transactions --push
+```
+
+The probe operates two independent native input controllers against the
+real packaged account server using an offscreen renderer. It rejects a
+stale mutually consented swap, confirms a new revision and checks both
+exact possessions. It also executes merchant purchase, sale and buyback,
+cancels one workshop reservation, forges another and makes a paid trip
+to the actual new visit. The other figure cannot read the original journey.
+`DesktopTransactionsTest` also checks the pending input lock and revocation
+when the contact disappears. It also checks terminal arrival and refund
+without an attached visit. Two separate Cocoa windows accepted synthetic
+SDL input and rendered the checked market quote and workshop terms on the GPU.
+
+`DESKTOP_TRANSACTIONS_P275_OK`
+
+## P277 Check the protected local PostgreSQL profile
+
+<!-- doc: id=v2.local-tls-check kind=procedure audience=tester -->
+<!-- relates: JADV-226 JADV-232 JADV-242 -->
+
+Build the local package. Use a running Docker Compose environment and run:
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/check-local-tls
+```
+
+The disposable Compose project must keep both ports closed when the
+database role is rejected or the world folder fails validation. Correct the
+input and start the same project. Verify the HTTPS administration form
+uses secure cookies and rejects a plain origin. The packaged Java client
+must open the trusted WSS address and reject both a mismatched host and an
+unselected server certificate before transmitting credentials. The packaged
+runtime keeps the plain endpoint closed when the caller provides high-priority
+external Quarkus configuration or a local configuration directory. Expect
+`LOCAL_TLS_P277_CONFIGURATION_OK`.
+
+Keep the same database volume while recreating its container. Confirm the
+character, original acquisition receipt and exactly preserved arrival.
+Restore to a separate empty database and confirm the same world fingerprint,
+possession and journey. A changed snapshot with the same world fingerprint
+must fail before the listener starts. Expect `LOCAL_TLS_P277_ADMIN_HTTPS_OK`, two
+`LOCAL_TLS_P277_REJECTED` lines and `LOCAL_TLS_P277_OK`.
+
+Check JADV-226, JADV-232 and JADV-242 with A-231.
+
+## P276 Check cluster maintenance and recovery
+
+From the built project, run `scripts/check-cluster-maintenance` with the
+PostgreSQL client and server binaries on `PATH`. The script starts two
+packaged nodes and private account clients using its own temporary database,
+TLS identities and test accounts.
+
+The account clients compete for a single merchant stock piece, retain the
+winning receipt and leave a paid trip pending. They observe announcement
+and cutoff. They attempt a fresh named paid departure, merchant sale and
+restitution payment and recover the earlier merchant and restitution
+receipts while booking is closed. A backup fails while runtime sessions or the unsettled journey
+remain. After reassigning the destination and stopping and restarting both
+nodes, the original travel order settles and the original buyer keeps the
+same piece and balance. The follow-up order takes effect once. An empty
+database restore preserves those receipts, the world fingerprint and
+character ownership.
+
+The probe exports a stopped detached area containing a saved open gate.
+A mismatched content fingerprint leaves the source available for a
+correct transfer. The intended target receives a higher assignment revision
+and sees the open gate through the ordinary account path. The sealed source
+cannot be reassigned or started. Repeating the import returns its original
+receipt without changing the live target revision.
+
+Expect the phase markers `CLUSTER_MAINTENANCE_P276_RESTORE_OK` and
+`CLUSTER_MAINTENANCE_P276_OK`. Check JADV-230, JADV-231, JADV-242 and
+JADV-243 with A-230.
+
+## P278 Check boss encounters
+
+Run the private-run scenarios and saved attribute fixture from the project root.
+
+```sh
+./mvnw -o -B -ntp -pl server -am   -Dtest=RunServiceTest,AttributeContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+A staff attack opens each of the open, local and instance-wide variants
+after its confirmed hit. The instance-wide lock rejects a new participant
+and keeps the original character eligible to reconnect. The local variant
+closes only its own gate and waits if a loose piece occupies its cell.
+Two summon slots confirm their distinct UUIDs,
+parent-relative appearance and identity across restart. At the saved quiet
+deadline with a living visitor outside the battle footprint verify return of the original boss, reuse of previously summoned
+bodies in a fresh attempt, or replacement of the precise boss body. The
+independent authored helper remains present in all three cases. A valid
+combat recall at the body holds off a reset even when the ordinary start
+is outside the battle. Revoking the group makes the recall unusable and
+the quiet deadline starts again.
+
+For a packaged local account check, build with `./mvnw -o -B -ntp clean package`
+and run `scripts/check-private-run-account boss`. The real attack closes the
+shared gate and both summons appear in order. The restarted server restores
+the same attempt and independent bodies. Expect `BOSS_ACCOUNT_P278_STARTED`,
+`BOSS_ACCOUNT_P278_RESTORED` and `BOSS_ACCOUNT_P278_OK`.
+
+Reject the first attempt write before commit. The next phase retains the
+original hit time and confirms the same hit without dealing further damage.
+
+A summon’s own defeat issues no victory award. A lost answer to the
+original boss victory followed by restart returns the first receipt,
+the confirmed stage and the exact bounded bonus once.
+
+[JADV-228, JADV-229, JADV-235](SPECIFICATION.md#v2-server-foundation) · [A-232](ASSUMPTIONS.md#implementation-choices)
+
+## P279 Check staged delivery and the two meadow contacts
+
+<!-- doc: id=v2.staged-delivery-check kind=procedure audience=tester -->
+<!-- relates: JADV-227 JADV-236 JADV-238 -->
+
+Build the local package with `./mvnw -o -B -ntp clean package` and run
+`scripts/check-reference-world`. Start two accounts in the shared meadow.
+Give each account its own original letter, record both at the smith and win
+the qualifying mill encounter. Claim each original piece. Let the first
+character deliver and collect the village payout at the smith and the
+second at the farmer. Verify neither can read the other's receipt. Restart
+the process, enter with each original account and compare the two payout
+receipts and their original contacts. Expect `REFERENCE_DELIVERY_P279_OK`
+and `REFERENCE_WORLD_RESTART_OK`.
+
+In `QuestServiceTest`, exercise the two-piece quota with the first piece
+stored, a late effective witness with zero ordinary loot, the exclusive
+deadline, and a pre-existing accepted edition. Check JADV-227, JADV-236
+and JADV-238 with A-233.
+
+## P280 Check weighted personal loot and collection
+
+```sh
+./mvnw -o -B -ntp -pl server -am   -Dtest=NpcLootTest,RewardServiceTest,AttributeContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Check explicit zero and empty quality weights and rejection of an
+incomplete table. One selected grade yields only a compatible weighted
+variant. A personal floor can decline optional equipment and only the
+first eligible circle receives the bounded waiver. The ordinary admission
+window ends after relative step 19. The open dragon case permits a later
+effective hostile circle. An explicitly eligible nearby group member can
+earn a share and a retired account character is excluded before payment.
+
+A late quest-only fighter earns the exact permanent original and can
+complete the accepted quest with it. An ordinary claim expires after
+seven days. Lost victory and collection answers preserve exact pieces
+and their copper and experience after restarting. The first collection
+delivers ten pieces and retains its follow-up hint. The next successful
+collection clears it when exhausted. A foreign receipt remains
+unavailable. The full-wallet scenario still confirms both participants'
+experience and puts eligible copper into the other wallet.
+
+[JADV-229, JADV-236](SPECIFICATION.md#v2-server-foundation) · [A-234](ASSUMPTIONS.md#implementation-choices)
+
+## P281 Check desktop class, training and personal loot
+
+<!-- doc: id=v2.desktop-progression-check kind=procedure audience=tester -->
+<!-- relates: JADV-229 JADV-232 JADV-233 -->
+
+From the built project root run the same native tools using the checked
+packaged server with both observation profiles.
+
+```sh
+. ./.mvn/temurin.sh
+./mvnw -o -B -ntp package
+scripts/check-desktop-progression
+scripts/check-desktop-progression --push
+```
+
+The fixture gives an original classless figure enough experience for level
+ten. The offscreen native client opens **Klasse** through **Ansicht** and reads
+the mage starter wand and study paths before confirming. Verify the exact
+personal equipped wand, level ten, one spent point and the announced arcane
+cast before its authorized interruption. Training and activation are separate.
+Look for `DESKTOP_PROGRESSION_P281_CAREER_OK`.
+
+`DesktopCareerTest` verifies an obsolete point version and an unreadable
+response withdraw the older proposal and action grants. The grants return
+after readable status and a newer personal combat frame.
+
+The second part opens **Beute** on the owner and an independent figure.
+Check the eleven prebooked original claims, 37 copper and 4,500 experience.
+The scripted native collection checks the first ten claims, withholds the
+already booked reply before it reaches the desktop model, interrupts its
+connection and repeats the same order after automatic recovery. The original receipt contains the same ten IDs and its rest
+hint. The next list retains the hint while the last claim is still open.
+Collect that exact claim with a new order and confirm the hint clears. The other
+profile sees neither the original claims nor the receipt. Expect
+`DESKTOP_PROGRESSION_P281_LOOT_OK`. `DesktopLootTest` checks missing receipts,
+pending retries and the ordered replacement of the confirmed rest hint.
 
 ---
 

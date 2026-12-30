@@ -35,6 +35,21 @@ message Account {
   // The wizard-ground desktop operation carries a typed request and private answer.
   WizardGround wizard_ground = 19;
   WizardGroundView wizard_ground_view = 20;
+  // An authenticated, playable roster response can offer read-only administration.
+  bool account_admin = 21;
+  // admin-roster uses login to select the account and returns only labels.
+  AdminRoster admin_roster = 22;
+}
+
+// An administrator's read-only result contains no selectable character IDs.
+message AdminRoster {
+  repeated AdminHero heroes = 1;
+}
+
+// Report only the public labels approved for a foreign account inquiry.
+message AdminHero {
+  string name = 1;
+  string race = 2;
 }
 
 // Inspect the current area or propose one change to an unowned persistent ground object.
@@ -149,7 +164,7 @@ message Play {
   repeated string removed = 15;
   bool items_changed = 16; // true on full base or any piece change
   bool inventory_changed = 17; // true on full base or changed private contents
-  uint64 tick = 18;
+  uint64 tick = 18; // observation tick, or career reply barrier for a later action projection
   optional double camera_x = 19;
   optional double camera_y = 20;
   reserved 21; // retired full window
@@ -167,11 +182,67 @@ message Play {
   QuestExchange quest = 37; // personal play route, replies only on the exact authorized admission
   LootExchange loot = 45; // private personal claims and their confirmed transfers
   MarketExchange market = 46; // private shop inventory, cart preview and original confirmed result
+  LocalPassage local_passage = 47; // private quoted or confirmed single-server public route
+  optional string passage_quote = 48; // exact server preview identity on a local route confirmation
+  SwapExchange swap = 49; // authenticated direct barter for two exact nearby visits
+  repeated PublicExit public_exits = 50; // read-only response for travel-options
   CarryingOrder carrying_order = 39; // optional arguments for one authenticated inventory action
   CarryingState carrying_state = 40; // private snapshot, requested with play action inventory
   RunExchange run = 38; // private exact-visit instance actions and owner projection
   CombatOrder combat_order = 42; // authenticated input only
   CombatState combat_state = 44; // private output only
+}
+// Each action is bound to the exact visiting participant and current proposal revision.
+message SwapExchange {
+  enum Command {
+    STATUS = 0;
+    OPEN = 1;
+    OFFER = 2;
+    CONSENT = 3;
+    CONFIRM = 4;
+    CANCEL = 5;
+    RECEIPT = 6;
+  }
+  Command command = 1;
+  uint64 participant = 2; // identified live player from this exact personal view
+  string proposal = 3;
+  uint64 revision = 4;
+  string order = 5; // exact original purchase or read-only receipt key
+  repeated string offered = 6; // exact IDs from the caller's carried inventory
+  uint64 money = 7;
+  string counterpart = 8; // displayed identity of the other participant
+  uint64 until_ms = 9;
+  repeated SwapItem giving = 10;
+  repeated SwapItem receiving = 11;
+  uint64 their_money = 12;
+  bool own_terms = 13;
+  bool their_terms = 14;
+  bool own_consent = 15;
+  bool their_consent = 16;
+  bool booked = 17;
+  uint64 balance = 18;
+}
+message SwapItem {
+  string piece = 1;
+  string label = 2;
+  string units = 3;
+}
+// Caller-visible named exits available at the last confirmed player cell.
+message PublicExit {
+  string route = 1; // exact source area and authored exit identity for the normal travel preview
+  string destination = 2;
+  string entry = 3;
+}
+message LocalPassage {
+  string source_visit = 1; // original audience correlation, never an authorization credential
+  uint64 fare = 2;
+  string destination = 3;
+  string entry = 4;
+  bool alternative = 5;
+  sint32 departure_x = 6;
+  sint32 departure_y = 7;
+  optional uint64 quote_until_ms = 8; // present on preview only
+  optional string quote = 9; // required on a new local booking, never an account credential
 }
 // Inventory mutations use action_id, item, inventory_revision and these typed arguments.
 message CarryingOrder {
@@ -219,15 +290,28 @@ message CraftExchange {
     CANCEL = 4;
     RECEIPT = 5;
     COMPARE = 6;
+    SITE = 7;
+    UPGRADE_PREVIEW = 8;
   }
   enum Action {
     FORGE = 0;
     IMPROVE = 1;
     SOCKET = 2;
     SALVAGE = 3;
+    GATHER = 4;
+  }
+  enum ComparisonSource {
+    OWN = 0;
+    STORAGE = 1;
+    SHOP = 2;
+    BUYBACK = 3;
+    SWAP = 4;
+    LOOT = 5;
+    QUEST = 6;
+    GROUND = 7;
   }
   Operation operation = 1;
-  string recipe = 2;
+  string recipe = 2; // approved recipe, or authored source for SITE or GATHER
   string order = 3;
   string tool = 4;
   string piece = 5;
@@ -250,6 +334,34 @@ message CraftExchange {
   repeated string dormant = 24;
   map<string, uint32> materials = 25;
   string tool_template = 26;
+  string series = 27; // stable forge series identity, used with its exact ordinal and size
+  optional uint32 series_unit = 28;
+  optional uint32 series_count = 29;
+  optional uint32 source_remaining = 30; // current SITE stock or the remainder at the original gathering payment
+  string material_template = 31; // one rewarded material per confirmed gathering payment
+  optional uint32 completed_units = 32; // current series progress in STATUS
+  optional uint32 minimum_experience = 33; // confirmed profession tenths required for this work
+  optional uint32 training_limit = 34; // greatest profession tenths this work can confer
+  ComparisonSource comparison_source = 35;
+  uint64 identified_contact = 36; // personally observed merchant, when required
+  string source_order = 37; // exact authorized swap or quest preview identity
+  optional uint64 source_version = 38; // exact displayed swap terms revision
+  string upgrade_preview = 39; // detached terms confirmed before booking a replacement
+  string stone = 40; // exact selected carried gemstone for socket fitting
+  map<string, string> potential_points = 41;
+  string unavailable = 42;
+  repeated EquipmentAlternative alternatives = 43;
+  map<string, string> previous_points = 44; // effective properties before a previewed upgrade
+  map<string, string> allocated_points = 45; // original captured allocations
+  string base_budget = 46; // original approved budget
+  string socket_budget = 47; // independent installed socket capacity
+}
+message EquipmentAlternative {
+  repeated string slots = 1;
+  repeated string displaced = 2;
+  sint32 comparison = 3;
+  map<string, string> changes = 4;
+  string unavailable = 5;
 }
 // A target is a positive personally identifying actor reference from this visit.
 message CombatOrder {
@@ -264,6 +376,7 @@ message CombatOrder {
   string technique = 3; // registered action, on submit
   optional uint64 target = 4; // omitted only for a legal self action
   bool followup = 5; // reserved waiting weapon attack, replaces one prior follow-up
+  CombatAbility binding = 6; // exact confirmed source and rank when a shortcut is used
 }
 message CombatState {
   uint64 step = 1;
@@ -279,10 +392,20 @@ message CombatState {
   string revival_offer = 11;
   optional uint64 revival_step = 12;
   repeated CombatOutcome outcomes = 13; // private recent outcomes, bounded
-  repeated PersonalEffect effects = 14; // currently active effects on the authenticated character
+  repeated PersonalEffect effects = 14; // active and suppressed sources of the authenticated character's effects
   map<string, sint32> ratings = 15; // current effective combat attributes of the same character
   repeated PendingCombatAction pending_actions = 16; // current source-owned phases of this exact visit, at most two
   optional bool revival_ready = 17; // current exact offer can return at the checked start
+  map<string, uint32> weapon_practice = 18; // owner-only ranks in tenths by ordinary weapon family
+  repeated CombatAbility abilities = 19; // exact private ability sources currently available
+}
+message CombatAbility {
+  string technique = 1; // registered action
+  string source = 2; // weapon family or profession and active direction
+  string equipment = 3; // exact required piece ID, if any
+  string off_hand = 4; // exact participating off-hand piece ID, if any
+  uint32 rank_tenths = 5;
+  bool self_allowed = 6; // may target the owner by omitting the target alias
 }
 message PendingCombatAction {
   string order_id = 1; // original private action UUID
@@ -291,9 +414,16 @@ message PendingCombatAction {
   bool followup = 4; // still waiting behind the active action
 }
 message PersonalEffect {
+  enum SourceKind {
+    ACTOR = 0;
+    EQUIPMENT = 1;
+  }
   string kind = 1; // registered effect family
   string source = 2; // SELF when the authorized character is the source; otherwise absent
   uint64 expires_at_ms = 3; // exclusive active deadline in UTC Unix milliseconds
+  SourceKind source_kind = 4;
+  bool suppressed = 5; // a stronger current source supplies the effective pulses
+  uint32 source_slot = 6; // owner-only display ordinal within a multi-source family, zero for one row
 }
 message CombatOutcome {
   string order_id = 1;
@@ -315,11 +445,13 @@ message CareerOrder {
     SPECIALIZE = 3;
     START_EXERCISE = 4;
     PRACTICE = 5;
+    PREVIEW = 6; // read-only starter equipment and training directions for an unchosen profession
   }
   Operation operation = 1;
   string choice = 2; // profession, attribute, direction or practice action
   uint64 expected_version = 3;
   string exercise = 4;
+  string practice_objective = 5; // exact current interaction within the original challenge
 }
 message CareerState {
   string profession = 1;
@@ -339,6 +471,23 @@ message CareerState {
   string technique = 15;
   string exercise = 16;
   string next_practice = 17;
+  optional PracticeCue practice = 18;
+  repeated string professions = 19; // currently selectable classes when no class is booked
+  CareerPreview preview = 20; // read-only class proposal; no pieces or class have been booked
+}
+message CareerPreview {
+  string profession = 1;
+  repeated string equipment = 2; // approved template display labels; no item instances exist yet
+  repeated string directions = 3;
+}
+message PracticeCue {
+  string id = 1;
+  string target = 2;
+  string label = 3;
+  string phase = 4;
+  uint64 opened_step = 5;
+  uint64 due_step = 6;
+  uint64 until_step = 7; // zero for untimed objectives
 }
 message RunExchange {
   enum Command {
@@ -360,6 +509,7 @@ message RunExchange {
   repeated string stages = 9; // output already confirmed objective keys
   repeated RunDoor doors = 10; // output only the nearby gates for this visit
   string attempt = 11; // output exact live boss attempt if started
+  string target_node = 12; // output stable node for a pending or confirmed cluster handoff
 }
 message RunDoor {
   string gate = 1;
@@ -378,6 +528,9 @@ message LootExchange {
     COMMAND_UNSPECIFIED = 0;
     LIST = 1;
     CLAIM = 2;
+    CLAIM_BATCH = 3;
+    BATCH_RECEIPT = 4;
+    SET_PREFERENCE = 5;
   }
   Command command = 1;
   string claim = 2;
@@ -386,12 +539,26 @@ message LootExchange {
   repeated LootEntry entries = 5;
   optional uint32 next_page = 6;
   InventoryResult result = 7;
+  repeated string claims = 8; // explicit original IDs, empty to consider the first ten available
+  optional uint32 minimum_quality = 9; // 0 grey through 5 gold, 6 declines optional equipment
+  LootBatchResult batch = 10; // owner's original decision, including read-only receipt replay
+  uint64 experience = 11; // cumulative owner-only booked experience on listing
+  uint64 copper_balance = 12; // current owner-only wallet on listing
+  optional bool more_claims = 13; // original batch hint while open claims remain
 }
 message LootEntry {
   string id = 1;
   string label = 2;
   string units = 3;
-  uint64 expires_ms = 4;
+  uint64 expires_ms = 4; // zero for permanent required pieces
+  bool required = 5; // follows the separate quest lifecycle
+  string quality = 6;
+}
+message LootBatchResult {
+  string order = 1;
+  repeated string claimed = 2; // exact original piece IDs, in confirmation order
+  bool more = 3;
+  string status = 4;
 }
 message MarketExchange {
   enum Command {
@@ -400,6 +567,10 @@ message MarketExchange {
     PREVIEW = 2;
     CONFIRM = 3;
     RECEIPT = 4;
+    INCIDENTS = 5;
+    PREVIEW_RESTITUTION = 6;
+    CONFIRM_RESTITUTION = 7;
+    RESTITUTION_RECEIPT = 8;
   }
   Command command = 1;
   uint64 merchant = 2; // exact personally identified current NPC for browse and preview
@@ -412,6 +583,17 @@ message MarketExchange {
   uint64 received = 9;
   uint64 until_ms = 10;
   uint64 stock_version = 11;
+  string incident_id = 12; // preview one of the owner's issued local warrants
+  repeated LocalIncident incidents = 13; // owner-only active warrants in this area
+  LocalIncident restitution = 14; // original decision on confirmation or read-only lookup
+}
+message LocalIncident {
+  string id = 1;
+  string faction = 2;
+  uint64 until_ms = 3;
+  uint64 amount = 4;
+  string order = 5; // original confirmed payment order, absent before settlement
+  uint64 committed_at_ms = 6;
 }
 message MarketSelection {
   enum Direction {
@@ -448,6 +630,7 @@ message QuestExchange {
     ACCEPT = 1;
     ABANDON = 2;
     COMPLETE = 3;
+    DELIVER = 4;
   }
   Command command = 1; // request only
   Choice choice = 2; // preview request only
@@ -480,6 +663,10 @@ message QuestOffer {
   uint64 experience = 6;
   string faction = 7;
   sint32 reputation_after = 8;
+  optional uint32 membership_rank_after = 9;
+  string reward_piece = 20; // exact private equipment held only for this turn-in preview
+  string stage_piece = 21; // exact original issue or partial delivery
+  string stage_item = 22; // authorized display name of the staged original
 }
 message QuestDecision {
   string order = 1;
@@ -489,6 +676,10 @@ message QuestDecision {
   uint64 at_ms = 5;
   uint64 experience = 6;
   sint32 reputation_after = 7;
+  optional uint32 membership_rank_after = 8;
+  string reward_piece = 20; // exact private equipment claim from the original booked turn-in
+  string stage_piece = 21; // original issue or partial delivery
+  string recipient = 22; // exact authorized authored contact on the original staged payout
 }
 message QuestLine {
   string run = 1;
@@ -501,10 +692,14 @@ message QuestLine {
   uint64 deadline_ms = 8;
   bool pinned = 9;
   uint64 experience = 10;
+  uint32 delivered = 11;
+  uint32 deliveries_required = 12;
+  bool letter_pending = 13;
 }
 message FactionStanding {
   string faction = 1;
   sint32 reputation = 2;
+  uint32 membership_rank = 3;
 }
 message InventoryResult {
   string request = 1;
@@ -632,7 +827,8 @@ message VisibleItem {
   optional double y = 4;
 }
 
-// Version 3. Required features 1, 2, 4, 16 (sparse terrain) and 32 (object changes), optional 8 (push). One Transport per binary WebSocket message. An Account is a payload only.
+// Version 3. Optional feature 8 enables push when both peers also require sparse terrain (16)
+// and object changes (32). One Transport per binary WebSocket message. An Account is a payload only.
 // Visit and release are local to this connection. The account request is independent.
 message Transport {
   reserved 1 to 18;
@@ -644,8 +840,8 @@ message Transport {
     Account request = 23;
     Account response = 24;
     Account update = 25; // request zero, private projection
-    uint64 applied = 26;
-    uint64 rebuild = 27;
+    uint64 applied = 26; // opted-in client applied the issued personal view sequence
+    uint64 rebuild = 27; // opted-in client discarded this issued basis and needs a filtered baseline
     uint64 withdraw = 28; // 0 visit, 1 view, 2 session, 3 editor, 4 group, 5 editor and group
     uint64 ping = 29;
     uint64 pong = 30;
@@ -668,4 +864,74 @@ message Block {
   uint64 transfer = 1;
   uint32 number = 2;
   bytes data = 3;
+}
+
+// A separate, length-prefixed TLS channel for private node coordination.
+// Neither this envelope nor its replies contain account or transport credentials.
+message NodeControlRequest {
+  uint32 version = 1;
+  oneof operation {
+    NodeControlStatusRequest status = 2;
+    NodeControlReserveRequest reserve = 3;
+  }
+}
+
+message NodeControlStatusRequest {
+  optional string area = 1; // omit for a bounded node summary
+}
+
+message NodeControlFence {
+  string area = 1;
+  uint64 revision = 2;
+  string activation = 3; // incarnation UUID, never a credential
+}
+
+message NodeControlReserveRequest {
+  string order = 1; // original committed cross-node journey UUID
+  NodeControlFence source = 2;
+  NodeControlFence destination = 3;
+}
+
+message NodeControlReply {
+  enum Result {
+    UNSPECIFIED = 0;
+    OK = 1;
+    UNSUPPORTED_VERSION = 2;
+    INVALID_REQUEST = 3;
+    STALE_ASSIGNMENT = 4;
+    RESERVATION_UNAVAILABLE = 5;
+    ORDER_CONFLICT = 6;
+    UNAVAILABLE = 7;
+  }
+  uint32 version = 1;
+  Result result = 2;
+  oneof body {
+    NodeControlStatus status = 3;
+    NodeControlReservation reservation = 4;
+  }
+}
+
+message NodeControlStatus {
+  string node = 1;
+  string activation = 2;
+  bool ready = 3;
+  repeated NodeControlArea areas = 4;
+  bool truncated = 5;
+  string maintenance_id = 6; // announced database-wide window when configured
+  int64 booking_cutoff_ms = 7; // exclusive cutoff for new cluster commitments
+  bool bookings_closed = 8; // observed PostgreSQL time reached the cutoff
+}
+
+message NodeControlArea {
+  NodeControlFence fence = 1;
+  bool ready = 2;
+}
+
+message NodeControlReservation {
+  string order = 1;
+  string receipt = 2;
+  NodeControlFence destination = 3;
+  uint32 x = 4;
+  uint32 y = 5;
+  uint64 reserved_until_ms = 6;
 }

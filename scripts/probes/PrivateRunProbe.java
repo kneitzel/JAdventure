@@ -2,6 +2,7 @@ package de.jadventure.client;
 
 import com.google.protobuf.Struct;
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.CombatOrder;
 import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.Roster;
 import de.jadventure.facade.game.client.protocol.RunExchange;
@@ -42,6 +43,8 @@ final class PrivateRunProbe {
         try (var first = AccountLink.personal(port); var other = AccountLink.personal(port)) {
             if ("expiry".equals(args[2])) {
                 expiry(first, other);
+            } else if ("boss".equals(args[2]) || "boss-restart".equals(args[2])) {
+                boss(first, receipt, "boss".equals(args[2]));
             } else if ("restart".equals(args[2])) {
                 enter(first, "west41", "Runner West", false);
                 enter(other, "east41", "Runner East", false);
@@ -87,6 +90,53 @@ final class PrivateRunProbe {
                 System.out.println("RUN_ACCOUNT_P241_OK");
             }
         }
+    }
+
+    /**
+     * Confirm a configured local encounter through ordinary play on two packaged sessions.
+     * @param link personally admitted observer at the checked private entrance
+     * @param receipt file retaining the original attempt across process restart
+     * @param starting whether the scope and original attack have yet to be confirmed
+     * @throws Exception if a connection, combat release or retained snapshot is invalid
+     */
+    private static void boss(AccountLink link, Path receipt, boolean starting) throws Exception {
+        enter(link, "west70", "Runner Warden", starting);
+        if (starting) {
+            privateEntry(link);
+            var open = run(link, command(Command.OPEN_DOOR).setTarget("private-gate"), "RUN_STATUS");
+            require(open.getAttempt().isEmpty() && open.getDoorsList().stream().anyMatch(door -> door.getOpen()),
+                    "the gate was open without an attempt before the first hit");
+            long target = expect(link, Account.newBuilder().setOperation("frame").setPlay(Play.newBuilder().setBase(0)), "")
+                    .getPlay().getActorsList().stream().filter(actor -> actor.getName().equals("Trial Warden"))
+                    .mapToLong(actor -> actor.getReference()).filter(reference -> reference > 0).findFirst().orElseThrow();
+            var attack = CombatOrder.newBuilder().setOperation(CombatOrder.Operation.SUBMIT).setOrderId(UUID.randomUUID().toString())
+                    .setTechnique("combat-action:attack").setTarget(target);
+            var accepted = link.request(Account.newBuilder().setOperation("play").setPlay(Play.newBuilder().setCombatOrder(attack)));
+            require(accepted.getPlay().getCombatState().hasDueStep(), "the ordinary attack reached the current boss");
+        }
+        long deadline = System.nanoTime() + Duration.ofSeconds(6).toNanos();
+        while (System.nanoTime() < deadline) {
+            var status = run(link, command(Command.STATUS), "RUN_STATUS");
+            var actors = expect(link, Account.newBuilder().setOperation("frame").setPlay(Play.newBuilder().setBase(0)), "")
+                    .getPlay().getActorsList();
+            long summoned = actors.stream().filter(actor -> actor.getName().equals("Trial Attendant") && actor.getReference() > 0).count();
+            if (!status.getAttempt().isEmpty() && summoned == 2) {
+                require(status.getDoorsList().stream().anyMatch(door -> door.getGate().equals("private-gate") && !door.getOpen()),
+                        "the active attempt closed just its shared gate");
+                require(actors.stream().anyMatch(actor -> actor.getName().equals("Trial Warden") && actor.getBossAttemptActive()),
+                        "the presented attempt is bound to the exact boss");
+                if (starting) {
+                    Files.writeString(receipt, status.getAttempt());
+                    System.out.println("BOSS_ACCOUNT_P278_STARTED gate=closed parent=confirmed child=confirmed");
+                } else {
+                    require(status.getAttempt().equals(Files.readString(receipt)), "later login resumes the original attempt");
+                    System.out.println("BOSS_ACCOUNT_P278_RESTORED gate=closed attempt=original");
+                }
+                return;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("the packaged account did not observe both confirmed summons");
     }
 
     /**

@@ -12,6 +12,7 @@ import com.jme3.system.lwjgl.LwjglWindow;
 import org.lwjgl.sdl.SDL_Event;
 
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 import static org.lwjgl.sdl.SDLEvents.SDL_EVENT_KEY_DOWN;
 import static org.lwjgl.sdl.SDLEvents.SDL_EVENT_TEXT_INPUT;
@@ -28,6 +29,7 @@ import static org.lwjgl.sdl.SDLKeycode.SDLK_HOME;
 import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LEFT;
 import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_RIGHT;
 import static org.lwjgl.sdl.SDLMouse.SDL_MOUSEWHEEL_FLIPPED;
+import static org.lwjgl.sdl.SDLVideo.SDL_GetCurrentVideoDriver;
 import static org.lwjgl.sdl.SDLVideo.SDL_SetWindowTitle;
 
 /**
@@ -42,6 +44,10 @@ import static org.lwjgl.sdl.SDLVideo.SDL_SetWindowTitle;
 public final class PreviewClient extends SimpleApplication {
     /** V1 north-up camera, controlled by SDL while the preview is open. */
     private final CameraRig camera = new CameraRig();
+    /** Process result of a normal window close or a fatal jME error. */
+    private final CompletableFuture<Integer> exit = new CompletableFuture<>();
+    /** Whether jME is closing after a fatal renderer or display error. */
+    private volatile boolean failed;
     /** Whether to drive the native SDL queue and exit after an observed response. */
     private final boolean check;
     /** Server and profile configuration for the optional playable demo. */
@@ -52,6 +58,8 @@ public final class PreviewClient extends SimpleApplication {
     private final AccountLink account;
     /** Explicit local port for the native account workflow, or zero. */
     private final int accountPort;
+    /** Fixed protected account endpoint supplied by the portable launcher, if selected. */
+    private final TlsAccountEndpoint accountTls;
     /** Local desktop presentation preferences, outside runtime working files. */
     private final Path desktopPreferences;
     /** Native account and tool overlay when the launcher requested it. */
@@ -90,12 +98,28 @@ public final class PreviewClient extends SimpleApplication {
      */
     private PreviewClient(boolean check, MeadowSession.Options meadowOptions, MeadowProbe meadowProbe, AccountLink account,
                           int accountPort, Path desktopPreferences) {
+        this(check, meadowOptions, meadowProbe, account, accountPort, null, desktopPreferences);
+    }
+
+    /**
+     * Configure the ordinary native modes with optional scoped account TLS.
+     * @param check whether the automated preview is requested
+     * @param meadowOptions optional explicit local demo
+     * @param meadowProbe optional packaged acceptance instrumentation
+     * @param account optional previously accepted personal connection
+     * @param accountPort selected local account port, or zero when absent
+     * @param accountTls exact fixed TLS scope for the account mode, if selected
+     * @param desktopPreferences exact native preference path
+     */
+    private PreviewClient(boolean check, MeadowSession.Options meadowOptions, MeadowProbe meadowProbe, AccountLink account,
+                          int accountPort, TlsAccountEndpoint accountTls, Path desktopPreferences) {
         super(new AppState[0]);
         this.check = check;
         this.meadowOptions = meadowOptions;
         this.meadowProbe = meadowProbe;
         this.account = account;
         this.accountPort = accountPort;
+        this.accountTls = accountTls;
         this.desktopPreferences = desktopPreferences;
         setShowSettings(false);
         setPauseOnLostFocus(false);
@@ -113,25 +137,59 @@ public final class PreviewClient extends SimpleApplication {
     }
 
     /**
-     * Start the local game window.
-     * @param args preview, check, meadow, or {@code --account port settings-file}
+     * Start the local game window and report a native display or renderer failure to the launcher.
+     * @param args preview, check, meadow, account, or protected account with its selected certificate
+     * @throws java.io.IOException if the selected private certificate cannot be loaded
      */
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
+        if (System.getProperty("os.name").startsWith("Linux") && !linuxDisplayAvailable()) {
+            System.exit(2);
+        }
         boolean check = args.length == 1 && "--check".equals(args[0]);
+        PreviewClient application;
         if (args.length == 3 && "--account".equals(args[0])) {
             int port = DesktopPreferences.port(args[1]);
             if (port == 0) {
                 throw new IllegalArgumentException("Expected a valid local account port");
             }
-            new PreviewClient(false, null, null, null, port, Path.of(args[2])).start();
+            application = new PreviewClient(false, null, null, null, port, Path.of(args[2]));
+        } else if (args.length == 5 && "--account-tls".equals(args[0])) {
+            var endpoint = TlsAccountEndpoint.open(args[1], Integer.parseInt(args[2]), Path.of(args[3]));
+            application = new PreviewClient(false, null, null, null, endpoint.port(), endpoint, Path.of(args[4]));
         } else if ((args.length == 3 || args.length == 4) && "--meadow".equals(args[0])) {
             var options = new MeadowSession.Options(args[1], Integer.parseInt(args[2]));
             var probe = args.length == 4 ? new MeadowProbe(Path.of(args[3])) : null;
-            new PreviewClient(false, options, probe, null, 0, null).start();
+            application = new PreviewClient(false, options, probe, null, 0, null);
         } else if (args.length == 0 || check) {
-            new PreviewClient(check, null, null, null, 0, null).start();
+            application = new PreviewClient(check, null, null, null, 0, null);
         } else {
-            throw new IllegalArgumentException("Expected no arguments, --check, --meadow Robin|Mira port, or --account port preferences");
+            throw new IllegalArgumentException("Use --check, --meadow, --account or --account-tls HOST PORT CERT PROFILE");
+        }
+        application.start();
+        int status = application.exit.join();
+        if (status != 0) {
+            System.exit(status);
+        }
+    }
+
+    /**
+     * Check the selected SDL video backend before jME creates its native event loop.
+     * @return whether the process can use an X11 or Wayland display
+     */
+    private static boolean linuxDisplayAvailable() {
+        if (!org.lwjgl.sdl.SDLInit.SDL_InitSubSystem(org.lwjgl.sdl.SDLInit.SDL_INIT_VIDEO)) {
+            System.err.println("Cannot open an X11 or Wayland display: " + org.lwjgl.sdl.SDLError.SDL_GetError());
+            return false;
+        }
+        try {
+            String driver = SDL_GetCurrentVideoDriver();
+            if ("x11".equals(driver) || "wayland".equals(driver)) {
+                return true;
+            }
+            System.err.println("Cannot open an X11 or Wayland display. SDL selected " + driver + ".");
+            return false;
+        } finally {
+            org.lwjgl.sdl.SDLInit.SDL_QuitSubSystem(org.lwjgl.sdl.SDLInit.SDL_INIT_VIDEO);
         }
     }
 
@@ -154,7 +212,7 @@ public final class PreviewClient extends SimpleApplication {
             setDisplayStatView(false);
             viewPort.setBackgroundColor(new ColorRGBA(.066f, .10f, .105f, 1));
             nativeDesktop = new NativeDesktop(assetManager, guiNode, rootNode, renderManager, camera,
-                    desktop.getWindowHandle(), accountPort, desktopPreferences);
+                    desktop.getWindowHandle(), accountPort, accountTls, desktopPreferences);
             nativeDesktop.update(0, cam);
             desktop.registerSdlEventListener(this::receive);
             return;
@@ -441,19 +499,38 @@ public final class PreviewClient extends SimpleApplication {
         }
     }
 
-    /** Release the network connection on all normal native window closes. */
+    /**
+     * Preserve the jME diagnostic and report failure even if native initialization could not open a window.
+     * @param message engine diagnostic at the point of failure
+     * @param cause original failure when one is available
+     */
+    @Override
+    public void handleError(String message, Throwable cause) {
+        failed = true;
+        try {
+            super.handleError(message, cause);
+        } finally {
+            exit.complete(2);
+        }
+    }
+
+    /** Release the network connection and report the result of closing the native window. */
     @Override
     public void destroy() {
-        if (nativeDesktop != null) {
-            nativeDesktop.close();
+        try {
+            if (nativeDesktop != null) {
+                nativeDesktop.close();
+            }
+            if (personal != null) {
+                personal.close();
+            }
+            if (meadow != null) {
+                meadow.close();
+            }
+            super.destroy();
+        } finally {
+            exit.complete(failed ? 2 : 0);
         }
-        if (personal != null) {
-            personal.close();
-        }
-        if (meadow != null) {
-            meadow.close();
-        }
-        super.destroy();
     }
 
     /**

@@ -5,6 +5,7 @@ import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.career.Career;
+import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.combat.CombatActionId;
 import de.jadventure.business.world.combat.CombatActions;
 import de.jadventure.business.world.combat.CombatActions.Effect;
@@ -15,9 +16,11 @@ import de.jadventure.business.world.player.Possessions.Ammunition;
 import de.jadventure.business.world.player.Possessions.Hand;
 import de.jadventure.business.world.combat.CombatVitals;
 import de.jadventure.business.world.combat.CombatEffects;
-import de.jadventure.business.world.combat.CombatEffects.ActiveEffect;
+import de.jadventure.business.world.combat.CombatEffects.VisibleAura;
 import de.jadventure.business.world.combat.CombatRatings;
 import de.jadventure.business.world.combat.DamageResolution;
+import de.jadventure.business.world.combat.DirectionTechniques;
+import de.jadventure.business.world.combat.DirectionTechniques.School;
 import de.jadventure.business.world.combat.EffectiveAttributes;
 import de.jadventure.business.world.combat.NpcDefense;
 import de.jadventure.business.world.npc.Npc;
@@ -62,8 +65,13 @@ import java.util.stream.Collectors;
  *
  * <p>The area simulation advances confirmed movement, NPC responses and active combat effects. Projectile consumption
  * and durable rewards are delegated to {@link AmmunitionBooking} and {@link RewardService}. {@link PersonalViews}
- * projects visible phase and outcome data for an authorized visit. Gameplay state held only in this simulation belongs
- * to the exact area load.</p>
+ * projects visible phase and outcome data for an authorized visit. Practice is confirmed when a credited weapon
+ * actually takes health from an ordinary placed NPC. Only one increase for each qualifying family can come from
+ * a character's phase. The player retains its ranks and the original increasing order IDs in its snapshots.
+ * Gameplay state held only in this simulation belongs to the exact area load. A field captures its center
+ * at first release and each later pulse checks the live area around that same cell. Life drain enters the
+ * simultaneous healing calculation only after this step has allocated actual hostile health loss.
+ * {@link CombatEffects} owns persistent aura sources, refresh and pulse deadlines.</p>
  */
 @Singleton
 public final class CombatService {
@@ -85,6 +93,10 @@ public final class CombatService {
     private static final int AURA_INTERVAL_MILLIS = 100;
     /** Registered six-pulse duration. */
     private static final int AURA_INTERVALS = 6;
+    /** Maximum Manhattan reach of a field pulse from its fixed center. */
+    private static final int FIELD_RADIUS = 2;
+    /** Percentage of actual inflicted loss requested as drain healing, in basis points. */
+    private static final int DRAIN_RATE = DamageResolution.BASIS / 2;
     /** Minimum 30 seconds between arrivals that grant NPC targeting immunity. */
     private static final long ARRIVAL_COOLDOWN = 600;
     /** Maximum missing steps a single travel order will catch up synchronously. */
@@ -95,8 +107,12 @@ public final class CombatService {
     private final PlayerVisits visits;
     /** Post-step settlement for the wired server, absent from the isolated combat test constructor. */
     private final RewardService rewards;
+    /** Actual identified offences wait here for their original private commit. */
+    private final FactionReports factionReports;
     /** Server roll source for balanced opponents, under the combat registry lock. */
     private final RandomGenerator rolls;
+    /** Whether the runtime can publish gains on Player. Detached balance trials disable this. */
+    private final boolean practiceEnabled;
     /** Projectile costs are durably booked before in-memory release publication. */
     private final AmmunitionBooking ammunition;
     /** Transient state owned by each currently loaded area, under the visit registry monitor. */
@@ -129,9 +145,20 @@ public final class CombatService {
      * @param rewards durable reward settlement
      * @param ammunition confirmed exact stack bookings
      */
-    @Inject
     CombatService(PlayerVisits visits, RewardService rewards, AmmunitionBooking ammunition) {
-        this(visits, rewards, ammunition, null);
+        this(visits, rewards, ammunition, null, true, null);
+    }
+
+    /**
+     * Wire live combat, including personally recognized faction offences.
+     * @param visits authoritative visits
+     * @param rewards durable reward settlement
+     * @param ammunition confirmed exact stack bookings
+     * @param factionReports authoritative local incident publisher
+     */
+    @Inject
+    CombatService(PlayerVisits visits, RewardService rewards, AmmunitionBooking ammunition, FactionReports factionReports) {
+        this(visits, rewards, ammunition, null, true, factionReports);
     }
 
     /**
@@ -141,7 +168,18 @@ public final class CombatService {
      * @param rolls reproducible source for contested effects
      */
     public CombatService(PlayerVisits visits, RewardService rewards, RandomGenerator rolls) {
-        this(visits, rewards, null, Objects.requireNonNull(rolls, "combat rolls"));
+        this(visits, rewards, null, Objects.requireNonNull(rolls, "combat rolls"), true, null);
+    }
+
+    /**
+     * Prepare an isolated authoring simulation without awarding live weapon practice.
+     * @param visits detached visit authority
+     * @param rewards optional detached reward service
+     * @param rolls seeded rolls for the reproducible trial
+     * @return isolated combat service for the supplied simulated world
+     */
+    public static CombatService forBalanceTrial(PlayerVisits visits, RewardService rewards, RandomGenerator rolls) {
+        return new CombatService(visits, rewards, null, Objects.requireNonNull(rolls, "combat rolls"), false, null);
     }
 
     /**
@@ -150,9 +188,14 @@ public final class CombatService {
      * @param rewards optional persistent reward booking
      * @param ammunition optional projectile booking service
      * @param rolls optional private source for contested effects
+     * @param practiceEnabled whether to allow player weapon practice in this runtime
+     * @param factionReports optional real persistence for recognized offences
      */
-    private CombatService(PlayerVisits visits, RewardService rewards, AmmunitionBooking ammunition, RandomGenerator rolls) {
+    private CombatService(PlayerVisits visits, RewardService rewards, AmmunitionBooking ammunition, RandomGenerator rolls,
+                          boolean practiceEnabled, FactionReports factionReports) {
         this.rolls = rolls;
+        this.factionReports = factionReports;
+        this.practiceEnabled = practiceEnabled;
         this.visits = Objects.requireNonNull(visits, "player visits");
         this.rewards = rewards;
         this.ammunition = ammunition;
@@ -190,7 +233,9 @@ public final class CombatService {
         PlayerVisits.SimulationArea prepared = visits.prepareSimulation(id);
         var result = simulatePrepared(prepared, step, now, groupSnapshot);
         if (rewards != null) {
-            rewards.startPrivateAttempt(prepared, result.contributions(), now);
+            var retired = rewards.startPrivateAttempt(prepared, result.contributions(), now,
+                    visit -> encounterRecoveryCells(visit, prepared.area(), groupSnapshot));
+            discardEncounterTargets(prepared.area(), retired);
             rewards.settlePending(prepared, now);
         }
         return result;
@@ -211,10 +256,74 @@ public final class CombatService {
         var prepared = visits.prepareSimulation(anchor);
         var result = simulatePrepared(prepared, step, now, groupSnapshot);
         if (rewards != null) {
-            rewards.startPrivateAttempt(prepared, result.contributions(), now);
+            var retired = rewards.startPrivateAttempt(prepared, result.contributions(), now,
+                    visit -> encounterRecoveryCells(visit, prepared.area(), groupSnapshot));
+            discardEncounterTargets(prepared.area(), retired);
             rewards.settlePending(prepared, now);
         }
         return result;
+    }
+
+    /**
+     * Discard only phases and threat belonging to targets of a confirmed boss reset.
+     * @param area exact loaded instance after publishing the reset
+     * @param retired old boss and summon identities, including bodies returned to their original home
+     */
+    void discardEncounterTargets(Area area, Set<UUID> retired) {
+        if (retired.isEmpty()) {
+            return;
+        }
+        synchronized (area) {
+            var arena = arenas.get(area);
+            if (arena == null) {
+                return;
+            }
+            arena.pending.values().removeIf(phase -> discardEncounterPhase(arena, phase, retired));
+            arena.followups.values().removeIf(phase -> discardEncounterPhase(arena, phase, retired));
+            arena.counters = arena.counters.stream().filter(counter -> !retired.contains(counter.npc().id())).toList();
+            retired.forEach(id -> {
+                arena.threat.remove(new NpcTarget(id));
+                arena.rewards.remove(id);
+                arena.bites.remove(id);
+            });
+            arena.npcEncounters.discard(retired);
+        }
+    }
+
+    /**
+     * End and record an unfinished action only when its explicit target belonged to the old encounter.
+     * @param arena current area clock
+     * @param phase outstanding attack or repeated pulse
+     * @param retired exact identities changed by the reset
+     * @return whether the active map should drop this phase
+     */
+    private boolean discardEncounterPhase(Arena arena, Pending phase, Set<UUID> retired) {
+        if (phase.order().target() instanceof NpcTarget target && retired.contains(target.id())) {
+            remember(new Release(phase.source(), phase.order(), arena.step, Decision.CANCELLED));
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Resolve usable recovery cells for the exact defeated character on this encounter load.
+     * @param visit current authorized character whose eligible recovery can keep the fight active
+     * @param area exact instance already held by the encounter updater
+     * @param groups latest group input for this phase, or null to use the completed local phase
+     * @return currently valid recovery positions, with recall at the corpse and ordinary revival at the checked start
+     */
+    List<Cell> encounterRecoveryCells(Visit visit, Area area, Map<String, String> groups) {
+        var arena = arenas.get(area);
+        var members = visits.encounterVisitors(visit.location().areaId(), area);
+        var available = new ArrayList<Cell>(2);
+        if (activeRecall(visit, arena, area, members, groups) != null) {
+            available.add(visit.location().cell());
+        }
+        var ledger = history.get(visit.playerId());
+        if (ledger != null && revivalOpen(visit, arena, ledger.offer) && visits.revivalStartFree(visit, area)) {
+            available.add(area.map().start());
+        }
+        return List.copyOf(available);
     }
 
     /**
@@ -310,6 +419,18 @@ public final class CombatService {
      * @return immutable personal combat state
      */
     public PersonalCombat personal(Visit visit, UUID order, Instant now) {
+        return personal(visit, order, now, null);
+    }
+
+    /**
+     * Inspect the exact visit and any recall bound to the current account group.
+     * @param visit current authorized character
+     * @param order optional exact private order, or null for recent results
+     * @param now wall time for effects and ratings, if requested
+     * @param groups latest account membership, or null to use the completed local phase
+     * @return immutable personal state for this authorized visit
+     */
+    public PersonalCombat personal(Visit visit, UUID order, Instant now, Map<String, String> groups) {
         return visits.duringCombat(visit, (area, members) -> {
             Arena arena = arenas.get(area);
             Player player = visit.player();
@@ -322,9 +443,10 @@ public final class CombatService {
             if (state != null && arena != null && !vitals.alive() && state.offer == null) {
                 state.offer = new RevivalOffer(UUID.randomUUID(), state.lockedUntil);
             }
-            var ratings = now == null ? Map.<String, Integer>of() : CombatRatings.rate(player.career(), owned.equipped()).values();
-            var effects = now == null ? List.<ActiveEffect>of() : player.combatEffects().activeFor(visit.playerId(), now);
-            RevivalOffer offer = state == null ? null : state.offer;
+            var ratings = now == null ? Map.<String, Integer>of() : CombatRatings.rate(player.career(), owned.equipped(), visits.equipmentProfile()).values();
+            var effects = now == null ? List.<VisibleAura>of() : equippedEffects(visit).sourcesFor(visit.playerId(), now);
+            Recall recall = activeRecall(visit, arena, area, members, groups);
+            RevivalOffer offer = recall == null ? state == null ? null : state.offer : recall.offer();
             return new PersonalCombat(arena == null ? -1 : arena.step, vitals,
                     state != null && worldStep < state.lockedUntil, offer,
                     state == null || order == null ? null : state.receipts.get(order),
@@ -332,8 +454,29 @@ public final class CombatService {
                             .filter(receipt -> receipt.order().action() == PossessionReceipt.Action.FIRE_AMMUNITION).isPresent(),
                     state == null ? List.of() : state.outcomes.stream()
                             .filter(outcome -> order == null || outcome.order().id().equals(order)).toList(), effects, ratings,
-                    pendingActions(visit, arena), revivalOpen(visit, arena, offer) && visits.revivalStartFree(visit, area));
+                    pendingActions(visit, arena), recall != null
+                            || revivalOpen(visit, arena, offer) && visits.revivalStartFree(visit, area),
+                    order != null && player.weaponPractice().contains(order),
+                    now == null ? Map.of() : player.weaponPractice().ranks(),
+                    now == null || !vitals.alive() ? List.of() : abilities(player));
         });
+    }
+
+    /**
+     * Read only auras whose original personal equipment source still exists and is usable.
+     * @param actor affected actor in its current area
+     * @return current timeline after filtering withdrawn equipment
+     */
+    private static CombatEffects equippedEffects(Visit actor) {
+        var player = actor.player();
+        var effects = player.combatEffects();
+        if (!effects.equipmentBound()) {
+            return effects;
+        }
+        var equipped = player.ownership().possessions().equipped().stream()
+                .filter(piece -> piece.wear() == null || piece.wear().remaining() > 0)
+                .map(piece -> piece.pieceId()).collect(Collectors.toUnmodifiableSet());
+        return effects.retainEquipped(equipped);
     }
 
     /**
@@ -440,7 +583,7 @@ public final class CombatService {
             throw new IllegalStateException("The ordered scheduler must recover the projectile booking");
         }
         var turn = begin(area, members, step, now);
-        return finish(turn, id, members, now, groups, templates, driveWorld);
+        return finish(turn, id, members, now, groups, templates, driveWorld, turn.arena.bossPlacement);
     }
 
     /**
@@ -532,7 +675,8 @@ public final class CombatService {
             if (shooters.isEmpty() && waiting == null) {
                 return visits.duringSimulation(prepared, (area, members) ->
                         projectileSources(area, members, step).isEmpty()
-                                ? simulate(prepared.id(), area, members, step, now, groups, prepared.templates(), true)
+                                ? finish(begin(area, members, step, now), prepared.id(), members, now, groups,
+                                        prepared.templates(), true, prepared.bossPlacement())
                                 : null);
             }
             var phase = visits.duringSimulation(prepared, (area, members) -> {
@@ -565,7 +709,8 @@ public final class CombatService {
                 var current = new Turn(arenas.get(area), area, present, phase.step(), phase.now());
                 phase.shots().forEach((token, shot) -> current.shots.put(token, confirmed || shot.charge() == null
                         ? shot : new Shot(Decision.AMMUNITION_BOOKING, null)));
-                var result = finish(current, prepared.id(), members, phase.now(), phase.groups(), prepared.templates(), true);
+                var result = finish(current, prepared.id(), members, phase.now(), phase.groups(), prepared.templates(),
+                        true, prepared.bossPlacement());
                 current.arena.awaitingShots = null;
                 shooters.forEach(shooter -> shooter.ammunitionPending(false));
                 return result;
@@ -604,11 +749,16 @@ public final class CombatService {
      * @param groups confirmed group snapshot
      * @param templates detached respawn templates
      * @param driveWorld whether to also run managed area lifecycle
+     * @param bossPlacement configured boss placement excluded from ordinary practice, as are its owned summons
      * @return immutable step result
      */
     private SimulationStep finish(Turn turn, AreaId id, List<Visit> occupants, Instant now, Map<String, String> groups,
-                                  Map<String, NpcTemplate> templates, boolean driveWorld) {
+                                  Map<String, NpcTemplate> templates, boolean driveWorld, Optional<String> bossPlacement) {
+        turn.arena.bossPlacement = bossPlacement;
         SimulationStep result = turn.resolve(id, occupants, now, groups, templates, driveWorld);
+        if (factionReports != null) {
+            factionReports.publish();
+        }
         worldStep = Math.max(worldStep, turn.step);
         return result;
     }
@@ -683,6 +833,8 @@ public final class CombatService {
         arena.pending.entrySet().removeIf(item -> item.getKey().equals(token) || token.equals(item.getValue().targetToken()));
         discardFollowup(arena, token, Decision.INTERRUPTED);
         arena.blocks.remove(token);
+        arena.directions.depart(token);
+        arena.combos.remove(token);
         arena.gestures.remove(token);
         arena.threat.values().forEach(threat -> threat.remove(token));
         arena.counters = arena.counters.stream().filter(counter -> !counter.target().equals(token)).toList();
@@ -752,6 +904,19 @@ public final class CombatService {
      * @throws IllegalArgumentException if the identity was previously used for another order
      */
     public Receipt submit(Visit source, Order order) {
+        return submit(source, order, null);
+    }
+
+    /**
+     * Confirm admission using the exact current account group even between combat phases.
+     * @param source current acting visit
+     * @param order original combat request
+     * @param groups latest account membership, or null to use the completed local phase
+     * @return the existing replay or a checked new admission decision
+     * @throws IllegalStateException if the actor or clock is unavailable
+     * @throws IllegalArgumentException if the order ID already has different inputs
+     */
+    public Receipt submit(Visit source, Order order, Map<String, String> groups) {
         Objects.requireNonNull(order, "combat order");
         return visits.duringGameplayCombat(source, (area, members) -> {
             History ledger = history(source);
@@ -761,6 +926,9 @@ public final class CombatService {
                     throw new IllegalArgumentException("Combat order ID already used: " + order.id());
                 }
                 return recorded;
+            }
+            if (source.player().weaponPractice().contains(order.id())) {
+                return new Receipt(order, Decision.RELEASE_RECORDED, -1);
             }
             var previouslyBooked = source.player().ownership().possessions().receipt(order.id());
             if (previouslyBooked.isPresent()) {
@@ -772,7 +940,8 @@ public final class CombatService {
             if (arena.awaitingShots != null || arena.step != worldStep) {
                 throw new IllegalStateException("Combat area has not advanced to world step " + worldStep);
             }
-            Receipt receipt = schedule(source, order, new Battlefield(area, members), arena);
+            Receipt receipt = schedule(source, order, new Battlefield(area, members), arena,
+                    groups == null ? arena.groups : groups);
             ledger.receipts.put(order.id(), receipt);
             return receipt;
         });
@@ -969,9 +1138,13 @@ public final class CombatService {
      */
     public Optional<RevivalOffer> revivalOffer(Visit visit) {
         return visits.duringCombat(visit, (area, members) -> {
-            startedArena(area);
+            Arena arena = startedArena(area);
             if (visit.player().combatVitals().alive()) {
                 return Optional.empty();
+            }
+            Recall recall = activeRecall(visit, arena, area, members, null);
+            if (recall != null) {
+                return Optional.of(recall.offer());
             }
             History ledger = history(visit);
             if (ledger.offer == null) {
@@ -989,10 +1162,29 @@ public final class CombatService {
      * @throws IllegalStateException if the visit is stale or the area clock has not started
      */
     public boolean revive(Visit visit, UUID offer) {
+        return revive(visit, offer, null);
+    }
+
+    /**
+     * Consume an authorized exact offer using the latest account group membership.
+     * @param visit current dying character's exact visit
+     * @param offer previously presented exact offer
+     * @param groups latest account membership, or null to use the completed local phase
+     * @return whether the offer still applies and was consumed once
+     * @throws IllegalStateException if the visit or clock is unavailable
+     */
+    public boolean revive(Visit visit, UUID offer, Map<String, String> groups) {
         Objects.requireNonNull(offer, "revival offer");
         return visits.duringGameplayCombat(visit, (area, members) -> {
             Arena arena = startedArena(area);
             History ledger = history(visit);
+            Recall recall = activeRecall(visit, arena, area, members, groups);
+            if (recall != null && recall.offer().id().equals(offer)) {
+                visits.reviveHere(visit);
+                arena.directions.recalls.remove(visit.token());
+                ledger.offer = null;
+                return true;
+            }
             if (!revivalOpen(visit, arena, ledger.offer) || !ledger.offer.id().equals(offer)
                     || !visits.returnToStart(visit, area)) {
                 return false;
@@ -1012,6 +1204,58 @@ public final class CombatService {
     private boolean revivalOpen(Visit visit, Arena arena, RevivalOffer offer) {
         return arena != null && arena.awaitingShots == null && arena.step == worldStep && offer != null
                 && !visit.player().combatVitals().alive() && worldStep >= offer.earliestStep();
+    }
+
+    /**
+     * Revalidate a combat recall before presentation or use. The normal start offer stays independent.
+     * @param visit exact defeated beneficiary
+     * @param arena current area clock, if started
+     * @param area current area and collision state
+     * @param members all exact current visits
+     * @param groups latest account memberships, or null for the completed local phase
+     * @return the short recall authorized by its original living caster, or null
+     */
+    private Recall activeRecall(Visit visit, Arena arena, Area area, List<Visit> members, Map<String, String> groups) {
+        if (arena == null || arena.step != worldStep || arena.awaitingShots != null
+                || visit.player().combatVitals().alive() || !visits.revivalCellFree(visit, area, visit.location().cell())) {
+            return null;
+        }
+        Recall offer = arena.directions.recalls.get(visit.token());
+        if (offer == null || worldStep >= offer.until()) {
+            return null;
+        }
+        var current = groups == null ? arena.groups : groups;
+        return members.stream().filter(source -> source.token().equals(offer.source()) && source.player().combatVitals().alive())
+                .filter(source -> CombatActions.trainedFor(CombatActionId.COMBAT_RECALL, source.player().career()))
+                .filter(source -> sameGroup(current, source, visit)
+                        && area.clearCombatLine(source.location().cell(), visit.location().cell())
+                        && distance(source.location().cell(), visit.location().cell()) <= 8)
+                .findFirst().isPresent() ? offer : null;
+    }
+
+    /**
+     * Recompute the observer-specific concealment for an exact currently present actor.
+     * @param observer current observer
+     * @param target exact original visit of the actor
+     * @return whether the observer may include the target in its ordinary terrain projection
+     */
+    boolean observable(Visit observer, Visit target) {
+        return observer == target || visits.duringCombat(observer, (area, members) -> {
+            Arena arena = arenas.get(area);
+            return arena == null || arena.directions.concealed.getOrDefault(target.token(), 0L) <= arena.step
+                    || !CombatActions.trainedFor(CombatActionId.STEALTH, target.player().career())
+                    || distance(observer.location().cell(), target.location().cell()) <= 2;
+        });
+    }
+
+    /**
+     * Measure the cell distance used for short support and perception links.
+     * @param from origin
+     * @param to destination
+     * @return Manhattan distance in cells
+     */
+    private static long distance(Cell from, Cell to) {
+        return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.y() - to.y());
     }
 
     /**
@@ -1061,9 +1305,10 @@ public final class CombatService {
      * @param order requested action
      * @param field view restricted to the active area
      * @param arena current timing and action slot state
+     * @param groups latest confirmed group memberships
      * @return acceptance or reason for rejection without a resource change
      */
-    private Receipt schedule(Visit source, Order order, Battlefield field, Arena arena) {
+    private Receipt schedule(Visit source, Order order, Battlefield field, Arena arena, Map<String, String> groups) {
         if (!source.player().combatVitals().alive()) {
             return new Receipt(order, Decision.DEAD, -1);
         }
@@ -1084,7 +1329,12 @@ public final class CombatService {
             return new Receipt(order, Decision.EQUIPMENT, -1);
         }
         Profile rule = profile.orElseThrow();
-        if (arena.step < history(source).abilityReady.getOrDefault(order.action(), 0L)) {
+        if (!bindingCurrent(source.player(), order, rule)) {
+            return new Receipt(order, Decision.ABILITY_CHANGED, -1);
+        }
+        History trained = history(source);
+        if (arena.step < Math.max(trained.abilityReady.getOrDefault(order.action(), 0L),
+                DirectionTechniques.school(order.action()).map(school -> trained.schoolReady.getOrDefault(school, 0L)).orElse(0L))) {
             return new Receipt(order, Decision.COOLDOWN, -1);
         }
         if (order.target() instanceof NpcTarget npc && arena.npcEncounters.excludes(npc.id(), source)) {
@@ -1094,11 +1344,14 @@ public final class CombatService {
         if (decision != Decision.ACCEPTED) {
             return new Receipt(order, decision, -1);
         }
+        if (!directionTarget(arena, source, field.player(order.target()), order, rule, arena.step, groups)) {
+            return new Receipt(order, Decision.TARGET, -1);
+        }
         CombatVitals resources = source.player().combatVitals();
-        if (resources.energy() < rule.cost() || resources.health() <= rule.healthCost()) {
+        if (resources.energy() < rule.cost() || resources.health() <= healthCost(source, rule)) {
             return new Receipt(order, Decision.RESOURCE, -1);
         }
-        Weapon weapon = order.action() == CombatActionId.ATTACK ? weapon(source) : null;
+        Weapon weapon = order.action() == CombatActionId.ATTACK || rule.effect() == Effect.DOUBLE_STRIKE ? weapon(source) : null;
         Ammunition round = null;
         if (weapon != null && !weapon.ammunition().isEmpty()) {
             round = source.player().ownership().possessions()
@@ -1107,7 +1360,7 @@ public final class CombatService {
                 return new Receipt(order, Decision.AMMUNITION, -1);
             }
         }
-        if (rule.effect() != CombatActions.Effect.BLOCK) {
+        if (rule.effect() != Effect.BLOCK && rule.effect() != Effect.STANCE) {
             source.breakArrival();
         }
         long start = arena.step;
@@ -1124,7 +1377,7 @@ public final class CombatService {
         UUID targetToken = target == null ? null : target.token();
         UUID offHand = weapon == null ? null : CombatActions.offHand(source.player().ownership().possessions().hands()).orElse(null);
         var pending = new Pending(source.playerId(), order, rule, targetToken, source.movementVersion(), due, rule.pulses(), weapon,
-                round, offHand);
+                round, offHand, null);
         if (previous == null) {
             arena.pending.put(source.token(), pending);
         } else {
@@ -1132,6 +1385,50 @@ public final class CombatService {
             arena.followups.put(source.token(), pending);
         }
         return new Receipt(order, Decision.ACCEPTED, due);
+    }
+
+    /**
+     * Verify prerequisites that belong to the current exact group or opponent.
+     * @param arena current area and its confirmed group membership
+     * @param source original caster
+     * @param target original matching player visit, when the action targets one
+     * @param order exact original action and target
+     * @param profile resolved rule
+     * @param step current simulation step
+     * @param groups authoritative group memberships for this decision
+     * @return whether the directional prerequisite still authorizes the release
+     */
+    private boolean directionTarget(Arena arena, Visit source, Visit target, Order order, Profile profile, long step,
+                                    Map<String, String> groups) {
+        return switch (profile.effect()) {
+            case INTERCEPT, RECALL, SACRIFICE -> target != source && sameGroup(groups, source, target);
+            case GROUP_HEAL, WARD -> target == source || sameGroup(groups, source, target);
+            default -> order.action() != CombatActionId.COMBO_FINISH || step < history(source).lockedUntil
+                    && arena.combos.containsKey(source.token()) && order.target().equals(arena.combos.get(source.token()).target());
+        };
+    }
+
+    /**
+     * Compare two exact current participants under the same authoritative group snapshot.
+     * @param groups current confirmed memberships
+     * @param source original participant
+     * @param other original other participant
+     * @return whether both belong to the same explicit group
+     */
+    private static boolean sameGroup(Map<String, String> groups, Visit source, Visit other) {
+        String group = groups.get(source.playerId());
+        return other != null && group != null && group.equals(groups.get(other.playerId()));
+    }
+
+    /**
+     * Calculate an exact nonlethal expense from the original caster's current maximum life.
+     * @param source paying character
+     * @param profile current rule
+     * @return health charged in addition to energy
+     */
+    private static int healthCost(Visit source, Profile profile) {
+        return profile.effect() == Effect.SACRIFICE
+                ? (int) Math.ceilDiv(15L * source.player().combatVitals().healthLimit(), 100L) : profile.healthCost();
     }
 
     /** @param actor currently admitted player
@@ -1173,6 +1470,60 @@ public final class CombatService {
      */
     private Optional<Profile> profile(Visit actor, CombatActionId action) {
         return CombatActions.resolve(action, actor.player().ownership().possessions().hands(), actor.player().career());
+    }
+
+    /**
+     * Project abilities backed by either the currently confirmed weapon or permanent class.
+     * @param player owning character of a current visit
+     * @return ordinary weapon action followed by the primary class technique when available
+     */
+    private static List<Ability> abilities(Player player) {
+        var hands = player.ownership().possessions().hands();
+        return DirectionTechniques.available(player.career()).stream()
+                .flatMap(action -> CombatActions.resolve(action, hands, player.career()).stream()
+                .flatMap(rule -> ability(player, action, rule).stream())).toList();
+    }
+
+    /**
+     * Read the exact current primary ability source at an already resolved rule.
+     * @param player character whose rank and source authorized the technique
+     * @param action registered rule under evaluation
+     * @param profile current confirmed equipment or class-dependent profile
+     * @return exact private binding, or empty for a rule outside the shortcut catalogue
+     */
+    private static Optional<Ability> ability(Player player, CombatActionId action, Profile profile) {
+        if (action == CombatActionId.ATTACK) {
+            var hands = player.ownership().possessions().hands();
+            String secondary = CombatActions.offHand(hands).map(UUID::toString).orElse("");
+            return CombatActions.weapon(hands.get(Hand.MAIN)).map(weapon -> new Ability(action, weapon.name(),
+                    equipmentKey(profile), secondary, player.weaponPractice().rank(weapon), false));
+        }
+        String secondary = profile.effect() == Effect.DOUBLE_STRIKE
+                ? CombatActions.offHand(player.ownership().possessions().hands()).map(UUID::toString).orElse("") : "";
+        return player.career().filter(career -> career.profession().technique() == action || DirectionTechniques.active(career).contains(action))
+                .map(career -> new Ability(action, career.profession().name() + "/" + career.active(), equipmentKey(profile),
+                        secondary, DirectionTechniques.rank(career, action), profile.effect().selfOnly()
+                                || profile.effect() == Effect.HEAL || profile.effect() == Effect.AURA || profile.effect() == Effect.WARD));
+    }
+
+    /**
+     * Encode the stable original piece without requiring an item for empty-hand or pure class actions.
+     * @param profile current confirmed rule
+     * @return exact equipment UUID or an empty key
+     */
+    private static String equipmentKey(Profile profile) {
+        return profile.equipment() == null ? "" : profile.equipment().toString();
+    }
+
+    /**
+     * Revalidate a rendered shortcut using the authoritative rule and source under the combat monitor.
+     * @param player owner of the shortcut
+     * @param order exact original request
+     * @param profile current lawful rule
+     * @return whether the request is unbound or the exact ranked binding still exists
+     */
+    private static boolean bindingCurrent(Player player, Order order, Profile profile) {
+        return order.binding() == null || ability(player, order.action(), profile).filter(order.binding()::equals).isPresent();
     }
 
     /**
@@ -1265,8 +1616,9 @@ public final class CombatService {
      * @param target exact typed target
      * @param followup whether to queue one replaceable follow-up weapon attack
      * @param observation original private wire alias, zero on a server-authorized action without an alias
+     * @param binding exact ranked shortcut source for a bound action, or null for ordinary orders
      */
-    public record Order(UUID id, CombatActionId action, Target target, boolean followup, long observation) {
+    public record Order(UUID id, CombatActionId action, Target target, boolean followup, long observation, Ability binding) {
         /** Reject missing request fields before validation. */
         public Order {
             Objects.requireNonNull(id, "order ID");
@@ -1281,7 +1633,7 @@ public final class CombatService {
          * @param target exact target
          */
         public Order(UUID id, CombatActionId action, Target target) {
-            this(id, action, target, false, 0);
+            this(id, action, target, false, 0, null);
         }
 
         /**
@@ -1292,9 +1644,37 @@ public final class CombatService {
          * @param followup whether to queue one replaceable next attack
          */
         public Order(UUID id, CombatActionId action, Target target, boolean followup) {
-            this(id, action, target, followup, 0);
+            this(id, action, target, followup, 0, null);
+        }
+
+        /**
+         * Construct the established unbound action using a current private target alias.
+         * @param id request UUID
+         * @param action registered action
+         * @param target exact target
+         * @param followup whether to queue one replaceable next attack
+         * @param observation private target alias or zero
+         */
+        public Order(UUID id, CombatActionId action, Target target, boolean followup, long observation) {
+            this(id, action, target, followup, observation, null);
         }
     }
+
+    /**
+     * Owner-only source and available rank for one private shortcut.
+     *
+     * <p>The shortcut preserves the entire value. Equal rank from another item or specialization
+     * does not authorize an old shortcut. The number describes the confirmed available rule,
+     * while normal action admission still checks the exact target, cost and timing.</p>
+     * @param action registered primary rule
+     * @param source weapon family or permanent profession and active direction
+     * @param equipment exact required piece ID or empty
+     * @param offHand exact participating off-hand piece ID or empty
+     * @param rankTenths confirmed weapon practice or active class rule rank in tenths
+     * @param selfAllowed whether the primary action can use the caster as its target
+     */
+    public record Ability(CombatActionId action, String source, String equipment, String offHand,
+                          int rankTenths, boolean selfAllowed) { }
 
     /**
      * Original response to an order, stable even when the action has released or canceled.
@@ -1348,11 +1728,15 @@ public final class CombatService {
      * @param ratings confirmed effective combat attribute ratings
      * @param pending own phases retained by this exact visit, without target identities
      * @param revivalReady current exact offer can return at the checked start
+     * @param practiceBooked whether the queried order earned a persisted skill increase
+     * @param practice confirmed private ranks by ordinary family
+     * @param abilities currently available private ranked bindings
      */
     public record PersonalCombat(long step, CombatVitals resources, boolean locked, RevivalOffer revival,
                                  Receipt receipt, boolean ammunitionBooked, List<Release> outcomes,
-                                 List<ActiveEffect> effects, Map<String, Integer> ratings,
-                                 List<PendingAction> pending, boolean revivalReady) { }
+                                 List<VisibleAura> effects, Map<String, Integer> ratings,
+                                 List<PendingAction> pending, boolean revivalReady, boolean practiceBooked,
+                                 Map<String, Integer> practice, List<Ability> abilities) { }
 
     /**
      * Current source-owned phase without a target identity.
@@ -1378,16 +1762,26 @@ public final class CombatService {
      * @param releases player-facing release decisions
      * @param contributions actual applied damage or effective healing associated with one NPC encounter
      * @param defeated NPCs which changed from living to defeated during the step
+     * @param usage original staged resource expenditure and defense amounts by canonical character
      */
     public record SimulationStep(AreaId areaId, long step, List<Release> releases,
-                                 List<NpcContribution> contributions, List<NpcSubject> defeated) {
+                                 List<NpcContribution> contributions, List<NpcSubject> defeated, Map<String, StepUsage> usage) {
         /** Capture immutable decision data for consumption outside simulation locks. */
         public SimulationStep {
             releases = List.copyOf(releases);
             contributions = List.copyOf(contributions);
             defeated = List.copyOf(defeated);
+            usage = Map.copyOf(usage);
         }
     }
+
+    /**
+     * Absolute expenditures from an exact completed phase, before passive recovery or healing.
+     * @param resource class resource units charged
+     * @param life life spent directly as a technique expense
+     * @param protection damage stopped by an active block, stance or finite ward
+     */
+    public record StepUsage(int resource, int life, long protection) { }
 
     /**
      * Stable NPC facts at the moment of combat accounting.
@@ -1421,8 +1815,15 @@ public final class CombatService {
         DAMAGE,
         /** Effective healing share of an associated encounter. */
         HEALING,
+        /** Actual ward units consumed by a confirmed attack against a current participant. */
+        PROTECTION,
         /** The NPC actually accepted a temporary forced-target binding. */
-        PROVOCATION
+        PROVOCATION;
+
+        /** @return whether the contribution supports a participant without a hostile action */
+        public boolean support() {
+            return this == HEALING || this == PROTECTION;
+        }
     }
 
     /**
@@ -1447,6 +1848,8 @@ public final class CombatService {
         TRAINING,
         /** The required confirmed weapon or shield is missing or changed. */
         EQUIPMENT,
+        /** The source or available rank captured by this shortcut changed before use. */
+        ABILITY_CHANGED,
         /** The requested target is absent, inactive, dead, or ineligible for this rule. */
         TARGET,
         /** The hostile or allied reach is too short. */
@@ -1493,6 +1896,8 @@ public final class CombatService {
     private static final class Arena {
         /** Last completed step, or -1 before initialization. */
         private long step = -1;
+        /** Most recent prepared boss exclusion, also used during local travel catch-up. */
+        private Optional<String> bossPlacement = Optional.empty();
         /** Wall time associated with the last completed phase. */
         private Instant wall = Instant.EPOCH;
         /** Detached due phase retained until the exact ammunition write can be verified. */
@@ -1505,6 +1910,12 @@ public final class CombatService {
         private final Map<UUID, Pending> followups = new HashMap<>();
         /** Active blocks keyed by visit token, with exclusive end steps. */
         private final Map<UUID, Block> blocks = new HashMap<>();
+        /** Confirmed current group memberships, renewed before releasing actions in each step. */
+        private Map<String, String> groups = Map.of();
+        /** Exact opponents contacted by each duelist during their current combat tail. */
+        private final Map<UUID, Combo> combos = new HashMap<>();
+        /** Current wards, interception links, concealment and recall for this exact area load. */
+        private final DirectionEffects directions = new DirectionEffects();
         /** Threat from each exact visit against each active opponent. */
         private final Map<NpcTarget, Map<UUID, Long>> threat = new HashMap<>();
         /** Eligible circles and effective credits for currently active encounters. */
@@ -1546,11 +1957,111 @@ public final class CombatService {
         private long weaponReady;
         /** Earliest step for each released technique with its own cooldown. */
         private final Map<CombatActionId, Long> abilityReady = new EnumMap<>(CombatActionId.class);
+        /** Independent cooldown cutoffs for the three mage schools. */
+        private final Map<School, Long> schoolReady = new EnumMap<>(School.class);
         /** Earliest step this player can receive arrival rest again. */
         private long nextArrival;
         /** Current offer if one has been issued for this death. */
         private RevivalOffer offer;
     }
+
+    /** Independent transient effects keyed by exact membership tokens of this loaded area. */
+    private static final class DirectionEffects {
+        /** Maximum one current protective budget per recipient. */
+        private final Map<UUID, Support> wards = new HashMap<>();
+        /** Maximum one original guard redirect per recipient, consumed before any ward. */
+        private final Map<UUID, Support> intercepts = new HashMap<>();
+        /** Exclusive step of the stance belonging to an original exact shield. */
+        private final Map<UUID, Block> stances = new HashMap<>();
+        /** Exclusive step of each currently concealed visit. */
+        private final Map<UUID, Long> concealed = new HashMap<>();
+        /** Active ranger targets for individual authorized sources. */
+        private final Map<UUID, Mark> marks = new HashMap<>();
+        /** Pending offers keyed by the exact defeated character's visit. */
+        private final Map<UUID, Recall> recalls = new HashMap<>();
+
+        /**
+         * Withdraw effects belonging to a replaced, departed or dead source or beneficiary.
+         * @param token original token
+         */
+        private void depart(UUID token) {
+            wards.entrySet().removeIf(entry -> entry.getKey().equals(token) || entry.getValue().source().equals(token));
+            intercepts.entrySet().removeIf(entry -> entry.getKey().equals(token) || entry.getValue().source().equals(token));
+            stances.remove(token);
+            concealed.remove(token);
+            marks.remove(token);
+            recalls.entrySet().removeIf(entry -> entry.getKey().equals(token) || entry.getValue().source().equals(token));
+        }
+
+        /**
+         * Remove effects that lost their original source, route or exclusive expiry.
+         * @param field current confirmed actors
+         * @param step current simulation step
+         */
+        private void expire(Battlefield field, long step) {
+            wards.entrySet().removeIf(entry -> !available(field, entry.getValue(), step) || !field.tokens.containsKey(entry.getKey()));
+            intercepts.entrySet().removeIf(entry -> !available(field, entry.getValue(), step) || !field.tokens.containsKey(entry.getKey()));
+            stances.entrySet().removeIf(entry -> {
+                Visit owner = field.tokens.get(entry.getKey());
+                return owner == null || step >= entry.getValue().expires()
+                        || CombatActions.resolve(CombatActionId.SHIELD_STANCE, owner.player().ownership().possessions().hands(),
+                                owner.player().career()).filter(rule -> entry.getValue().equipment().equals(rule.equipment())).isEmpty();
+            });
+            concealed.entrySet().removeIf(entry -> step >= entry.getValue() || !field.tokens.containsKey(entry.getKey()));
+            marks.entrySet().removeIf(entry -> {
+                Visit owner = field.tokens.get(entry.getKey());
+                Npc marked = field.npcs.get(entry.getValue().target());
+                return owner == null || step >= entry.getValue().until() || marked == null || !marked.vulnerable()
+                        || !CombatActions.trainedFor(CombatActionId.RANGER_MARK, owner.player().career());
+            });
+            recalls.entrySet().removeIf(entry -> step >= entry.getValue().until()
+                    || !field.tokens.containsKey(entry.getKey()) || !field.tokens.containsKey(entry.getValue().source()));
+        }
+
+        /**
+         * Check the confirmed original living source and its currently granted action.
+         * @param field current actors
+         * @param effect source-bound directional effect
+         * @param step current simulation step
+         * @return whether the effect may be considered for this phase
+         */
+        private static boolean available(Battlefield field, Support effect, long step) {
+            Visit source = field.tokens.get(effect.source());
+            return source != null && source.player().combatVitals().alive() && step < effect.until()
+                    && CombatActions.trainedFor(effect.action(), source.player().career());
+        }
+    }
+
+    /**
+     * Finite support from one exact original active visit.
+     * @param source original active source
+     * @param action exact grant that must remain active
+     * @param until exclusive end step
+     * @param amount remaining protection or one redirect link
+     */
+    private record Support(UUID source, CombatActionId action, long until, int amount) { }
+
+    /**
+     * Original opposing actor marked by one exact ranger.
+     * @param target exact currently authorized NPC identity
+     * @param until exclusive end step
+     */
+    private record Mark(NpcTarget target, long until) { }
+
+    /**
+     * Bounded rhythm built by one duelist's confirmed hits during an active combat tail.
+     * @param target original opponent eligible for the finisher
+     * @param points one point per effective hit, with a cap of five
+     */
+    private record Combo(NpcTarget target, int points) { }
+
+    /**
+     * Temporary in-area recall over one current exact death.
+     * @param source original authorized caster
+     * @param offer exact original paid offer
+     * @param until exclusive end step
+     */
+    private record Recall(UUID source, RevivalOffer offer, long until) { }
 
     /**
      * Validation inputs retained for a scheduled order.
@@ -1564,12 +2075,18 @@ public final class CombatService {
      * @param weapon confirmed category for an ordinary weapon attack, or null for a separate technique
      * @param round original compatible stack and quiver, or null for a nonprojectile phase
      * @param offHand exact second blade, or null if only the main hand participates
+     * @param center fixed center bound at the first successful field release, or null before it releases
      */
     private record Pending(String source, Order order, Profile profile, UUID targetToken, long movementVersion,
-                           long due, int remaining, Weapon weapon, Ammunition round, UUID offHand) {
-        /** @return the next pulse after a successful release */
-        private Pending next() {
-            return new Pending(source, order, profile, targetToken, movementVersion, due + profile.interval(), remaining - 1, weapon, round, offHand);
+                           long due, int remaining, Weapon weapon, Ammunition round, UUID offHand, Cell center) {
+        /**
+         * Retain the same paid channel and fixed anchor across its remaining pulses.
+         * @param fixedCenter center chosen when the action originally released, or null for a moving-target action
+         * @return the next pulse after a successful release
+         */
+        private Pending next(Cell fixedCenter) {
+            return new Pending(source, order, profile, targetToken, movementVersion, due + profile.interval(),
+                    remaining - 1, weapon, round, offHand, fixedCenter);
         }
     }
 
@@ -1635,18 +2152,65 @@ public final class CombatService {
          * @return decision before spending energy
          */
         private Decision validate(Visit source, Target target, Profile profile) {
+            return validate(source, target, profile, null);
+        }
+
+        /**
+         * Recheck the original target and use the fixed release center if this is a later field pulse.
+         * @param source current caster
+         * @param target original bound actor
+         * @param profile confirmed rule
+         * @param center fixed cell from the first release, or null for the original target's current cell
+         * @return authoritative decision before paying the pulse
+         */
+        private Decision validate(Visit source, Target target, Profile profile, Cell center) {
             Cell from = source.location().cell();
-            if (profile.effect() == Effect.DAMAGE || profile.effect() == Effect.PROVOKE) {
+            Effect effect = profile.effect();
+            Cell anchor;
+            if (effect.hostile()) {
                 Npc npc = target instanceof NpcTarget npcTarget ? npcs.get(npcTarget) : null;
-                return hostileTarget(npc, profile)
-                        ? reach(from, npc.placement().orElseThrow().position(), profile.range(), true) : Decision.TARGET;
+                if (!hostileTarget(npc, profile)) {
+                    return Decision.TARGET;
+                }
+                anchor = npc.placement().orElseThrow().position();
+            } else {
+                Visit recipient = player(target);
+                if (recipient == null || recipient.player().combatVitals().alive() == (effect == Effect.RECALL)
+                        || effect.selfOnly() && recipient != source) {
+                    return Decision.TARGET;
+                }
+                anchor = recipient.location().cell();
             }
-            Visit recipient = player(target);
-            if (recipient == null || !recipient.player().combatVitals().alive()
-                    || (profile.effect() == Effect.BLOCK && recipient != source)) {
-                return Decision.TARGET;
+            if (center == null) {
+                return reach(from, anchor, profile.range(), effect.hostile());
             }
-            return reach(from, recipient.location().cell(), profile.range(), false);
+            Decision original = fieldLink(from, anchor, effect.hostile());
+            return original == Decision.ACCEPTED ? reach(from, center, profile.range(), effect.hostile()) : original;
+        }
+
+        /**
+         * Recheck the original target independently of the field's fixed range and recipients.
+         * The anchor can leave the field radius. An obstruction or a harmful protected segment ends the channel.
+         * @param from current caster cell
+         * @param anchor current cell of the original target
+         * @param harmful whether settlement protection applies
+         * @return whether the exact original targeting link remains lawful
+         */
+        private Decision fieldLink(Cell from, Cell anchor, boolean harmful) {
+            if (!area.clearCombatLine(from, anchor)) {
+                return Decision.BLOCKED;
+            }
+            return harmful && !area.map().allowsHarm(from, anchor) ? Decision.PROTECTED : Decision.ACCEPTED;
+        }
+
+        /**
+         * Capture the release location of the validated original target.
+         * @param target original NPC or exact player target
+         * @return confirmed cell used for the remainder of this field
+         */
+        private Cell center(Target target) {
+            return target instanceof NpcTarget npc ? npcs.get(npc).placement().orElseThrow().position()
+                    : player(target).location().cell();
         }
 
         /**
@@ -1683,6 +2247,8 @@ public final class CombatService {
         private final Map<UUID, Block> activeBlocks = new HashMap<>();
         /** Per-player sums of effects and resources to publish at the end of the step. */
         private final Map<Visit, PlayerEffects> players = new LinkedHashMap<>();
+        /** Exact actors whose single due release converts its actual credited damage into healing. */
+        private final Map<Visit, UUID> draining = new LinkedHashMap<>();
         /** Summed damage by placed NPC. */
         private final Map<NpcTarget, Long> npcDamage = new LinkedHashMap<>();
         /** Effective combat values captured from confirmed progression and equipment. */
@@ -1782,6 +2348,12 @@ public final class CombatService {
          */
         private SimulationStep resolve(AreaId areaId, List<Visit> occupants, Instant now, Map<String, String> groups,
                                        Map<String, NpcTemplate> templates, boolean driveWorld) {
+            arena.groups = Map.copyOf(groups);
+            arena.directions.expire(field, step);
+            arena.combos.keySet().removeIf(token -> {
+                Visit owner = field.tokens.get(token);
+                return owner == null || !owner.player().combatVitals().alive() || step >= history(owner).lockedUntil;
+            });
             arena.bites.values().removeIf(start -> step - start >= BITE_STEPS);
             arena.gestures.values().removeIf(gesture -> step - gesture.start() >= gesture.duration());
             collectActiveBlocks();
@@ -1804,8 +2376,12 @@ public final class CombatService {
                 }
                 contribute(target, heal.player(), ContributionKind.HEALING, heal.amount());
             });
-            npcTick.provocations().forEach(provocation -> contribute(new NpcTarget(provocation.npc()),
-                    provocation.player(), ContributionKind.PROVOCATION, 1));
+            npcTick.provocations().forEach(provocation -> {
+                var target = new NpcTarget(provocation.npc());
+                contribute(target, provocation.player(), ContributionKind.PROVOCATION, 1);
+                recognizeOffence(field.npcs.get(target), field.tokens.get(provocation.player()), now);
+            });
+            publishPractice();
             recordRewardContributions(groups, now);
             activeBlocks.keySet().removeIf(token -> !alive(token));
             arena.pending.clear();
@@ -1819,11 +2395,52 @@ public final class CombatService {
                 var effect = delivered.get(result.source());
                 return effect == null || result.result() != Decision.ACCEPTED ? result
                         : new Release(result.source(), result.order(), result.step(), result.result(),
-                                effect.damage, effect.healing, effect.weapon, effect.ammunition,
+                                effect.damage, effect.healing.getOrDefault(result.order().id(), 0), effect.weapon, effect.ammunition,
                                 effect.credited.stream().map(Weapon::name).toList());
             }).toList();
             results.forEach(CombatService.this::remember);
-            return new SimulationStep(areaId, step, results, contributions, defeated);
+            var usage = new LinkedHashMap<String, StepUsage>();
+            players.forEach((actor, effects) -> usage.put(actor.playerId(),
+                    new StepUsage(effects.energySpent, effects.healthSpent, effects.protection)));
+            return new SimulationStep(areaId, step, results, contributions, defeated, usage);
+        }
+
+        /**
+         * Publish each original successful weapon phase after its effective health losses are known.
+         * The highest qualifying opponent level sets the ceiling when a family hit multiple actors.
+         */
+        private void publishPractice() {
+            for (var release : releases) {
+                if (release.result() != Decision.ACCEPTED || release.order().action() != CombatActionId.ATTACK) {
+                    continue;
+                }
+                Visit visit = field.players.get(release.source());
+                Delivered effect = delivered.get(release.source());
+                if (visit != null && effect != null && !effect.practiceOpponents.isEmpty()) {
+                    var previous = visit.player().weaponPractice();
+                    var confirmed = previous.advance(release.order().id(), effect.practiceOpponents);
+                    if (confirmed != previous) {
+                        visits.publishWeaponPractice(visit, confirmed);
+                    }
+                }
+            }
+        }
+
+        /**
+         * Recognize an offender from the original living resident's current visual position.
+         * @param witness actual protected NPC subject before loss or replacement
+         * @param source participant whose already authorized event was effective
+         * @param now authoritative release time
+         */
+        private void recognizeOffence(Npc witness, Visit source, Instant now) {
+            if (factionReports == null || witness == null || source == null || !witness.vulnerable()
+                    || witness.factionProtection().isEmpty()) {
+                return;
+            }
+            if (NpcEncounters.recognizes(field.area, witness, source)) {
+                arena.npcEncounters.report(witness, source.playerId(), step)
+                        .ifPresent(encounter -> factionReports.observed(source, witness, encounter, now));
+            }
         }
 
         /**
@@ -1833,27 +2450,59 @@ public final class CombatService {
          */
         private void recordRewardContributions(Map<String, String> groups, Instant now) {
             var ordered = new ArrayList<>(contributions);
-            ordered.sort(Comparator.comparing(contribution -> contribution.kind() == ContributionKind.HEALING));
+            ordered.sort(Comparator.comparing(contribution -> contribution.kind().support()));
             for (NpcContribution contribution : ordered) {
                 var eligibility = arena.rewards.computeIfAbsent(contribution.npc().id(), ignored -> new RewardEligibility());
                 var contributor = field.players.get(contribution.playerId());
-                int level = contributor.player().career().map(Career::level).orElse(1);
+                var career = contributor.player().career();
+                var body = field.npcs.get(new NpcTarget(contribution.npc().id()));
                 eligibility.credit(contribution.playerId(), groups.get(contribution.playerId()), contribution.amount(), step,
-                        contribution.kind() != ContributionKind.HEALING, level);
+                        !contribution.kind().support(), career.map(Career::level).orElse(1),
+                        career.map(Career::profession).orElse(Profession.WARRIOR), body != null && body.lootAccess().openDragon());
             }
             for (NpcSubject subject : defeated) {
                 RewardEligibility eligibility = arena.rewards.remove(subject.id());
                 if (eligibility != null) {
-                    var witnesses = eligibility.witnesses();
-                    if (!witnesses.isEmpty()) {
-                        String placement = field.npcs.get(new NpcTarget(subject.id())).placement().map(Npc.Placement::id).orElse("");
-                        field.area.recordDefeat(new NpcDefeat(subject.id(), subject.templateId(), subject.level(),
-                                eligibility.recipients(), placement, Optional.of(now), witnesses));
+                    var body = field.npcs.get(new NpcTarget(subject.id()));
+                    if (body.summon().isEmpty()) {
+                        includeProximity(eligibility, body, groups);
+                        var witnesses = eligibility.witnesses();
+                        if (!witnesses.isEmpty()) {
+                            String placement = body.placement().map(Npc.Placement::id).orElse("");
+                            field.area.recordDefeat(new NpcDefeat(subject.id(), subject.templateId(), subject.level(),
+                                    eligibility.recipients(), placement, Optional.of(now), witnesses, eligibility.firstCircleRecipients()));
+                        }
                     }
                 }
             }
             arena.rewards.keySet().removeIf(id -> !arena.threat.containsKey(new NpcTarget(id))
                     && arena.npcEncounters.opponent(id).isEmpty());
+        }
+
+        /**
+         * Seal eligible current group members by direct distance at the moment of this ordinary defeat.
+         * @param eligibility original effective contribution circles
+         * @param body exact defeated occupant with the captured authored proximity allowance
+         * @param groups current confirmed connected social groups
+         */
+        private void includeProximity(RewardEligibility eligibility, Npc body, Map<String, String> groups) {
+            int radius = body.lootAccess().partyRadius();
+            var placement = body.placement();
+            if (radius == 0 || placement.isEmpty() || arena.bossPlacement.filter(placement.orElseThrow().id()::equals).isPresent()) {
+                return;
+            }
+            Cell origin = placement.orElseThrow().position();
+            for (Visit member : field.players.values()) {
+                Cell cell = member.location().cell();
+                long dx = (long) origin.x() - cell.x();
+                long dy = (long) origin.y() - cell.y();
+                if (member.player().combatVitals().alive() && !field.area.map().isProtected(cell)
+                        && dx * dx + dy * dy <= (long) radius * radius) {
+                    var career = member.player().career();
+                    eligibility.includeNearby(member.playerId(), groups.get(member.playerId()),
+                            career.map(Career::level).orElse(1), career.map(Career::profession).orElse(Profession.WARRIOR));
+                }
+            }
         }
 
         /** Carry forward timed defense only for a living visit still using the bound piece. */
@@ -1881,7 +2530,7 @@ public final class CombatService {
                     staged.timeline = CombatEffects.empty();
                     continue;
                 }
-                var advanced = old.advance(now);
+                var advanced = equippedEffects(actor).advance(now);
                 staged.timeline = advanced.remaining();
                 for (var pulse : advanced.pulses()) {
                     boolean past = Duration.between(pulse.due(), now).compareTo(Duration.ofNanos(STEP_NANOS)) >= 0;
@@ -1892,7 +2541,7 @@ public final class CombatService {
                             if (past) {
                                 staged.earlierHealing += pulse.amount();
                             } else {
-                                staged.healSources.merge(credit, (long) pulse.amount(), Long::sum);
+                                staged.healSources.merge(new HealingOrigin(credit, pulse.id()), (long) pulse.amount(), Long::sum);
                             }
                         }
                         case RESOURCE -> staged.recovery += pulse.amount();
@@ -1936,9 +2585,13 @@ public final class CombatService {
                 }
             }
             if (result == Decision.ACCEPTED) {
-                stage(source, pending);
+                Cell center = pending.center();
+                if (pending.profile().effect().fixedCenter() && center == null) {
+                    center = field.center(pending.order().target());
+                }
+                stage(source, pending, center);
                 if (pending.remaining() > 1) {
-                    nextPending.put(token, pending.next());
+                    nextPending.put(token, pending.next(center));
                 }
             }
             releases.add(new Release(pending.source(), pending.order(), step, result));
@@ -1990,16 +2643,22 @@ public final class CombatService {
                     || pending.weapon() != null && !Objects.equals(pending.offHand(), offHand)) {
                 return Decision.EQUIPMENT;
             }
-            Decision decision = field.validate(source, pending.order().target(), rule);
+            if (!bindingCurrent(source.player(), pending.order(), rule)) {
+                return Decision.ABILITY_CHANGED;
+            }
+            Decision decision = field.validate(source, pending.order().target(), rule, pending.center());
             if (decision != Decision.ACCEPTED) {
                 return decision;
             }
-            if (rule.effect() == Effect.AURA && !timeline(field.player(pending.order().target()))
-                    .accepts(CombatEffects.Kind.RESTORATION, source.playerId())) {
+            if (!directionTarget(arena, source, field.player(pending.order().target()), pending.order(), rule, step, arena.groups)) {
+                return Decision.TARGET;
+            }
+            if (rule.effect().lasting() && !timeline(field.player(pending.order().target()))
+                    .accepts(CombatEffects.Kind.RESTORATION, source.playerId(), rule.equipment())) {
                 return Decision.EFFECT_LIMIT;
             }
             CombatVitals resources = source.player().combatVitals();
-            return resources.energy() >= releaseCost(source, pending) && resources.health() > rule.healthCost()
+            return resources.energy() >= releaseCost(source, pending) && resources.health() > healthCost(source, rule)
                     ? Decision.ACCEPTED : Decision.RESOURCE;
         }
 
@@ -2007,14 +2666,20 @@ public final class CombatService {
          * Record a lawful action without changing any actor's visible resources or health yet.
          * @param source player whose action passed validation
          * @param pending accepted action with its fixed rule
+         * @param center original release center during a field pulse, otherwise null
          */
-        private void stage(Visit source, Pending pending) {
+        private void stage(Visit source, Pending pending, Cell center) {
             Profile rule = pending.profile();
             var payment = playerEffects(source);
             payment.energySpent += releaseCost(source, pending);
-            payment.healthSpent += rule.healthCost();
+            payment.healthSpent += healthCost(source, rule);
             if (rule.cooldown() > 0) {
                 history(source).abilityReady.put(pending.order().action(), step + rule.cooldown());
+            }
+            DirectionTechniques.school(pending.order().action())
+                    .ifPresent(school -> history(source).schoolReady.put(school, step + (rule.cooldown() > 0 ? rule.cooldown() : 1)));
+            if (rule.effect().hostile()) {
+                arena.directions.concealed.remove(source.token());
             }
             if (pending.weapon() != null) {
                 history(source).weaponReady = step + pending.weapon().recovery();
@@ -2022,29 +2687,125 @@ public final class CombatService {
                 arena.gestures.put(source.token(), new Gesture(CombatActionId.ATTACK, step, SWING_STEPS));
             }
             switch (rule.effect()) {
-                case DAMAGE -> {
+                case DAMAGE, DRAIN, DOUBLE_STRIKE, SPIRIT -> {
                     var target = (NpcTarget) pending.order().target();
                     strike(source, target, pending);
-                    playerEffects(source).extendsTail = true;
+                    payment.extendsTail = true;
+                    if (rule.effect() == Effect.DRAIN) {
+                        draining.put(source, pending.order().id());
+                    }
+                }
+                case AREA_DAMAGE -> {
+                    hostileField(source, pending, center);
+                    payment.extendsTail = true;
                 }
                 case PROVOKE -> {
                     var target = (NpcTarget) pending.order().target();
                     strikes.add(new NpcEncounters.Strike(target.id(), source.token(), 0, true));
                     playerEffects(source).extendsTail = true;
                 }
-                case HEAL -> playerEffects(field.player(pending.order().target())).healSources
-                        .merge(source.token(), (long) rule.amount(), Long::sum);
+                case HEAL, SACRIFICE -> heal(source, field.player(pending.order().target()), pending.order().id(), rule.amount());
+                case AREA_HEAL, GROUP_HEAL -> field.players.values().stream().filter(target -> target.player().combatVitals().alive())
+                        .filter(target -> rule.effect() != Effect.GROUP_HEAL || source == target || sameGroup(arena.groups, source, target))
+                        .filter(target -> field.reach(center, target.location().cell(), FIELD_RADIUS, false) == Decision.ACCEPTED)
+                        .forEach(target -> heal(source, target, pending.order().id(), rule.amount()));
                 case BLOCK -> {
                     activeBlocks.put(source.token(), new Block(rule.equipment(), step + rule.amount()));
                     arena.gestures.put(source.token(), new Gesture(CombatActionId.BLOCK, step, rule.amount()));
                 }
-                case AURA -> {
-                    Visit target = field.player(pending.order().target());
-                    var aura = new CombatEffects.Aura(pending.order().id(), CombatEffects.Kind.RESTORATION,
-                            source.playerId(), source.token(), rule.amount(), now, AURA_INTERVAL_MILLIS, AURA_INTERVALS);
-                    playerEffects(target).timeline = timeline(target).install(aura);
-                }
+                case STANCE -> arena.directions.stances.put(source.token(), new Block(rule.equipment(), step + rule.amount()));
+                case AURA, BOUND_AURA -> installAura(source, pending);
+                case INTERCEPT -> arena.directions.intercepts.put(pending.targetToken(),
+                        new Support(source.token(), pending.order().action(), step + rule.amount(), 1));
+                case WARD -> installWard(source, field.player(pending.order().target()), pending, rule.cooldown());
+                case PARTY_WARD -> partyTargets(source).forEach(target -> installWard(source, target, pending, rule.cooldown()));
+                case PARTY_HEAL -> partyTargets(source).forEach(target -> heal(source, target, pending.order().id(), rule.amount()));
+                case RECALL -> arena.directions.recalls.put(pending.targetToken(),
+                        new Recall(source.token(), new RevivalOffer(pending.order().id(), step), step + rule.amount()));
+                case STEALTH -> arena.directions.concealed.put(source.token(), step + rule.amount());
+                case MARK -> arena.directions.marks.put(source.token(), new Mark((NpcTarget) pending.order().target(), step + rule.amount()));
             }
+            if (pending.order().action() == CombatActionId.COMBO_FINISH) {
+                arena.combos.remove(source.token());
+            }
+        }
+
+        /**
+         * Select current living allies within the caster's effect radius and current line.
+         * @param source original paladin
+         * @return current caster and qualifying group members
+         */
+        private java.util.stream.Stream<Visit> partyTargets(Visit source) {
+            return field.players.values().stream().filter(visit -> visit.player().combatVitals().alive())
+                    .filter(visit -> visit == source || sameGroup(arena.groups, source, visit))
+                    .filter(visit -> field.reach(source.location().cell(), visit.location().cell(), 15, false) == Decision.ACCEPTED);
+        }
+
+        /**
+         * Assign a finite budget to one exact beneficiary for the current guard source.
+         * @param source original living caster
+         * @param target approved recipient
+         * @param pending approved directional action
+         * @param duration lifetime in simulation steps
+         */
+        private void installWard(Visit source, Visit target, Pending pending, long duration) {
+            arena.directions.wards.put(target.token(),
+                    new Support(source.token(), pending.order().action(), step + duration, pending.profile().amount()));
+        }
+
+        /**
+         * Re-evaluate the recipients of the same harmful field against current area conditions.
+         * @param source original authorized caster
+         * @param pending confirmed pulse and rule
+         * @param center unchanged release center
+         */
+        private void hostileField(Visit source, Pending pending, Cell center) {
+            field.npcs.entrySet().stream()
+                    .filter(entry -> entry.getValue().vulnerable() && !arena.npcEncounters.excludes(entry.getKey().id(), source))
+                    .filter(entry -> field.reach(center, entry.getValue().placement().orElseThrow().position(),
+                            FIELD_RADIUS, true) == Decision.ACCEPTED)
+                    .sorted(Comparator.comparing(entry -> entry.getKey().id()))
+                    .forEach(entry -> strike(source, entry.getKey(), pending));
+        }
+
+        /**
+         * Stage requested healing for allocation after all current damage has been rated.
+         * @param source confirmed origin used for effective healing credit
+         * @param recipient living target that passed the recipient rule
+         * @param order exact original healing or drain order
+         * @param amount requested amount before the health cap
+         */
+        private void heal(Visit source, Visit recipient, UUID order, int amount) {
+            if (amount > 0) {
+                playerEffects(recipient).healSources.merge(new HealingOrigin(source.token(), order), (long) amount, Long::sum);
+            }
+        }
+
+        /**
+         * Install the aura with its exact portable caster or personal equipment source.
+         * @param source current caster
+         * @param pending approved order and equipment rule
+         */
+        private void installAura(Visit source, Pending pending) {
+            Visit target = field.player(pending.order().target());
+            Profile rule = pending.profile();
+            CombatEffects.Aura aura = rule.effect() == Effect.BOUND_AURA
+                    ? CombatEffects.Aura.fromEquipment(pending.order().id(), CombatEffects.Kind.RESTORATION,
+                            source.playerId(), source.token(), rule.equipment(), rule.amount(), now, AURA_INTERVAL_MILLIS, AURA_INTERVALS)
+                    : new CombatEffects.Aura(pending.order().id(), CombatEffects.Kind.RESTORATION,
+                            source.playerId(), source.token(), rule.amount(), now, AURA_INTERVAL_MILLIS, AURA_INTERVALS);
+            playerEffects(target).timeline = timeline(target).install(aura);
+        }
+
+        /**
+         * Determine whether a weapon or technique uses the magical mitigation and stat allocation.
+         * @param pending exact original release rule
+         * @return whether the attack is magical
+         */
+        private boolean magical(Pending pending) {
+            return pending.order().action() == CombatActionId.FIREBALL || pending.order().action() == CombatActionId.FIRE_SCHOOL
+                    || pending.profile().effect() == Effect.SPIRIT || pending.weapon() == Weapon.WAND
+                    || pending.profile().effect() == Effect.DRAIN || pending.profile().effect() == Effect.AREA_DAMAGE;
         }
 
         /**
@@ -2059,8 +2820,7 @@ public final class CombatService {
                     100 * stats.resistance(), 0, 0, "", 0)).orElse(npc.defense());
             NpcDefense defense = defenses.getOrDefault(target, authored);
             var protector = protector(npc, defense);
-            boolean magical = pending.order().action() == CombatActionId.FIREBALL || pending.weapon() == Weapon.WAND;
-            deliverHit(source.token(), target, protector, defense, magical, ratedHit(source, npc, pending, false), pending.weapon());
+            deliverHit(source.token(), target, protector, defense, magical(pending), ratedHit(source, npc, pending, false), pending.weapon());
             if (canStrikeOffHand(source, pending)) {
                 deliverHit(source.token(), target, protector, defenses.getOrDefault(target, defense),
                         false, ratedHit(source, npc, pending, true), Weapon.DAGGER);
@@ -2164,10 +2924,16 @@ public final class CombatService {
          */
         private DamageResolution.Hit ratedHit(Visit source, Npc target, Pending pending, boolean offHand) {
             CombatRatings.Rating rating = rating(source);
-            var stat = pending.order().action() == CombatActionId.FIREBALL || pending.weapon() == Weapon.WAND
-                    ? Career.Attribute.INTELLIGENCE : Career.Attribute.STRENGTH;
-            int amount = (offHand ? 8 : pending.profile().amount()) + Math.clamp(rating.bonus(stat) / 5, 0, 100);
-            if (pending.order().action() != CombatActionId.ATTACK) {
+            var stat = magical(pending) ? Career.Attribute.INTELLIGENCE : Career.Attribute.STRENGTH;
+            Mark mark = arena.directions.marks.get(source.token());
+            int marked = mark != null && mark.target().id().equals(target.npcId()) ? 2 : 0;
+            Combo combo = arena.combos.get(source.token());
+            int finishing = pending.order().action() == CombatActionId.COMBO_FINISH && combo != null ? 3 * combo.points() : 0;
+            int directionalRank = DirectionTechniques.restricted(pending.order().action()) && magical(pending)
+                    ? source.player().career().map(career -> DirectionTechniques.rank(career, pending.order().action()) / 10 - 1).orElse(0) : 0;
+            int amount = (offHand ? 8 : pending.profile().amount()) + Math.clamp(rating.bonus(stat) / 5, 0, 100)
+                    + marked + finishing + directionalRank;
+            if (pending.weapon() == null) {
                 return new DamageResolution.Hit(amount, 10_000, false, 0, 0, 10_000, 0);
             }
             int steps = source.player().career().map(career ->
@@ -2187,7 +2953,7 @@ public final class CombatService {
          */
         private CombatRatings.Rating rating(Visit visit) {
             return ratings.computeIfAbsent(visit, actor -> CombatRatings.rate(actor.player().career(),
-                    actor.player().ownership().possessions().equipped()));
+                    actor.player().ownership().possessions().equipped(), visits.equipmentProfile()));
         }
 
         /**
@@ -2219,18 +2985,96 @@ public final class CombatService {
                 if (NpcEncounters.rule(npc).isPresent()) {
                     arena.bites.put(npc.npcId(), step);
                 }
+                target = redirect(target, npc);
                 PlayerEffects effects = playerEffects(target);
-                int block = activeBlocks.containsKey(target.token()) ? 5_000 : 0;
+                int block = activeBlocks.containsKey(target.token())
+                        ? (int) Math.clamp(5_000L + 100L * rating(target).values().getOrDefault("BLOCK", 0), 0, 10_000) : 0;
                 var hit = new DamageResolution.Hit(npc.balance().map(Stats::damage).orElse(COUNTER_DAMAGE), 10_000, false, 0, 0, 10_000, 0);
                 var shield = target.player().ownership().possessions().hands().get(Hand.OFF);
                 int armor = (int) Math.clamp(50L * rating(target).bonus(Career.Attribute.CONSTITUTION), 0, 2_500);
                 if (shield != null && shield.templateId().equals("item:starter-shield")) {
                     armor += 1_000;
                 }
+                if (arena.directions.stances.containsKey(target.token())) {
+                    armor += 1_500;
+                }
                 var defense = new DamageResolution.Defense(false, 0, block, armor, 0, false, 0, 0, 0);
-                effects.damage += DamageResolution.resolve(hit, defense).target();
+                int damage = DamageResolution.resolve(hit, defense).target();
+                int defended = wardedDamage(target, counter.npc(), damage);
+                effects.damage += defended;
+                effects.protection += (long) hit.amount() - defended;
                 effects.extendsTail = true;
+                if (damage > 0) {
+                    arena.directions.concealed.remove(target.token());
+                }
             }
+        }
+
+        /**
+         * Try exactly one redirect while the original guard remains within ten cells of the hit recipient.
+         * @param target original target
+         * @param attacker original hostile actor
+         * @return reachable current guard or the original target
+         */
+        private Visit redirect(Visit target, Npc attacker) {
+            Support redirect = arena.directions.intercepts.get(target.token());
+            Visit guard = linkedSupport(target, redirect, 10);
+            if (guard == null) {
+                return target;
+            }
+            var placed = attacker.placement().orElseThrow();
+            Cell destination = guard.location().cell();
+            var habitat = field.area.npcPlacement(placed.id());
+            if (NpcEncounters.rule(attacker).isPresent()
+                    && !habitat.habitat().contains(habitat.position(), destination)) {
+                return target;
+            }
+            return field.reach(placed.position(), destination, NpcEncounters.strikeRange(attacker), true) == Decision.ACCEPTED
+                    ? guard : target;
+        }
+
+        /**
+         * Spend only effective incoming damage against a finite current ward after redirection and mitigation.
+         * @param target actor actually hit
+     * @param attacker original hostile actor
+         * @param amount applied damage before ward absorption
+         * @return damage remaining after real absorption
+         */
+        private int wardedDamage(Visit target, NpcTarget attacker, int amount) {
+            Support ward = arena.directions.wards.get(target.token());
+            int range = ward != null && ward.action() == CombatActionId.PALADIN_GUARD ? 15 : 6;
+            Visit source = linkedSupport(target, ward, range);
+            if (source == null) {
+                return amount;
+            }
+            int used = Math.min(amount, ward.amount());
+            if (used > 0) {
+                contribute(attacker, source.token(), ContributionKind.PROTECTION, used);
+            }
+            if (used == ward.amount()) {
+                arena.directions.wards.remove(target.token());
+            } else {
+                arena.directions.wards.put(target.token(), new Support(ward.source(), ward.action(), ward.until(), ward.amount() - used));
+            }
+            return amount - used;
+        }
+
+        /**
+         * Resolve the live original support source and recheck its group and path to the exact recipient.
+         * @param target currently hit actor
+         * @param effect original support binding, if present
+         * @param range permitted current distance
+         * @return current lawful support source, or null
+         */
+        private Visit linkedSupport(Visit target, Support effect, int range) {
+            if (effect == null || !DirectionEffects.available(field, effect, step)) {
+                return null;
+            }
+            Visit source = field.tokens.get(effect.source());
+            if (source != target && !sameGroup(arena.groups, source, target)) {
+                return null;
+            }
+            return field.reach(source.location().cell(), target.location().cell(), range, false) == Decision.ACCEPTED ? source : null;
         }
 
         /**
@@ -2253,13 +3097,23 @@ public final class CombatService {
                 Npc npc = field.npcs.get(id);
                 int before = npc.health();
                 int after = healthAfter(before, 0, damage, npc.maxHealth());
+                boolean practice = practiceEnabled && npc.summon().isEmpty() && npc.placement()
+                        .filter(placement -> arena.bossPlacement.filter(placement.id()::equals).isEmpty()).isPresent();
                 allocate(threatIncreases.get(id), damage, before - after, (token, amount) -> {
                     if (amount > 0) {
                         strikes.add(new NpcEncounters.Strike(id.id(), token, amount, false));
+                        recognizeOffence(npc, field.tokens.get(token), now);
                     }
                     contribute(id, token, ContributionKind.DAMAGE, amount);
                     Visit source = field.tokens.get(token);
                     if (source != null) {
+                        if (CombatActions.trainedFor(CombatActionId.COMBO_FINISH, source.player().career())
+                                && releases.stream().anyMatch(release -> release.source().equals(source.playerId())
+                                        && release.order().action() == CombatActionId.ATTACK
+                                        && release.order().target().equals(id))) {
+                            arena.combos.compute(source.token(), (tokenKey, previous) -> new Combo(id,
+                                    previous == null || !previous.target().equals(id) ? 1 : Math.min(5, previous.points() + 1)));
+                        }
                         var actual = delivered.computeIfAbsent(source.playerId(), ignored -> new Delivered());
                         actual.damage += amount;
                         var weapons = handShares.getOrDefault(id, Map.of()).getOrDefault(token, Map.of());
@@ -2267,6 +3121,9 @@ public final class CombatService {
                         allocate(weapons, totalWeapon, amount, (weapon, share) -> {
                             if (share > 0) {
                                 actual.credited.add(weapon);
+                                if (practice) {
+                                    actual.practiceOpponents.merge(weapon, npc.level(), Math::max);
+                                }
                             }
                         });
                         long reflected = (long) amount * npc.defense().reflection() / DamageResolution.BASIS;
@@ -2279,6 +3136,12 @@ public final class CombatService {
                 if (before > 0 && after == 0) {
                     defeated.add(new NpcSubject(npc));
                     field.area.markFixedNpcWait(npc, now);
+                }
+            });
+            draining.forEach((source, order) -> {
+                Delivered actual = delivered.get(source.playerId());
+                if (actual != null) {
+                    heal(source, source, order, DamageResolution.drainHealing(actual.damage, DRAIN_RATE));
                 }
             });
             if (driveWorld && step % SECOND == 0) {
@@ -2297,12 +3160,13 @@ public final class CombatService {
                 int startHealth = healthAfter(before.health() - effects.healthSpent, effects.earlierHealing, 0, before.healthLimit());
                 int nextHealth = healthAfter(startHealth, requested, effects.damage, before.healthLimit());
                 int withoutHealing = healthAfter(startHealth, 0, effects.damage, before.healthLimit());
-                allocate(effects.healSources, requested, nextHealth - withoutHealing, (token, amount) -> {
-                    if (amount > 0 && token != null) {
-                        heals.add(new NpcEncounters.Healing(token, actor.token(), amount));
-                        var source = field.tokens.get(token);
+                allocate(effects.healSources, requested, nextHealth - withoutHealing, (origin, amount) -> {
+                    if (amount > 0 && origin.visit() != null) {
+                        heals.add(new NpcEncounters.Healing(origin.visit(), actor.token(), amount));
+                        var source = field.tokens.get(origin.visit());
                         if (source != null) {
-                            delivered.computeIfAbsent(source.playerId(), ignored -> new Delivered()).healing += amount;
+                            delivered.computeIfAbsent(source.playerId(), ignored -> new Delivered()).healing
+                                    .merge(origin.order(), amount, Integer::sum);
                         }
                     }
                 });
@@ -2320,6 +3184,8 @@ public final class CombatService {
                     visits.publishCombat(actor, before.withValues(nextHealth, nextEnergy), updated);
                 }
                 if (before.alive() && nextHealth == 0) {
+                    arena.directions.depart(actor.token());
+                    arena.combos.remove(actor.token());
                     arena.gestures.remove(actor.token());
                     Pending lost = nextPending.remove(actor.token());
                     if (lost != null) {
@@ -2432,26 +3298,37 @@ public final class CombatService {
     private static final class Delivered {
         /** Effective hostile application. */
         private int damage;
-        /** Effective helpful application. */
-        private int healing;
+        /** Effective healing by original order, including auras which can overlap a different release. */
+        private final Map<UUID, Integer> healing = new LinkedHashMap<>();
         /** Weapon category released for this player's order. */
         private String weapon = "";
-        /** Actual weapon practice, deduplicated per fighting character, category and step. */
+        /** Weapon categories that actually affected health. */
         private final Set<Weapon> credited = new java.util.LinkedHashSet<>();
+        /** Eligible highest opponent level for each distinct family that actually took health. */
+        private final Map<Weapon, Integer> practiceOpponents = new EnumMap<>(Weapon.class);
         /** Ammunition removed as part of this phase. */
         private int ammunition;
     }
 
+    /**
+     * Original source used for both effective healing credit and its exact visible release.
+     * @param visit current authorized source visit, or null when the portable aura no longer has one
+     * @param order original order that requested the healing
+     */
+    private record HealingOrigin(UUID visit, UUID order) { }
+
     /** Accumulated resources and effects for one actor within one phase. */
     private static final class PlayerEffects {
-        /** Requested healing shares by the exact actor, in lawful release order. */
-        private final Map<UUID, Long> healSources = new LinkedHashMap<>();
+        /** Requested healing shares by original order and source, in lawful release order. */
+        private final Map<HealingOrigin, Long> healSources = new LinkedHashMap<>();
         /** Sum of damage after block reductions. */
         private long damage;
         /** Energy due for the actor's current phase, if any. */
         private int energySpent;
         /** Additional nonlethal health payment captured with the other release costs. */
         private int healthSpent;
+        /** Actual incoming damage stopped before health allocation in the current phase. */
+        private long protection;
         /** Health added by historical due effects before the current damage phase. */
         private long earlierHealing;
         /** Energy added by a due effect or ordinary idle recovery. */

@@ -3,12 +3,14 @@ package de.jadventure.application.world;
 import de.jadventure.business.world.GameObject;
 import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.AreaId;
+import de.jadventure.business.world.area.Instance;
 import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.area.Map.Transition;
 import de.jadventure.business.world.career.Career;
 import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.combat.CombatVitals;
+import de.jadventure.business.world.combat.WeaponPractice;
 import de.jadventure.business.world.combat.CombatEffects;
 import de.jadventure.business.world.player.GridMovement;
 import de.jadventure.business.world.player.GridMovement.Gait;
@@ -22,6 +24,7 @@ import lombok.Setter;
 import lombok.experimental.Accessors;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.nio.file.NoSuchFileException;
 import java.time.Instant;
 import java.util.Deque;
@@ -31,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -67,6 +71,11 @@ public final class PlayerVisits {
     private final Map<String, ConfirmedCombat> confirmedCombat = new HashMap<>();
     /** Active visits indexed per area, in admission order and guarded by this service's monitor. */
     private final Map<AreaId, Map<String, Visit>> byArea = new HashMap<>();
+
+    /** @return startup equipment valuation shared by current combat and author trials */
+    de.jadventure.business.world.item.EquipmentProfile equipmentProfile() {
+        return objects.equipmentProfile();
+    }
 
     /**
      * Connect admission to the server's shared world services.
@@ -287,6 +296,58 @@ public final class PlayerVisits {
     }
 
     /**
+     * Select a free named arrival in the route's authored priority without moving either visit.
+     * @param source current exact traveler
+     * @param exit route with an optional checked capacity and ordered alternatives
+     * @return the first available named arrival and whether it is an alternative
+     * @throws IOException if the destination cannot be opened
+     */
+    Optional<TravelArrival> previewTravelArrival(Visit source, Transition exit) throws IOException {
+        var terms = exit.passage().orElseThrow();
+        var handle = open(exit.destination());
+        Area destination = handle.reference().orElseThrow(() -> new IOException("Destination unloaded"));
+        var entries = new ArrayList<String>();
+        entries.add(exit.entry());
+        entries.addAll(terms.alternatives());
+        synchronized (destination) {
+            synchronized (this) {
+                requireCurrent(source);
+                if (ending(destination) || handle.reference().orElse(null) != destination
+                        || destinationFull(exit.destination(), terms.capacity())) {
+                    return Optional.empty();
+                }
+                for (String entry : entries) {
+                    var cell = destination.map().entry(entry).orElse(null);
+                    if (cell != null && arrivalAvailable(destination, exit.destination(), cell, source.playerId())) {
+                        return Optional.of(new TravelArrival(entry, new PlayerLocation(exit.destination(), cell), !entry.equals(exit.entry())));
+                    }
+                }
+                return Optional.empty();
+            }
+        }
+    }
+
+    /**
+     * Transfer a character to the exact previously displayed named arrival.
+     * @param source exact visit that obtained the quote
+     * @param exit original map transition
+     * @param arrival checked named arrival and cell from the quote
+     * @param combat existing ordered source effect authority
+     * @param step current simulation step
+     * @param now transaction wall time
+     * @param groups current confirmed memberships for prior due effects
+     * @param commit authorization and store callback for the paid journey
+     * @return new visit or null if that exact arrival is no longer available
+     * @throws IOException if a load, combat step or booking fails
+     */
+    Visit travel(Visit source, Transition exit, TravelArrival arrival, CombatService combat, long step, Instant now,
+                 Map<String, String> groups, TravelCommit commit) throws IOException {
+        var path = new TravelPath(exit.source(), exit.destination(), arrival.entry(), arrival.location().cell(),
+                false, false, exit.passage().orElseThrow().capacity());
+        return transfer(source, path, combat, step, now, groups, commit);
+    }
+
+    /**
      * Transfer an exact visit through an already authorized public or private path.
      * @param source current authenticated authority
      * @param path checked transfer including the destination reservation
@@ -327,7 +388,7 @@ public final class PlayerVisits {
      * @throws IOException if the confirmed effect or area's saved state cannot be settled
      */
     void settleTravelSource(Visit source, Area area, CombatService combat, Instant now) throws IOException {
-        combat.settleJourneySource(new SimulationArea(source.location().areaId(), area, source.reference, Map.of()), now);
+        combat.settleJourneySource(new SimulationArea(source.location().areaId(), area, source.reference, Map.of(), Optional.empty()), now);
     }
 
     /**
@@ -373,14 +434,16 @@ public final class PlayerVisits {
         Cell selected = path.entry() == null ? path.cell() : destination.map().entry(path.entry()).orElse(null);
         if ((!path.returning() && (!source.player.combatVitals().alive() || !start.cell().equals(path.source())
                 || !origin.isCellOpen(start.cell(), source.playerId()))) || handle.reference().orElse(null) != destination
-                || selected == null || ending(destination) || (!path.returning() && ending(origin))) {
+                || selected == null || path.entry() != null && path.cell() != null && !selected.equals(path.cell())
+                || ending(destination) || (!path.returning() && ending(origin))) {
             return null;
         }
         Cell cell;
         synchronized (this) {
-            boolean available = destination.isCellOpen(selected, source.playerId())
-                    && placedNpcCells(destination).noneMatch(selected::equals)
-                    && !occupiedByPlayer(path.destination(), selected, null);
+            if (destinationFull(path.destination(), path.capacity())) {
+                return null;
+            }
+            boolean available = arrivalAvailable(destination, path.destination(), selected, source.playerId());
             if (!available && !path.recover()) {
                 return null;
             }
@@ -410,6 +473,38 @@ public final class PlayerVisits {
     }
 
     /**
+     * Verify the shared capacity while the destination and current visit registry are locked.
+     * @param destination exact loaded area address
+     * @param capacity explicit cap, zero for the ordinary per-cell checks only
+     * @return whether the maximum number of concurrent visits is already present
+     */
+    private boolean destinationFull(AreaId destination, int capacity) {
+        var current = byArea.get(destination);
+        return capacity > 0 && current != null && current.values().stream().filter(Visit::areaActive).limit(capacity).count() >= capacity;
+    }
+
+    /**
+     * Apply the same checked cell rules during preview and final placement.
+     * @param area exact destination load
+     * @param address address of the destination's active visits
+     * @param cell requested arrival location
+     * @param traveler canonical owner whose permitted gates are used for entry
+     * @return whether this cell can receive the player at the current decision point
+     */
+    private boolean arrivalAvailable(Area area, AreaId address, Cell cell, String traveler) {
+        return area.isCellOpen(cell, traveler) && placedNpcCells(area).noneMatch(cell::equals)
+                && !occupiedByPlayer(address, cell, null);
+    }
+
+    /**
+     * Geometric part of an exact public travel quote.
+     * @param entry configured named entry finally selected
+     * @param location exact zone and cell used by the quote and booking
+     * @param alternative whether this is a configured fallback
+     */
+    record TravelArrival(String entry, PlayerLocation location, boolean alternative) { }
+
+    /**
      * Check whether an area's runtime lifecycle blocks normal game actions.
      * @param area exact current load
      * @return whether the load is ending or ended
@@ -427,8 +522,22 @@ public final class PlayerVisits {
      * @param cell stored public return cell when no named entry is used
      * @param returning whether the personal return can recover to a checked nearby cell
      * @param recover whether another checked arrival cell in this area may substitute
+     * @param capacity explicit cap on destination visits, zero for the usual cell check
      */
-    record TravelPath(Cell source, AreaId destination, String entry, Cell cell, boolean returning, boolean recover) { }
+    record TravelPath(Cell source, AreaId destination, String entry, Cell cell, boolean returning, boolean recover, int capacity) {
+        /**
+         * Preserve the standard free or private route's entry limit behavior.
+         * @param source required source cell, or null for a return
+         * @param destination exact target area
+         * @param entry configured entry, if any
+         * @param cell explicit cell when entering without a named entry
+         * @param returning whether the traveler is returning from a private run
+         * @param recover whether an alternate recovery cell is permissible
+         */
+        TravelPath(Cell source, AreaId destination, String entry, Cell cell, boolean returning, boolean recover) {
+            this(source, destination, entry, cell, returning, recover, 0);
+        }
+    }
 
     /**
      * Read exact physically occupied places while a prepared area is guarded.
@@ -438,6 +547,25 @@ public final class PlayerVisits {
     synchronized Set<String> occupiedPlaces(AreaId area) {
         var activeArea = byArea.getOrDefault(area, Map.of());
         return activeArea.values().stream().filter(Visit::areaActive).map(Visit::playerId).collect(Collectors.toSet());
+    }
+
+    /**
+     * Read the exact current visits on an already observed instance for encounter eligibility.
+     * @param address matching area address of the supplied load
+     * @param area same live managed instance held by the caller
+     * @return current observations whose live handles still refer to that instance
+     */
+    synchronized List<Visit> encounterVisitors(AreaId address, Area area) {
+        return byArea.getOrDefault(address, Map.of()).values().stream()
+                .filter(visit -> visit.reference.reference().orElse(null) == area).toList();
+    }
+
+    /**
+     * Invalidate every visit on an uncertain encounter load without disturbing a replacement instance.
+     * @param instance exact local instance whose final durable state is unknown
+     */
+    void withdrawEncounterLoad(Instance instance) {
+        objects.unloadInstance(instance);
     }
 
     /** Durable callback invoked with both exact loads stable and without the registry monitor. */
@@ -607,7 +735,7 @@ public final class PlayerVisits {
         if (ending(area)) {
             throw new IOException("Area is ending: " + id.value());
         }
-        return new SimulationArea(id, area, handle, worldMaps.respawnTemplates(area));
+        return new SimulationArea(id, area, handle, worldMaps.respawnTemplates(area), worldMaps.bossPlacement(area));
     }
 
     /**
@@ -622,7 +750,7 @@ public final class PlayerVisits {
         if (ending(area) && !anchor.ammunitionPending()) {
             throw new IOException("Area is ending: " + location.areaId().value());
         }
-        return new SimulationArea(location.areaId(), area, anchor.reference, worldMaps.respawnTemplates(area));
+        return new SimulationArea(location.areaId(), area, anchor.reference, worldMaps.respawnTemplates(area), worldMaps.bossPlacement(area));
     }
 
     /**
@@ -653,8 +781,10 @@ public final class PlayerVisits {
      * @param area exact resolved area object
      * @param handle handle invalidated when that area unloads
      * @param templates immutable template definitions keyed by placement
+     * @param bossPlacement configured boss excluded from ordinary practice
      */
-    record SimulationArea(AreaId id, Area area, ManagedObjectReference<Area> handle, Map<String, NpcTemplate> templates) {
+    record SimulationArea(AreaId id, Area area, ManagedObjectReference<Area> handle, Map<String, NpcTemplate> templates,
+                          Optional<String> bossPlacement) {
     }
 
     /**
@@ -673,7 +803,7 @@ public final class PlayerVisits {
      * @param effects remaining authoritative effects
      */
     void publishCombat(Visit visit, CombatVitals vitals, CombatEffects effects) {
-        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(vitals, effects));
+        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(vitals, effects, visit.player().weaponPractice()));
         visit.player().publishCombat(vitals, effects);
         if (!vitals.alive()) {
             visit.stopMovement();
@@ -681,11 +811,24 @@ public final class PlayerVisits {
     }
 
     /**
+     * Publish effective ordinary weapon practice under the current combat step's monitors.
+     * @param visit current authorized actor
+     * @param practice confirmed personal ranks and their original training receipts
+     */
+    void publishWeaponPractice(Visit visit, WeaponPractice practice) {
+        final var player = visit.player();
+        player.publishWeaponPractice(practice);
+        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(player.combatVitals(),
+                player.combatEffects(), practice));
+    }
+
+    /**
      * Coherent combat snapshot for a replacement admission during this process.
      * @param vitals confirmed health and technique pool
      * @param effects exact persistent timeline captured with those resources
+     * @param practice latest confirmed ranks and their original orders
      */
-    private record ConfirmedCombat(CombatVitals vitals, CombatEffects effects) { }
+    private record ConfirmedCombat(CombatVitals vitals, CombatEffects effects, WeaponPractice practice) { }
 
     /**
      * Publish already committed training while its exact visit and area remain locked.
@@ -697,7 +840,7 @@ public final class PlayerVisits {
      */
     synchronized void publishCareer(Visit visit, Career career, CombatVitals vitals, Player.Ownership ownership) {
         requireCurrent(visit);
-        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(vitals, visit.player().combatEffects()));
+        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(vitals, visit.player().combatEffects(), visit.player().weaponPractice()));
         visit.player().publishCareer(career, vitals);
         visit.player().publishOwnership(ownership);
     }
@@ -729,7 +872,7 @@ public final class PlayerVisits {
         var location = new PlayerLocation(visit.location().areaId(), area.map().start());
         CombatVitals full = visit.player().combatVitals().fullForProfile();
         visit.player().recordActivity(location, full, CombatEffects.empty());
-        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(full, CombatEffects.empty()));
+        confirmedCombat.put(visit.playerId(), new ConfirmedCombat(full, CombatEffects.empty(), visit.player().weaponPractice()));
         visit.location = location;
         visit.movementVersion++;
         visit.stopMovement();
@@ -743,9 +886,31 @@ public final class PlayerVisits {
      * @return whether the start is walkable and unoccupied
      */
     boolean revivalStartFree(Visit visit, Area area) {
-        Cell start = area.map().start();
-        return area.isCellOpen(start) && placedNpcCells(area).noneMatch(start::equals)
-                && areaVisits(visit).stream().noneMatch(other -> other.location().cell().equals(start));
+        return revivalCellFree(visit, area, area.map().start());
+    }
+
+    /**
+     * Check that an exact current dead character may resume at the proposed cell.
+     * @param visit defeated character under the area and visit monitors
+     * @param area current area and occupancy
+     * @param cell cell checked for legal return
+     * @return whether the cell permits the revived character
+     */
+    boolean revivalCellFree(Visit visit, Area area, Cell cell) {
+        return area.isCellOpen(cell) && placedNpcCells(area).noneMatch(cell::equals)
+                && areaVisits(visit).stream().noneMatch(other -> other != visit && other.location().cell().equals(cell));
+    }
+
+    /**
+     * Publish partial recovery in place after the combat service consumes the exact authorized recall.
+     * @param visit original defeated beneficiary at the validated cell
+     */
+    void reviveHere(Visit visit) {
+        CombatVitals before = visit.player().combatVitals();
+        CombatVitals restored = before.withValues(Math.max(1, before.healthLimit() / 4), before.energy());
+        visit.stopMovement();
+        visit.movementVersion++;
+        publishCombat(visit, restored, CombatEffects.empty());
     }
 
     /**
@@ -1152,6 +1317,7 @@ public final class PlayerVisits {
                                 player.recordLocation(visit.location());
                             } else {
                                 player.recordActivity(visit.location(), confirmed.vitals(), confirmed.effects());
+                                player.publishWeaponPractice(confirmed.practice());
                             }
                             removeUnloadedVisits();
                             Visit former = active.put(visit.playerId(), visit);

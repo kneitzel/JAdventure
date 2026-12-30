@@ -6,6 +6,7 @@ import de.jadventure.business.world.GameObject;
 import de.jadventure.business.world.career.Career;
 import de.jadventure.business.world.combat.CombatVitals;
 import de.jadventure.business.world.combat.CombatEffects;
+import de.jadventure.business.world.combat.WeaponPractice;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.model.world.AttributeMap;
 import de.jadventure.model.world.Attributes;
@@ -44,7 +45,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>{@link #inventory()} exposes the current inventory in the original compatible order.
  * {@link Possessions} owns unique piece identities and inventory transformations.
  * The combat publication methods retain the confirmed values and effect cursors from the
- * same authoritative decision.</p>
+ * same authoritative decision. {@link WeaponPractice} owns the progression arithmetic.
+ * Player retains its confirmed rank alongside the combat activity for every later snapshot.</p>
  */
 @Getter
 @SuperBuilder
@@ -60,8 +62,9 @@ public class Player extends GameObject {
     private final List<String> legacyInventoryOrder;
     /** Confirmed location and combat resources read together by the ordinary snapshot path. */
     @Getter(AccessLevel.NONE)
-    @ManualAttributes({"location", "combatVitals", "career", "combatEffects"})
-    private final AtomicReference<Activity> activity = new AtomicReference<>(new Activity(null, CombatVitals.full(), null, CombatEffects.empty()));
+    @ManualAttributes({"location", "combatVitals", "career", "combatEffects", "weaponPractice"})
+    private final AtomicReference<Activity> activity = new AtomicReference<>(
+            new Activity(null, CombatVitals.full(), null, CombatEffects.empty(), WeaponPractice.baseline()));
     /** Versioned confirmed items and receipts from the most recent durable publication. */
     @Getter(AccessLevel.NONE)
     @ManualAttributes({"possessions", "snapshotVersion"})
@@ -90,7 +93,7 @@ public class Player extends GameObject {
         this.inventory = retainLegacy(builder.inventory);
         legacyInventoryOrder = originalOrder(builder.inventory, inventory);
         ownership.set(adoptPieces(builder.inventory));
-        activity.set(new Activity(builder.location, CombatVitals.full(), null, CombatEffects.empty()));
+        activity.set(new Activity(builder.location, CombatVitals.full(), null, CombatEffects.empty(), WeaponPractice.baseline()));
     }
 
     /**
@@ -118,7 +121,9 @@ public class Player extends GameObject {
         }
         CombatEffects effects = attributes.map().values().containsKey("combatEffects")
                 ? attributes.object("combatEffects", CombatEffects.class) : CombatEffects.empty();
-        activity.set(new Activity(location, vitals, career, effects));
+        WeaponPractice practice = attributes.map().values().containsKey("weaponPractice")
+                ? WeaponPractice.read(attributes.require("weaponPractice", AttributeMap.class)) : WeaponPractice.baseline();
+        activity.set(new Activity(location, vitals, career, effects, practice));
         if (attributes.map().values().containsKey("possessions")) {
             if (inventory != saved) {
                 throw new IllegalArgumentException("Identified pieces must use one inventory representation");
@@ -299,6 +304,7 @@ public class Player extends GameObject {
         basis.remove("possessions");
         basis.remove("combatVitals");
         basis.remove("combatEffects");
+        basis.remove("weaponPractice");
         basis.remove(AttributeMap.SNAPSHOT_VERSION);
         return basis;
     }
@@ -357,7 +363,7 @@ public class Player extends GameObject {
     public void publishCareer(Career career, CombatVitals state) {
         Objects.requireNonNull(career, "confirmed career");
         Objects.requireNonNull(state, "confirmed combat resources");
-        activity.updateAndGet(previous -> new Activity(previous.location(), state, career, previous.effects()));
+        activity.updateAndGet(previous -> new Activity(previous.location(), state, career, previous.effects(), previous.practice()));
     }
 
     /**
@@ -366,7 +372,22 @@ public class Player extends GameObject {
      */
     public void publishCombatVitals(CombatVitals state) {
         Objects.requireNonNull(state, "combat vitals");
-        activity.updateAndGet(previous -> new Activity(previous.location(), state, previous.career(), previous.effects()));
+        activity.updateAndGet(previous -> new Activity(previous.location(), state, previous.career(), previous.effects(), previous.practice()));
+    }
+
+    /** {@return the owning character's confirmed ordinary weapon ranks} */
+    public WeaponPractice weaponPractice() {
+        return activity.get().practice();
+    }
+
+    /**
+     * Publish updated practice calculated by the authoritative combat turn.
+     * @param practice confirmed personal weapon ranks
+     */
+    public void publishWeaponPractice(WeaponPractice practice) {
+        Objects.requireNonNull(practice, "confirmed weapon practice");
+        activity.updateAndGet(previous -> new Activity(previous.location(), previous.vitals(),
+                previous.career(), previous.effects(), practice));
     }
 
     /** @return confirmed durable timing and source state */
@@ -380,7 +401,7 @@ public class Player extends GameObject {
      * @param effects remaining immutable timing and effect sources
      */
     public void publishCombat(CombatVitals vitals, CombatEffects effects) {
-        activity.updateAndGet(previous -> new Activity(previous.location(), vitals, previous.career(), effects));
+        activity.updateAndGet(previous -> new Activity(previous.location(), vitals, previous.career(), effects, previous.practice()));
     }
 
     /**
@@ -390,7 +411,7 @@ public class Player extends GameObject {
      * @param effects authoritative timing state
      */
     public void recordActivity(PlayerLocation location, CombatVitals vitals, CombatEffects effects) {
-        activity.updateAndGet(previous -> new Activity(location, vitals, previous.career(), effects));
+        activity.updateAndGet(previous -> new Activity(location, vitals, previous.career(), effects, previous.practice()));
     }
 
     /**
@@ -407,7 +428,7 @@ public class Player extends GameObject {
      */
     public void recordLocation(PlayerLocation location) {
         Objects.requireNonNull(location, "location");
-        activity.updateAndGet(previous -> new Activity(location, previous.vitals(), previous.career(), previous.effects()));
+        activity.updateAndGet(previous -> new Activity(location, previous.vitals(), previous.career(), previous.effects(), previous.practice()));
     }
 
     /**
@@ -418,7 +439,7 @@ public class Player extends GameObject {
     public void recordActivity(PlayerLocation location, CombatVitals vitals) {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(vitals, "combat vitals");
-        activity.updateAndGet(previous -> new Activity(location, vitals, previous.career(), previous.effects()));
+        activity.updateAndGet(previous -> new Activity(location, vitals, previous.career(), previous.effects(), previous.practice()));
     }
 
     /** {@inheritDoc} */
@@ -439,6 +460,9 @@ public class Player extends GameObject {
         }
         if (!snapshot.effects().inactive()) {
             attributes.put("combatEffects", snapshot.effects().attributes());
+        }
+        if (snapshot.practice() != WeaponPractice.baseline()) {
+            attributes.put("weaponPractice", snapshot.practice().attributes());
         }
         if (snapshot.career() != null) {
             attributes.put("career", snapshot.career().attributes());
@@ -466,8 +490,10 @@ public class Player extends GameObject {
      * @param vitals confirmed combat resources
      * @param career confirmed training, null when no class was selected
      * @param effects independent persistent deadlines and original sources
+     * @param practice confirmed personal ranks earned from ordinary combat
      */
-    private record Activity(PlayerLocation location, CombatVitals vitals, Career career, CombatEffects effects) {
+    private record Activity(PlayerLocation location, CombatVitals vitals, Career career, CombatEffects effects,
+                            WeaponPractice practice) {
     }
 
     /**

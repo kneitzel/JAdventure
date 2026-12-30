@@ -3,25 +3,31 @@ package de.jadventure.application.world;
 import de.jadventure.application.cluster.ClusterAccess.Assignment;
 import de.jadventure.business.world.GameObject;
 import de.jadventure.application.world.PlayerVisits.Visit;
+import de.jadventure.application.world.PlayerVisits.TravelArrival;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Map.Transition;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.PlayerLocation;
+import de.jadventure.business.world.quest.VisitorCondition;
 import de.jadventure.business.world.trade.Wallet;
 import de.jadventure.business.world.travel.ClusterJourney;
+import de.jadventure.business.world.travel.Passage;
 import de.jadventure.business.world.travel.TravelJournal;
 import de.jadventure.business.world.travel.TravelJournal.Order;
+import de.jadventure.business.world.travel.TravelJournal.PassageBooking;
 import de.jadventure.business.world.travel.TravelJournal.Receipt;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Confirm travel from an exact active visit through authored public exits.
@@ -35,12 +41,41 @@ import java.util.UUID;
  */
 @Singleton
 public final class TravelService {
+    /** Maximum interval between a checked route preview and a new booking. */
+    private static final Duration QUOTE_LIFE = Duration.ofSeconds(30);
     /** Current membership and movement authority. */
     private final PlayerVisits visits;
     /** Source effects and arrival grace. */
     private final CombatService combat;
     /** Versioned atomic player and journey snapshots. */
     private final Persistence persistence;
+    /** Unconfirmed local departure drafts, one per owner and bound to an exact visit. */
+    private final Map<String, QuotedPassage> quotes = new ConcurrentHashMap<>();
+
+    /**
+     * List bounded named exits from the exact confirmed departure cell.
+     * @param visit current authorized figure
+     * @return public routes whose approach is complete, before any fare or eligibility decision
+     * @throws IOException if the current visit cannot be resolved
+     */
+    public List<Exit> exits(Visit visit) throws IOException {
+        return visits.duringVisit(visit, (player, area, point) -> {
+            if (!player.combatVitals().alive() || combat.inCombat(visit)) {
+                return List.of();
+            }
+            return area.map().transitions().values().stream().filter(exit -> exit.source().equals(point.cell()))
+                    .sorted(java.util.Comparator.comparing(Transition::name)).limit(32)
+                    .map(exit -> new Exit(point.areaId().value() + "/" + exit.name(), exit.destination().value(), exit.entry())).toList();
+        });
+    }
+
+    /**
+     * Public route positioned at the already confirmed current cell.
+     * @param route authoritative departure identity given to preview
+     * @param destination public destination area name
+     * @param entry configured destination entrance name
+     */
+    public record Exit(String route, String destination, String entry) { }
 
     /**
      * Reuse existing world, combat and storage authorities.
@@ -52,6 +87,42 @@ public final class TravelService {
         this.visits = visits;
         this.combat = combat;
         this.persistence = persistence;
+    }
+
+    /**
+     * Preview an authored single-server route with its exact candidate arrival and price.
+     * @param source active authorized traveler
+     * @param order exact original route and order planned for confirmation
+     * @param now authoritative decision time
+     * @param groups current confirmed memberships
+     * @return the private fare, departure, arrival and exclusive confirmation deadline
+     * @throws IOException if a required world or personal snapshot cannot be read
+     * @throws IllegalArgumentException if the route, funds, access or candidate arrival is unavailable
+     */
+    public Preview preview(Visit source, Order order, Instant now, Map<String, String> groups) throws IOException {
+        synchronized (source) {
+            if (persistence.cluster().isPresent() || journal(source.playerId()).receipt(order.id()).isPresent()) {
+                throw new IllegalArgumentException("TRAVEL_UNAVAILABLE");
+            }
+            var origin = visits.duringVisit(source, (player, area, point) -> {
+                var exit = area.map().transitions().get(order.transition());
+                if (!point.areaId().equals(order.source()) || exit == null || !exit.source().equals(point.cell())
+                        || exit.destination().equals(point.areaId())
+                        || !area.isCellOpen(point.cell(), source.playerId()) || !combat.trainingAvailable(source)) {
+                    throw new IllegalArgumentException("TRAVEL_UNAVAILABLE");
+                }
+                var terms = exit.passage().orElseThrow(() -> new IllegalArgumentException("TRAVEL_UNAVAILABLE"));
+                return new Departure(point, exit, access(source, terms, now, groups));
+            });
+            var arrival = visits.previewTravelArrival(source, origin.exit())
+                    .orElseThrow(() -> new IllegalArgumentException("TRAVEL_UNAVAILABLE"));
+            var passage = new PassageBooking(source.token(), origin.location(), arrival.entry(), arrival.alternative(),
+                    origin.exit().passage().orElseThrow().price());
+            var preview = new Preview(UUID.randomUUID(), order, passage, arrival.location(), now.plus(QUOTE_LIFE));
+            quotes.values().removeIf(issued -> !now.isBefore(issued.preview().until()));
+            quotes.put(source.playerId(), new QuotedPassage(source, source.movementVersion(), origin, arrival, preview));
+            return preview;
+        }
     }
 
     /**
@@ -82,6 +153,22 @@ public final class TravelService {
      * @throws IllegalArgumentException if the order ID refers to a different journey
      */
     public Result submit(Visit source, Order order, long step, Instant now, Map<String, String> groups) throws IOException {
+        return submit(source, order, null, step, now, groups);
+    }
+
+    /**
+     * Confirm a public route with the exact displayed preview when required by its terms.
+     * @param source currently authorized visit
+     * @param order exact original or new player order
+     * @param previewId exact server preview identity, absent for ordinary free travel
+     * @param step current server simulation step
+     * @param now authoritative decision time
+     * @param groups confirmed membership by character address
+     * @return original receipt or result of the confirmed local travel
+     * @throws IOException if a store decision or original result is unreadable
+     * @throws IllegalArgumentException if the route terms or original order cannot be confirmed
+     */
+    public Result submit(Visit source, Order order, UUID previewId, long step, Instant now, Map<String, String> groups) throws IOException {
         var membership = Map.copyOf(groups);
         synchronized (source) {
             visits.requireCurrent(source);
@@ -102,12 +189,146 @@ public final class TravelService {
             if (exit == null) {
                 return new Result(source, Optional.empty());
             }
+            if (exit.passage().isPresent()) {
+                return submitPassage(source, order, previewId, exit, journal, step, now, membership);
+            }
+            if (previewId != null) {
+                throw new IllegalArgumentException("TRAVEL_QUOTE_REQUIRED");
+            }
             Visit arrival = visits.travel(source, exit, combat, step, now, membership, (player, location, area) ->
                     book(player, source.playerId(), journal, new Receipt(order, location, now)));
             return arrival == null ? new Result(source, Optional.empty())
                     : new Result(arrival, Optional.of(new Receipt(order, arrival.location(), now)));
         }
     }
+
+    /**
+     * Revalidate a live draft and atomically book exactly its selected arrival and debit.
+     * @param source active traveler
+     * @param order exact previously previewed route
+     * @param previewId exact server identity from the displayed route preview
+     * @param exit current authored transition
+     * @param journal already authorized original travel history
+     * @param step current combat step
+     * @param now authoritative decision time
+     * @param groups current confirmed membership snapshot
+     * @return original visit on failed arrival or replacement visit with its exact original result
+     * @throws IOException if a required snapshot or booking cannot be read or committed
+     * @throws IllegalArgumentException if the route, quote, combat, funds or access changed
+     */
+    private Result submitPassage(Visit source, Order order, UUID previewId, Transition exit, TravelJournal journal, long step,
+                                 Instant now, Map<String, String> groups) throws IOException {
+        var quote = quotes.get(source.playerId());
+        if (quote == null || quote.visit() != source || !quote.preview().order().equals(order) || !quote.preview().id().equals(previewId)
+                || !now.isBefore(quote.preview().until()) || source.movementVersion() != quote.movement()
+                || !exit.equals(quote.departure().exit())) {
+            throw new IllegalArgumentException("TRAVEL_QUOTE_REQUIRED");
+        }
+        var passage = quote.preview().passage();
+        var next = new Receipt(order, quote.preview().arrival(), now, Optional.of(passage));
+        Visit arrival;
+        try {
+            arrival = visits.travel(source, exit, quote.arrival(), combat, step, now, groups, (player, location, destination) -> {
+                if (source.movementVersion() != quote.movement() || !visits.requireCurrent(source).equals(passage.departure())
+                        || !combat.trainingAvailable(source) || !location.equals(next.arrival())) {
+                    throw new IllegalArgumentException("TRAVEL_UNAVAILABLE");
+                }
+                var access = access(source, exit.passage().orElseThrow(), now, groups);
+                if (!quote.departure().access().matches(access)) {
+                    throw new IllegalArgumentException("TRAVEL_QUOTE_REQUIRED");
+                }
+                if (passage.fare() == 0) {
+                    return book(player, source.playerId(), journal, next);
+                }
+                var paid = access.wallet().withBalance(access.wallet().balance() - passage.fare());
+                return book(player, source.playerId(), journal, next, paid);
+            });
+        } catch (IllegalArgumentException | UncertainCommit rejected) {
+            quotes.remove(source.playerId(), quote);
+            throw rejected;
+        }
+        quotes.remove(source.playerId(), quote);
+        if (arrival == null) {
+            return new Result(source, Optional.empty());
+        }
+        return new Result(arrival, Optional.of(next));
+    }
+
+    /**
+     * Resolve the same personal access facts and wallet for a preview and its confirmation.
+     * @param source exact traveler of the local route
+     * @param passage immutable current route terms
+     * @param now authoritative time for the barter reservation
+     * @param groups confirmed membership available to this decision
+     * @return exact private inputs accepted by the route
+     * @throws IOException if saved standing or currency cannot be read
+     * @throws IllegalArgumentException if access or the required fare is unavailable
+     */
+    private PassageAccess access(Visit source, Passage passage, Instant now, Map<String, String> groups) throws IOException {
+        String group = passage.groupRequired() ? groups.get(source.playerId()) : null;
+        if ((passage.groupRequired() && group == null) || visits.tradeHold(source, now) != null) {
+            throw new IllegalArgumentException("TRAVEL_ACCESS_REQUIRED");
+        }
+        VisitorCondition.Facts facts = null;
+        if (passage.condition().isPresent()) {
+            var condition = passage.condition().orElseThrow();
+            facts = persistence.questBook(source.playerId()).facts(condition.faction());
+            if (condition.evaluate(facts) != VisitorCondition.Outcome.PASSED) {
+                throw new IllegalArgumentException("TRAVEL_ACCESS_REQUIRED");
+            }
+        }
+        var balance = wallet(source.playerId().substring("player:".length()));
+        if (balance.balance() < passage.price()) {
+            throw new IllegalArgumentException("TRAVEL_FUNDS_REQUIRED");
+        }
+        return new PassageAccess(group, facts, balance);
+    }
+
+    /**
+     * Personal authorization and balance inputs checked twice for this route.
+     * @param group confirmed group key when the route requires one
+     * @param facts private qualifying faction facts when required
+     * @param wallet exact confirmed balance and snapshot version
+     */
+    private record PassageAccess(String group, VisitorCondition.Facts facts, Wallet wallet) {
+        /**
+         * Compare restored wallet values and authorization rather than Java object identity.
+         * @param other another private set of confirmed passage facts
+         * @return whether the quote still has exactly the same preconditions
+         */
+        boolean matches(PassageAccess other) {
+            return java.util.Objects.equals(group, other.group) && java.util.Objects.equals(facts, other.facts)
+                    && wallet.version() == other.wallet.version() && wallet.balance() == other.wallet.balance();
+        }
+    }
+
+    /**
+     * Source inputs captured under the traveler's current visit before checking the destination.
+     * @param location confirmed original departure
+     * @param exit original map transition
+     * @param access exact personal access inputs
+     */
+    private record Departure(PlayerLocation location, Transition exit, PassageAccess access) { }
+
+    /**
+     * Exact authority captured for a preview, invalidated on movement or admission replacement.
+     * @param visit active visit when previewed
+     * @param movement source's original confirmed movement count
+     * @param departure original route and source constraints
+     * @param arrival selected named arrival and whether it was an alternative
+     * @param preview immutable shown fare and expiry
+     */
+    private record QuotedPassage(Visit visit, long movement, Departure departure, TravelArrival arrival, Preview preview) { }
+
+    /**
+     * Private read-only projection of an original travel quote.
+     * @param id server-assigned identity of this exact shown price and arrival
+     * @param order caller's exact original request
+     * @param passage checked original departure and quoted fare
+     * @param arrival exact chosen destination cell
+     * @param until exclusive expiry of this preview
+     */
+    public record Preview(UUID id, Order order, PassageBooking passage, PlayerLocation arrival, Instant until) { }
 
     /** Confirmed cluster travel price in smallest currency units. */
     public static final long CLUSTER_PRICE = 1;
@@ -140,7 +361,7 @@ public final class TravelService {
                 throw new IllegalArgumentException("TRAVEL_UNAVAILABLE");
             }
             Transition exit = area.map().transitions().get(order.transition());
-            if (exit == null) {
+            if (exit == null || exit.passage().isPresent()) {
                 throw new IllegalArgumentException("TRAVEL_UNAVAILABLE");
             }
             combat.beforeTravel(source, step, now, groups);

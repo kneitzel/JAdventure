@@ -9,9 +9,11 @@ import de.jadventure.model.world.AttributeMap;
 import de.jadventure.model.world.Attributes;
 
 import java.time.Instant;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -151,8 +153,19 @@ public final class TravelJournal extends GameObject {
      * @param order original intent
      * @param arrival confirmed destination and checked arrival cell
      * @param decidedAt authoritative decision time
+     * @param passage the exact quoted departure and fare of a configured local route, if applicable
      */
-    public record Receipt(Order order, PlayerLocation arrival, Instant decidedAt) {
+    public record Receipt(Order order, PlayerLocation arrival, Instant decidedAt, Optional<PassageBooking> passage) {
+        /**
+         * Preserve the receipt format for free journeys, private transfers and cross-node orders.
+         * @param order confirmed original intent
+         * @param arrival confirmed destination and arrival cell
+         * @param decidedAt authoritative decision time
+         */
+        public Receipt(Order order, PlayerLocation arrival, Instant decidedAt) {
+            this(order, arrival, decidedAt, Optional.empty());
+        }
+
         /**
          * Bind the original order to a valid distinct destination.
          * @throws IllegalArgumentException if the destination repeats the source or conflicts with the journey kind
@@ -160,8 +173,12 @@ public final class TravelJournal extends GameObject {
          */
         public Receipt {
             Objects.requireNonNull(decidedAt, "decision time");
+            Objects.requireNonNull(passage, "passage booking");
             if (arrival.areaId().equals(order.source()) || arrival.areaId().zoneMapId().isEmpty() != (order.journey() == Journey.PRIVATE_ENTRY)) {
                 throw new IllegalArgumentException("Invalid travel arrival");
+            }
+            if (passage.filter(booking -> order.journey() != Journey.PUBLIC || !booking.departure().areaId().equals(order.source())).isPresent()) {
+                throw new IllegalArgumentException("Invalid quoted departure");
             }
         }
 
@@ -176,14 +193,53 @@ public final class TravelJournal extends GameObject {
                     new AreaId(saved.require("source", String.class)), saved.require("transition", String.class),
                     Journey.valueOf((String) saved.values().getOrDefault("journey", Journey.PUBLIC.name()))),
                     PlayerLocation.read(saved.require("arrival", AttributeMap.class)),
-                    Instant.parse(saved.require("decidedAt", String.class)));
+                    Instant.parse(saved.require("decidedAt", String.class)), saved.values().containsKey("passage")
+                    ? Optional.of(PassageBooking.read(saved.require("passage", AttributeMap.class))) : Optional.empty());
         }
 
         /** @return serialized order and confirmed destination */
         private AttributeMap attributes() {
-            return new AttributeMap(Map.of("request", order.id().toString(), "source", order.source().value(),
+            var stored = new LinkedHashMap<String, Object>(Map.of("request", order.id().toString(), "source", order.source().value(),
                     "transition", order.transition(), "journey", order.journey().name(), "arrival", arrival.attributes(),
                     "decidedAt", decidedAt.toString()));
+            passage.ifPresent(value -> stored.put("passage", value.attributes()));
+            return new AttributeMap(stored);
+        }
+    }
+
+    /**
+     * Original privately observable terms of a paid or conditional local departure.
+     * @param sourceVisit exact previous admission identity for original receipt correlation
+     * @param departure confirmed departure location when the booking ran
+     * @param entry exact named arrival taken from the preview
+     * @param alternative whether the chosen named entry was a configured fallback
+     * @param fare checked minor currency debit included in the atomic booking
+     */
+    public record PassageBooking(UUID sourceVisit, PlayerLocation departure, String entry, boolean alternative, long fare) {
+        /** Reject an invalid source, entry or fare before it can enter the original receipt. */
+        public PassageBooking {
+            Objects.requireNonNull(sourceVisit, "source visit");
+            Objects.requireNonNull(departure, "departure");
+            if (fare < 0 || !entry.matches("[a-z0-9][a-z0-9_-]*")) {
+                throw new IllegalArgumentException("Invalid confirmed passage");
+            }
+        }
+
+        /** {@return embedded private payment and original route terms} */
+        private AttributeMap attributes() {
+            return new AttributeMap(Map.of("sourceVisit", sourceVisit.toString(), "departure", departure.attributes(),
+                    "entry", entry, "alternative", alternative, "fare", fare));
+        }
+
+        /**
+         * Restore the immutable adjunct to a configured local route's original receipt.
+         * @param saved stored authorization and payment details
+         * @return the checked passage result
+         */
+        private static PassageBooking read(AttributeMap saved) {
+            return new PassageBooking(UUID.fromString(saved.require("sourceVisit", String.class)),
+                    PlayerLocation.read(saved.require("departure", AttributeMap.class)), saved.require("entry", String.class),
+                    saved.require("alternative", Boolean.class), saved.require("fare", BigInteger.class).longValueExact());
         }
     }
 }

@@ -67,6 +67,11 @@ public final class ObjectManagement {
     /** Temporary address fences while a private run's durable end is established. */
     private final java.util.Map<AreaId, Ending> endings = new HashMap<>();
 
+    /** @return startup equipment valuation shared by current combat and author trials */
+    de.jadventure.business.world.item.EquipmentProfile equipmentProfile() {
+        return persistence.equipmentProfile();
+    }
+
     /**
      * Use the persistence service for object snapshots.
      * @param persistence snapshot loader
@@ -233,10 +238,10 @@ public final class ObjectManagement {
     }
 
     /**
-     * Clear an entry only if it still refers to the same terminated instance.
-     * @param object confirmed ended area
+     * Clear an entry only if it still refers to the exact instance being withdrawn.
+     * @param object observed local instance after termination or reassignment
      */
-    void unloadEnded(Area object) {
+    void unloadInstance(Instance object) {
         String address = Id.normalize(PersistenceId.getId(object));
         synchronized (object) {
             synchronized (this) {

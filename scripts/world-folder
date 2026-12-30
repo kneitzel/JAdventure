@@ -16,4 +16,5 @@ if [ ! -f "$package/quarkus-run.jar" ]; then
     exit 1
 fi
 
-exec "$launcher" "-Djadventure.v2.authoring.runner=$package/quarkus-run.jar" -cp "$package/app/*:$package/lib/main/*" de.jadventure.application.world.authoring.WorldFolderCli "$@"
+exec "$launcher" "-Djadventure.v2.authoring.runner=$package/quarkus-run.jar" \
+    "-Djadventure.v2.authoring.animalPreviewLauncher=$root/scripts/client-animal-preview" -cp "$package/app/*:$package/lib/main/*" de.jadventure.application.world.authoring.WorldFolderCli "$@"

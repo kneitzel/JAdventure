@@ -2,6 +2,7 @@ package de.jadventure.client;
 
 import de.jadventure.client.DesktopCombatState.Event;
 import de.jadventure.client.DesktopCombatState.Kind;
+import de.jadventure.facade.game.client.protocol.CombatAbility;
 import de.jadventure.facade.game.client.protocol.CombatOrder;
 import de.jadventure.facade.game.client.protocol.CombatOutcome;
 import de.jadventure.facade.game.client.protocol.CombatState;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -137,6 +139,43 @@ final class DesktopCombatStateTest {
         assertEquals(Kind.HIT, visible.get(1).kind());
         assertEquals(20, visible.get(1).step());
         assertTrue(visible.stream().skip(1).allMatch(event -> event.step() >= 15));
+    }
+
+    /** Confirm each source and rank change invalidates a local binding until explicitly captured again. */
+    @Test
+    @Tag("JADV-232/V")
+    void ignoresDelayedRepliesAndInvalidatesSourceRankAndEquipment() {
+        var model = new DesktopCombatState();
+        var sword = CombatAbility.newBuilder().setTechnique(TECHNIQUE).setSource("SWORD")
+                .setEquipment("first-piece").setRankTenths(150).build();
+        var mage = CombatAbility.newBuilder().setTechnique("combat-action:fireball").setSource("MAGE/fire")
+                .setRankTenths(20).build();
+        model.frame(snapshot(5).addAbilities(sword).addAbilities(mage).putWeaponPractice("SWORD", 150).build());
+        var first = model.shortcuts().getFirst();
+        assertTrue(model.bind(first));
+        assertTrue(model.bind(model.shortcuts().getLast()));
+        assertEquals(sword, model.binding(1));
+
+        var next = sword.toBuilder().setRankTenths(151).build();
+        var frost = mage.toBuilder().setSource("MAGE/frost").build();
+        model.frame(snapshot(6).addAbilities(next).addAbilities(frost).putWeaponPractice("SWORD", 151).build());
+        assertNull(model.binding(1));
+        assertNull(model.binding(2));
+        assertFalse(model.bind(first));
+
+        var late = snapshot(6).setOrderId(ATTACK).setDecision("ACCEPTED").addAbilities(sword)
+                .addAbilities(mage).putWeaponPractice("SWORD", 150).build();
+        assertTrue(model.reply(order(CombatOrder.Operation.SUBMIT, ATTACK), late));
+        assertEquals(next, model.shortcuts().getFirst().ability());
+        assertEquals(151, model.practice().get("SWORD"));
+        assertNull(model.binding(1));
+        assertTrue(model.bind(model.shortcuts().getFirst()));
+        model.frame(snapshot(7).addAbilities(next.toBuilder().setEquipment("another-piece")).build());
+        assertNull(model.binding(1));
+        assertFalse(model.shortcuts().getFirst().bound());
+        model.frame(null);
+        assertTrue(model.shortcuts().isEmpty());
+        assertTrue(model.practice().isEmpty());
     }
 
     /**

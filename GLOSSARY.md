@@ -33,6 +33,8 @@
 | Possession booking | Confirmed server operation that consistently changes ground, inventory or equipment. |
 | Order receipt | Saved decision containing the order UUID, parameters, result, confirmed revision and server time. |
 | Find site | An area-owned location connected to a map placement. It holds a piece or an absolute refill deadline and reserved replacement ID. |
+| Gathering site | Authored contact in a public zone. Paid gathering consumes one unit of its versioned shared remainder and rewards one material unit. |
+| Forge series | Bounded plan tied to one recipe revision and one exact tool. Each ordinal has its own reservation, payment and original receipt. |
 | World folder | Offline collection of V2 definition files, their stable identities and any media with evidence declared in `World.json`. |
 | Definition UUID | Authoring identity retained when a definition receives a new typed server address. |
 | Game contract | Protobuf message schema Maven uses to generate Java types for the server. |
@@ -44,6 +46,7 @@
 | Resumption | Rebinds the previously selected character to an authorized connection after connection loss within the allowed window. |
 | NPC habitat | The home, patrol waypoints and permitted pursuit distance of an NPC placement. |
 | NPC respawn | A new actor occupying a defeated placement at its vacant home once the deadline is due. |
+| Hunt profile | Optional budgeted field behavior settings for a placed opponent. The actor stores its own current rest or return-healing deadline. |
 | Hunting unit | A recently attacking solo player or the group of such players in one hunt region. |
 | Observation release | Personal grant of terrain, actor and floor information for the currently authorized visit. |
 | Exploration memory | Last personally observed fixed terrain, stored per character and zone or instance. |

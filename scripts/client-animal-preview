@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+. ./.mvn/temurin.sh
+[ "$#" -eq 4 ] || { echo 'Usage: scripts/client-animal-preview SPECIES PHASE PERCENT BLOCKS' >&2; exit 2; }
+jar=$(find "$root/client/target/app" -maxdepth 1 -name 'client-*.jar' -type f -print)
+[ -f "$jar" ] || { echo 'Build the client with ./mvnw -B -ntp -pl client -am package' >&2; exit 2; }
+exec "$JAVA_HOME/bin/java" -XstartOnFirstThread --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true \
+    -Dorg.lwjgl.system.allocator=system -cp "$jar:$root/client/target/app/lib/*" \
+    de.jadventure.client.view.AnimalAuthorPreview "$@"

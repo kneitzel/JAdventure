@@ -36,6 +36,11 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
     private final JsonAttributeStore bundled = new JsonAttributeStore(Optional.empty());
     /** Dedicated pool for this database profile. */
     private final AgroalDataSource pool;
+    /** First PostgreSQL advisory key shared by all runtime profiles of this database. */
+    private static final int RUNTIME_LOCK_CLASS = 1_245_791_318;
+    /** Second PostgreSQL advisory key for exclusion of mixed runtime profiles. */
+    private static final int RUNTIME_LOCK_OBJECT = 2;
+
     /** Backend determines which runtime exclusion is available. */
     private final DatabaseProfile.Engine engine;
     /** Reuse one checked distinction between operator profiles and disposable test worlds. */
@@ -145,6 +150,9 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
             if (readClusterValue(connection, JdbcClusterDirectory.PROFILE).isEmpty()) {
                 writeClusterValue(connection, JdbcClusterDirectory.PROFILE, new AttributeMap(Map.of("mode", "cluster")));
             }
+            if (readClusterValue(connection, JdbcClusterTransfer.IDENTITY).isEmpty()) {
+                writeClusterValue(connection, JdbcClusterTransfer.IDENTITY, JdbcClusterTransfer.independentIdentity());
+            }
             return null;
         });
     }
@@ -202,10 +210,21 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
      */
     public void restoreCluster(AttributeMap snapshot) throws IOException {
         lockRuntime(false);
-        if (snapshot.requireList("snapshots", AttributeMap.class).stream().noneMatch(entry ->
-                entry.require("address", String.class).equals(JdbcClusterDirectory.PROFILE)
-                        && !entry.require("retired", Boolean.class))) {
+        var roots = snapshot.requireList("snapshots", AttributeMap.class);
+        if (roots.stream().noneMatch(entry -> entry.require("address", String.class).equals(JdbcClusterDirectory.PROFILE)
+                && !entry.require("retired", Boolean.class))) {
             throw new IOException("Expected a complete stopped-cluster backup");
+        }
+        for (var entry : roots) {
+            if (entry.require("retired", Boolean.class)) {
+                continue;
+            }
+            String address = entry.require("address", String.class);
+            var attributes = entry.require("attributes", AttributeMap.class);
+            if ((address.startsWith("assignment/") && !attributes.require("activation", String.class).isEmpty())
+                    || (address.startsWith("cluster-journey/") && attributes.require("state", String.class).equals("PENDING"))) {
+                throw new IOException("Cluster backup contains an active assignment or unresolved journey");
+            }
         }
         restore(snapshot);
     }
@@ -242,8 +261,8 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
         }
         try {
             Connection candidate = pool.getConnection();
-            String sql = shared ? "SELECT pg_try_advisory_lock_shared(1245791318, 2)"
-                    : "SELECT pg_try_advisory_lock(1245791318, 2)";
+            String sql = (shared ? "SELECT pg_try_advisory_lock_shared(%d, %d)"
+                    : "SELECT pg_try_advisory_lock(%d, %d)").formatted(RUNTIME_LOCK_CLASS, RUNTIME_LOCK_OBJECT);
             try (var query = candidate.createStatement(); var row = query.executeQuery(sql)) {
                 if (!row.next() || !row.getBoolean(1)) {
                     throw new IOException("Database has an incompatible active runtime");
@@ -274,8 +293,8 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
         if (runtimeLock != null) {
             synchronized (runtimeLock) {
                 try (var connection = runtimeLock; var statement = connection.createStatement()) {
-                    statement.execute(sharedRuntime ? "SELECT pg_advisory_unlock_shared(1245791318, 2)"
-                            : "SELECT pg_advisory_unlock(1245791318, 2)");
+                    statement.execute((sharedRuntime ? "SELECT pg_advisory_unlock_shared(%d, %d)"
+                            : "SELECT pg_advisory_unlock(%d, %d)").formatted(RUNTIME_LOCK_CLASS, RUNTIME_LOCK_OBJECT));
                 } catch (SQLException unavailable) {
                     // Closing the dedicated pool also terminates this database session.
                 }
@@ -343,7 +362,37 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
 
     /** {@inheritDoc} */
     @Override
+    public void saveCommerce(Map<String, AttributeMap> snapshots) throws IOException {
+        saveBatch(snapshots, Set.of(), Set.of(), true);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public void saveAll(Map<String, AttributeMap> snapshots, Set<String> retired) throws IOException {
+        saveBatch(snapshots, retired, Set.of(), false);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void saveForOwners(Map<String, AttributeMap> snapshots, Set<String> required) throws IOException {
+        if (required.isEmpty()) {
+            saveAll(snapshots);
+        } else {
+            saveBatch(snapshots, Set.of(), required, false);
+        }
+    }
+
+    /**
+     * Apply version, existence and retirement checks to the same committed image.
+     * @param snapshots changes to save together
+     * @param retired exact addresses becoming permanently unavailable
+     * @param required player snapshot addresses that must still exist
+     * @param commerce whether this batch starts a new merchant, swap or restitution commitment
+     * @throws IOException if a required snapshot or write basis no longer exists
+     * @throws ClusterAccess.BookingClosed if the current cutoff has already closed commerce
+     */
+    private void saveBatch(Map<String, AttributeMap> snapshots, Set<String> retired, Set<String> required,
+                           boolean commerce) throws IOException {
         if (snapshots.isEmpty() && retired.isEmpty()) {
             return;
         }
@@ -357,6 +406,16 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
             metadata(connection, true);
             if (clusterDirectory != null) {
                 clusterDirectory.verifyWrite(connection, snapshots, retired);
+                if (commerce) {
+                    JdbcClusterMaintenance.requireBooking(this, connection);
+                }
+            }
+            for (String id : required) {
+                validateAddress(id);
+                var existence = read(connection, id);
+                if (existence == null || existence.retired()) {
+                    throw new java.nio.file.NoSuchFileException(id);
+                }
             }
             for (var entry : snapshots.entrySet()) {
                 String id = entry.getKey();
@@ -462,7 +521,8 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
                 validateAddress(address);
                 boolean retired = entry.require("retired", Boolean.class);
                 boolean enrolled = entry.require("enrolled", Boolean.class);
-                String attributes = retired ? null : JsonAttributeStore.encode(entry.require("attributes", AttributeMap.class));
+                String attributes = retired ? null : JsonAttributeStore.encode(address.equals(JdbcClusterTransfer.IDENTITY)
+                        ? JdbcClusterTransfer.independentIdentity() : entry.require("attributes", AttributeMap.class));
                 write(connection, address, new Snapshot(attributes, enrolled, retired), false);
             }
             if (!fingerprint.isEmpty()) {
@@ -529,6 +589,63 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
             try (var row = query.executeQuery()) {
                 return row.next() ? new Snapshot(row.getString(1), row.getBoolean(2), row.getBoolean(3)) : null;
             }
+        }
+    }
+
+    /**
+     * Capture one exact transferable root with its storage enrollment state.
+     * @param connection current metadata transaction
+     * @param address opened world's area or local merchant root
+     * @return existing checked root, empty if the area has never been saved
+     * @throws IOException if the root is retired or cannot be decoded
+     * @throws SQLException if access fails
+     */
+    Optional<AttributeMap> transferRoot(Connection connection, String address) throws IOException, SQLException {
+        var snapshot = read(connection, address);
+        if (snapshot == null) {
+            return Optional.empty();
+        }
+        if (snapshot.retired()) {
+            throw new IOException("Area transfer cannot reopen a retired snapshot");
+        }
+        return Optional.of(new AttributeMap(Map.of("address", address, "enrolled", snapshot.enrolled(),
+                "attributes", JsonAttributeStore.decode(snapshot.document(), address))));
+    }
+
+    /**
+     * Install one already authorized root or preserve an identical copy; a divergent live snapshot cannot be replaced.
+     * @param connection current metadata transaction
+     * @param root sealed original area or market attributes and enrollment
+     * @throws IOException if existing destination data differs or the root cannot be written
+     * @throws SQLException if access fails
+     */
+    void installTransferRoot(Connection connection, AttributeMap root) throws IOException, SQLException {
+        String address = root.require("address", String.class);
+        validateAddress(address);
+        var current = transferRoot(connection, address);
+        if (current.filter(root::equals).isPresent()) {
+            return;
+        }
+        if (current.filter(old -> !address.startsWith("market/") || old.require("enrolled", Boolean.class)
+                || old.require("attributes", AttributeMap.class).snapshotVersion() != 0).isPresent()) {
+            throw new IOException("Destination contains divergent confirmed area state");
+        }
+        var attributes = root.require("attributes", AttributeMap.class);
+        write(connection, address, new Snapshot(JsonAttributeStore.encode(attributes), root.require("enrolled", Boolean.class),
+                false), current.isPresent());
+    }
+
+    /**
+     * Apply normal snapshot version checks to a batch already authorized by the private run directory.
+     * @param connection transaction holding the metadata lock
+     * @param snapshots exact attributes authorized by the caller
+     * @throws IOException if any snapshot is obsolete or cannot be encoded
+     * @throws SQLException if PostgreSQL cannot save the batch
+     */
+    void saveRunSnapshots(Connection connection, Map<String, AttributeMap> snapshots) throws IOException, SQLException {
+        for (var entry : snapshots.entrySet()) {
+            validateAddress(entry.getKey());
+            saveOne(connection, entry.getKey(), entry.getValue(), read(connection, entry.getKey()), true);
         }
     }
 
@@ -678,6 +795,57 @@ public final class JdbcAttributeStore implements Store, AutoCloseable {
             query.setString(2, JsonAttributeStore.encode(arrival.attributes()));
             try (var rows = query.executeQuery()) {
                 return rows.next();
+            }
+        }
+    }
+
+    /**
+     * Check whether the exact original PostgreSQL backend still owns the shared runtime lock.
+     * @param connection current PostgreSQL transaction
+     * @param pid original backend address
+     * @param started original backend start to distinguish PID reuse
+     * @return whether the same backend remains a live owner in this database
+     * @throws SQLException if the lock state cannot be verified
+     */
+    boolean ownsClusterRuntime(Connection connection, int pid, Instant started) throws SQLException {
+        String sql = """
+                SELECT 1
+                FROM pg_locks AS locks JOIN pg_stat_activity AS activity
+                  ON locks.pid = activity.pid AND locks.database = activity.datid
+                WHERE locks.pid = ? AND activity.backend_start = ? AND activity.datname = current_database()
+                  AND locks.locktype = 'advisory' AND locks.classid = ? AND locks.objid = ?
+                  AND locks.objsubid = 2 AND locks.mode = 'ShareLock' AND locks.granted
+                """;
+        try (var query = connection.prepareStatement(sql)) {
+            query.setInt(1, pid);
+            query.setObject(2, started.atOffset(java.time.ZoneOffset.UTC));
+            query.setInt(3, RUNTIME_LOCK_CLASS);
+            query.setInt(4, RUNTIME_LOCK_OBJECT);
+            try (var result = query.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
+    /**
+     * Count original cluster runtime sessions even when they have yet to publish an assignment.
+     * @param connection current PostgreSQL transaction
+     * @return count of currently granted shared runtime locks in this database
+     * @throws SQLException if the lock catalogue cannot be queried
+     */
+    int clusterRuntimeSessions(Connection connection) throws SQLException {
+        String sql = """
+                SELECT COUNT(*) FROM pg_locks
+                WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND locktype = 'advisory' AND classid = ? AND objid = ?
+                  AND objsubid = 2 AND mode = 'ShareLock' AND granted
+                """;
+        try (var query = connection.prepareStatement(sql)) {
+            query.setInt(1, RUNTIME_LOCK_CLASS);
+            query.setInt(2, RUNTIME_LOCK_OBJECT);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
             }
         }
     }

@@ -5,7 +5,7 @@
     {
       "class": "de.jadventure.business.world.quest.QuestDefinition",
       "name": "erlenbrunn-hasenohren",
-      "version": 1,
+      "version": 2,
       "text": {
         "title": "Ohren für den Steinofen",
         "offer": "Jage einen Feldhasen und beanspruche deine eigenen Ohren für die Köchin am Steinofen.",
@@ -24,6 +24,7 @@
         "faction": "erlenbrunn",
         "minimumReputation": 0,
         "reputation": 12,
+        "awardedRank": 1,
         "experience": 25,
         "timeLimit": 900,
         "repeatable": false
@@ -61,11 +62,11 @@
     {
       "class": "de.jadventure.business.world.quest.QuestDefinition",
       "name": "muehlenauftrag",
-      "version": 1,
+      "version": 2,
       "text": {
         "title": "Eine Nachricht für die Schmiede",
-        "offer": "Halte die Ratte vom Rad fern und bringe den gesicherten Kornbeutel zur Schmiede.",
-        "goal": "Jage an der Mühle und gib den persönlich geborgenen Beutel beim Schmied ab."
+        "offer": "Bring zuerst meinen Brief zur Schmiede. Sichere danach den Kornbeutel an der Mühle und gib ihn beim Schmied oder bei mir ab.",
+        "goal": "Erfasse den Brief in der Schmiede. Liefere den persönlich geborgenen Kornbeutel und hole danach den Dorflohn ab."
       },
       "speaker": "npc:wiesenbauer",
       "recipient": "npc:wiesenschmied",
@@ -84,7 +85,19 @@
         "timeLimit": 900,
         "repeatable": false
       },
-      "delivery": "item:muehlenkorn"
+      "delivery": "item:muehlenkorn",
+      "deliveryPlan": {
+        "required": 1,
+        "recipients": ["npc:wiesenbauer"],
+        "letter": "item:wiesenbrief",
+        "letterGuide": {
+          "supplier": "npc:wiesenschmied",
+          "area": "zone:drachenwiese",
+          "east": 8,
+          "north": 2,
+          "required": 1
+        }
+      }
     },
     {
       "class": "de.jadventure.business.world.quest.QuestDefinition",

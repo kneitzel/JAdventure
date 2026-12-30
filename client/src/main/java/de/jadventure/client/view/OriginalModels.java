@@ -298,18 +298,7 @@ final class OriginalModels {
         var clock = original.rig.clock();
         boolean dragon = "dragon".equals(model.getName());
         String motion = actor.getAnimation();
-        String clip = switch (motion) {
-            case "PATROL", "WALK", "RETURNING" -> "walk";
-            case "RUN", "CHASING" -> "run";
-            case "FLYING" -> "fly";
-            case "LANDING" -> "land";
-            case "FIRE" -> "fire";
-            case "BITE" -> dragon ? "fire" : "attack";
-            case "HIT" -> "hit";
-            case "DEATH" -> "death";
-            case "DEAD" -> "dead";
-            default -> "idle";
-        };
+        String clip = actorClip(motion, dragon);
         if (!clock.hasAnimClip(clip)) {
             clip = "idle";
         }
@@ -333,6 +322,38 @@ final class OriginalModels {
             }
         }
         return true;
+    }
+
+    /**
+     * Check that a selected phase has its own clip on the ordinary original actor.
+     * @param model original articulated animal instance
+     * @param phase stable phase released by the server
+     * @return whether the exact clip is present without presentation fallback
+     */
+    static boolean hasAnimalPhase(Node model, String phase) {
+        return model instanceof OriginalActor original
+                && original.rig.clock().hasAnimClip(actorClip(phase, "dragon".equals(model.getName())));
+    }
+
+    /**
+     * Select the original clip used by ordinary released movement or impact.
+     * @param phase stable visible-actor phase
+     * @param dragon whether this is the original dragon rig
+     * @return matching through the ordinary animation mapping
+     */
+    private static String actorClip(String phase, boolean dragon) {
+        return switch (phase) {
+            case "PATROL", "WALK", "RETURNING" -> "walk";
+            case "RUN", "CHASING" -> "run";
+            case "FLYING" -> "fly";
+            case "LANDING" -> "land";
+            case "FIRE" -> "fire";
+            case "BITE" -> dragon ? "fire" : "attack";
+            case "HIT" -> "hit";
+            case "DEATH" -> "death";
+            case "DEAD" -> "dead";
+            default -> "idle";
+        };
     }
 
     /**

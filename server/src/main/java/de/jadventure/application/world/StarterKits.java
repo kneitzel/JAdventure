@@ -37,20 +37,9 @@ final class StarterKits {
      */
     static Possessions grant(Persistence persistence, Possessions existing, Profession profession, String owner)
             throws IOException {
-        List<Gear> gear = new ArrayList<>(ARMOR);
-        boolean usesRobes = profession == Profession.MAGE || profession == Profession.PRIEST;
-        gear.add(new Gear(usesRobes ? "starter-robe" : "starter-chest", false, 2));
-        gear.addAll(switch (profession) {
-            case WARRIOR -> List.of(new Gear("starter-sword", true, 4), new Gear("starter-shield", true, 3));
-            case MAGE -> List.of(new Gear("starter-wand", true, 4));
-            case PRIEST -> List.of(new Gear("starter-staff", true, 4));
-            case ROGUE -> List.of(new Gear("starter-dagger", true, 3), new Gear("starter-side-dagger", false, 3),
-                    new Gear("starter-bow", false, 4));
-            case PALADIN -> List.of(new Gear("starter-mace", true, 4), new Gear("starter-shield", true, 3));
-        });
         boolean initialHands = existing.hands().isEmpty();
         var next = existing;
-        for (Gear definition : gear) {
+        for (Gear definition : gear(profession)) {
             ItemTemplate template = persistence.load("item/" + definition.template());
             var piece = ItemPiece.starter(template, owner, definition.budget());
             next = next.receive(piece);
@@ -73,6 +62,42 @@ final class StarterKits {
             next = next.receive(provision(persistence, "starter-poison", 1));
         }
         return next.confirmStarterGifts();
+    }
+
+    /**
+     * Resolve the equipment display labels from the same templates a confirmation will grant.
+     * @param persistence normal approved template loader
+     * @param profession proposed class
+     * @return declared starter equipment, without creating or changing any holdings
+     * @throws IOException if a starter template is unavailable
+     */
+    static List<String> equipment(Persistence persistence, Profession profession) throws IOException {
+        List<String> labels = new ArrayList<>();
+        for (Gear definition : gear(profession)) {
+            ItemTemplate template = persistence.load("item/" + definition.template());
+            labels.add(template.name());
+        }
+        return List.copyOf(labels);
+    }
+
+    /**
+     * Resolve the single equipment definition shared by preview and class confirmation.
+     * @param profession selected allowed class
+     * @return approved gear and initial held items in grant order
+     */
+    private static List<Gear> gear(Profession profession) {
+        List<Gear> gear = new ArrayList<>(ARMOR);
+        boolean usesRobes = profession == Profession.MAGE || profession == Profession.PRIEST;
+        gear.add(new Gear(usesRobes ? "starter-robe" : "starter-chest", false, 2));
+        gear.addAll(switch (profession) {
+            case WARRIOR -> List.of(new Gear("starter-sword", true, 4), new Gear("starter-shield", true, 3));
+            case MAGE -> List.of(new Gear("starter-wand", true, 4));
+            case PRIEST -> List.of(new Gear("starter-staff", true, 4));
+            case ROGUE -> List.of(new Gear("starter-dagger", true, 3), new Gear("starter-side-dagger", false, 3),
+                    new Gear("starter-bow", false, 4));
+            case PALADIN -> List.of(new Gear("starter-mace", true, 4), new Gear("starter-shield", true, 3));
+        });
+        return List.copyOf(gear);
     }
 
     /**

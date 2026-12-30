@@ -59,6 +59,18 @@ public interface Store {
     }
 
     /**
+     * Atomically commit a new merchant sale, swap or restitution payment.
+     * A cluster adapter enforces its current booking cutoff in the same transaction. Callers must
+     * resolve an original receipt before requesting a new commit. Standalone stores use the normal batch semantics.
+     * @param snapshots complete versioned ownership, stock, wallet or receipt snapshots
+     * @throws IOException if the store cannot confirm the batch
+     * @throws ClusterAccess.BookingClosed if the cluster no longer accepts new commitments
+     */
+    default void saveCommerce(Map<String, AttributeMap> snapshots) throws IOException {
+        saveAll(snapshots);
+    }
+
+    /**
      * Atomically publish complete snapshots and permanently retire the supplied addresses.
      * @param snapshots complete versioned updates by address
      * @param retired exact addresses whose previous contents must never become visible again
@@ -68,6 +80,19 @@ public interface Store {
     default void saveAll(Map<String, AttributeMap> snapshots, Set<String> retired) throws IOException {
         if (!retired.isEmpty()) {
             throw new IOException("This store does not support retired snapshot addresses");
+        }
+        saveAll(snapshots);
+    }
+
+    /**
+     * Publish a batch only while all listed owner addresses still exist in the same store transaction.
+     * @param snapshots complete changed snapshots
+     * @param required exact still-live owner snapshot addresses
+     * @throws IOException if a required owner retired or the batch cannot be committed atomically
+     */
+    default void saveForOwners(Map<String, AttributeMap> snapshots, Set<String> required) throws IOException {
+        if (!required.isEmpty()) {
+            throw new IOException("This store does not support atomically checking reward owners");
         }
         saveAll(snapshots);
     }

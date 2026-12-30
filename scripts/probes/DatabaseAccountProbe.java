@@ -1,9 +1,12 @@
 package de.jadventure.client;
 
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.AccountWire;
 import de.jadventure.facade.game.client.protocol.Play;
 import de.jadventure.facade.game.client.protocol.Roster;
 
+import javax.net.ssl.SSLHandshakeException;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,12 +33,18 @@ public final class DatabaseAccountProbe {
 
     /**
      * Book real items and travel on first run, or confirm exactly the preserved results on later runs.
-     * @param args port and optional restart mode
+     * @param args port and optional restart, or TLS mode with host, port, cert and optional restart
      * @throws Exception if a response differs from the accepted result
      */
     public static void main(String[] args) throws Exception {
-        try (var connection = new AccountLink(Integer.parseInt(args[0]))) {
-            boolean first = args.length == 1;
+        if ("--reject-tls".equals(args[0])) {
+            rejectTls(endpoint(args));
+            return;
+        }
+        boolean tls = "--tls".equals(args[0]);
+        try (var connection = tls ? new AccountLink(endpoint(args), AccountWire.greeting(false))
+                : new AccountLink(Integer.parseInt(args[0]))) {
+            boolean first = args.length == (tls ? 4 : 1);
             if (first) {
                 reply(connection, order("register").setLogin("robin").setPassword(PASSWORD), "REGISTERED");
             }
@@ -75,6 +84,34 @@ public final class DatabaseAccountProbe {
                         "same acquired piece and confirmed arrival");
             }
             reply(connection, order("leave"), "LEFT");
+        }
+    }
+
+    /**
+     * Resolve the profile passed by the protected package test.
+     * @param args mode, exact local host, port and selected certificate
+     * @return scoped WSS endpoint using the native client's trust configuration
+     * @throws IOException if the selected certificate is invalid or unreadable
+     */
+    private static TlsAccountEndpoint endpoint(String[] args) throws IOException {
+        return TlsAccountEndpoint.open(args[1], Integer.parseInt(args[2]), Path.of(args[3]));
+    }
+
+    /**
+     * Require an actual JSSE rejection before any generated credential can be sent.
+     * @param endpoint deliberately mismatched private endpoint or certificate
+     * @throws InterruptedException if waiting for the host is interrupted
+     */
+    private static void rejectTls(TlsAccountEndpoint endpoint) throws InterruptedException {
+        try (var ignored = AccountLink.desktop(endpoint, 0)) {
+            throw new AssertionError("Unexpected authenticated TLS connection");
+        } catch (IOException rejected) {
+            Throwable reason = rejected;
+            while (reason != null && !(reason instanceof SSLHandshakeException)) {
+                reason = reason.getCause();
+            }
+            require(reason != null, "expected TLS handshake failure");
+            System.out.println("LOCAL_TLS_P277_REJECTED " + endpoint.host());
         }
     }
 

@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Brief an die Wiesenschmiede",
+  "key": "wiesenbrief",
+  "kind": "MATERIAL",
+  "unitGrams": 20
+}

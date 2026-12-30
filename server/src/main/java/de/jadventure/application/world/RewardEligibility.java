@@ -1,5 +1,6 @@
 package de.jadventure.application.world;
 
+import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.reward.NpcDefeat;
 
 import java.util.HashSet;
@@ -12,7 +13,7 @@ import java.util.Set;
 /**
  * Track eligible reward circles and witnessed quest effects during one ongoing encounter.
  *
- * <p>The first effective hostile damage opens the circle-admission window. Later effective effects can still establish
+ * <p>The first effective hostile damage opens the circle-admission window. Only an explicitly open dragon extends it. Later effects establish
  * quest witnesses after the window, while reward credit requires a circle that qualified. Contributions retain their
  * first credited circle and update the latest confirmed contributor level.</p>
  *
@@ -24,6 +25,8 @@ final class RewardEligibility {
     private static final long OPEN_STEPS = 20;
     /** Earliest step with an effective hostile result. */
     private long firstDamage = -1;
+    /** Original first qualifying circle, the only one with an eligible waiver bonus. */
+    private Circle firstCircle;
     /** Circles that gained eligibility within the opening window. */
     private final Set<Circle> eligible = new HashSet<>();
     /** Characters that voluntarily left this ongoing encounter. */
@@ -55,6 +58,22 @@ final class RewardEligibility {
      * @param level confirmed level
      */
     void credit(String character, String group, long amount, long step, boolean hostile, int level) {
+        credit(character, group, amount, step, hostile, level, Profession.WARRIOR, false);
+    }
+
+    /**
+     * Seal confirmed effect and class under the first applicable circle.
+     * @param character canonical character ID
+     * @param group current authorized social group or null for a solo character
+     * @param amount actual health lost, healed or effective provocation
+     * @param step ordered simulation time
+     * @param hostile whether this effective action can admit a circle
+     * @param level author's confirmed level
+     * @param profession author's confirmed class
+     * @param openDragon whether the original dragon permits late hostile circles
+     */
+    void credit(String character, String group, long amount, long step, boolean hostile, int level,
+                Profession profession, boolean openDragon) {
         if (amount <= 0 || forfeited.contains(character)) {
             return;
         }
@@ -63,15 +82,40 @@ final class RewardEligibility {
         if (hostile) {
             if (firstDamage < 0) {
                 firstDamage = step;
+                firstCircle = circle;
             }
-            if (step - firstDamage < OPEN_STEPS) {
+            if (openDragon || step - firstDamage < OPEN_STEPS) {
                 eligible.add(circle);
             }
         }
         if (eligible.contains(circle)) {
-            credits.compute(character, (ignored, prior) -> prior == null ? new Credit(circle, level, amount)
-                    : new Credit(prior.circle(), level, Math.addExact(prior.amount(), amount)));
+            credits.compute(character, (ignored, prior) -> prior == null ? new Credit(circle, level, amount, profession)
+                    : new Credit(prior.circle(), level, Math.addExact(prior.amount(), amount), profession));
         }
+    }
+
+    /**
+     * Credit an observable living nearby member only when their existing group earned this circle.
+     * @param character canonical character identity whose current position was checked
+     * @param group authorized currently connected group ID
+     * @param level confirmed personal level
+     * @param profession confirmed permanent class
+     */
+    void includeNearby(String character, String group, int level, Profession profession) {
+        if (group == null || forfeited.contains(character)) {
+            return;
+        }
+        var circle = new Circle(true, group);
+        if (eligible.contains(circle)) {
+            witnesses.add(character);
+            credits.putIfAbsent(character, new Credit(circle, level, 0, profession));
+        }
+    }
+
+    /** @return original eligible first-circle characters in first confirmation order */
+    List<String> firstCircleRecipients() {
+        return credits.entrySet().stream().filter(entry -> entry.getValue().circle().equals(firstCircle))
+                .map(Map.Entry::getKey).toList();
     }
 
     /**
@@ -97,7 +141,8 @@ final class RewardEligibility {
         credits.values().forEach(credit -> highest.merge(credit.circle(), credit.level(), Math::max));
         return credits.entrySet().stream().map(entry -> {
             Credit credit = entry.getValue();
-            return new NpcDefeat.Contributor(entry.getKey(), credit.level(), highest.get(credit.circle()), credit.amount());
+            return new NpcDefeat.Contributor(entry.getKey(), credit.level(), highest.get(credit.circle()), credit.amount(),
+                    credit.profession(), credit.amount() == 0);
         }).toList();
     }
 
@@ -106,8 +151,9 @@ final class RewardEligibility {
      * @param circle first credited circle
      * @param level confirmed level of the most recent credited effect
      * @param amount total effective contribution
+     * @param profession latest confirmed permanent class while eligible
      */
-    private record Credit(Circle circle, int level, long amount) { }
+    private record Credit(Circle circle, int level, long amount, Profession profession) { }
 
     /**
      * An independently identified group or solo circle.

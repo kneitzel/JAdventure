@@ -37,6 +37,9 @@ public final class ItemTemplate extends GameObject {
     /** Positive initial tool uses, or zero when durability is not tracked. */
     @ManualAttributes("toolUses")
     private final int toolUses;
+    /** Optional captured starting equipment rating of new ordinary finds or loot. */
+    @ManualAttributes("initialRating")
+    private final EquipmentValue initialRating;
 
     /**
      * Define the initial state of new pieces.
@@ -60,7 +63,7 @@ public final class ItemTemplate extends GameObject {
      * @throws IllegalArgumentException if the key, stack or unit mass is invalid
      */
     public ItemTemplate(String key, String name, Kind kind, String stackSize, int unitGrams) {
-        this(key, name, kind, stackSize, unitGrams, 0);
+        this(key, name, kind, stackSize, unitGrams, 0, null);
     }
 
     /**
@@ -71,9 +74,10 @@ public final class ItemTemplate extends GameObject {
      * @param stackSize legacy count and maximum when fungible
      * @param unitGrams mass of each unit
      * @param toolUses maximum work units or zero for an untracked piece
+     * @param initialRating starting captured equipment rules for normal item creation, or null
      * @throws IllegalArgumentException if the tool range or usual item values are invalid
      */
-    private ItemTemplate(String key, String name, Kind kind, String stackSize, int unitGrams, int toolUses) {
+    private ItemTemplate(String key, String name, Kind kind, String stackSize, int unitGrams, int toolUses, EquipmentValue initialRating) {
         super(name, stackSize);
         this.key = Objects.requireNonNull(key, "item key");
         requireId("item:" + key);
@@ -84,6 +88,12 @@ public final class ItemTemplate extends GameObject {
             throw new IllegalArgumentException("Invalid workshop tool template");
         }
         this.toolUses = toolUses;
+        if (initialRating != null && (!initialRating.name().equals(id()) || !initialRating.compatible(kind, stackSize())
+                || initialRating.socketCapacity().isPresent() || initialRating.socket().isPresent()
+                || initialRating.improvement().isPresent())) {
+            throw new IllegalArgumentException("Invalid initial equipment rating for item template");
+        }
+        this.initialRating = initialRating;
     }
 
     /**
@@ -96,7 +106,8 @@ public final class ItemTemplate extends GameObject {
         this(attributes.require("key", String.class), attributes.require("name", String.class),
                 kind, attributes.valueOr("stackSize", String.class, ""),
                 attributes.valueOr("unitGrams", BigInteger.class, BigInteger.valueOf(kind.defaultGrams())).intValueExact(),
-                attributes.valueOr("toolUses", BigInteger.class, BigInteger.ZERO).intValueExact());
+                attributes.valueOr("toolUses", BigInteger.class, BigInteger.ZERO).intValueExact(),
+                attributes.map().values().containsKey("initialRating") ? attributes.object("initialRating", EquipmentValue.class) : null);
     }
 
     /**
@@ -155,6 +166,9 @@ public final class ItemTemplate extends GameObject {
         }
         if (toolUses > 0) {
             attributes.put("toolUses", toolUses);
+        }
+        if (initialRating != null) {
+            attributes.put("initialRating", initialRating.attributes());
         }
     }
 

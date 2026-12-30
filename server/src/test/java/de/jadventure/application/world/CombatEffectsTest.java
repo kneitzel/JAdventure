@@ -7,6 +7,7 @@ import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Map;
 import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.area.Map.NpcPlacement;
+import de.jadventure.business.world.area.ProtectionZone;
 import de.jadventure.business.world.area.Map.Transition;
 import de.jadventure.business.world.area.Terrain;
 import de.jadventure.business.world.area.Terrain.Chunk;
@@ -23,6 +24,7 @@ import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.item.ItemTemplate.Kind;
 import de.jadventure.business.world.item.PossessionReceipt;
+import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
@@ -350,6 +352,282 @@ class CombatEffectsTest {
         assertEquals(firstVisit, next.visit());
         assertEquals(NOW.plusMillis(200), next.due());
         assertEquals(5, next.amount());
+    }
+
+    /**
+     * Keep the original field cell after the anchor moves while rechecking one gate and settlement per pulse.
+     * @throws IOException if a real phase or fixture cannot be initialized
+     */
+    @Test
+    @Tag("JADV-225/P")
+    void holdsTheConfirmedCenterAndRechecksEachHostileRecipient() throws IOException {
+        var scene = new Scene(directory);
+        var template = new NpcTemplate("field-opponent", "Field opponent", 90);
+        scene.persistence.save(template);
+        var territory = new Map("frost-field", wideField(), new Cell(0, 2), java.util.Map.of("screen", new Cell(3, 2)),
+                List.of(new NpcPlacement("anchor", new Cell(2, 2), template.id()),
+                        new NpcPlacement("secondary", new Cell(2, 3), template.id()),
+                        new NpcPlacement("screened", new Cell(4, 2), template.id()),
+                        new NpcPlacement("protected", new Cell(1, 1), template.id())),
+                java.util.Map.of(), List.of(new ProtectionZone(1, 1, 1, 1)));
+        scene.persistence.save(territory);
+        var area = scene.worlds.openZone(territory.id());
+        AreaId id = new AreaId("zone:frost-field");
+        var caster = scene.visits.enter(character("Mage", Profession.MAGE), id, "start");
+        var anchor = resident(area, "anchor");
+        var secondary = resident(area, "secondary");
+        var screened = resident(area, "screened");
+        var protectedNpc = resident(area, "protected");
+        scene.advance(caster, 0, 0);
+        var order = new Order(UUID.randomUUID(), FROST_FIELD, new NpcTarget(anchor.npcId()));
+        assertEquals(2, scene.combat.submit(caster, order).dueStep());
+        scene.advance(caster, 1, 50);
+        var initial = scene.advance(caster, 2, 100).releases().getFirst();
+        assertEquals(ACCEPTED, initial.result());
+        assertTrue(anchor.health() < 90);
+        assertTrue(secondary.health() < 90);
+        assertEquals(90, screened.health());
+        assertEquals(90, protectedNpc.health());
+        assertEquals((90 - anchor.health()) + (90 - secondary.health()), initial.damage());
+
+        int firstAnchor = anchor.health();
+        int firstSecondary = secondary.health();
+        anchor.confirmMotion(new Cell(5, 2), Npc.Motion.IDLE, 0, 2);
+        area.setGateOpen("screen", true);
+        scene.advance(caster, 3, 150);
+        assertEquals(ACCEPTED, scene.advance(caster, 4, 200).releases().getFirst().result());
+        assertEquals(firstAnchor, anchor.health());
+        assertTrue(secondary.health() < firstSecondary);
+        assertTrue(screened.health() < 90);
+        assertEquals(90, protectedNpc.health());
+
+        int keptEnergy = caster.player().combatVitals().energy();
+        int remainingHealth = secondary.health();
+        area.setGateOpen("screen", false);
+        scene.advance(caster, 5, 250);
+        assertEquals(BLOCKED, scene.advance(caster, 6, 300).releases().getFirst().result());
+        assertEquals(remainingHealth, secondary.health());
+        assertEquals(keptEnergy, caster.player().combatVitals().energy());
+    }
+
+    /**
+     * Terminate a hostile channel when the original target crosses a protection boundary outside its old center.
+     * @throws IOException if a real phase or fixture cannot be initialized
+     */
+    @Test
+    @Tag("JADV-225/P")
+    void refusesTheNextPulseWhenTheOriginalTargetEntersProtection() throws IOException {
+        var scene = new Scene(directory);
+        var template = new NpcTemplate("protected-target", "Target", 90);
+        scene.persistence.save(template);
+        var territory = new Map("protected-field", wideField(), new Cell(0, 1), java.util.Map.of(),
+                List.of(new NpcPlacement("anchor", new Cell(2, 1), template.id()),
+                        new NpcPlacement("secondary", new Cell(2, 2), template.id())),
+                java.util.Map.of(), List.of(new ProtectionZone(5, 1, 1, 1)));
+        scene.persistence.save(territory);
+        var area = scene.worlds.openZone(territory.id());
+        AreaId id = new AreaId("zone:protected-field");
+        var caster = scene.visits.enter(character("Mage", Profession.MAGE), id, "start");
+        var anchor = resident(area, "anchor");
+        var secondary = resident(area, "secondary");
+        scene.advance(caster, 0, 0);
+        var order = new Order(UUID.randomUUID(), FROST_FIELD, new NpcTarget(anchor.npcId()));
+        assertEquals(2, scene.combat.submit(caster, order).dueStep());
+        scene.advance(caster, 1, 50);
+        assertEquals(ACCEPTED, scene.advance(caster, 2, 100).releases().getFirst().result());
+        anchor.confirmMotion(new Cell(5, 1), Npc.Motion.IDLE, 0, 2);
+        int keptEnergy = caster.player().combatVitals().energy();
+        int remainingHealth = secondary.health();
+        scene.advance(caster, 3, 150);
+        assertEquals(PROTECTED, scene.advance(caster, 4, 200).releases().getFirst().result());
+        assertEquals(keptEnergy, caster.player().combatVitals().energy());
+        assertEquals(remainingHealth, secondary.health());
+    }
+
+    /**
+     * Credit healing only within the recipients' actual health caps, then cancel on loss of the original visit.
+     * @throws IOException if the real map or visit cannot be restored
+     */
+    @Test
+    @Tag("JADV-225/P")
+    void combinesActualMultiHealingWithoutSelectingAReplacementAnchor() throws IOException {
+        var scene = new Scene(directory);
+        var territory = new Map("healing-field", wideField(), new Cell(0, 1), java.util.Map.of(), List.of(),
+                java.util.Map.of("anchor", new Cell(2, 1), "second", new Cell(3, 1), "far", new Cell(6, 1)), List.of());
+        scene.persistence.save(territory);
+        AreaId id = new AreaId("zone:healing-field");
+        var caster = scene.visits.enter(character("Priest", Profession.PRIEST), id, "start");
+        var first = scene.visits.enter(wounded("Anchor", 28), id, "anchor");
+        var second = scene.visits.enter(wounded("Second", 10), id, "second");
+        var far = scene.visits.enter(wounded("Far", 10), id, "far");
+        scene.advance(caster, 0, 0);
+        var aura = new Order(UUID.randomUUID(), RESTORING_AURA, new PlayerTarget(second.playerId(), second.token()));
+        assertEquals(1, scene.combat.submit(caster, aura).dueStep());
+        scene.advance(caster, 1, 50);
+        scene.advance(caster, 2, 100);
+        var order = new Order(UUID.randomUUID(), HEALING_FIELD, new PlayerTarget(first.playerId(), first.token()));
+        assertEquals(3, scene.combat.submit(caster, order).dueStep());
+        var firstPulse = scene.advance(caster, 3, 150).releases().getFirst();
+        assertEquals(ACCEPTED, firstPulse.result());
+        assertEquals(6, firstPulse.healing());
+        assertEquals(30, first.player().combatVitals().health());
+        assertEquals(18, second.player().combatVitals().health());
+        assertEquals(10, far.player().combatVitals().health());
+
+        var replacement = scene.visits.enter(first.player(), id, "anchor");
+        int energy = caster.player().combatVitals().energy();
+        assertEquals(INTERRUPTED, scene.advance(caster, 4, 200).releases().getFirst().result());
+        assertEquals(18, second.player().combatVitals().health());
+        assertEquals(energy, caster.player().combatVitals().energy());
+
+        var cancelled = new Order(UUID.randomUUID(), HEALING_FIELD,
+                new PlayerTarget(replacement.playerId(), replacement.token()));
+        assertEquals(5, scene.combat.submit(caster, cancelled).dueStep());
+        assertEquals(4, scene.advance(caster, 5, 250).releases().getFirst().healing());
+        assertEquals(26, second.player().combatVitals().health());
+        assertTrue(scene.combat.cancel(caster, cancelled.id()));
+        int finalEnergy = caster.player().combatVitals().energy();
+        scene.advance(caster, 6, 300);
+        assertTrue(scene.advance(caster, 7, 350).releases().isEmpty());
+        assertEquals(30, second.player().combatVitals().health());
+        assertEquals(finalEnergy, caster.player().combatVitals().energy());
+    }
+
+    /**
+     * Base life drain on final applied shares after shield consumption and redirected overkill.
+     * The same-step drain rescues the caster from the reflection using the ordinary health allocation.
+     * @throws IOException if a combat fixture cannot be initialized
+     */
+    @Test
+    @Tag("JADV-245/M")
+    void computesDrainAfterActualDamageAndBeforeSimultaneousDeath() throws IOException {
+        var scene = new Scene(directory);
+        var target = new NpcTemplate("drain-target", "Drain target", 2,
+                new NpcDefense(0, 0, 0, 2, 5000, "protector", 10000));
+        var protector = new NpcTemplate("drain-protector", "Drain protector", 3);
+        scene.persistence.save(target);
+        scene.persistence.save(protector);
+        var territory = new Map("life-drain", wideField(), new Cell(0, 1), java.util.Map.of(),
+                List.of(new NpcPlacement("anchor", new Cell(2, 1), target.id()),
+                        new NpcPlacement("protector", new Cell(3, 1), protector.id())), java.util.Map.of(), List.of());
+        scene.persistence.save(territory);
+        var area = scene.worlds.openZone(territory.id());
+        var mage = character("Drain", Profession.MAGE);
+        mage.publishCombatVitals(mage.combatVitals().withValues(1, mage.combatVitals().energy()));
+        var caster = scene.visits.enter(mage, new AreaId("zone:life-drain"), "start");
+        scene.advance(caster, 0, 0);
+        var order = new Order(UUID.randomUUID(), LIFE_DRAIN, new NpcTarget(resident(area, "anchor").npcId()));
+        assertEquals(2, scene.combat.submit(caster, order).dueStep());
+        scene.advance(caster, 1, 50);
+        var release = scene.advance(caster, 2, 100).releases().getFirst();
+        assertEquals(5, release.damage());
+        assertEquals(1, release.healing());
+        assertEquals(1, mage.combatVitals().health());
+        assertEquals(0, resident(area, "anchor").defense().absorption());
+        assertEquals(List.of(0, 0), area.npcs().stream().map(Npc::health).toList());
+    }
+
+    /**
+     * Travel and restart with two effect sources from the same actor, then withdraw just the exact equipment source.
+     * @throws IOException if the booking or saved effect timeline cannot be read or written
+     */
+    @Test
+    @Tag("JADV-245/N")
+    @Tag("JADV-227/T")
+    void distinguishesEquipmentAndCasterSourcesAcrossTravelAndRevocation() throws IOException {
+        var scene = new Scene(directory);
+        AreaId sourceId = new AreaId("zone:source-auras");
+        AreaId arrivalId = new AreaId("zone:arrival-auras");
+        var start = new Cell(0, 1);
+        scene.persistence.save(new Map("source-auras", field(), start, java.util.Map.of(), List.of(), java.util.Map.of(),
+                List.of(), List.of(), List.of(new Transition("across", start, arrivalId, "start"))));
+        scene.persistence.save(new Map("arrival-auras", 4, 3, start, java.util.Map.of()));
+        var staff = new ItemPiece(new ItemTemplate("starter-staff", "Restoring staff", Kind.TWO_HANDED, ""));
+        var priest = character("Restorer", Profession.PRIEST, staff);
+        var original = priest.combatVitals();
+        priest.publishCombatVitals(original.withValues(1, original.energy()));
+        var actor = scene.visits.enter(priest, sourceId, "start");
+        var equip = new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.EQUIP, staff.pieceId());
+        assertEquals(PossessionReceipt.Result.APPLIED, scene.possessions.submit(actor, equip, NOW).result());
+
+        var self = new PlayerTarget(actor.playerId(), actor.token());
+        scene.advance(actor, 0, 0);
+        assertEquals(1, scene.combat.submit(actor, new Order(UUID.randomUUID(), RESTORING_AURA, self)).dueStep());
+        scene.advance(actor, 1, 50);
+        assertEquals(2, scene.combat.submit(actor, new Order(UUID.randomUUID(), STAFF_RESTORATION, self)).dueStep());
+        scene.advance(actor, 2, 100);
+        var effects = scene.combat.personal(actor, null, NOW.plusMillis(100)).effects();
+        assertEquals(2, effects.size());
+        assertTrue(effects.getFirst().suppressed());
+        assertTrue(effects.getLast().equipment());
+        assertFalse(effects.getLast().suppressed());
+        assertEquals(List.of(1, 2), effects.stream().map(CombatEffects.VisibleAura::sourceSlot).toList());
+        assertEquals(original.energy() - 6, priest.combatVitals().energy());
+
+        var travel = new TravelService(scene.visits, scene.combat, scene.persistence);
+        var trip = travel.submit(actor, new TravelJournal.Order(UUID.randomUUID(), sourceId, "across"), 2, NOW.plusMillis(100));
+        assertEquals(arrivalId, trip.visit().location().areaId());
+        var reopened = new Scene(directory);
+        Player restored = reopened.persistence.load(PersistenceId.getId(priest));
+        var arrival = reopened.visits.restoreArrival(restored);
+        assertEquals(original.energy() - 6, restored.combatVitals().energy());
+        reopened.advance(arrival, 0, 149);
+        reopened.advance(arrival, 1, 150);
+        assertEquals(1, restored.combatVitals().health());
+        reopened.advance(arrival, 2, 200);
+        assertEquals(7, restored.combatVitals().health());
+
+        var unequip = new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.UNEQUIP, staff.pieceId());
+        assertEquals(PossessionReceipt.Result.APPLIED, reopened.possessions.submit(arrival, unequip, NOW.plusMillis(201)).result());
+        var remaining = reopened.combat.personal(arrival, null, NOW.plusMillis(201)).effects();
+        assertEquals(1, remaining.size());
+        assertFalse(remaining.getFirst().equipment());
+        assertFalse(remaining.getFirst().suppressed());
+        reopened.advance(arrival, 3, 250);
+        assertEquals(11, restored.combatVitals().health());
+        assertEquals(1, restored.combatEffects().sourcesFor(arrival.playerId(), NOW.plusMillis(250)).size());
+    }
+
+    /**
+     * Look up the exact authored resident without assuming the map list's order.
+     * @param area current checked area
+     * @param placement original placement key
+     * @return resident subject in the controlled combat test
+     */
+    private static Npc resident(de.jadventure.business.world.area.Area area, String placement) {
+        return area.npcs().stream().filter(npc -> npc.placement().orElseThrow().id().equals(placement)).findFirst().orElseThrow();
+    }
+
+    /**
+     * Build an original test character with the specified permanent career and optional fixture gear.
+     * @param name display name
+     * @param profession confirmed permanent class
+     * @param gear original fixture items
+     * @return fully initialized combat actor
+     */
+    private static Player character(String name, Profession profession, ItemPiece... gear) {
+        var player = new Player(name, new Inventory(List.of(gear)));
+        var career = new Career(profession);
+        player.publishCareer(career, career.fullVitals());
+        return player;
+    }
+
+    /**
+     * Build a living default player with a controlled starting wound.
+     * @param name display name
+     * @param health starting health points
+     * @return wounded actor for the controlled healing test
+     */
+    private static Player wounded(String name, int health) {
+        var player = new Player(name, new Inventory(List.of()));
+        player.publishCombatVitals(new CombatVitals(health, 12));
+        return player;
+    }
+
+    /** {@return an open eight-by-five field with room for separate recipients} */
+    private static Terrain wideField() {
+        return new Terrain(8, 5, List.of(new Chunk(new ChunkPosition(0, 0),
+                List.of("........", "........", "........", "........", "........"))));
     }
 
     /**

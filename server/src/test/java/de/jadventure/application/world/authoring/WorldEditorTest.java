@@ -93,7 +93,7 @@ final class WorldEditorTest {
         Files.writeString(invalid, """
                 {"changes":[{"id":"npc:fox","path":"/balance/health","value":35}]}
                 """);
-        assertTrue(assertThrows(IOException.class, () -> draft.apply(invalid)).getMessage().contains("100 points"));
+        assertTrue(assertThrows(IOException.class, () -> draft.apply(invalid)).getMessage().contains("balance.health"));
         assertSame(source, draft.catalog());
         Files.writeString(invalid, """
                 {"changes":[{"id":"npc:fox","path":"/balance"},

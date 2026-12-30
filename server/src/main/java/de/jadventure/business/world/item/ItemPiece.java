@@ -63,7 +63,26 @@ public final class ItemPiece extends GameObject {
      * @param pieceId provenance-independent piece identity
      */
     public ItemPiece(ItemTemplate template, UUID pieceId) {
-        this(template.name(), template.stackSize(), pieceId, template.id(), template.kind(), template.unitGrams(), null, null,
+        this(template, pieceId, template.stackSize());
+    }
+
+    /**
+     * Issue one indivisible original for a personal quest, even if ordinary items of its template stack.
+     * @param template reusable approved item values
+     * @return exact single unit that cannot merge with ordinary pickups
+     */
+    public static ItemPiece questOriginal(ItemTemplate template) {
+        return new ItemPiece(template, UUID.randomUUID(), "");
+    }
+
+    /**
+     * Capture a template with the quantity policy selected by its issuing operation.
+     * @param template reusable initial state
+     * @param pieceId independently reserved identity
+     * @param stackSize captured count and maximum, or empty for a single indivisible unit
+     */
+    private ItemPiece(ItemTemplate template, UUID pieceId, String stackSize) {
+        this(template.name(), stackSize, pieceId, template.id(), template.kind(), template.unitGrams(), null, template.initialRating(),
                 template.toolUses() == 0 ? null : new Wear(template.toolUses(), template.toolUses()));
     }
 
@@ -159,7 +178,7 @@ public final class ItemPiece extends GameObject {
      */
     private void validateIndividual() {
         if ((starter != null || value != null || wear != null) && !stackSize().isEmpty()
-                || value != null && !value.name().equals(templateId)) {
+                || value != null && (!value.name().equals(templateId) || !value.compatible(kind, stackSize()))) {
             throw new IllegalArgumentException("Invalid unique item attributes");
         }
     }

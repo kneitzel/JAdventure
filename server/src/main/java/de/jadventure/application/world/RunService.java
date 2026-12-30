@@ -6,6 +6,7 @@ import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.GameObject.Status;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Instance;
+import de.jadventure.application.cluster.ClusterRuns;
 import de.jadventure.business.world.dungeon.InstanceRun;
 import de.jadventure.business.world.dungeon.InstanceRun.Attempt;
 import de.jadventure.business.world.dungeon.InstanceRun.Binding;
@@ -147,6 +148,176 @@ public final class RunService {
     }
 
     /**
+     * Reserve a placement and, once ready, hand off this exact member to the booked private instance.
+     * @param source original authenticated public visit
+     * @param map authored bare map key
+     * @param orderId stable entry order retained for retry
+     * @param step current simulation time
+     * @param groups current authoritative social roster
+     * @return chosen pending or confirmed route for the account connection
+     * @throws IOException if saved location, run or booking cannot be checked
+     */
+    public Handoff enterCluster(Visit source, String map, UUID orderId, long step, Map<String, String> groups) throws IOException {
+        if (!map.matches("[a-z0-9][a-z0-9_-]{0,62}")) {
+            throw denied();
+        }
+        return visits.duringVisit(source, (player, area, point) -> {
+            var definition = definition("map:" + map);
+            if (!point.areaId().equals(definition.source()) || !point.cell().equals(definition.entrance())) {
+                throw denied();
+            }
+            var cluster = persistence.cluster().orElseThrow();
+            var authority = cluster.privateRuns();
+            Instant now = cluster.now();
+            var journal = travel.journal(source.playerId());
+            if (journal.receipt(orderId).isPresent()) {
+                throw denied();
+            }
+            String owner = source.playerId();
+            String group = groups.get(owner);
+            var book = persistence.runBook();
+            var preferred = select(book, definition, owner, group, now);
+            var fresh = preferred.isEmpty() ? Optional.of(stageClusterRun(definition, group, now))
+                    : Optional.<ClusterRuns.NewRun>empty();
+            var roster = new HashSet<String>();
+            roster.add(owner);
+            if (group != null) {
+                groups.forEach((character, membership) -> {
+                    if (group.equals(membership)) {
+                        roster.add(character);
+                    }
+                });
+            }
+            var placement = authority.reserve(new ClusterRuns.Proposal(definition.mapId(), group == null ? owner : group,
+                    owner, roster, point, preferred.map(InstanceRun::area), fresh));
+            if (!placement.ready()) {
+                return new Handoff(orderId, placement.area(), placement.node(), false);
+            }
+            combat.beforeTravel(source, step, now, groups);
+            visits.settleTravelSource(source, area, combat, now);
+            if (!visits.requireCurrent(source).equals(point) || !player.combatVitals().alive()
+                    || !area.isCellOpen(point.cell(), owner) || visits.tradeHold(source, now) != null) {
+                throw denied();
+            }
+            var current = persistence.runBook();
+            var chosen = current.run(placement.area()).orElseThrow(RunService::denied);
+            String destinationMap = definition.mapId().replace(':', '/');
+            de.jadventure.business.world.area.Map destination = persistence.load(destinationMap);
+            var arrival = new PlayerLocation(placement.area(),
+                    destination.entry(definition.entry()).orElseThrow(RunService::denied));
+            requirePlace(chosen, owner, now);
+            var bound = chosen.enter(new Binding(owner, point, now, now.plus(HOLD)));
+            var receipt = new Receipt(new Order(orderId, point.areaId(), map, Journey.PRIVATE_ENTRY), arrival, now);
+            player.publishOwnership(persistence.committedPlayer(player).ownership());
+            var staged = persistence.locationBooking(player, arrival, List.of(journal.append(receipt), current.update(bound)));
+            try {
+                authority.enter(placement, orderId, owner, point, staged.snapshots());
+            } catch (IOException uncertainty) {
+                recoverClusterWrite(source, area, receipt, uncertainty);
+            }
+            player.publishOwnership(staged.ownership());
+            visits.releaseClusterSource(source, area, combat);
+            return new Handoff(orderId, placement.area(), placement.node(), true);
+        });
+    }
+
+    /**
+     * Create ordinary map and run attributes for the possible new placement without publishing a runtime load.
+     * @param definition current authored private run
+     * @param group current stable group, absent for a solo run
+     * @param now PostgreSQL time
+     * @return proposed normal snapshots
+     * @throws IOException if the instance or its registered definitions cannot be initialized
+     */
+    private ClusterRuns.NewRun stageClusterRun(RunDefinition definition, String group, Instant now) throws IOException {
+        var instance = worlds.stageInstance(definition.mapId());
+        RunLedger.validate(definition, instance);
+        var run = new InstanceRun(instance.instanceId(), definition.mapId(), Optional.ofNullable(group).map(UUID::fromString),
+                now.plusSeconds(definition.limits().lifetime()), definition.limits());
+        return new ClusterRuns.NewRun(run.area(), persistence.snapshot(instance), run);
+    }
+
+    /**
+     * Return a bound character across cluster areas while keeping the original public entrance and receipt.
+     * @param source exact private visit, including a visit whose run has expired
+     * @param orderId stable return order
+     * @param step current simulation time
+     * @param groups current group membership used by due effects
+     * @return original destination node and completed departure
+     * @throws IOException if the source or public return cannot be confirmed
+     */
+    public Handoff leaveCluster(Visit source, UUID orderId, long step, Map<String, String> groups) throws IOException {
+        return visits.duringDeparture(source, (player, area, point) -> {
+            var cluster = persistence.cluster().orElseThrow();
+            Instant now = cluster.now();
+            if (area.status() == Status.VALIDATED) {
+                combat.beforeTravel(source, step, now, groups);
+                visits.settleTravelSource(source, area, combat, now);
+            }
+            var book = persistence.runBook();
+            var run = book.run(point.areaId()).orElseThrow(RunService::denied);
+            var binding = member(run, source.playerId());
+            var journal = travel.journal(source.playerId());
+            if (journal.receipt(orderId).isPresent()) {
+                throw denied();
+            }
+            var next = release(run, binding, now, true);
+            var order = new Order(orderId, point.areaId(), "return", Journey.PRIVATE_RETURN);
+            var receipt = new Receipt(order, binding.returnTo(), now);
+            player.publishOwnership(persistence.committedPlayer(player).ownership());
+            var history = journal.append(receipt);
+            var staged = persistence.locationBooking(player, binding.returnTo(), next == run
+                    ? List.of(history) : List.of(history, book.update(next)));
+            String destination;
+            try {
+                destination = commitEndings(ending(run, next), () -> cluster.privateRuns()
+                        .leave(source.playerId(), point, binding.returnTo(), staged.snapshots()));
+            } catch (IOException uncertainty) {
+                recoverClusterWrite(source, area, receipt, uncertainty);
+                destination = cluster.assignment(binding.returnTo().areaId()).orElseThrow(RunService::denied).node();
+            }
+            player.publishOwnership(staged.ownership());
+            visits.releaseClusterSource(source, area, combat);
+            return new Handoff(orderId, binding.returnTo().areaId(), destination, true);
+        });
+    }
+
+    /**
+     * Prove the exact durable handoff after an uncertain store acknowledgment, otherwise revoke local authority.
+     * @param source original visit
+     * @param area original area load
+     * @param receipt expected stable travel result
+     * @param failure initial store failure
+     * @throws IOException if no matching durable confirmation can be obtained
+     */
+    private void recoverClusterWrite(Visit source, Area area, Receipt receipt, IOException failure) throws IOException {
+        Optional<Receipt> saved;
+        try {
+            saved = travel.journal(source.playerId()).receipt(receipt.order().id());
+        } catch (IOException unreadable) {
+            failure.addSuppressed(unreadable);
+            visits.releaseClusterSource(source, area, combat);
+            throw new TravelService.UncertainCommit(failure);
+        }
+        if (saved.isEmpty()) {
+            throw failure;
+        }
+        if (saved.filter(receipt::equals).isEmpty()) {
+            visits.releaseClusterSource(source, area, combat);
+            throw new TravelService.UncertainCommit(failure);
+        }
+    }
+
+    /**
+     * Account routing result for one exact authorized cluster entry or return order.
+     * @param order original client order
+     * @param area assigned destination
+     * @param node stable node on which the client can join
+     * @param departed whether the original visit has been durably withdrawn
+     */
+    public record Handoff(UUID order, AreaId area, String node, boolean departed) { }
+
+    /**
      * Return a bound character to its own last confirmed entrance.
      * @param source exact admitted visit
      * @param orderId original or requested return UUID
@@ -216,6 +387,47 @@ public final class RunService {
      */
     public Optional<Result> expired(Visit visit, long step, Instant now, Map<String, String> groups) throws IOException {
         return isExpired(visit, now) ? Optional.of(leave(visit, UUID.randomUUID(), step, now, groups)) : Optional.empty();
+    }
+
+    /**
+     * Determine whether a disconnected character should enter through the saved public entrance instead.
+     * @param player restored authenticated player
+     * @param now PostgreSQL time
+     * @return checked public entrance if the saved private run ended
+     * @throws IOException if the saved binding cannot be read
+     */
+    public Optional<PlayerLocation> clusterRecovery(Player player, Instant now) throws IOException {
+        var saved = player.location().filter(location -> location.areaId().zoneMapId().isEmpty());
+        if (saved.isEmpty()) {
+            return Optional.empty();
+        }
+        String owner = "player:" + player.name().toLowerCase(java.util.Locale.ROOT);
+        return persistence.runBook().run(saved.orElseThrow().areaId()).filter(run -> !run.openAt(now))
+                .map(run -> member(run, owner).returnTo());
+    }
+
+    /**
+     * Book an offline private return under the current public area's authority before admitting a visit.
+     * @param player restored authenticated player with its original saved private position
+     * @param destination confirmed public entrance chosen from the stored binding
+     * @throws IOException if the booking or current area cannot be confirmed
+     */
+    public void recoverCluster(Player player, PlayerLocation destination) throws IOException {
+        var authority = persistence.cluster().orElseThrow();
+        Instant now = authority.now();
+        var source = player.location().orElseThrow(RunService::denied);
+        String owner = "player:" + player.name().toLowerCase(java.util.Locale.ROOT);
+        var book = persistence.runBook();
+        var finished = book.run(source.areaId()).filter(run -> !run.openAt(now)).orElseThrow(RunService::denied);
+        var order = new Order(UUID.randomUUID(), source.areaId(), "return", Journey.PRIVATE_RETURN);
+        var receipt = new Receipt(order, destination, now);
+        var journal = travel.journal(owner).append(receipt);
+        var ended = finished.end(now);
+        var attributes = persistence.locationBooking(player, destination, ended == finished
+                ? List.of(journal) : List.of(journal, book.update(ended)));
+        authority.privateRuns().recover(owner, source, destination, attributes.snapshots());
+        player.publishOwnership(attributes.ownership());
+        player.recordLocation(destination);
     }
 
     /**
@@ -341,6 +553,10 @@ public final class RunService {
      * @throws IOException if the current index cannot be read or updated
      */
     public void expireDue(Instant now) throws IOException {
+        if (persistence.cluster().isPresent()) {
+            expireClusterRuns();
+            return;
+        }
         RunBook current;
         synchronized (persistence) {
             var book = persistence.runBook();
@@ -361,13 +577,114 @@ public final class RunService {
         for (var instance : worlds.directory().activeInstances()) {
             var id = new AreaId("instance:" + instance.instanceId());
             if (current.run(id).filter(run -> run.endedAt().isPresent()).isPresent()) {
-                synchronized (instance) {
-                    instance.beginDeletion();
-                    instance.confirmDeletion();
-                    if (visits.occupiedPlaces(id).isEmpty()) {
-                        worlds.directory().unloadEnded(instance);
+                unloadEnded(instance, id);
+            } else if (current.run(id).flatMap(InstanceRun::attempt).flatMap(Attempt::encounter).isPresent()) {
+                maintainEncounter(instance, id, now);
+            }
+        }
+    }
+
+    /**
+     * Advance each loaded instance under its own current scope and isolate failures of an old assignment.
+     * @throws IOException if a confirmed local deadline fails to commit
+     */
+    private void expireClusterRuns() throws IOException {
+        var cluster = persistence.cluster().orElseThrow();
+        var directory = worlds.directory();
+        Instant time = cluster.now();
+        IOException failed = null;
+        for (var instance : directory.activeInstances()) {
+            var id = new AreaId("instance:" + instance.instanceId());
+            try {
+                var status = cluster.controlStatus(Optional.of(id));
+                if (!status.ready()) {
+                    var assignment = cluster.assignment(id);
+                    if (assignment.filter(value -> !value.node().equals(status.node())).isPresent()
+                            && visits.occupiedPlaces(id).isEmpty()) {
+                        directory.unloadInstance(instance);
                     }
+                    continue;
                 }
+                boolean ended = persistence.duringArea(id, () -> {
+                    synchronized (persistence) {
+                        var book = persistence.runBook();
+                        var found = book.run(id);
+                        if (found.isEmpty()) {
+                            return false;
+                        }
+                        var run = found.orElseThrow();
+                        if (directory.pendingEndings().contains(id)) {
+                            directory.resolveEnding(id, run.endedAt().isPresent());
+                        }
+                        if (run.openAt(time)) {
+                            return false;
+                        }
+                        if (run.endedAt().isEmpty()) {
+                            commitRunUpdate(book, run, run.end(time));
+                        }
+                        return true;
+                    }
+                });
+                if (ended) {
+                    unloadEnded(instance, id);
+                } else {
+                    persistence.duringArea(id, () -> {
+                        maintainEncounter(instance, id, time);
+                        return null;
+                    });
+                }
+            } catch (IOException unavailable) {
+                if (failed == null) {
+                    failed = unavailable;
+                } else {
+                    failed.addSuppressed(unavailable);
+                }
+            }
+        }
+        if (failed != null) {
+            throw failed;
+        }
+    }
+
+    /**
+     * Service persistent encounter deadlines even after the last eligible visitor leaves the area.
+     * @param instance exact loaded area still owned by this process
+     * @param id matching private instance identity
+     * @param now authoritative wall clock for the active persistence profile
+     * @throws IOException if a confirmed deadline or reset cannot be applied
+     */
+    private void maintainEncounter(Instance instance, AreaId id, Instant now) throws IOException {
+        synchronized (instance) {
+            synchronized (persistence) {
+                var book = persistence.runBook();
+                var run = book.run(id).filter(value -> value.openAt(now)).orElse(null);
+                var attempt = run == null ? null : run.attempt().filter(value -> value.encounter().isPresent()).orElse(null);
+                if (attempt == null) {
+                    return;
+                }
+                var boss = instance.npcs().stream().filter(npc -> npc.npcId().equals(attempt.boss()) && npc.health() > 0).findFirst();
+                if (boss.isEmpty()) {
+                    return;
+                }
+                var rule = definition(run.mapId()).boss().orElseThrow(RunService::denied);
+                var retired = BossEncounters.advance(persistence, visits, instance, book, run, rule, boss.orElseThrow(), now,
+                        null, visit -> combat.encounterRecoveryCells(visit, instance, null));
+                combat.discardEncounterTargets(instance, retired);
+            }
+        }
+    }
+
+    /**
+     * Withdraw the exact terminal load once no visit still needs it for a controlled return.
+     * @param instance original managed instance
+     * @param id matching saved address
+     */
+    private void unloadEnded(Instance instance, AreaId id) {
+        synchronized (instance) {
+            instance.beginDeletion();
+            instance.confirmDeletion();
+            if (visits.occupiedPlaces(id).isEmpty()) {
+                worlds.directory().unloadInstance(instance);
             }
         }
     }
@@ -542,6 +859,9 @@ public final class RunService {
                 var run = active(persistence.runBook(), position.areaId(), visit.playerId(), now);
                 var rules = definition(run.mapId());
                 RunLedger.validate(rules, area);
+                if (run.attempt().flatMap(Attempt::encounter).filter(state -> gate.equals(state.rule().gate())).isPresent()) {
+                    throw denied();
+                }
                 var door = rules.doors().stream().filter(candidate -> candidate.gate().equals(gate)).findFirst()
                         .orElseThrow(RunService::denied);
                 if (!player.combatVitals().alive() || distance(position.cell(), area.map().gates().get(gate)) > 1) {
@@ -610,13 +930,19 @@ public final class RunService {
                 Npc boss = area.npcs().stream().filter(npc -> npc.placement().filter(place -> place.id().equals(rule.placement())).isPresent()
                         && npc.health() > 0).findFirst().orElseThrow(RunService::denied);
                 if (reset.isEmpty()) {
+                    if (rule.encounter().isPresent() && run.attempt().isEmpty()) {
+                        throw denied();
+                    }
                     if (run.attempt().isEmpty()) {
                         var attempt = new Attempt(UUID.randomUUID(), boss.npcId(), now);
                         persistence.commitPrivate(book.update(run.attempt(Optional.of(attempt))), null, null);
                     }
                 } else {
-                    if (run.attempt().filter(attempt -> attempt.id().equals(reset.orElseThrow()) && attempt.boss().equals(boss.npcId())).isEmpty()) {
-                        throw denied();
+                    var attempt = run.attempt().filter(value -> value.id().equals(reset.orElseThrow()) && value.boss().equals(boss.npcId()))
+                            .orElseThrow(RunService::denied);
+                    if (attempt.encounter().isPresent()) {
+                        combat.discardEncounterTargets(instance, BossEncounters.reset(persistence, visits, instance, book, run, rule, attempt, now));
+                        return null;
                     }
                     var candidate = (Instance) persistence.copyArea(instance);
                     NpcTemplate template = persistence.load(placement.templateId().replace(':', '/'));
@@ -722,7 +1048,7 @@ public final class RunService {
      */
     private void requirePlace(InstanceRun run, String owner, Instant now) {
         if (!run.openAt(now) || countOthers(run, owner, now) >= run.capacity()
-                || ((!run.exitDeadline().isEmpty() || !run.attempt().isEmpty()) && !run.bindings().containsKey(owner))) {
+                || (!run.acceptsNewParticipants() && !run.bindings().containsKey(owner))) {
             throw denied();
         }
     }

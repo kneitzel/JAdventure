@@ -49,6 +49,21 @@ public final class DamageResolution {
     }
 
     /**
+     * Derive a drain request from the health actually assigned to this attack after simultaneous allocation.
+     * @param healthLoss actual credited health loss, including any lawful redirected share
+     * @param rate authorized nonnegative share in basis points
+     * @return whole health points requested before the caster's own health limit
+     * @throws IllegalArgumentException if the loss or share falls outside the damage domain
+     */
+    public static int drainHealing(int healthLoss, int rate) {
+        ratios(rate);
+        if (healthLoss < 0) {
+            throw new IllegalArgumentException("Invalid credited health loss");
+        }
+        return Math.toIntExact(scale(healthLoss, rate));
+    }
+
+    /**
      * Calculate the rounded-down scaled share using exact multiplication.
      * @param quantity source magnitude
      * @param rate factor or share in basis points

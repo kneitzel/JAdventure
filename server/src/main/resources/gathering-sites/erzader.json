@@ -1,0 +1,13 @@
+{
+  "class": "de.jadventure.business.world.craft.GatheringSite",
+  "name": "erzader",
+  "revision": 1,
+  "area": "zone:uebungsplatz",
+  "entry": "schmiede",
+  "tool": "item:schmiedehammer",
+  "material": "item:roheisen",
+  "initialStock": 6,
+  "craft": "bergbau",
+  "minimumExperience": 0,
+  "trainingLimit": 200
+}

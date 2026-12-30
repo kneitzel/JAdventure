@@ -18,7 +18,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -27,7 +30,7 @@ import java.util.stream.Collectors;
  * Exercise authenticated account operations over the packaged client route and browser forms.
  *
  * <p>Supply the package's loopback port to {@link #main(String[])}. The caller picks the
- * initial, restart, or deletion check. Fixture accounts and the restart state belong
+ * initial, restart, deletion or expanded desktop session check. Fixture accounts and the restart state belong
  * to the invoking acceptance script, so use the isolated server it provides.</p>
  */
 public final class AccountPathProbe {
@@ -59,11 +62,26 @@ public final class AccountPathProbe {
                 deletionBeforeRestart(port);
                 revocationBeforeRestart(port);
             }
+        } else if (args.length > 1 && args[1].equals("desktop-session")) {
+            if (args.length > 2) {
+                afterRestart(port, false);
+            } else {
+                first(port);
+                desktopSession(port);
+                travelBeforeRestart(port, false);
+            }
+        } else if (args.length > 1 && args[1].equals("paid-travel")) {
+            if (args.length > 2) {
+                afterRestart(port, true);
+            } else {
+                first(port);
+                travelBeforeRestart(port, true);
+            }
         } else if (args.length > 1) {
-            afterRestart(port);
+            afterRestart(port, false);
         } else {
             first(port);
-            travelBeforeRestart(port);
+            travelBeforeRestart(port, false);
         }
     }
 
@@ -378,15 +396,19 @@ public final class AccountPathProbe {
     /**
      * Move to an authored public exit, lose its reply, and recover the new visit using the real client.
      * @param port private packaged server
+     * @param paid whether the disposable map requires the quoted payment workflow
      * @throws Exception if travel, transport or receipt recovery fails
      */
-    private static void travelBeforeRestart(int port) throws Exception {
+    private static void travelBeforeRestart(int port, boolean paid) throws Exception {
         try (var source = new AccountLink(port); var target = new AccountLink(port)) {
             var login = reply(source, op("login").setLogin("robin").setPassword(TEST_PASSWORD), "SIGNED_IN");
             String id = login.getRoster().getHeroes(0).getId();
+            if (paid) {
+                seedTravelWallet(id);
+            }
             reply(source, select(id), "CHARACTER_SELECTED");
             status(source, "enter", "ENTERED");
-            reply(source, travelOrder(), "TRAVEL_UNAVAILABLE");
+            reply(source, paid ? travelPreview() : travelOrder(), "TRAVEL_UNAVAILABLE");
             reply(source, op("play").setPlay(Play.newBuilder().setAction("move").setX(5).setY(1)), "ACCEPTED");
             long deadline = System.nanoTime() + Duration.ofSeconds(6).toNanos();
             boolean atExit = false;
@@ -399,7 +421,16 @@ public final class AccountPathProbe {
                 Thread.sleep(25);
             }
             require(atExit, "the current visit approached the exit on foot");
-            source.submit(travelOrder());
+            var confirmation = travelOrder();
+            if (paid) {
+                var quote = reply(source, travelPreview(), "TRAVEL_QUOTED").getPlay();
+                require(quote.hasLocalPassage() && quote.getLocalPassage().getFare() == 4
+                        && quote.getLocalPassage().hasQuote()
+                        && quote.getLocalPassage().getDestination().equals("zone:uebungsplatz") && quote.getX() == 1 && quote.getY() == 1,
+                        "local quote fixes the charged fare and named destination");
+                confirmation.setPlay(confirmation.getPlay().toBuilder().setPassageQuote(quote.getLocalPassage().getQuote()));
+            }
+            source.submit(confirmation);
             Path batch = Path.of("snapshots", ".possessions.json");
             deadline = System.nanoTime() + Duration.ofSeconds(6).toNanos();
             while (!Files.readString(batch).contains(TRAVEL_ORDER) && System.nanoTime() < deadline) {
@@ -420,17 +451,38 @@ public final class AccountPathProbe {
             }
             require(resumed, "new connection restored the committed arrival");
             var receipt = reply(target, travelReceipt(), "TRAVEL_CONFIRMED").getPlay();
-            checkTravelReceipt(receipt);
+            checkTravelReceipt(receipt, paid);
             require(receipt.equals(reply(target, travelOrder(), "TRAVEL_CONFIRMED").getPlay()), "exact travel replay");
             var actor = status(target, "frame", "").getPlay().getActors(0);
             require(actor.getX() == 1.5 && actor.getY() == 1.5, "confirmed target visit projects its arrival");
         }
         System.out.println("TRAVEL_WIRE_OK explicit-exit response-loss current-visit original-receipt");
+        if (paid) {
+            System.out.println("LOCAL_PASSAGE_P272_OK fare=4 original-receipt=retained response-loss=recovered");
+        }
+    }
+
+    /**
+     * Prepare the disposable owner's starting wallet before entering the paid-route exercise.
+     * @param hero exact synthetic roster UUID confirmed by the packaged account flow
+     * @throws java.io.IOException if the isolated snapshot cannot be seeded
+     */
+    private static void seedTravelWallet(String hero) throws java.io.IOException {
+        String owner = "hero-" + UUID.fromString(hero);
+        Files.writeString(Path.of("snapshots", "wallet~" + owner + ".json"), """
+                {"class":"de.jadventure.business.world.trade.Wallet","name":"%s","balance":10}
+                """.formatted(owner), java.nio.file.StandardOpenOption.CREATE_NEW);
     }
 
     /** {@return original public travel intent} */
     private static Account.Builder travelOrder() {
         return op("play").setPlay(Play.newBuilder().setAction("travel").setActionId(TRAVEL_ORDER)
+                .setItem("zone:fundwiese/zum-uebungsplatz"));
+    }
+
+    /** {@return read-only exact request for the disposable paid public exit} */
+    private static Account.Builder travelPreview() {
+        return op("play").setPlay(Play.newBuilder().setAction("travel-preview").setActionId(TRAVEL_ORDER)
                 .setItem("zone:fundwiese/zum-uebungsplatz"));
     }
 
@@ -442,10 +494,16 @@ public final class AccountPathProbe {
     /**
      * Compare the exact historical location independently of the current view.
      * @param receipt private response for the test order
+     * @param paid whether the exact route carried the original local payment fields
      */
-    private static void checkTravelReceipt(Play receipt) {
+    private static void checkTravelReceipt(Play receipt, boolean paid) {
         require(receipt.getActionId().equals(TRAVEL_ORDER) && receipt.getNotice().equals("zone:uebungsplatz")
                 && receipt.getX() == 1 && receipt.getY() == 1, "original arrival on the public target");
+        if (paid) {
+            require(receipt.hasLocalPassage() && receipt.getLocalPassage().getFare() == 4
+                    && receipt.getLocalPassage().getDepartureX() == 5 && !receipt.getLocalPassage().getSourceVisit().isEmpty()
+                    && !receipt.getLocalPassage().hasQuoteUntilMs(), "exact original debit and departure survive lookup");
+        }
     }
 
     /**
@@ -485,7 +543,7 @@ public final class AccountPathProbe {
      * @param port private restarted server
      * @throws Exception if the restored result differs
      */
-    private static void afterRestart(int port) throws Exception {
+    private static void afterRestart(int port, boolean paid) throws Exception {
         try (var client = new AccountLink(port)) {
             Account login = reply(client, op("login").setLogin("robin").setPassword(TEST_PASSWORD), "SIGNED_IN");
             require(login.getRoster().getHeroesCount() == 1, "persisted roster");
@@ -501,13 +559,16 @@ public final class AccountPathProbe {
                     "same confirmed class after restart");
             require(status(client, "frame", "").getPlay().getInventoryList().equals(holdings),
                     "equivalent selection retains exact possessions");
-            checkTravelReceipt(reply(client, travelReceipt(), "TRAVEL_CONFIRMED").getPlay());
+            checkTravelReceipt(reply(client, travelReceipt(), "TRAVEL_CONFIRMED").getPlay(), paid);
             var actor = status(client, "frame", "").getPlay().getActors(0);
             require(actor.getX() == 1.5 && actor.getY() == 1.5, "confirmed destination after process restart");
         }
         System.out.println("CAREER_WIRE_OK choice=1 resources=172 restart=restored");
         System.out.println("ACCOUNT_RESTART_OK");
         System.out.println("TRAVEL_RESTART_OK");
+        if (paid) {
+            System.out.println("LOCAL_PASSAGE_RESTART_P272_OK original-fare=4 original-arrival=confirmed");
+        }
     }
 
     /**
@@ -547,6 +608,64 @@ public final class AccountPathProbe {
      */
     private static Account.Builder select(String hero) {
         return op("select").setRoster(Roster.newBuilder().setSelected(hero));
+    }
+
+    /**
+     * Verify the desktop read-only roster and offer bound with packaged clients and two signed-in accounts.
+     * The preceding account pass exercises the original receipt after losing the mutation reply.
+     * @param port private test server initialized by {@link #first(int)}
+     * @throws Exception if a response or boundary differs from the accepted result
+     */
+    private static void desktopSession(int port) throws Exception {
+        var challengers = new ArrayList<AccountLink>();
+        try (var owner = new AccountLink(port); var administrator = new AccountLink(port)) {
+            reply(owner, op("register").setLogin("p261owner").setPassword(TEST_PASSWORD), "REGISTERED");
+            Account entered = reply(owner, op("login").setLogin("p261owner").setPassword(TEST_PASSWORD), "SIGNED_IN");
+            require(!entered.getAccountAdmin() && entered.hasRoster(), "ordinary account owns an unprivileged roster");
+            Account created = reply(owner, create("Scout", "orc"), "CHARACTER_CREATED");
+            String hero = created.getRoster().getHeroes(0).getId();
+            reply(owner, op("admin-roster").setLogin("admin"), "ADMIN_REQUIRED");
+            Account admin = reply(administrator, op("login").setLogin("admin").setPassword(TEST_PASSWORD), "SIGNED_IN");
+            require(admin.getAccountAdmin(), "administrator receives its current capability");
+            Account found = reply(administrator, op("admin-roster").setLogin("p261owner"), "ADMIN_ROSTER");
+            require(found.getAdminRoster().getHeroesCount() == 1 && !found.hasRoster() && !found.hasPlay()
+                    && found.getToken().isEmpty() && found.getReplacement().isEmpty(), "foreign roster is read-only and carries no authority");
+            var label = found.getAdminRoster().getHeroes(0);
+            require(label.getName().equals("Scout") && label.getRace().equals("orc") && label.getAllFields().size() == 2,
+                    "only name and race are released");
+            require(reply(administrator, op("admin-roster").setLogin("p261unknown"), "ADMIN_ROSTER")
+                    .getAdminRoster().getHeroesCount() == 0, "unknown inspected account has an empty roster");
+            reply(administrator, op("admin-roster").setLogin("p261owner").setRoster(Roster.newBuilder().setSelected(hero)), "INVALID_ORDER");
+            reply(administrator, select(hero), "CHARACTER_UNAVAILABLE");
+            status(administrator, "enter", "CHARACTER_UNAVAILABLE");
+
+            reply(owner, select(hero), "CHARACTER_SELECTED");
+            status(owner, "enter", "ENTERED");
+            var offers = new HashSet<String>();
+            String firstOffer = "";
+            for (int count = 0; count <= 11; count++) {
+                var challenger = new AccountLink(port);
+                challengers.add(challenger);
+                Account answer = reply(challenger, op("login").setLogin("p261owner").setPassword(TEST_PASSWORD),
+                        count == 11 ? "ACCOUNT_BUSY" : "TAKEOVER_OFFER");
+                if (count < 11) {
+                    String offer = answer.getReplacement();
+                    require(!offer.isEmpty() && offers.add(offer), "each accepted challenge has a distinct offer");
+                    if (count == 0) {
+                        firstOffer = offer;
+                    }
+                } else {
+                    require(answer.getReplacement().isEmpty(), "the twelfth challenger receives no offer");
+                }
+            }
+            status(owner, "frame", "");
+            Account takeover = reply(challengers.getFirst(), op("take").setReplacement(firstOffer), "TAKEN_OVER");
+            require(takeover.getRoster().getSelected().equals(hero), "confirmed offer restores the exact owner character");
+            status(challengers.getFirst(), "logout", "SIGNED_OUT");
+        } finally {
+            challengers.forEach(AccountLink::close);
+        }
+        System.out.println("DESKTOP_SESSION_P261_OK offers=11 admin=name+race foreign-admission=denied");
     }
 
     /**

@@ -13,6 +13,7 @@ import lombok.experimental.Accessors;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -48,7 +49,19 @@ public final class EquipmentValue extends GameObject {
     /** Optional workshop addition, independent of production quality. */
     @ManualAttributes("improvement")
     private final Optional<Bonus> improvement;
-    /** Separate socket and stone value. */
+    /** Independently bounded production enchantments captured with the original quality. */
+    @ManualAttributes("nativeBonuses")
+    private final List<Bonus> nativeBonuses;
+    /** Original base usability requirements when the author supplied them. */
+    @ManualAttributes("wearer")
+    private final Optional<Requirements> wearer;
+    /** Capacity separately paid for when a real stone socket was created. */
+    @ManualAttributes("socketCapacity")
+    private final Optional<BigDecimal> socketCapacity;
+    /** Complete original piece and identity of the installed stone. */
+    @ManualAttributes("stone")
+    private final Optional<ItemPiece> stone;
+    /** Legacy socket effect recorded by previous workshop orders. */
     @ManualAttributes("socket")
     private final Optional<Bonus> socket;
 
@@ -64,7 +77,8 @@ public final class EquipmentValue extends GameObject {
      */
     public EquipmentValue(String template, long revision, Slot slot, Quality quality, int level, BigDecimal budget,
                           Map<String, BigDecimal> points) {
-        this(template, revision, slot, quality, level, budget, points, Optional.empty(), Optional.empty());
+        this(template, revision, slot, quality, level, budget, points, Optional.empty(), Optional.empty(),
+                List.of(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /**
@@ -79,7 +93,15 @@ public final class EquipmentValue extends GameObject {
     EquipmentValue(Attributes attributes, long revision, Slot slot, Quality quality, int level) {
         this(attributes.require("name", String.class), revision, slot, quality, level, number(attributes.map(),
                 "budget"), allocation(attributes.require("points", AttributeMap.class)),
-                optionalBonus(attributes, "improvement"), optionalBonus(attributes, "socket"));
+                optionalBonus(attributes, "improvement"), optionalBonus(attributes, "socket"),
+                attributes.map().values().containsKey("nativeBonuses")
+                        ? attributes.map().requireList("nativeBonuses", AttributeMap.class).stream().map(Bonus::read).toList() : List.of(),
+                attributes.map().values().containsKey("wearer")
+                        ? Optional.of(Requirements.read(attributes.require("wearer", AttributeMap.class))) : Optional.empty(),
+                attributes.map().values().containsKey("socketCapacity")
+                        ? Optional.of(number(attributes.map(), "socketCapacity")) : Optional.empty(),
+                attributes.map().values().containsKey("stone")
+                        ? Optional.of(attributes.object("stone", ItemPiece.class)) : Optional.empty());
     }
 
     /**
@@ -92,11 +114,17 @@ public final class EquipmentValue extends GameObject {
      * @param budget confirmed original points
      * @param points original distribution
      * @param improvement optional workshop enhancement
-     * @param socket optional independent stone
+     * @param socket optional legacy independent stone effect
+     * @param nativeBonuses bounded original produced enchantments
+     * @param wearer optional base requirements independent of additions
+     * @param socketCapacity separately approved available gemstone budget
+     * @param stone exact original socketed piece
      * @throws IllegalArgumentException if the values are inconsistent
      */
     private EquipmentValue(String template, long revision, Slot slot, Quality quality, int level, BigDecimal budget,
-                           Map<String, BigDecimal> points, Optional<Bonus> improvement, Optional<Bonus> socket) {
+                           Map<String, BigDecimal> points, Optional<Bonus> improvement, Optional<Bonus> socket,
+                           List<Bonus> nativeBonuses, Optional<Requirements> wearer, Optional<BigDecimal> socketCapacity,
+                           Optional<ItemPiece> stone) {
         super(ItemTemplate.requireId(template));
         this.slot = Objects.requireNonNull(slot);
         this.quality = Objects.requireNonNull(quality);
@@ -116,6 +144,90 @@ public final class EquipmentValue extends GameObject {
         this.budget = budget.stripTrailingZeros();
         this.improvement = improvement;
         this.socket = socket;
+        this.nativeBonuses = List.copyOf(nativeBonuses);
+        this.wearer = wearer;
+        this.socketCapacity = socketCapacity.map(BigDecimal::stripTrailingZeros);
+        this.stone = stone;
+        if (nativeBonuses.size() > quality.nativeBonuses()
+                || nativeBonuses.stream().map(Bonus::points).reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(limit(4)) > 0
+                || socketCapacity.filter(value -> value.signum() <= 0 || value.compareTo(limit(5)) > 0).isPresent()
+                || socketCapacity.isPresent() && (socket.isPresent() || slot == Slot.GEM)
+                || stone.filter(piece -> !validStone(piece)).isPresent()
+                || slot == Slot.GEM && (improvement.isPresent() || socket.isPresent() || !nativeBonuses.isEmpty())) {
+            throw new IllegalArgumentException("Invalid independent equipment allocation");
+        }
+    }
+
+    /**
+     * Check that the fixed captured rating can fill the actual slot of the exact item category.
+     * @param kind original individual item category
+     * @param stackSize legacy stack encoding, empty for an individual
+     * @return whether the rated slot and original category agree
+     */
+    boolean compatible(ItemTemplate.Kind kind, String stackSize) {
+        return stackSize.isEmpty() && switch (slot) {
+            case MAIN_HAND -> kind == ItemTemplate.Kind.SWORD;
+            case OFF_HAND -> kind == ItemTemplate.Kind.SHIELD || kind == ItemTemplate.Kind.OFF_HAND_BLADE;
+            case TWO_HANDS -> kind == ItemTemplate.Kind.TWO_HANDED;
+            case CHEST, LEGS, HEAD, FEET, RING, GEM -> kind == ItemTemplate.Kind.MATERIAL;
+        };
+    }
+
+    /**
+     * Create authored native enchantments and original base requirements with the fixed rating.
+     * @param nativeBonuses published enchantments within the production quality and budget
+     * @param wearer optional level and primary requirement for using the base piece
+     * @return detached original rating with the same base points
+     */
+    public EquipmentValue produced(List<Bonus> nativeBonuses, Optional<Requirements> wearer) {
+        return new EquipmentValue(name(), revision, slot, quality, level, budget, points, improvement, socket,
+                nativeBonuses, wearer, socketCapacity, stone);
+    }
+
+    /**
+     * Install the approved independent workshop addition without reallocating the original piece.
+     * @param bonus checked effect and wearer requirements of the proposed addition
+     * @return exact rating with its previous workshop addition replaced
+     * @throws IllegalArgumentException if the proposed points exceed the independent workshop budget
+     */
+    public EquipmentValue improve(Bonus bonus) {
+        if (bonus.points().compareTo(limit(4)) > 0) {
+            throw new IllegalArgumentException("WORK_UPGRADE_BUDGET");
+        }
+        return enhance(bonus, false);
+    }
+
+    /**
+     * Open a distinct socket or replace its stone with a complete original piece.
+     * @param selected original carried stone, empty when opening an unfilled socket
+     * @return detached rating whose socket can travel with the equipment
+     */
+    public EquipmentValue socket(Optional<ItemPiece> selected) {
+        if (selected.isEmpty() && socketCapacity.isPresent()) {
+            throw new IllegalArgumentException("WORK_SOCKET_EXISTS");
+        }
+        return new EquipmentValue(name(), revision, slot, quality, level, budget, points, improvement, Optional.empty(),
+                nativeBonuses, wearer, socketCapacity.or(() -> Optional.of(limit(5))), selected);
+    }
+
+    /**
+     * Check that the exact original gemstone can fit this installed socket.
+     * @param candidate complete selected gemstone
+     * @return whether the gemstone's independent budget and structure fit
+     */
+    private boolean validStone(ItemPiece candidate) {
+        var rating = candidate.value();
+        return rating != null && rating.slot() == Slot.GEM
+                && socketCapacity.filter(capacity -> capacity.compareTo(rating.budget()) >= 0).isPresent();
+    }
+
+    /**
+     * Compute an independent fraction of the captured original budget.
+     * @param divisor positive whole allocation divisor
+     * @return precise maximum proposed points
+     */
+    private BigDecimal limit(int divisor) {
+        return budget.divide(BigDecimal.valueOf(divisor), java.math.MathContext.DECIMAL128);
     }
 
     /**
@@ -127,7 +239,7 @@ public final class EquipmentValue extends GameObject {
     public EquipmentValue enhance(Bonus bonus, boolean gem) {
         var addition = Optional.of(bonus);
         return new EquipmentValue(name(), revision, slot, quality, level, budget, points,
-                gem ? improvement : addition, gem ? addition : socket);
+                gem ? improvement : addition, gem ? addition : socket, nativeBonuses, wearer, socketCapacity, stone);
     }
 
     /**
@@ -136,7 +248,7 @@ public final class EquipmentValue extends GameObject {
      * @return whether the key has a known effective interpretation
      */
     static boolean statistic(String key) {
-        return "PRIMARY".equals(key) || "SECONDARY".equals(key)
+        return "PRIMARY".equals(key) || "SECONDARY".equals(key) || "BLOCK".equals(key)
                 || java.util.Arrays.stream(Career.Attribute.values()).anyMatch(attribute -> attribute.name().equals(key));
     }
 
@@ -182,6 +294,12 @@ public final class EquipmentValue extends GameObject {
         attributes.put("points", new AttributeMap(new LinkedHashMap<>(points)));
         improvement.ifPresent(value -> attributes.put("improvement", value.attributes()));
         socket.ifPresent(value -> attributes.put("socket", value.attributes()));
+        if (!nativeBonuses.isEmpty()) {
+            attributes.put("nativeBonuses", nativeBonuses.stream().map(Bonus::attributes).toList());
+        }
+        wearer.ifPresent(requirement -> attributes.put("wearer", requirement.attributes()));
+        socketCapacity.ifPresent(capacity -> attributes.put("socketCapacity", capacity));
+        stone.ifPresent(piece -> attributes.put("stone", piece.attributes()));
     }
 
     /** Authored equipment slots and the standard points per level before extensions. */
@@ -203,7 +321,9 @@ public final class EquipmentValue extends GameObject {
         /** Boots use five points per level. */
         FEET(5),
         /** Each ring uses four points per level. */
-        RING(4);
+        RING(4),
+        /** An individual socket stone uses four points per level. */
+        GEM(4);
 
         /** Standard base points per item level. */
         private final int pointsPerLevel;
@@ -271,7 +391,7 @@ public final class EquipmentValue extends GameObject {
         }
 
         /** @return original persisted bonus and use requirements */
-        AttributeMap attributes() {
+        public AttributeMap attributes() {
             return new AttributeMap(Map.of("statistic", statistic, "points", points, "level", level, "primary", primary));
         }
 
@@ -280,10 +400,43 @@ public final class EquipmentValue extends GameObject {
          * @param attributes saved values
          * @return validated addition
          */
-        static Bonus read(AttributeMap attributes) {
+        public static Bonus read(AttributeMap attributes) {
             return new Bonus(attributes.require("statistic", String.class), number(attributes, "points"),
                     attributes.require("level", BigInteger.class).intValueExact(),
                     attributes.require("primary", BigInteger.class).intValueExact());
         }
     }
+
+    /**
+     * Independent minimum requirements for the base piece or a fitted gemstone.
+     * @param level wearer's confirmed independently earned level
+     * @param primary minimum confirmed class-relative attribute
+     */
+    public record Requirements(int level, int primary) {
+        /**
+         * Validate requirements before publication or restoration.
+         * @throws IllegalArgumentException if a requirement is below its supported minimum
+         */
+        public Requirements {
+            if (level < 1 || primary < 0) {
+                throw new IllegalArgumentException("Invalid wearer requirements");
+            }
+        }
+
+        /** @return original exact saved constraints */
+        public AttributeMap attributes() {
+            return new AttributeMap(Map.of("level", level, "primary", primary));
+        }
+
+        /**
+         * Restore explicit requirements from snapshot attributes.
+         * @param fields exact authored minimums
+         * @return complete checked requirement
+         */
+        public static Requirements read(AttributeMap fields) {
+            return new Requirements(fields.require("level", BigInteger.class).intValueExact(),
+                    fields.require("primary", BigInteger.class).intValueExact());
+        }
+    }
+
 }

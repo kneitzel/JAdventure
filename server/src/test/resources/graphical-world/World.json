@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "uuid": "fd405b92-c430-449c-9c46-f182a331296f",
+  "definitions": [
+    {
+      "id": "map:lantern-yard",
+      "uuid": "a89260bc-9dcf-4aad-91ac-41fb6b4d9ed9",
+      "origin": "Original JAdventure V2 editor fixture",
+      "license": "MIT",
+      "media": []
+    }
+  ],
+  "media": []
+}

@@ -4,11 +4,13 @@ import de.jadventure.application.world.PlayerVisits.Visit;
 import de.jadventure.application.world.PlayerVisits.SimulationArea;
 import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.AreaId;
+import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.area.Instance;
 import de.jadventure.business.world.craft.CraftBook;
 import de.jadventure.business.world.dungeon.InstanceRun.Attempt;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
+import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.item.PossessionReceipt;
 import de.jadventure.business.world.item.PossessionReceipt.Action;
@@ -17,12 +19,15 @@ import de.jadventure.business.world.item.PossessionReceipt.Result;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.quest.QuestBook;
 import de.jadventure.business.world.quest.QuestRun;
+import de.jadventure.business.world.reward.LootBatch;
 import de.jadventure.business.world.reward.LootClaim;
 import de.jadventure.business.world.reward.LootClaim.Quality;
 import de.jadventure.business.world.reward.NpcDefeat;
+import de.jadventure.business.world.reward.NpcLoot;
 import de.jadventure.business.world.reward.RewardBook;
 import de.jadventure.business.world.reward.VictoryReceipt;
 import de.jadventure.business.world.reward.VictoryReceipt.Award;
+import de.jadventure.business.world.trade.Wallet;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -33,10 +38,16 @@ import java.nio.file.NoSuchFileException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.random.RandomGenerator;
 
 /**
@@ -64,6 +75,8 @@ public final class RewardService {
     private final Persistence persistence;
     /** Confirms the same player snapshot basis as an ordinary possession order. */
     private final PossessionService possessions;
+    /** Uncommitted openings for exact live instances, guarded by the private booking monitor in persistence. */
+    private final Map<Instance, BossEncounters.Opening> pendingBossStarts = new WeakHashMap<>();
     /** Roll source used only while staging a previously unseen victory. */
     private final RandomGenerator rolls;
 
@@ -136,16 +149,18 @@ public final class RewardService {
     }
 
     /**
-     * Mark an ongoing boss attempt after the first actual hostile contribution in this private load.
+     * Mark or advance an original private boss attempt after the authoritative combat phase.
      * @param prepared exact area handle used by the in-memory simulation
      * @param contributions effective hostile and friendly contributions from this step
      * @param now authoritative time when the effect was confirmed
+     * @param recoveryCells currently available local recovery positions for an originally admitted defeated visitor
+     * @return original targets whose pending phases end after a confirmed reset
      * @throws IOException if a qualifying private attempt cannot be saved
      */
-    void startPrivateAttempt(SimulationArea prepared, List<CombatService.NpcContribution> contributions, Instant now)
-            throws IOException {
-        if (!(prepared.area() instanceof Instance area) || contributions.isEmpty()) {
-            return;
+    Set<UUID> startPrivateAttempt(SimulationArea prepared, List<CombatService.NpcContribution> contributions, Instant now,
+                                  Function<Visit, List<Cell>> recoveryCells) throws IOException {
+        if (!(prepared.area() instanceof Instance area) || prepared.bossPlacement().isEmpty()) {
+            return Set.of();
         }
         synchronized (area) {
             if (prepared.handle().reference().orElse(null) != area) {
@@ -153,23 +168,52 @@ public final class RewardService {
             }
             synchronized (persistence) {
                 var book = persistence.runBook();
-                var selected = book.run(prepared.id()).filter(run -> run.openAt(now) && run.attempt().isEmpty());
+                var selected = book.run(prepared.id()).filter(run -> run.openAt(now));
                 if (selected.isEmpty()) {
-                    return;
+                    pendingBossStarts.remove(area);
+                    return Set.of();
                 }
                 var run = selected.orElseThrow();
-                var boss = RunLedger.definition(persistence, run.mapId()).flatMap(definition -> definition.boss());
-                if (boss.isEmpty() || run.objectives().contains(boss.orElseThrow().placement())) {
-                    return;
+                var definition = RunLedger.definition(persistence, run.mapId());
+                var stage = definition.flatMap(value -> value.boss());
+                if (stage.isEmpty() || run.objectives().contains(stage.orElseThrow().placement())) {
+                    pendingBossStarts.remove(area);
+                    return Set.of();
                 }
-                String placement = boss.orElseThrow().placement();
-                var active = area.npcs().stream().filter(npc -> npc.health() > 0
-                        && npc.placement().filter(place -> place.id().equals(placement)).isPresent()).findFirst();
-                if (active.isPresent() && contributions.stream().anyMatch(event -> event.npc().id().equals(active.orElseThrow().npcId())
-                        && event.kind() != CombatService.ContributionKind.HEALING)) {
-                    var exact = new Attempt(UUID.randomUUID(), active.orElseThrow().npcId(), now);
+                String placement = stage.orElseThrow().placement();
+                var active = area.npcs().stream().filter(npc -> npc.placement()
+                        .filter(place -> place.id().equals(placement)).isPresent()).findFirst();
+                if (active.isEmpty()) {
+                    pendingBossStarts.remove(area);
+                    return Set.of();
+                }
+                var boss = active.orElseThrow();
+                boolean hit = contributions.stream().anyMatch(event -> event.npc().id().equals(boss.npcId())
+                        && !event.kind().support());
+                if (stage.orElseThrow().encounter().isPresent() || run.attempt().flatMap(Attempt::encounter).isPresent()) {
+                    var opening = pendingBossStarts.get(area);
+                    if (opening != null && !opening.boss().equals(boss.npcId())) {
+                        pendingBossStarts.remove(area);
+                        opening = null;
+                    }
+                    if (run.attempt().isEmpty() && hit && opening == null) {
+                        RunLedger.validate(definition.orElseThrow(), area);
+                        String gate = stage.orElseThrow().encounter().orElseThrow().gate();
+                        opening = new BossEncounters.Opening(UUID.randomUUID(), boss.npcId(), now,
+                                !gate.isEmpty() && area.isGateOpen(gate));
+                        pendingBossStarts.put(area, opening);
+                    }
+                    Set<UUID> retired = boss.health() > 0 || run.attempt().isEmpty() && opening != null
+                            ? BossEncounters.advance(persistence, visits, area, book, run, stage.orElseThrow(), boss, now, opening, recoveryCells)
+                            : Set.of();
+                    pendingBossStarts.remove(area);
+                    return retired;
+                }
+                if (run.attempt().isEmpty() && hit && boss.health() > 0) {
+                    var exact = new Attempt(UUID.randomUUID(), boss.npcId(), now);
                     persistence.commitPrivate(book.update(run.attempt(Optional.of(exact))), null, null);
                 }
+                return Set.of();
             }
         }
     }
@@ -198,7 +242,9 @@ public final class RewardService {
         return visits.duringVisit(visit, (player, area, location) -> {
             synchronized (booking) {
                 RewardBook book = book();
-                return new Inbox(book.experience(visit.playerId()), book.claims(visit.playerId(), now));
+                String owner = visit.playerId();
+                return new Inbox(book.experience(owner), book.claims(owner, now), wallet(owner).balance(),
+                        book.minimumQuality(owner), book.moreClaims(owner, now));
             }
         });
     }
@@ -227,6 +273,117 @@ public final class RewardService {
     }
 
     /**
+     * Confirm a private optional-equipment preference for the current authorized character.
+     * @param visit current authorized character
+     * @param floor lowest accepted grade or decline-all
+     * @return the owner's confirmed preference
+     * @throws IOException if the book cannot be saved
+     */
+    public int minimumQuality(Visit visit, int floor) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> {
+            synchronized (booking) {
+                var current = book();
+                var next = current.minimumQuality(visit.playerId(), floor);
+                if (next != current) {
+                    persistence.commitLootState(next);
+                }
+                return floor;
+            }
+        });
+    }
+
+    /**
+     * Collect at most ten original personal claims and record the precise result with ownership.
+     * @param visit current authorized owner
+     * @param order stable original request ID
+     * @param requested exact original selection, or empty to consider the oldest available
+     * @param now authoritative collection time
+     * @return original private result, without repeating a confirmed transfer
+     * @throws IOException if the authoritative view or atomic write fails
+     */
+    public LootBatch collectBatch(Visit visit, UUID order, List<UUID> requested, Instant now) throws IOException {
+        var selection = LootBatch.checked(requested);
+        return visits.duringVisit(visit, (player, area, location) -> {
+            synchronized (booking) {
+                return collectBatchFor(visit.playerId(), player, order, selection, now);
+            }
+        });
+    }
+
+    /**
+     * Look up only the exact current owner's original batch receipt and refresh a proven delivery.
+     * @param visit exact authenticated owner
+     * @param order original collector order
+     * @return original private result or an indistinguishable unavailable response
+     * @throws IOException if the original receipt or its confirmed ownership cannot be read
+     */
+    public LootBatch batchReceipt(Visit visit, UUID order) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> {
+            synchronized (booking) {
+                String owner = visit.playerId();
+                var found = book().batch(owner, order);
+                if (found.filter(batch -> batch.status() == LootBatch.Status.APPLIED).isPresent()) {
+                    player.publishOwnership(possessions.committedPlayer(player).ownership());
+                }
+                return found.orElseGet(() -> new LootBatch(owner, order, List.of(), List.of(), false, LootBatch.Status.UNAVAILABLE));
+            }
+        });
+    }
+
+    /**
+     * Select available original pieces in deterministic order and publish only a proven booked ownership.
+     * @param owner exact authorized character
+     * @param player live character controls
+     * @param order stable batch identity
+     * @param selection originally requested claims, or empty for oldest available
+     * @param now authoritative claim time
+     * @return private result for this order
+     * @throws IOException if checked persistence rejects the batch
+     */
+    private LootBatch collectBatchFor(String owner, Player player, UUID order, List<UUID> selection, Instant now) throws IOException {
+        var book = book();
+        var saved = possessions.committedPlayer(player);
+        var original = saved.ownership();
+        var prior = book.batch(owner, order).orElse(null);
+        if (prior != null) {
+            player.publishOwnership(original);
+            return prior.requested().equals(selection) ? prior
+                    : new LootBatch(owner, order, selection, List.of(), false, LootBatch.Status.ORDER_MISMATCH);
+        }
+        var owned = original.possessions();
+        var open = book.claims(owner, now);
+        var selected = selection.isEmpty() ? open.stream().limit(LootBatch.LIMIT).toList()
+                : selection.stream().flatMap(id -> open.stream().filter(claim -> claim.piece().pieceId().equals(id))).toList();
+        var next = owned;
+        var claimed = new ArrayList<UUID>();
+        if (player.combatVitals().alive()) {
+            for (LootClaim claim : selected) {
+                try {
+                    var candidate = next.receive(claim.piece());
+                    if (player.acceptsCarriedSlots(owned, candidate)) {
+                        next = candidate;
+                        claimed.add(claim.piece().pieceId());
+                    }
+                } catch (IllegalArgumentException full) {
+                    // A later original piece may still fit. Keep this one in the personal inbox.
+                }
+            }
+        }
+        boolean delivered = !claimed.isEmpty();
+        var status = delivered ? LootBatch.Status.APPLIED
+                : selected.isEmpty() || !player.combatVitals().alive() ? LootBatch.Status.UNAVAILABLE : LootBatch.Status.FULL;
+        var receipt = new LootBatch(owner, order, selection, claimed, open.size() > claimed.size(), status);
+        if (!delivered) {
+            return receipt;
+        }
+        var booked = book.collect(receipt);
+        var ownership = new Player.Ownership(Math.incrementExact(original.snapshotVersion()), owned.transferred(next.carried()));
+        persistence.commitRewardClaim(player, ownership, saved.name(), booked);
+        player.publishOwnership(ownership);
+        return receipt;
+    }
+
+    /**
      * Validate the witnessed defeat against its area before rolling and committing the complete award.
      * @param area live area guarded by its monitor
      * @param areaId canonical address of the live area
@@ -244,7 +401,10 @@ public final class RewardService {
                 Area committed = persistence.load(PersistenceId.getId(area));
                 area.recoverVictory(npc, committed);
                 if (area instanceof Instance live && committed instanceof Instance snapshot) {
-                    live.publishPrivate(snapshot, null);
+                    var retained = snapshot.npcs().stream().map(Npc::npcId).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    var removed = live.npcs().stream().filter(body -> body.summon().isPresent() && !retained.contains(body.npcId()))
+                            .map(body -> body.placement().orElseThrow().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    live.publishEncounter(snapshot, removed);
                 }
             }
             return prior.filter(receipt -> receipt.area().equals(areaId));
@@ -253,44 +413,238 @@ public final class RewardService {
         if (pending.isEmpty()) {
             return Optional.empty();
         }
-        NpcDefeat defeat = pending.orElseThrow();
         synchronized (persistence) {
+            var witnesses = pending.orElseThrow();
+            var owners = survivingOwners(witnesses);
+            var defeat = witnesses.retaining(character -> !accountCharacter(character) || owners.contains(playerAddress(character)));
             var candidate = persistence.copyArea(area);
             var stage = RunLedger.stage(persistence, area, candidate, areaId, defeat, now);
-            VictoryReceipt receipt = stage.suppress() ? new VictoryReceipt(areaId, defeat, now, defeat.contributors().stream()
-                    .map(contributor -> new Award(contributor.character(), 0, List.of())).toList()) : prepareVictory(areaId, defeat, now);
+            var progress = stage.suppress() ? new PendingQuestProgress(List.of(), List.of(), java.util.Map.of())
+                    : questProgress(areaId, defeat);
+            var payout = stage.suppress()
+                    ? new Payout(new VictoryReceipt(areaId, defeat, now, defeat.contributors().stream()
+                    .map(contributor -> new Award(contributor.character(), 0, List.of())).toList()), List.of())
+                    : prepareVictory(areaId, defeat, now, stage.experience(), book, progress.replacedMaterials());
+            var receipt = payout.receipt();
             candidate.stageVictory(npc);
-            persistence.commitVictory(candidate, book.confirm(receipt), stage.runs(), stage.suppress() ? List.of() : questProofs(receipt));
+            var required = new ArrayList<>(progress.materials());
+            if (!stage.suppress()) {
+                required.addAll(requiredLoot(book, receipt));
+            }
+            persistence.commitVictory(candidate, book.confirm(receipt, required), stage.runs(),
+                    progress.books(), payout.wallets(), owners);
             area.publishVictory(candidate);
             if (stage.runs() != null && area instanceof Instance live && candidate instanceof Instance snapshot) {
-                live.publishPrivate(snapshot, null);
+                live.publishEncounter(snapshot, stage.removed());
             }
             return Optional.of(receipt);
         }
     }
 
     /**
-     * Stage progress for personal witnesses of the original event, independently of loot eligibility.
-     * @param receipt pending authoritative victory distribution
-     * @return changed personal books to include in the same commit
-     * @throws IOException if a saved personal book cannot be restored
+     * Resolve account-owned original witnesses and omit permanently removed characters.
+     * @param defeat original witness and contributor identities
+     * @return exact live player addresses rechecked atomically by the store
+     * @throws IOException if an existing character snapshot cannot be read
      */
-    private List<QuestBook> questProofs(VictoryReceipt receipt) throws IOException {
+    private Set<String> survivingOwners(NpcDefeat defeat) throws IOException {
+        var owners = new HashSet<String>();
+        for (String owner : defeat.questWitnesses()) {
+            if (accountCharacter(owner)) {
+                String address = playerAddress(owner);
+                try {
+                    persistence.<Player>load(address);
+                    owners.add(address);
+                } catch (NoSuchFileException retired) {
+                    // Archived identity has no authority for a new award.
+                }
+            }
+        }
+        return Set.copyOf(owners);
+    }
+
+    /**
+     * Identify account-controlled characters that carry permanent retirement identity.
+     * @param owner canonical player address
+     * @return whether the ordinary account registry allocated the durable hero key
+     */
+    private static boolean accountCharacter(String owner) {
+        return owner.startsWith("player:hero-");
+    }
+
+    /**
+     * Encode the canonical authority as one still-existing persisted character.
+     * @param owner canonical player address
+     * @return ordinary store address for that exact identity
+     */
+    private static String playerAddress(String owner) {
+        return owner.replace(':', '/');
+    }
+
+    /**
+     * Resolve authoritative wallet state for a recipient or inbox owner.
+     * @param owner canonical player address
+     * @return current confirmed balance, or the ordinary zero initial value
+     * @throws IOException if a currently saved wallet is unavailable
+     */
+    private Wallet wallet(String owner) throws IOException {
+        String key = owner.substring("player:".length());
+        try {
+            return persistence.load("wallet/" + key);
+        } catch (NoSuchFileException absent) {
+            return new Wallet(key, 0);
+        }
+    }
+
+    /**
+     * Split copper into original shares and distribute any overflow to the same eligible order.
+     * @param defeat original eligible recipient order
+     * @param purse total authored copper
+     * @return actual paid amounts and staged next wallet versions, including any unpayable remainder
+     * @throws IOException if a confirmed wallet cannot be loaded
+     */
+    private CopperShares distributeCopper(NpcDefeat defeat, int purse) throws IOException {
+        int count = defeat.contributors().size();
+        if (purse == 0 || count == 0) {
+            return new CopperShares(Map.of(), List.of(), 0);
+        }
+        var original = new ArrayList<Wallet>();
+        long[] paid = new long[count];
+        int remaining = purse;
+        for (int i = 0; i < count; i++) {
+            var wallet = wallet(defeat.contributors().get(i).character());
+            original.add(wallet);
+            long share = purse / count + (i < purse % count ? 1 : 0);
+            paid[i] = Math.min(share, Long.MAX_VALUE - wallet.balance());
+            remaining -= (int) paid[i];
+        }
+        var amounts = new LinkedHashMap<String, Long>();
+        var wallets = new ArrayList<Wallet>();
+        for (int i = 0; i < count; i++) {
+            var wallet = original.get(i);
+            long remainingCapacity = Long.MAX_VALUE - wallet.balance() - paid[i];
+            int overflow = (int) Math.min(remaining, remainingCapacity);
+            paid[i] += overflow;
+            remaining -= overflow;
+            if (paid[i] > 0) {
+                amounts.put(defeat.contributors().get(i).character(), paid[i]);
+                wallets.add(wallet.withBalance(wallet.balance() + paid[i]));
+            }
+        }
+        return new CopperShares(Map.copyOf(amounts), List.copyOf(wallets), remaining);
+    }
+
+    /**
+     * Exact monetary portion of an original payout.
+     * @param amounts actual credited copper by original recipient
+     * @param wallets next versions for nonzero transfers
+     * @param uncredited remainder when all surviving wallets were full
+     */
+    private record CopperShares(Map<String, Long> amounts, List<Wallet> wallets, long uncredited) { }
+
+    /**
+     * Exact original receipt and the wallets booked alongside it.
+     * @param receipt prepared and validated distribution
+     * @param wallets exact changed wallet snapshots
+     */
+    private record Payout(VictoryReceipt receipt, List<Wallet> wallets) { }
+
+    /**
+     * Reserve a permanent delivery piece once for the matching active accepted quest.
+     * @param book authoritative original reward state
+     * @param receipt confirmed defeat and surviving quest witnesses
+     * @return exact private claims staged with the optional victory rewards
+     * @throws IOException if a checked quest or item definition cannot be loaded
+     */
+    private List<RewardBook.QuestItem> requiredLoot(RewardBook book, VictoryReceipt receipt) throws IOException {
         var defeat = receipt.defeat();
-        var time = defeat.occurredAt();
-        if (time.isEmpty()) {
+        var occurred = defeat.occurredAt();
+        if (occurred.isEmpty() || defeat.questWitnesses().isEmpty()) {
             return List.of();
         }
+        var entries = rewardSource(defeat.template()).flatMap(NpcTemplate::loot).map(NpcLoot::required).orElse(List.of());
+        if (entries.isEmpty()) {
+            return List.of();
+        }
+        var awarded = new ArrayList<RewardBook.QuestItem>();
+        for (String witness : defeat.questWitnesses()) {
+            for (QuestRun run : persistence.questBook(witness).runs()) {
+                if (run.definition().deliveryPlan() != null
+                        || !run.matchesVictory(defeat.template(), receipt.area(), occurred.orElseThrow())
+                        || book.requiredQuestItem(witness, run.id()).isPresent()) {
+                    continue;
+                }
+                for (var entry : entries) {
+                    if (run.definition().name().equals(entry.quest()) && run.definition().delivery().equals(entry.template())) {
+                        ItemTemplate item = persistence.load(entry.template().replace(':', '/'));
+                        awarded.add(new RewardBook.QuestItem(witness, run.id(),
+                                LootClaim.required(ItemPiece.questOriginal(item), Quality.MATERIAL)));
+                    }
+                }
+            }
+        }
+        return awarded;
+    }
+
+    /**
+     * Stage each witness's private progress and mandatory material, independently of the ordinary payout.
+     * @param area exact confirmed source area
+     * @param defeat original witnessed defeat and time
+     * @return changed personal books and their exact material claims for the same atomic commit
+     * @throws IOException if a saved quest book or authored material cannot be restored
+     */
+    private PendingQuestProgress questProgress(AreaId area, NpcDefeat defeat) throws IOException {
+        var time = defeat.occurredAt();
+        if (time.isEmpty()) {
+            return new PendingQuestProgress(List.of(), List.of(), java.util.Map.of());
+        }
+        Instant occurred = time.orElseThrow();
         var progress = new ArrayList<QuestBook>();
+        var materials = new ArrayList<RewardBook.QuestItem>();
+        var replacedMaterials = new java.util.HashMap<String, java.util.Set<String>>();
         for (String witness : defeat.questWitnesses()) {
             var previous = persistence.questBook(witness);
-            var next = previous.prove(defeat.npc(), defeat.template(), receipt.area(), time.orElseThrow());
+            var claims = new java.util.HashMap<UUID, UUID>();
+            var stagedMaterials = new java.util.HashSet<String>();
+            var legacyMaterials = new java.util.HashSet<String>();
+            for (var run : previous.runs()) {
+                if (!run.matchesVictory(defeat.template(), area, occurred) || run.definition().delivery().isEmpty()) {
+                    continue;
+                }
+                String material = run.definition().delivery();
+                if (run.definition().deliveryPlan() == null) {
+                    legacyMaterials.add(material);
+                    continue;
+                }
+                stagedMaterials.add(material);
+                if (run.needsMaterial()) {
+                    ItemTemplate template = persistence.load(material.replace(':', '/'));
+                    var piece = ItemPiece.questOriginal(template);
+                    materials.add(new RewardBook.QuestItem(witness, UUID.randomUUID(),
+                            LootClaim.required(piece, Quality.MATERIAL, run.deadline())));
+                    claims.put(run.id(), piece.pieceId());
+                }
+            }
+            stagedMaterials.removeAll(legacyMaterials);
+            if (!stagedMaterials.isEmpty()) {
+                replacedMaterials.put(witness, java.util.Set.copyOf(stagedMaterials));
+            }
+            var next = previous.prove(defeat.npc(), defeat.template(), area, occurred, claims);
             if (next != previous) {
                 progress.add(next);
             }
         }
-        return progress;
+        return new PendingQuestProgress(progress, materials, replacedMaterials);
     }
+
+    /**
+     * Both parts of a personal objective stage are written with one original defeat.
+     * @param books subsequent private runs with their proofs and exact allocation references
+     * @param materials corresponding private mandatory material claims
+     * @param replacedMaterials guaranteed ordinary templates replaced by each eligible witness's dedicated quest allocation
+     */
+    private record PendingQuestProgress(List<QuestBook> books, List<RewardBook.QuestItem> materials,
+                                        java.util.Map<String, java.util.Set<String>> replacedMaterials) { }
 
     /**
      * Hold the same booking monitor for validation and mutation of a personal quest book.
@@ -307,15 +661,38 @@ public final class RewardService {
     }
 
     /**
-     * Stage cumulative experience and publish it together with the original personal completion.
-     * Invoked inside the shared reward booking monitor.
-     * @param quests updated book with the successful completion and current reputation
-     * @param character canonical owner of the updated book
-     * @param experience original payout
-     * @throws IOException if a saved object cannot be read or the batch cannot commit
+     * Confirm original equipment from the quest offer along with its private journal and experience.
+     * @param quests next authorized quest snapshot
+     * @param visit current authorized recipient
+     * @param order original quest completion receipt
+     * @param experience original experience payout
+     * @param delivery revalidated piece to consume if the assignment needs it
+     * @param reward exact displayed item or null for a proof-only reward
+     * @param at original decision time
+     * @throws IOException if the shared transaction or reward read fails
      */
-    void completeQuest(QuestBook quests, String character, long experience) throws IOException {
-        persistence.commitQuest(quests, book().awardQuest(character, experience));
+    void completeQuestReward(QuestBook quests, Visit visit, UUID order, long experience, Delivery delivery, ItemPiece reward,
+                             Instant at) throws IOException {
+        var owner = visit.playerId();
+        var item = Optional.ofNullable(reward).map(piece -> new RewardBook.QuestItem(owner, order,
+                new LootClaim(piece, Quality.GREEN, at.plus(Duration.ofHours(24)))));
+        var awarded = book().awardQuest(owner, experience, item);
+        if (delivery == null) {
+            persistence.commitQuest(quests, awarded);
+        } else {
+            commitQuestDelivery(quests, visit, delivery, awarded);
+        }
+    }
+
+    /**
+     * Recover the original private equipment claim from a previously confirmed quest action.
+     * @param owner exact private recipient
+     * @param order already authorized original decision
+     * @return exact original claim identity if an equipment piece was awarded
+     * @throws IOException if the confirmed ledger cannot be read
+     */
+    Optional<UUID> questItem(String owner, UUID order) throws IOException {
+        return book().questItem(owner, order);
     }
 
     /**
@@ -355,6 +732,19 @@ public final class RewardService {
     }
 
     /**
+     * Determine whether a material already allocated to this run still awaits private collection.
+     * @param visit current authorized character
+     * @param run personal accepted assignment with exact bound material identities
+     * @param now authoritative decision time
+     * @return whether the run still has a confirmed original in the owner's inbox
+     * @throws IOException if the durable original rewards cannot be read
+     */
+    boolean hasOpenQuestMaterial(Visit visit, QuestRun run, Instant now) throws IOException {
+        return !run.materialClaims().isEmpty() && book().claims(visit.playerId(), now).stream()
+                .anyMatch(claim -> run.materialClaims().contains(claim.piece().pieceId()));
+    }
+
+    /**
      * Identify a carried, unreserved single piece awarded personally during a matching victory of this run.
      * @param visit current authorized character
      * @param run personal accepted assignment with verified victory proofs
@@ -363,35 +753,80 @@ public final class RewardService {
      * @throws IOException if confirmed reward or ownership state cannot be loaded
      */
     Optional<Delivery> questDelivery(Visit visit, QuestRun run, Instant now) throws IOException {
-        String template = run.definition().delivery();
+        return questDelivery(visit, run, now, null);
+    }
+
+    /**
+     * Revalidate a stage's exact original letter or personally claimed material in confirmed carried items.
+     * @param visit current authorized character
+     * @param run personal accepted assignment with the currently required stage
+     * @param now authoritative decision time used for reservations
+     * @param expected exact previously previewed piece, or null to select one available original
+     * @return detached original piece and its latest confirmed ownership basis
+     * @throws IOException if a confirmed item or reward origin cannot be read
+     */
+    Optional<Delivery> questDelivery(Visit visit, QuestRun run, Instant now, UUID expected) throws IOException {
+        var plan = run.definition().deliveryPlan();
+        boolean letter = run.letterPending();
+        String template = letter ? plan.letter() : run.definition().delivery();
         Player saved = possessions.committedPlayer(visit.player());
         var held = visits.tradeHold(visit, now);
         var carried = saved.ownership().possessions().carried().stream().filter(piece -> template.equals(piece.templateId())
                 && piece.quantity().equals(java.math.BigInteger.ONE)
+                && (expected == null || expected.equals(piece.pieceId()))
                 && (held == null || !held.items().contains(piece.pieceId()))).toList();
         if (carried.isEmpty()) {
             return Optional.empty();
         }
-        var original = book().collectedPieces(visit.playerId(), victory -> victory.defeat().occurredAt()
-                .filter(occurred -> run.matchesVictory(victory.defeat().template(), victory.area(), occurred)).isPresent());
+        Set<UUID> original;
+        if (letter) {
+            original = Set.of(run.acceptance().piece().orElseThrow());
+        } else if (plan != null) {
+            original = Set.copyOf(run.materialClaims());
+        } else {
+            var rewardBook = book();
+            original = new HashSet<>(rewardBook.collectedPieces(visit.playerId(), victory -> victory.defeat().occurredAt()
+                    .filter(occurred -> run.matchesVictory(victory.defeat().template(), victory.area(), occurred)).isPresent()));
+            rewardBook.requiredQuestItem(visit.playerId(), run.id()).ifPresent(original::add);
+        }
         return carried.stream().filter(piece -> original.contains(piece.pieceId()))
-                .findFirst().map(piece -> new Delivery(piece.pieceId(), saved));
+                .findFirst().map(piece -> new Delivery(piece.pieceId(), saved, piece.name()));
     }
 
     /**
-     * Commit delivery, quest decision and earned experience together before publishing owner state.
+     * Issue one exact preview letter with acceptance using the same atomic possession and journal booking.
+     * @param quests staged new accepted run
+     * @param visit original authorized recipient of the issue
+     * @param letter exact prepared original, already displayed in the acceptance preview
+     * @throws IOException if the committed ownership or joint snapshot cannot be read or written
+     * @throws IllegalArgumentException if the remaining capacity cannot receive the issued piece
+     */
+    void issueQuestLetter(QuestBook quests, Visit visit, ItemPiece letter) throws IOException {
+        Player saved = possessions.committedPlayer(visit.player());
+        var current = saved.ownership();
+        var items = current.possessions().receive(letter);
+        if (!visit.player().acceptsCarriedSlots(current.possessions(), items)) {
+            throw new IllegalArgumentException("Quest letter cannot be carried");
+        }
+        var next = new Player.Ownership(Math.incrementExact(current.snapshotVersion()), items);
+        persistence.commitQuestDelivery(quests, null, visit.player(), next, saved.name());
+        visit.player().publishOwnership(next);
+    }
+
+    /**
+     * Persist inventory, original quest decision and reward grant as one versioned booking.
      * @param quests staged quest book
      * @param visit current admitted character
-     * @param experience original payout
-     * @param delivery original requested and revalidated owned piece
-     * @throws IOException if the shared transaction or reward read fails
+     * @param delivery original exact requested piece and confirmed ownership
+     * @param awarded next version of the original reward ledger
+     * @throws IOException if one of the checked snapshots cannot be committed together
      */
-    void completeQuest(QuestBook quests, Visit visit, long experience, Delivery delivery) throws IOException {
+    void commitQuestDelivery(QuestBook quests, Visit visit, Delivery delivery, RewardBook awarded) throws IOException {
         var saved = delivery.saved();
         var owned = saved.ownership().possessions();
         var remained = owned.transferred(owned.carried().stream().filter(piece -> !piece.pieceId().equals(delivery.piece())).toList());
         var ownership = new Player.Ownership(Math.incrementExact(saved.ownership().snapshotVersion()), remained);
-        persistence.commitQuestDelivery(quests, book().awardQuest(visit.playerId(), experience), visit.player(),
+        persistence.commitQuestDelivery(quests, awarded, visit.player(),
                 ownership, saved.name());
         visit.player().publishOwnership(ownership);
     }
@@ -409,8 +844,9 @@ public final class RewardService {
      * Original exact item and the durable ownership basis used for a delivery decision.
      * @param piece claimed item identity
      * @param saved current durable player
+     * @param name display name of the originally authorized carried piece
      */
-    record Delivery(UUID piece, Player saved) { }
+    record Delivery(UUID piece, Player saved, String name) { }
 
     /**
      * Quest operation sharing the normal reward booking lock.
@@ -441,19 +877,35 @@ public final class RewardService {
      * @param area canonical area of the victory
      * @param defeat witnessed contribution data
      * @param now authoritative confirmation time
-     * @return detached full victory receipt
-     * @throws IOException if a configured item template is unavailable
+     * @param encounterExperience one bounded bonus from defeated owned summons in this exact encounter
+     * @param book authoritative private loot preferences for qualified owners
+     * @param replacedMaterials private templates already governed by a staged delivery
+     * @return detached original receipt and monetary changes
+     * @throws IOException if an item template or beneficiary wallet is unavailable
      */
-    private VictoryReceipt prepareVictory(AreaId area, NpcDefeat defeat, Instant now) throws IOException {
+    private Payout prepareVictory(AreaId area, NpcDefeat defeat, Instant now, int encounterExperience,
+                                          RewardBook book,
+                                          Map<String, Set<String>> replacedMaterials) throws IOException {
         var awards = new ArrayList<Award>();
         int participants = defeat.contributors().size();
         Instant expires = now.plus(CLAIM_LIFETIME);
-        var materials = participants == 0 ? List.<ItemTemplate>of() : rewardMaterials(defeat.template());
-        for (var contributor : defeat.contributors()) {
-            long experience = experience(defeat.level(), participants, contributor);
-            awards.add(new Award(contributor.character(), experience, rollLoot(defeat.template(), materials, expires)));
+        var source = participants == 0 ? Optional.<NpcTemplate>empty() : rewardSource(defeat.template());
+        var materials = source.isEmpty() ? List.<ItemTemplate>of() : rewardMaterials(source.orElseThrow());
+        var policy = source.flatMap(NpcTemplate::loot);
+        var copper = distributeCopper(defeat, policy.map(NpcLoot::copper).orElse(0));
+        for (int i = 0; i < participants; i++) {
+            var contributor = defeat.contributors().get(i);
+            long extra = encounterExperience / participants + (i < encounterExperience % participants ? 1 : 0);
+            long experience = experience(defeat.level(), participants, contributor) + extra;
+            var replaced = replacedMaterials.getOrDefault(contributor.character(), java.util.Set.of());
+            var ordinary = materials.stream().filter(material -> !replaced.contains(material.id())).toList();
+            var floor = book.minimumQuality(contributor.character());
+            var peers = defeat.firstCircle().contains(contributor.character()) ? defeat.firstCircle().stream()
+                    .filter(owner -> !owner.equals(contributor.character())).map(book::minimumQuality).toList() : List.<Integer>of();
+            awards.add(new Award(contributor.character(), experience, copper.amounts().getOrDefault(contributor.character(), 0L),
+                    rollLoot(defeat.template(), ordinary, policy, contributor, floor, peers, expires)));
         }
-        return new VictoryReceipt(area, defeat, now, awards);
+        return new Payout(new VictoryReceipt(area, defeat, now, awards, copper.uncredited()), copper.wallets());
     }
 
     /**
@@ -473,19 +925,26 @@ public final class RewardService {
     }
 
     /**
-     * Resolve the definition's guaranteed personal material claims using the current offline catalogue.
+     * Resolve the current offline original source, tolerating a retired definition after an older save.
      * @param template confirmed enemy template address
-     * @return checked material definitions
-     * @throws IOException if a configured material is missing or has an invalid type
+     * @return checked definition, when still present
+     * @throws IOException if the template is present but cannot be decoded
      */
-    private List<ItemTemplate> rewardMaterials(String template) throws IOException {
-        NpcTemplate source;
+    private Optional<NpcTemplate> rewardSource(String template) throws IOException {
         try {
-            source = persistence.load(template.replace(':', '/'));
+            return Optional.of(persistence.load(template.replace(':', '/')));
         } catch (NoSuchFileException absent) {
-            // An older pending defeat can outlive an offline retirement of its original template.
-            return List.of();
+            return Optional.empty();
         }
+    }
+
+    /**
+     * Resolve the definition's guaranteed personal material claims.
+     * @param source original reusable NPC definition
+     * @return checked material definitions
+     * @throws IOException if any configured material is unavailable
+     */
+    private List<ItemTemplate> rewardMaterials(NpcTemplate source) throws IOException {
         var materials = new ArrayList<ItemTemplate>();
         for (String id : source.rewardMaterials()) {
             var object = persistence.load(id.replace(':', '/'));
@@ -501,23 +960,39 @@ public final class RewardService {
      * Apply authored guaranteed materials and retain the established exercise-orc rolls.
      * @param template confirmed enemy template address
      * @param materials checked guaranteed material definitions
+     * @param policy optional checked authored weighted reward policy
+     * @param recipient original personal class and eligibility
+     * @param floor minimum accepted optional grade
+     * @param peerFloors private floors of original first-circle peers, empty for others
      * @param expires common exclusive deadline for the original claims
      * @return private claims with reserved identities
      * @throws IOException if a selected item template cannot be loaded
      */
-    private List<LootClaim> rollLoot(String template, List<ItemTemplate> materials, Instant expires) throws IOException {
-        var guaranteed = materials.stream().map(material -> new LootClaim(new ItemPiece(material), Quality.MATERIAL, expires)).toList();
-        if (!"npc:ork-soldat".equals(template)) {
-            return guaranteed;
+    private List<LootClaim> rollLoot(String template, List<ItemTemplate> materials, Optional<NpcLoot> policy,
+                                    NpcDefeat.Contributor recipient, int floor, List<Integer> peerFloors, Instant expires) throws IOException {
+        var claims = new ArrayList<LootClaim>();
+        materials.forEach(material -> claims.add(new LootClaim(new ItemPiece(material), Quality.MATERIAL, expires)));
+        if (policy.isPresent()) {
+            for (var source : policy.orElseThrow().sources()) {
+                var rolled = source.roll(recipient.profession(), floor, peerFloors, rolls);
+                if (rolled.isPresent()) {
+                    var choice = rolled.orElseThrow();
+                    var item = choice.verify(persistence.load(choice.template().replace(':', '/')));
+                    claims.add(new LootClaim(new ItemPiece(item), Quality.valueOf(choice.grade().name()), expires));
+                }
+            }
+            return List.copyOf(claims);
         }
-        var claims = new ArrayList<>(guaranteed);
+        if (!"npc:ork-soldat".equals(template)) {
+            return List.copyOf(claims);
+        }
         if (rolls.nextInt(100) < 70) {
             claims.add(claim("item/flusskiesel", Quality.MATERIAL, expires));
         }
         int equipment = rolls.nextInt(100);
-        if (equipment < 10) {
+        if (equipment < 10 && floor <= de.jadventure.business.world.item.EquipmentValue.Quality.GREEN.ordinal()) {
             claims.add(claim("item/verstaerkter-schild", Quality.GREEN, expires));
-        } else if (equipment < 35) {
+        } else if (equipment >= 10 && equipment < 35 && floor <= de.jadventure.business.world.item.EquipmentValue.Quality.WHITE.ordinal()) {
             claims.add(claim("item/uebungsschild", Quality.WHITE, expires));
         }
         return List.copyOf(claims);
@@ -603,8 +1078,12 @@ public final class RewardService {
      * Player-specific rewards visible after confirmation.
      * @param experience total confirmed experience from victories
      * @param openClaims currently available personal claims
+     * @param copperBalance current exact wallet balance
+     * @param minimumQuality confirmed owner's floor for optional equipment
+     * @param moreClaims last successful batch hint while a claim is still open
      */
-    public record Inbox(long experience, List<LootClaim> openClaims) {
+    public record Inbox(long experience, List<LootClaim> openClaims, long copperBalance, int minimumQuality,
+                        Optional<Boolean> moreClaims) {
         /** Retain a read-only list of the owner's current offers. */
         public Inbox {
             openClaims = List.copyOf(openClaims);

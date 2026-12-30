@@ -164,6 +164,20 @@ public final class InstanceRun extends GameObject {
     }
 
     /**
+     * Give an unopened run a bounded time to confirm its first entrant.
+     * @param until exclusive expiry of the current start or the original entrance hold
+     * @return detached run with the initial idle deadline
+     * @throws IllegalStateException if a member already entered or the run ended
+     */
+    public InstanceRun awaitFirstEntry(Instant until) {
+        if (!bindings.isEmpty() || endedAt.isPresent()) {
+            throw new IllegalStateException("Run already received its first member or ended");
+        }
+        return new InstanceRun(UUID.fromString(name()), mapId, groupId, lifetime, Optional.of(until), exitDeadline,
+                endedAt, bindings, objectives, capacity, idleSeconds, attempt);
+    }
+
+    /**
      * Allocate or renew the exact player's binding during an already validated entry.
      * @param binding latest committed entry point and live seat lease
      * @return staged run state preserving every existing member
@@ -328,15 +342,51 @@ public final class InstanceRun extends GameObject {
     }
 
     /**
+     * Whether a new participant can enter while this run has an active encounter.
+     * The old unconfigured attempt keeps the historical instance-wide admission restriction.
+     * @return whether the original run has space for new admissions in principle
+     */
+    public boolean acceptsNewParticipants() {
+        return exitDeadline.isEmpty() && attempt.map(value -> !value.blocksNewParticipants()).orElse(true);
+    }
+
+    /**
      * Exact run-local attempt and authorized current boss exemplar.
      * @param id unique attempt identity
      * @param boss actual boss exemplar
      * @param started original wall time
+     * @param encounter snapshot of the configured mode, gate and live summon deadlines when used
      */
-    public record Attempt(UUID id, UUID boss, Instant started) {
+    public record Attempt(UUID id, UUID boss, Instant started, Optional<EncounterState> encounter) {
+        /**
+         * Start an attempt for an original private boss without explicit encounter policies.
+         * @param id exact newly issued attempt identity
+         * @param boss original confirmed boss exemplar
+         * @param started original wall time
+         */
+        public Attempt(UUID id, UUID boss, Instant started) {
+            this(id, boss, started, Optional.empty());
+        }
+
+        /** {@return whether the currently captured encounter restricts unbound admissions} */
+        public boolean blocksNewParticipants() {
+            return encounter.map(state -> state.rule().access() == BossEncounter.Access.INSTANCE).orElse(true);
+        }
+
+        /**
+         * Confirm an update to the state of this same attempt.
+         * @param state updated captured deadlines and owned bodies, preserving the original policy
+         * @return detached attempt with the original identity and boss
+         */
+        public Attempt withEncounter(EncounterState state) {
+            return new Attempt(id, boss, started, Optional.of(state));
+        }
+
         /** @return original private attempt attributes */
         private AttributeMap attributes() {
-            return new AttributeMap(Map.of("id", id.toString(), "boss", boss.toString(), "started", started.toString()));
+            var fields = new LinkedHashMap<String, Object>(Map.of("id", id.toString(), "boss", boss.toString(), "started", started.toString()));
+            encounter.ifPresent(state -> fields.put("encounter", state.attributes()));
+            return new AttributeMap(fields);
         }
 
         /**
@@ -346,7 +396,85 @@ public final class InstanceRun extends GameObject {
          */
         private static Attempt read(AttributeMap attributes) {
             return new Attempt(canonicalUuid(attributes.require("id", String.class)),
-                    canonicalUuid(attributes.require("boss", String.class)), Instant.parse(attributes.require("started", String.class)));
+                    canonicalUuid(attributes.require("boss", String.class)), Instant.parse(attributes.require("started", String.class)),
+                    attributes.values().containsKey("encounter")
+                            ? Optional.of(EncounterState.read(attributes.require("encounter", AttributeMap.class))) : Optional.empty());
+        }
+    }
+
+    /**
+     * Captured state of an explicitly configured private boss attempt.
+     * @param rule exact encounter settings in effect when the confirmed attack opened it
+     * @param gateWasOpen original condition of the one encounter gate before the attempt changed it
+     * @param quietUntil optional absolute reset deadline established when no eligible visitor remained
+     * @param summons exact appearance IDs and times keyed by the authored summon label
+     */
+    public record EncounterState(BossEncounter rule, boolean gateWasOpen, Optional<Instant> quietUntil,
+                                 Map<String, Appearance> summons) {
+        /** Check that every confirmed appearance belongs to one original declared slot. */
+        public EncounterState {
+            summons = Map.copyOf(summons);
+            var expected = rule.summons().stream().map(BossEncounter.Summon::id).collect(java.util.stream.Collectors.toSet());
+            if (!expected.containsAll(summons.keySet()) || summons.values().stream().map(Appearance::npc).distinct().count() != summons.size()) {
+                throw new IllegalArgumentException("Invalid confirmed encounter summons");
+            }
+        }
+
+        /**
+         * Advance the same encounter after confirming a change to its timer or spawn tree.
+         * @param quiet next absolute quiet deadline, or empty while an eligible player stays engaged
+         * @param appearances exact spawn confirmations owned by the original attempt
+         * @return updated captured context for the same attempt
+         */
+        public EncounterState advance(Optional<Instant> quiet, Map<String, Appearance> appearances) {
+            return new EncounterState(rule, gateWasOpen, quiet, appearances);
+        }
+
+        /** @return captured encounter policy and durable spawn confirmations */
+        private AttributeMap attributes() {
+            var appearances = new LinkedHashMap<String, Object>();
+            summons.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                    .forEach(entry -> appearances.put(entry.getKey(), entry.getValue().attributes()));
+            var fields = new LinkedHashMap<String, Object>(Map.of("rule", rule.attributes(), "gateWasOpen", gateWasOpen,
+                    "summons", new AttributeMap(appearances)));
+            quietUntil.ifPresent(until -> fields.put("quietUntil", until.toString()));
+            return new AttributeMap(fields);
+        }
+
+        /**
+         * Restore the original captured policy and exact spawn tree.
+         * @param attributes saved configured attempt state
+         * @return validated state owned only by the attempt
+         */
+        private static EncounterState read(AttributeMap attributes) {
+            var saved = attributes.require("summons", AttributeMap.class);
+            var summons = new LinkedHashMap<String, Appearance>();
+            saved.values().keySet().forEach(key -> summons.put(key, Appearance.read(saved.require(key, AttributeMap.class))));
+            return new EncounterState(BossEncounter.read(attributes.require("rule", AttributeMap.class)),
+                    attributes.require("gateWasOpen", Boolean.class), attributes.values().containsKey("quietUntil")
+                    ? Optional.of(Instant.parse(attributes.require("quietUntil", String.class))) : Optional.empty(), summons);
+        }
+    }
+
+    /**
+     * Durable confirmation that one named summon appeared in its original attempt.
+     * @param npc original exact summoned actor identity
+     * @param at wall time used by dependent authored summons
+     */
+    public record Appearance(UUID npc, Instant at) {
+        /** @return exact saved summon confirmation */
+        private AttributeMap attributes() {
+            return new AttributeMap(Map.of("npc", npc.toString(), "at", at.toString()));
+        }
+
+        /**
+         * Restore a confirmed summon without reserving a new body or restarting the chain.
+         * @param attributes original confirmation data
+         * @return saved original appearance
+         */
+        private static Appearance read(AttributeMap attributes) {
+            return new Appearance(canonicalUuid(attributes.require("npc", String.class)),
+                    Instant.parse(attributes.require("at", String.class)));
         }
     }
 }

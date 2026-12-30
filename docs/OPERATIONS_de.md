@@ -9,19 +9,22 @@
 3. [Desktop-Vorschau öffnen](#desktop-vorschau-öffnen)
 4. [Offline-Weltwerkzeug ausführen](#offline-weltwerkzeug-ausführen)
 5. [Einen Weltentwurf im Terminal bearbeiten](#einen-weltentwurf-im-terminal-bearbeiten)
-6. [Mit zwei Profilen auf der Fundwiese spielen](#mit-zwei-profilen-auf-der-fundwiese-spielen)
-7. [Lokale Konten nutzen](#lokale-konten-nutzen)
-8. [Persönliche Sicht im Kontofenster öffnen](#persönliche-sicht-im-kontofenster-öffnen)
-9. [Gruppen und Chat nutzen](#gruppen-und-chat-nutzen)
-10. [Persönliche Quests auf dem lokalen Server prüfen](#persönliche-quests-auf-dem-lokalen-server-prüfen)
-11. [Taschen, persönliches Lager und Ablagen verwalten](#taschen-persönliches-lager-und-ablagen-verwalten)
-12. [Private Durchläufe lokal prüfen](#private-durchläufe-lokal-prüfen)
-13. [Einzelserver mit Datenbank betreiben](#einzelserver-mit-datenbank-betreiben)
-14. [Bestätigten Kampf verwenden](#bestätigten-kampf-verwenden)
-15. [Referenzwelten lokal prüfen](#referenzwelten-lokal-prüfen)
-16. [Verbundmodus auf PostgreSQL betreiben](#verbundmodus-auf-postgresql-betreiben)
-17. [Weltstand veröffentlichen und Magierwerkzeuge nutzen](#weltstand-veröffentlichen-und-magierwerkzeuge-nutzen)
-18. [Originalmodelle im Spiel prüfen](#originalmodelle-im-spiel-prüfen)
+6. [Einen Weltentwurf grafisch bearbeiten](#einen-weltentwurf-grafisch-bearbeiten)
+7. [Mit zwei Profilen auf der Fundwiese spielen](#mit-zwei-profilen-auf-der-fundwiese-spielen)
+8. [Entpacktes Desktop-Paket starten](#entpacktes-desktop-paket-starten)
+9. [Lokale Konten nutzen](#lokale-konten-nutzen)
+10. [Persönliche Sicht im Kontofenster öffnen](#persönliche-sicht-im-kontofenster-öffnen)
+11. [Gruppen und Chat nutzen](#gruppen-und-chat-nutzen)
+12. [Persönliche Quests auf dem lokalen Server prüfen](#persönliche-quests-auf-dem-lokalen-server-prüfen)
+13. [Taschen, persönliches Lager und Ablagen verwalten](#taschen-persönliches-lager-und-ablagen-verwalten)
+14. [Private Durchläufe lokal prüfen](#private-durchläufe-lokal-prüfen)
+15. [Einzelserver mit Datenbank betreiben](#einzelserver-mit-datenbank-betreiben)
+16. [Klasse, Ausbildung und persönliche Beute öffnen](#klasse-ausbildung-und-persönliche-beute-öffnen)
+17. [Bestätigten Kampf verwenden](#bestätigten-kampf-verwenden)
+18. [Referenzwelten lokal prüfen](#referenzwelten-lokal-prüfen)
+19. [Verbundmodus auf PostgreSQL betreiben](#verbundmodus-auf-postgresql-betreiben)
+20. [Weltstand veröffentlichen und Magierwerkzeuge nutzen](#weltstand-veröffentlichen-und-magierwerkzeuge-nutzen)
+21. [Originalmodelle im Spiel prüfen](#originalmodelle-im-spiel-prüfen)
 
 ## Server lokal starten
 
@@ -128,6 +131,78 @@ korrigiere den Einstieg im Entwurf. Der Prozess räumt seinen temporären
 Stand beim regulären Beenden auf. Inhalte werden weiterhin gesondert offline
 freigegeben. [P247](ACCEPTANCE_de.md#p247-den-welteditor-und-die-isolierte-spielprobe-prüfen)
 
+## Einen Weltentwurf grafisch bearbeiten
+
+Starte das Offline-Werkzeug des gebauten Servers im Projektstamm in
+einer grafischen Sitzung.
+
+```sh
+scripts/world-folder graphical server/src/test/resources/graphical-world
+```
+
+Öffne über **Open world…** einen Weltordner oder dessen `World.json`.
+Wähle die Karte und ein Bauteil. Mit **Place stock piece** platzierst du es
+auf der angeklickten Rasterzelle. Wähle mit **Select cell** eine Zelle und
+dann den Eintrag in der Platzierungsliste. Drehe oder entferne ihn oder
+wähle **Move selected piece** und klicke auf die Zielzelle. **Paint terrain**
+ändert ein Rechteck von Ecke zu Ecke mit einem geprüften Arbeitsschritt.
+Chunkgrenzen und die Statuszeile zeigen die genauen Koordinaten.
+
+**Show** blendet die Ebene ein oder aus. **Lock** schützt sie bei direkten
+Rasteränderungen. Ein Geländepinsel wirkt auf die Bewegung. Dafür müssen
+**Terrain** und **Collision** entsperrt sein. Die Katalogteile bestimmen
+das Aussehen. Die Kollisionsanzeige unterscheidet versperrtes Gelände, fehlende
+Chunks und bei einer frischen Probe geschlossene Tore. **Apply definition edits…** akzeptiert
+die Bearbeitungsdatei des Terminalwerkzeugs für andere Definitionen als
+Karten. **Import checked world…**, **Undo** und **Redo** verwenden den
+gemeinsamen Projektverlauf. Abgelehnte Änderungen erhalten den letzten
+geprüften Entwurf.
+
+Wähle **Export copy…** und gib einen neuen Ordner außerhalb der Eingaben
+an. Öffne diese Kopie erneut und prüfe das gespeicherte Raster. Für die
+Spielprobe des zuletzt geöffneten oder exportierten Ordners wähle
+Einstieg und freien Port und danach **Start saved preview**. Folge den Hinweisen im Terminal und öffne den
+regulären Client wie bei der Terminalprobe. Alternativ starte
+`scripts/world-folder preview` mit der exportierten Kopie.
+**Stop preview** räumt die temporären Daten auf. Die Aktivierung erfolgt
+über die separate Offline-Freigabe.
+[P260](ACCEPTANCE_de.md#p260-den-grafischen-welteditor-prüfen)
+
+Zeige die zwei reproduzierbaren Bewegungsszenarien mit `scripts/world-folder movement` an. Wiederhole einen gewählten Fall mit derselben Figur und demselben Seed, um die bestätigten Zellen zu vergleichen. Jeder Lauf startet eine eigene isolierte Welt. [P264](ACCEPTANCE_de.md#p264-lokale-bewegungsszenarien-wiederholen)
+
+Öffne **Definitions and balancing…** und wähle im Projektbaum den
+Definitionstyp. Öffne eine Vorlage im Reiter. **Open linked definition**
+öffnet aus einem geerbten Feld oder der Zeile **extends** die Elternvorlage
+in einem zweiten Reiter. Der Vergleich zeigt lokales und wirksames JSON,
+die Adresse der zuständigen Definition und ihre Herkunft. **Reset local
+value** stellt bei gültigem Ergebnis den geerbten Wert wieder her.
+**Rename…** aktualisiert typisierte Verweise in einem rücknehmbaren
+Schritt. Im Feld **definitions** des Questkatalogs stehen Quest- und
+Dialogdaten zur Bearbeitung bereit.
+
+Öffne bei einem NPC **Balance and preview…**. Sperre feste Achsen, ändere
+einen ganzzahligen Wert innerhalb seiner Grenzen und wähle **Apply checked
+allocation**. Die Anwendung prüft Grenzen und Kosten des registrierten
+Verhaltens, bevor sie den Entwurf übernimmt. **Reload checked allocation**
+verwirft einen ausstehenden Vorschlag. Wähle Begegnung, Einstieg, Klasse,
+Ausrüstung, Stufe und Seed für **Run isolated trial**. Der Bericht
+zeigt die mit der Ausrüstung aufgelöste Technik und die bestätigten
+Ausführungen. **class-starter** lädt die tatsächliche Klassenausrüstung.
+**Open native animal preview** öffnet mit dem gebauten Client die
+gewählte Animationsphase samt Fortschritt, Bodenlinie, Kollisionsgrenze
+einer Zelle und in **HIT** dem Treffermarker. Eine fehlende Zuordnung
+nennt Tierart und Phase.
+
+Ändert sich die geöffnete Welt oder ein im aktuellen Entwurf verwendeter
+Import von außen,
+meldet **Export copy…** die Quelle und bricht den Export ab. Der geprüfte
+Entwurf und sein Verlauf bleiben verfügbar. Die Rücknahme eines Imports
+entfernt die zugehörige Versionsprüfung. Der Ordner bleibt vor Exporten
+geschützt. Stelle eine benötigte Quelle für einen
+erneuten Export wieder her oder gleiche die Fassungen mit dem
+Terminalwerkzeug ab.
+[P262](ACCEPTANCE_de.md#p262-grafische-definitionen-und-balancing-prüfen)
+
 ## Mit zwei Profilen auf der Fundwiese spielen
 
 JDK 25 und eine angemeldete grafische Sitzung unter macOS arm64 verwenden.
@@ -160,6 +235,22 @@ Start erneut denselben Snapshot-Pfad setzen, um die Partie fortzusetzen.
 [P230](ACCEPTANCE_de.md#p230-zwei-lokale-desktopprofile-prüfen)
 
 
+## Entpacktes Desktop-Paket starten
+
+Entpacke das Archiv für macOS arm64, Linux x64 oder Windows x64. Lasse
+Starter, `app`, `runtime` und `server` zusammen. Starte im entpackten
+Ordner unter macOS oder Linux `./jadventure --account 8790`, unter Windows
+`jadventure.cmd --account 8790`. Der Starter verwendet das beigefügte
+Java und verbindet sich mit dem separat aktivierten lokalen Kontoserver.
+Ein Profilpfad nach der Portnummer wählt eine separate Einstellungsdatei
+für die Probe.
+
+`./jadventure --meadow` beziehungsweise `jadventure.cmd --meadow` öffnet
+einen temporären Loopback-Server und zwei lokale Figuren. Nach dem
+Schließen beider Fenster werden Server und temporärer Spielstand
+freigegeben. Starte unter Linux aus einer erreichbaren X11- oder
+Wayland-Sitzung. [P268](ACCEPTANCE_de.md#p268-portable-desktop-pakete-prüfen)
+
 ## Lokale Konten nutzen
 
 Erstelle ein privates Snapshot-Verzeichnis mit Modus `0700` und eine reguläre Datei mit Modus `0600` für das erste Admin-Passwort. Schreibe 12 bis 128 Zeichen als einzelne Zeile hinein. Starte den gebauten Server mit diesen zusätzlichen Eigenschaften.
@@ -179,6 +270,26 @@ Verlasse im Einzelserverbetrieb mit der Figur zuerst die Welt. Wähle im Browser
 
 [P240](ACCEPTANCE_de.md#p240-öffentliche-übergänge-prüfen) · [P231](ACCEPTANCE_de.md#p231-lokale-konten-und-sitzungen-prüfen) · [P255](ACCEPTANCE_de.md#p255-figurenlöschung-und-sitzungsbereinigung-prüfen)
 
+### Sammelstellen und Schmiedeserien prüfen
+
+Am erreichbaren öffentlichen Kontakt meldet **SITE** die Fassung der
+Sammelstelle, Werkzeug, Material und gemeinsamen Restbestand. Im
+mitgelieferten Beispiel liegt `erzader` bei **schmiede** in
+`zone:uebungsplatz`. Ein **GATHER**-Auftrag verwendet diese Fassung,
+die genaue Kennung des getragenen Werkzeugs und die aktuelle
+Inventarrevision. Figuren können die letzte Einheit vorbereiten.
+Der erste gültige Abschluss erhält sie.
+
+Eine Serie beginnt mit Rezept, ausgewähltem Werkzeug, neuer Serien-UUID
+und der ersten Ordnungsnummer. Jede weitere Einheit braucht einen neuen
+Auftrag und die aktuelle Inventarrevision. Schließe ab der gemeldeten
+Fälligkeit ab. Eine verfrühte Anfrage erhält die Reservierung. Ein Abbruch
+muss Auftrag, Serie, Einheit und Gesamtzahl treffen. Bereite nach einem
+Abbruch dieselbe Einheit mit einem neuen Auftrag vor. Frage bei
+Antwortverlust zuerst den Originalbeleg ab. Prüfe bei neuer Fassung
+oder fehlender Erfahrung das aktuelle Rezept.
+[P267](ACCEPTANCE_de.md#p267-sammelstellen-und-schmiedeserien-prüfen)
+
 ## Persönliche Sicht im Kontofenster öffnen
 
 Starte den lokalen Kontomodus wie oben beschrieben. Öffne anschließend
@@ -195,10 +306,19 @@ Anmeldefehlern bleibt der registrierte Server ausgewählt.
 
 Wähle eine Figur, betrachte ihre drehende 3D-Vorschau und wähle
 **Mit … eintreten**. **Neue Figur** zeigt männliche und weibliche Formen
-für Mensch und Ork. Bei bestehender Verbindung bestätigst du das konkrete
-Angebot über **Diese Sitzung übernehmen**. Nach Verbindungsverlust kannst
-du **Sitzung wiederaufnehmen** innerhalb der Serverfrist von 30 Sekunden
-wählen.
+für Mensch und Ork. Über **Registrieren** legst du bei geöffneter
+Registrierung ein lokales Konto an. In der eigenen Figurenwahl stehen
+**Passwort ändern** und **Abmelden** bereit. **Kontoverwaltung** öffnet
+für Administratoren eine separate Auskunft. Gib den Kontonamen für die
+Anzeige der verfügbaren Figurennamen und Rassen ein.
+
+Bei bestehender Verbindung bestätigst du das konkrete Angebot über
+**Diese Sitzung übernehmen**. Nach Verbindungsverlust zeigt der Desktop
+den Wiederaufnahmeversuch und die verbleibenden Sekunden. Bei Erfolg
+öffnet er dieselbe Figur. **Abbrechen und neu anmelden** beendet den
+Versuch. Bei einem endgültigen Fehler kehrt der Desktop zur Anmeldung
+am ausgewählten Server zurück. Wenn die Antwort auf einen bestätigten
+Spielauftrag fehlt, frage seinen Originalbeleg ab.
 
 Klicke auf eine identifizierte Figur, um sie auszuwählen. Ein Klick
 oder ein Rechtsklick ohne Ziehen auf überlagerte Figuren öffnet die
@@ -262,7 +382,12 @@ derselben Datei führen Profiländerungen unter der benachbarten
 `.lock`-Datei zusammen. Zugangsdaten bleiben im Arbeitsspeicher. Sichere
 `exploration~*.json` bei gestopptem Server, um die Erkundung zu behalten.
 
-[P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen) · [P232](ACCEPTANCE_de.md#p232-persönliche-sicht-und-neuabgleich-prüfen)
+Nach dem Eintritt empfängt der Desktop auch im Stand persönliche
+Sichtänderungen des Servers. Bei Verlust der aktuellen Basis bleibt
+die Sicht leer, bis der Server eine neue gefilterte Basis sendet.
+Ältere Kontoprofile fragen ihre Sichten weiterhin ab.
+
+[P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen) · [P232](ACCEPTANCE_de.md#p232-persönliche-sicht-und-neuabgleich-prüfen) · [P259](ACCEPTANCE_de.md#p259-serverseitig-zugestellte-persönliche-sichten-prüfen)
 
 ## Gruppen und Chat nutzen
 
@@ -326,6 +451,15 @@ Sicht verschwinden die Markierungen. Geht eine Bestätigung verloren,
 behalte ihre Auftrags-UUID. Öffne **Beleg suchen**, trage sie unter
 **Belegkennung** ein und wähle **Beleg lesen**. Nach Wiederverbindung
 kann dieselbe Figur den Originalbeleg lesen.
+
+Mitgliedsrang und Fraktionsruf bestimmen, welche Optionen ein Kontakt anbietet. Die Abgabe in Erlenbrunn bestätigt Mitgliedsrang eins für die anwesende Figur und schaltet den Mitgliederpreis des Übungsschilds frei.
+Öffne nach einer Änderung Dialog oder Warenkorb erneut und prüfe den aktuellen
+Preis. Ein örtlicher Vorfall kann Handel und Dialoge bei der beteiligten
+Fraktion sperren. Über den privaten Marktvertrag lässt sich der genaue Vorfall
+ermitteln und bei einem erreichbaren Händler der Fraktion eine Vorschau für den
+Ausgleich anfordern. Die Zahlung beendet den ausgewählten Vorfall. Der
+Originalbeleg lässt sich über seine Auftrags-UUID lesen.
+[P265](ACCEPTANCE_de.md#p265-fraktionsbedingungen-preise-und-ausgleich-prüfen)
 
 Starte die separate Prüfprobe aus dem Projektordner. Sie verwendet einen
 freien Loopback-Port und ein eigenes Snapshot-Verzeichnis.
@@ -405,6 +539,46 @@ Snapshot-Verzeichnis, um Inventare und Bodenfristen zu erhalten.
 
 [P253](ACCEPTANCE_de.md#p253-traglast-lager-und-ablageschutz-prüfen)
 
+### Handel, Werkstatt und Reise
+
+Wähle einen sichtbaren Händler und öffne **Handel**. Wähle einen Kauf,
+Rückkauf oder ein Stück aus **Verkaufen**. Der Server zeigt den Preis für
+das genaue Stück. Prüfe den Preis und wähle **Bestätigen**. Wähle eine
+andere sichtbare Figur für **Tausch**. Die Gegenseite öffnet **Tausch**,
+um den Vorschlag zu lesen. Wähle deine Stücke und Münzen und speichere das
+Angebot. Beide stimmen derselben Revision zu. Danach kann einer von beiden
+buchen. Ein neues Angebot zieht beide Zustimmungen zurück.
+
+Öffne **Werkstatt** an der Arbeitsstelle und prüfe das benannte Rezept
+oder die Sammelstelle. Lies das Material, das Werkzeug und die Mindestübung.
+Wähle das genaue Werkzeug und bestätige erst nach Ablauf der angezeigten
+Wartezeit. **Abbrechen** zieht die offene Vorbereitung zurück. Bei **Reise**
+wählst du den verfügbaren Ausgang an deinem Standort. Prüfe Zielzelle und
+Preis vor der Bestätigung. Während der Reise warten Spielfeld und Figurenwahl
+auf die bestätigte Ankunft. Liefert der Server den endgültigen Beleg ohne
+aktiven Besuch, zeigt das Werkzeug den Originalbeleg und gibt über
+**Zur Figurenwahl** die angemeldete Auswahl wieder frei.
+
+Unter **Belege** wählst du den Vorgang und liest den Originalbeleg mit der
+Auftrags-ID. Das Fenster merkt sich die letzte ID je Figur und Vorgang.
+
+### Aufwertungen und Gegenstände vergleichen
+
+Die Konto-Konsole nimmt über `play` die generierten Werkstattbefehle an.
+`craft { operation: COMPARE piece: "<Stück-ID>" }` prüft eigene Stücke.
+Für andere Angebote verwende die ausgeschriebene Quelle und Kennung aus
+deren bestätigter Ansicht. Vergleiche beide Ringplätze und die Plätze, die
+beim Wechsel gemeinsam belegt werden. Eine ruhende Verzauberung zeigt
+ihre Stufen- und Attributbedingung. Waffe und eingesetzter Stein bleiben als genaue Stücke identifizierbar.
+
+Fordere bei Steinwahl oder Austausch mit `UPGRADE_PREVIEW` eine Vorschau
+an. Übermittle bei `BEGIN` dieselben Eingaben und `upgrade_preview`.
+Beim Wechsel kehrt der ursprüngliche Stein ins Inventar zurück. Der
+Rückkauf erhält die Waffe zusammen mit dem eingesetzten Stein. Privat
+zugesagter Questlohn erscheint nach erfolgreicher Abgabe im Beutefach.
+Ändere die Wertetabelle offline und aktiviere sie mit dem nächsten Start.
+
+
 ## Private Durchläufe lokal prüfen
 
 
@@ -466,6 +640,54 @@ wieder her. `diagnose` zeigt die wiederhergestellte Inhaltskennung.
 
 [P250](ACCEPTANCE_de.md#p250-datenbankprofile-und-sicherung-prüfen)
 
+### Geschütztes lokales Kontoprofil starten
+
+Verwende `scripts/local-play` nach dem Paketbau. Setze `JADV_LOCAL_WORLD`
+auf den geprüften Weltordner, `JADV_LOCAL_CERTIFICATE` auf das lokale
+X.509-Server-Endzertifikat im PEM-Format und `JADV_LOCAL_KEY` auf die
+getrennte PEM-Schlüsseldatei. Bewahre Schlüssel, `JADV_DB_PASSWORD_FILE`,
+die getrennte `JADV_COMPOSE_OWNER_FILE` und eine anfängliche
+`JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE` außerhalb von Projekt und Weltordner auf.
+
+Der Starter startet PostgreSQL in Compose, migriert mit der Anwendungsrolle
+und vergleicht die installierte Inhaltskennung vor dem Öffnen des sicheren
+Zugangs. Der TLS-Port ist standardmäßig 8791. `JADV_LOCAL_TLS_PORT` ändert
+ihn. Öffne `https://127.0.0.1:8791/account` mit dem ausgewählten,
+vertrauenswürdigen Zertifikat für die Verwaltung. Starte den Desktop mit
+`jadventure --account-tls 127.0.0.1 8791 pfad/zum/server.pem`. Wähle ein
+Zertifikat mit einem passenden alternativen Namen. Der Desktop verwendet
+seine eigene Zertifikatsauswahl und lässt den allgemeinen Truststore
+unverändert.
+
+Stoppe den Hostprozess vor dem Austausch des Datenbankcontainers und
+behalte das Volume. Migriere und befülle zur Wiederherstellung eine
+getrennte leere PostgreSQL-Datenbank. Setze `JADV_DB_LOCATION` auf deren
+lokale Adresse und verwende `scripts/local-play --restored-from /pfad/zur/originalsicherung.json`
+mit demselben geprüften Weltordner.
+Der Starter vergleicht den wiederhergestellten Stand vor Freigabe mit der vollständigen Originalsicherung.
+[P277](ACCEPTANCE_de.md#p277-geschütztes-lokales-postgresql-profil-prüfen)
+
+## Klasse, Ausbildung und persönliche Beute öffnen
+
+Öffne im Aufenthalt deiner Figur **Klasse** über **Ansicht**. Wähle eine
+Klasse, um ihre Startausrüstung und Richtungen zu sehen. **Klasse bestätigen**
+legt die Klasse dauerhaft fest. Danach zeigt das Werkzeug die bestätigte
+Stufe, freie Punkte, angelegte Originalstücke und die aktive Richtung.
+Wähle bei einem erreichbaren Trainer **+ 1** am Attribut oder eine Richtung.
+Eine zeitgebundene Übung zeigt das aktuelle Ziel und seine Phase. Nutze die
+angezeigte Aktion, wenn sie freigegeben wird. Die Ausbildung speichert die
+gelernte Richtung. **Aktivieren** stellt einen getrennten Auftrag. Nach einer
+abgelehnten alten Vorschau lädt **Neu laden** den aktuellen bestätigten Stand.
+
+Öffne **Beute** über **Ansicht**. Die persönliche Liste zeigt bestätigte
+Ansprüche, Kupfer und Erfahrung. Hole einen gewählten Anspruch mit
+**Anspruch abholen** ab oder verwende **Sammelvorschau** und dann
+**Bis zu 10 abholen**. Der bestätigte Resthinweis bleibt bei weiterhin offenen
+Ansprüchen sichtbar. **Originalbeleg** liest den ursprünglichen Auftrag der
+Figur. Fehlt bei der Abholung die Bestätigung, prüfe den Beleg oder wähle
+**Denselben Auftrag wiederholen**. Der Originalbeleg gehört der aktuellen Figur.
+[P281](ACCEPTANCE_de.md#p281-desktop-klasse-ausbildung-und-persönliche-beute-prüfen)
+
 ## Bestätigten Kampf verwenden
 
 Wähle mit Tab einen sichtbaren Gegner. **Ziel** zeigt die normale
@@ -498,6 +720,34 @@ Die lokale Geste ändert den Kampfzustand des Servers nicht.
 Ein angelegter Bogen verwendet zuerst einen passenden Stapel im Köcher,
 danach passende lose Pfeile. Der Pfeil wird bei Auslösung gebucht. Die
 regulären Inventarabläufe behalten die Identitäten angelegter Stücke bei.
+
+Öffne **Werte**, um dein bestätigtes Waffenkönnen zu sehen. Ein wirksamer
+normaler Waffeneinsatz an einem berechtigten Gegner kann die Waffenart um ein
+Zehntel verbessern. **Status** zeigt die verfügbare Waffenaktion und primäre
+Klassentechnik mit Quelle und Rang. Wähle **1 belegen** oder **2 belegen**.
+Die zugehörige Zahlentaste oder **nutzen** löst die gebundene Aktion aus.
+Wähle für eine feindliche Fähigkeit ein aktuelles Ziel. Heilfähigkeiten
+können die eigene Figur als Ziel nehmen. Wenn sich der Rang oder die
+erforderliche Quelle ändert, belege den Schnellplatz erneut. Beim Speichern
+und Wiederkehren bleibt das bestätigte Waffenkönnen der Figur erhalten.
+[P263](ACCEPTANCE_de.md#p263-waffenübung-und-ranggebundene-schnellplätze-prüfen)
+
+Magier können mit `combat-action:frost-field` ein Feld um einen erkannten
+Gegner auslösen oder mit `combat-action:life-drain` Schaden und gleichzeitige
+Heilung anfordern. Priester können mit `combat-action:healing-field` um eine
+erkannte lebende Figur oder um sich selbst heilen und
+`combat-action:staff-restoration` mit einem nutzbaren angelegten Stab auf sich
+wirken. Sende einen generierten `combat_order` mit `operation: SUBMIT`, einer
+ursprünglichen UUID in `order_id`, dem Aktionsschlüssel in `technique` und
+der aktuellen persönlichen Zielreferenz eines erkannten Empfängers. Lasse bei
+einer zulässigen Selbstwirkung das Ziel weg.
+
+Ein ausgelöstes Feld bleibt auf der ursprünglichen Zelle. Jeder Puls prüft die
+aktuellen Empfänger. **Effekte** zeigt die freigegebenen Quellen.
+**Unterdrückt** kennzeichnet eine Quelle, deren Pulse aktuell durch eine
+stärkere Quelle verdrängt werden. Das Ablegen des Stabs entzieht dessen
+Quelle. **Ereignisse** zeigt wirksamen Schaden und wirksame Heilung.
+[P266](ACCEPTANCE_de.md#p266-felder-lebensraub-und-auraquellen-prüfen)
 
 [P254](ACCEPTANCE_de.md#p254-waffenphasen-und-effekte-prüfen)
 
@@ -546,9 +796,9 @@ Starte jeden Prozess mit `jadventure.v2.server.mode=cluster`,
 `jadventure.v2.cluster.node` und der kommaseparierten
 `jadventure.v2.cluster.areas` sowie dem bestehenden PostgreSQL-Profil.
 Der erste zugewiesene öffentliche Bereich dient als Start für neue Figuren.
-Private Solo- und Gruppendurchläufe sowie die Figurenlöschung verwenden den
-Einzelserverbetrieb. Im Verbund lässt sich eine Instanz über ihre bereits
-gespeicherte ID zuweisen.
+Die Figurenlöschung verwendet den Einzelserverbetrieb. Gespeicherte
+Instanzen lassen sich im Verbund per ID zuweisen. Freigeschaltete Knoten
+nehmen auch neue private Durchläufe an.
 
 Verliert ein Prozess seine PostgreSQL-Schreibsitzung, kann seine bisherige
 Aktivierung im Zuordnungsregister stehen bleiben. Lies die aktuelle Revision
@@ -583,6 +833,154 @@ Zuordnungen und Originalbelege. `cluster-restore` verlangt eine getrennte
 leere migrierte PostgreSQL-Datenbank.
 
 [P251](ACCEPTANCE_de.md#p251-mehrserverbetrieb-mit-postgresql-prüfen)
+
+### Privaten Knotenlistener konfigurieren
+
+Verwende je beteiligtem Verbundknoten eine getrennte private IP-Adresse und
+einen eigenen Port. Setze `JADVENTURE_V2_CLUSTER_CONTROL_CONFIG` auf eine
+lokale Properties-Datei wie im folgenden Beispiel für den Knoten `west`.
+
+```properties
+bind=127.0.0.1
+port=9790
+peers=east
+keyStore=west.p12
+keyPasswordFile=west-pass
+trustStore=trusted-peers.p12
+trustPasswordFile=trust-pass
+```
+
+Relative Pfade beziehen sich auf das Verzeichnis der Properties-Datei.
+Beschränke den Zugriff auf Schlüssel- und Passwortdateien auf den
+Laufzeitbenutzer. Der PKCS12-Schlüsselspeicher enthält einen privaten
+Schlüssel mit Zertifikatskette. Das Knotenzertifikat enthält genau einen
+Knoten-URI-SAN wie `urn:jadventure:node:west`, den IP-SAN der von den Peers
+verwendeten Adresse und die TLS-Verwendungszwecke für Server und Client.
+Der Vertrauensspeicher enthält die ausstellende CA oder ausdrücklich
+vertraute Peer-Zertifikate. Der Listener gleicht den authentifizierten
+Knotennamen mit `peers` ab.
+
+Verbinde die beteiligten Knoten mit derselben PostgreSQL-Datenbank und
+dieser dedizierten Anmelderolle ohne Superuser-Rechte, zum Beispiel
+`jadventure`. Setze `JADVENTURE_V2_PERSISTENCE_DATABASE_USER` auf jedem Knoten auf
+diese Rolle. Damit kann der Zielknoten den Startzeitpunkt der ursprünglichen
+Quellsitzung sehen und ihre Sitzungssperre mit den vorhandenen Datenbankrechten
+prüfen. Bei getrennten Anmelderollen gilt eine nicht sichtbare ursprüngliche
+Sitzung als veraltet.
+
+Verwende dieselbe stabile Identität im
+Zertifikat und in `JADVENTURE_V2_CLUSTER_NODE`. Beschränke den
+Steuerport im privaten Netz auf die vorgesehenen Peers. Der Kontolistener
+verwendet seine bestehenden Einstellungen.
+
+Frage den anderen Knoten von einem eingerichteten Peer ab.
+
+```sh
+scripts/node-control /path/to/east.properties 127.0.0.1 9790 west status zone:west-bank
+```
+
+Vergleiche Version, Knoten, Aktivierung, Bereitschaft und Gebietsrevision.
+Ohne Gebietsangabe kommt eine begrenzte Übersicht. Verwende bei einer
+bekannten bezahlten Reise den Originalauftrag und beide aktuell bestätigten
+Zuordnungen.
+
+```text
+scripts/node-control WEST_CONFIG EAST_IP EAST_PORT east reserve ORDER SOURCE_AREA SOURCE_REV SOURCE_ACTIVATION DEST_AREA DEST_REV DEST_ACTIVATION
+```
+
+Eine erfolgreiche Wiederholung liefert denselben Beleg mit ursprünglicher
+Zelle und Frist. Ein alter Bericht dient der Diagnose. Nach Verlust einer
+Datenbanksitzung verwende den vorhandenen Betreiberbefehl zur Zuordnung
+mit der aktuellen gespeicherten Revision und aktiviere den Knoten erneut.
+
+Hinterlege beim Zertifikatswechsel zuerst die neue CA oder das neue
+Peer-Zertifikat am anderen Ende. Behalte Knoten-URI und IP-SAN bei.
+Starte den Knoten neu, damit er die vorbereiteten Dateien lädt. Prüfe Status
+und Datenbankzuordnung, bevor du den alten Vertrauenseintrag entfernst.
+Ein abgebrochener Handshake weist auf Adresse, Zertifikat, Vertrauen oder
+Peer-Liste. Nach erfolgreicher Anmeldung wird eine veraltete Zuordnung
+gesondert gemeldet. Wechsle lokale Dateipasswörter über denselben
+kontrollierten Neustart. Passwortwerte gehören ausschließlich in die
+lokalen Dateien.
+[P269](ACCEPTANCE_de.md#p269-authentifizierte-knotensteuerung-prüfen)
+
+
+### Private Gruppendurchläufe im Verbund freigeben
+
+Richte auf jedem beteiligten Knoten den [privaten Knotenlistener](#privaten-knotenlistener-konfigurieren) ein.
+Setze `JADVENTURE_V2_CLUSTER_RUN_CAPACITY` auf die Höchstzahl offener privater
+Instanzen. Ohne Kapazitätswert oder bei null bleibt die Funktion auf dem
+Knoten aus. `JADVENTURE_V2_CLUSTER_RUN_STARTS` begrenzt ausstehende Starts.
+`JADVENTURE_V2_CLUSTER_RUN_GROUPS` begrenzt Gruppen mit ungenutzten reservierten
+Plätzen. Die Vorgaben sind eins beziehungsweise vier. Die Grenze für
+ausstehende Starts darf die Instanzkapazität nicht überschreiten.
+
+Sende den privaten Eintritt am berechtigten öffentlichen Ausgang mit einer
+stabilen Auftrags-ID. `RUN_STARTING` nennt die ausstehende Instanz und den
+Zielknoten. Der bisherige Besuch bleibt gültig. Wiederhole denselben Auftrag.
+`RUN_DEPARTED` bestätigt die Abreise. Melde dich auf dem angegebenen Knoten
+an und tritt mit der ursprünglichen Figur ein. Beim Rückweg nennt der Server
+den Knoten des gespeicherten öffentlichen Eingangs.
+
+Prüfe nach Verlust der PostgreSQL-Sitzung die exakte Instanz-ID mit
+`cluster-status`. Weise die gespeicherte Instanz mit `cluster-assign` und der
+aktuellen Revision einem freigeschalteten Knoten zu. Tritt dort nach `ACTIVE`
+mit dem ursprünglichen Konto ein. Falls auf dem Ziel eine frühere Verbindung
+noch die Kontositzung hält, bestätige dort die übliche Kontoübernahme.
+[P271](ACCEPTANCE_de.md#p271-private-durchläufe-im-verbund-prüfen)
+
+### Wartung ankündigen und rücksicherbar speichern
+
+Verwende für die Betreiberbefehle dieselbe Datenbankkonfiguration wie für
+`cluster-prepare`. Gib eine zukünftige Zeit nach RFC 3339 mit explizitem
+UTC-Offset an. Mit `now` beginnt die Wartung sofort.
+
+```sh
+scripts/world-database cluster-maintenance-announce 2030-01-02T18:00:00Z
+scripts/world-database cluster-maintenance-status
+```
+
+Bewahre die ausgegebene Wartungs-ID auf. Verbundene Spieler erhalten eine
+Systemmeldung bei Ankündigung und Beginn. Der private Knotenstatus meldet
+dieselbe Wartung. Ab Beginn sind neue Reisen, Käufe, Tausche,
+Ausgleichszahlungen und private Eintritte gesperrt. Ursprüngliche Belege
+bleiben abrufbar. Lass gebuchte Reisen ankommen oder erstatten und stoppe
+alle Knoten. `STOP_INCOMPLETE` führt Knotensitzungen, aktive oder
+veraltete Zuordnungen und offene Reisen getrennt auf. Prüfe und kläre laufende
+Buchungen mit ihrer ursprünglichen ID. Starte die zuständigen Knoten bei
+Bedarf mit weiter gültiger Wartungssperre neu, um offene Aufträge abzuschließen.
+
+Sobald der Status `STOPPED` lautet, erstelle mit
+`scripts/world-database cluster-backup backup.json` eine Sicherung. Verwende
+`scripts/world-database cluster-restore backup.json` für eine leere
+PostgreSQL-Datenbank. Prüfe vor Freigabe den Weltstand sowie ursprüngliche
+Reise- und Handelsbelege, Bestand und Besitz der Figur. Öffne neue Buchungen
+im ausgewählten Profil mit
+`scripts/world-database cluster-maintenance-clear WARTUNGS_ID`. Der Befehl prüft
+die genaue ID der aktiven Wartung.
+
+### Ein gestopptes Gebiet in ein anderes Profil übernehmen
+
+Bereite den Zielverbund mit demselben geprüften Weltordner vor. Lies dort mit
+`scripts/world-database cluster-transfer-profile` Profil-ID und Inhaltskennung aus.
+Stoppe das Quellgebiet nach Abschluss offener Reisen. Alle gespeicherten
+Figuren müssen es über den normalen Spielbetrieb verlassen haben. Lies die
+aktuelle Revision mit `cluster-status` aus.
+
+```sh
+scripts/world-database cluster-area-export zone:vault-bank SOURCE_REVISION TARGET_ID FINGERPRINT area.json
+scripts/world-database cluster-area-import area.json TARGET_NODE
+```
+
+Führe den Export an der Quelle und den Import am Ziel aus. Schütze die Datei
+wie eine Sicherung. Importiere nur in das angegebene Profil mit passendem
+Weltstand. Der Export versiegelt die Zuordnung an der Quelle sofort. Der
+ursprüngliche Attributzustand bleibt lesbar. Wenn Schreiben oder Übergabe
+unterbrochen werden, wiederhole den Export mit ursprünglicher Revision und
+Ziel-ID in eine neue Datei. Ein wiederholter Import liefert den ursprünglichen
+Zuordnungsbeleg. Starte die neue Zuordnung am Ziel und prüfe vor Freigabe den
+gespeicherten Gebietszustand.
+[P276](ACCEPTANCE_de.md#p276-wartung-und-wiederanlauf-im-verbund-prüfen)
 
 ## Weltstand veröffentlichen und Magierwerkzeuge nutzen
 

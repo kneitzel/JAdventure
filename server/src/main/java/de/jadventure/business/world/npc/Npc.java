@@ -7,9 +7,15 @@ import de.jadventure.business.world.GameObject;
 import de.jadventure.business.world.combat.NpcDefense;
 import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.area.Map.NpcPlacement;
+import de.jadventure.business.world.area.NpcHabitat;
+import de.jadventure.business.world.dungeon.BossEncounter;
 import de.jadventure.business.world.npc.behavior.NpcBehaviorProgress;
 import de.jadventure.business.world.npc.behavior.NpcBehaviorRegistry;
 import de.jadventure.business.world.npc.behavior.NpcFieldRule;
+import de.jadventure.business.world.npc.behavior.NpcHuntProfile;
+import de.jadventure.business.world.npc.behavior.NpcHuntTiming;
+import de.jadventure.business.world.reward.NpcLoot;
+import de.jadventure.business.world.quest.FactionProtection;
 import de.jadventure.model.world.AttributeMap;
 import de.jadventure.model.world.Attributes;
 import lombok.Getter;
@@ -31,7 +37,8 @@ import java.util.UUID;
  *
  * <p>Behavior is looked up through {@link NpcBehaviorRegistry}. The NPC stores the reference,
  * configuration and progress specific to this actor. Confirmed movement and combat update the
- * existing actor. A boss reset through {@link #recreate(NpcTemplate, NpcPlacement, Npc)} creates an
+ * existing actor. The area may persist a {@link NpcHuntTiming} for that same actor when the registered
+ * profile schedules return healing or rest. A boss reset through {@link #recreate(NpcTemplate, NpcPlacement, Npc)} creates an
  * actor with fresh identity, so an earlier action cannot target the replacement by UUID.</p>
  */
 @Getter
@@ -48,6 +55,12 @@ public final class Npc extends GameObject {
     /** Optional species captured from the authored template. */
     @ManualAttributes("species")
     private final Optional<Species> species;
+    /** Original faction protection captured with this specific incarnation. */
+    @ManualAttributes("factionProtection")
+    private final Optional<FactionProtection> factionProtection;
+    /** Captured late-circle and proximity authority, independent of later definition edits. */
+    @ManualAttributes("lootAccess")
+    private final NpcLoot.Access lootAccess;
     /** Confirmed step of the most recent effective hit in this process. */
     @RuntimeOnly
     private long impactStep = -1;
@@ -87,6 +100,12 @@ public final class Npc extends GameObject {
     /** Current immutable progress value of this NPC's optional behavior. */
     @ManualAttributes("behavior")
     private volatile Optional<NpcBehaviorProgress> behavior;
+    /** Original private attempt and authored slot of a body created by that attempt. */
+    @ManualAttributes("summon")
+    private Optional<Summoned> summon = Optional.empty();
+    /** Absolute deadline belonging to the current authored return or rest phase, if scheduled. */
+    @ManualAttributes("huntTiming")
+    private volatile Optional<NpcHuntTiming> huntTiming = Optional.empty();
 
     /**
      * Create a new NPC with independent state at full health.
@@ -126,6 +145,30 @@ public final class Npc extends GameObject {
     }
 
     /**
+     * Create one bounded encounter-owned actor on its exact authored summon cell.
+     * @param template reusable validated NPC definition
+     * @param plan captured slot and home owned by the active encounter
+     * @param attempt original attempt identity
+     * @param id reserved identity for this particular body
+     * @param level checked level shared by the originating boss
+     * @return new exact body distinct from independently authored helpers
+     */
+    public static Npc atSummon(NpcTemplate template, BossEncounter.Summon plan, UUID attempt, UUID id, int level) {
+        var owner = new Summoned(attempt, plan.id(), plan.home(), false);
+        var npc = atPlacement(template, owner.placement(template.id(), level), id);
+        npc.summon = Optional.of(owner);
+        return npc;
+    }
+
+    /**
+     * Derive a dynamic placement from the exact published metadata rather than altering the map.
+     * @return configured placement for an encounter summon, or empty for an authored map occupant
+     */
+    public Optional<NpcPlacement> summonedPlacement() {
+        return summon.map(owner -> owner.placement(templateId, level));
+    }
+
+    /**
      * Recreate just this boss at its authored home with a fresh identity and the original drawn level.
      * @param template reusable matching NPC definition
      * @param placement confirmed authored home in this area
@@ -154,12 +197,50 @@ public final class Npc extends GameObject {
         this.level = level;
         templateId = template.id();
         species = template.species();
+        factionProtection = template.factionProtection();
+        lootAccess = template.loot().map(NpcLoot::access).orElse(NpcLoot.Access.ORDINARY);
         balance = template.assess(level).map(NpcBalance.Assessment::effective);
         maxHealth = balance.map(NpcBalance.Stats::health).orElse(template.maxHealth());
         this.placement = placement;
         health = maxHealth;
         defense = template.defense();
         behavior = template.behavior().map(NpcBehaviorProgress::start);
+    }
+
+    /**
+     * Recreate the captured boss with a new identity while keeping the original level and effective values of the run.
+     * @param original exact body from the previous confirmed attempt
+     * @param template reusable matching definition for the finite initial defense
+     * @param placement original authored boss position
+     * @return new confirmed actor with the captured combat values and behavior configuration
+     */
+    public static Npc recreateCaptured(Npc original, NpcTemplate template, NpcPlacement placement) {
+        return new Npc(original, template, placement);
+    }
+
+    /**
+     * Initialize a new body from the run's already drawn values.
+     * @param original previous exact body carrying the immutable authored selections
+     * @param template authorized definition for a fresh finite defense
+     * @param placement original authored home of the encounter
+     */
+    private Npc(Npc original, NpcTemplate template, NpcPlacement placement) {
+        super(original.name());
+        if (!original.templateId.equals(template.id()) || !placement.templateId().equals(template.id())) {
+            throw new IllegalArgumentException("Recreation must retain the original encounter template");
+        }
+        npcId = UUID.randomUUID();
+        templateId = original.templateId;
+        species = original.species;
+        factionProtection = original.factionProtection;
+        lootAccess = original.lootAccess;
+        maxHealth = original.maxHealth;
+        balance = original.balance;
+        level = original.level;
+        this.placement = Optional.of(new Placement(placement.id(), placement.position()));
+        health = maxHealth;
+        defense = template.defense();
+        behavior = original.behavior.map(progress -> NpcBehaviorProgress.start(progress.reference()));
     }
 
     /**
@@ -177,6 +258,12 @@ public final class Npc extends GameObject {
         }
         templateId = NpcTemplate.requireId(attributes.require("template", String.class));
         species = Species.read(attributes);
+        factionProtection = NpcTemplate.readFactionProtection(attributes);
+        lootAccess = attributes.map().values().containsKey("lootAccess")
+                ? NpcLoot.Access.read(attributes.require("lootAccess", AttributeMap.class)) : NpcLoot.Access.ORDINARY;
+        if (lootAccess.openDragon() && species.filter(Species.DRAGON::equals).isEmpty()) {
+            throw new IllegalArgumentException("Non-dragon cannot restore late dragon loot authority");
+        }
         maxHealth = NpcTemplate.requireMaxHealth(attributes.require("maxHealth", BigInteger.class).intValueExact());
         balance = attributes.map().values().containsKey("balance")
                 ? Optional.of(NpcBalance.Stats.read(attributes.require("balance", AttributeMap.class))) : Optional.empty();
@@ -196,6 +283,21 @@ public final class Npc extends GameObject {
                 ? Optional.of(NpcBehaviorProgress.read(attributes.require("behavior", AttributeMap.class)))
                 : Optional.empty();
         requireMotion(motion, waypoint);
+        if (attributes.map().values().containsKey("summon")) {
+            var owner = Summoned.read(attributes.require("summon", AttributeMap.class));
+            if (placement.filter(value -> value.id().equals(owner.placementId())).isEmpty()
+                    || owner.dormant() && motion != Motion.WAITING) {
+                throw new IllegalArgumentException("Summoned NPC placement does not match its original attempt slot");
+            }
+            summon = Optional.of(owner);
+        }
+        if (balance.isEmpty() && behavior.filter(value -> value.reference().parameters().values().containsKey("hunt")).isPresent()) {
+            throw new IllegalArgumentException("behavior.parameters.hunt requires captured balance stats");
+        }
+        if (attributes.map().values().containsKey("huntTiming")) {
+            var restored = NpcHuntTiming.read(attributes.require("huntTiming", AttributeMap.class));
+            confirmHuntTiming(restored);
+        }
         health = requireHealth(attributes.require("health", BigInteger.class).intValueExact());
     }
 
@@ -287,8 +389,39 @@ public final class Npc extends GameObject {
             motionStartStep = step;
         }
         placement = Optional.of(new Placement(previous.id(), position));
+        if (motion != next) {
+            huntTiming = Optional.empty();
+        }
         motion = next;
         this.waypoint = waypoint;
+    }
+
+    /**
+     * Keep an authoritative field deadline on the actor whose registered behavior is using it.
+     * A change of confirmed motion discards the old phase's deadline.
+     * @param timing bounded schedule for the current returning or resting phase
+     * @throws IllegalArgumentException if the authored behavior, phase or interval does not match the deadline
+     */
+    public synchronized void confirmHuntTiming(NpcHuntTiming timing) {
+        var profile = behavior.flatMap(progress -> NpcBehaviorRegistry.builtIns().fieldRule(progress)
+                .flatMap(rule -> rule.profile(progress.reference().parameters()).hunt()));
+        if (profile.isEmpty() || placement.isEmpty() || !timingMatches(profile.orElseThrow(), timing)) {
+            throw new IllegalArgumentException("huntTiming does not match the NPC's stored behavior and phase");
+        }
+        huntTiming = Optional.of(timing);
+    }
+
+    /**
+     * Check that a deadline can belong to the actor's current authored phase.
+     * @param profile exact registered hunt settings captured at spawn
+     * @param timing candidate saved deadline
+     * @return whether the phase allows the deadline at its original duration
+     */
+    private boolean timingMatches(NpcHuntProfile profile, NpcHuntTiming timing) {
+        boolean rest = timing.kind() == NpcHuntTiming.Kind.REST;
+        int seconds = rest ? profile.restSeconds() : profile.regenSeconds();
+        return motion == (rest ? Motion.RESTING : Motion.RETURNING) && (rest || profile.regenPercent() > 0)
+                && java.time.Duration.between(timing.startedAt(), timing.dueAt()).equals(java.time.Duration.ofSeconds(seconds));
     }
 
     /**
@@ -306,6 +439,64 @@ public final class Npc extends GameObject {
                 && !behavior.flatMap(NpcBehaviorRegistry.builtIns()::fieldRule).filter(NpcFieldRule::supportsFlight).isPresent()) {
             throw new IllegalArgumentException("NPC behavior does not allow flight or ground fire");
         }
+    }
+
+    /**
+     * Return an existing encounter-owned body to its original home with its original identity and captured level.
+     * @param home checked cell available to the body's own placement
+     * @param template current definition supplying the initial finite defense
+     * @param waiting whether ground occupancy must wait for the checked cell to clear
+     */
+    public synchronized void resetEncounterBody(Cell home, NpcTemplate template, boolean waiting) {
+        if (!templateId.equals(template.id())) {
+            throw new IllegalArgumentException("Encounter body reset requires its original template");
+        }
+        confirmMotion(home, waiting ? Motion.WAITING : Motion.IDLE, 0);
+        setHealth(maxHealth);
+        defense = template.defense();
+        behavior = behavior.map(progress -> NpcBehaviorProgress.start(progress.reference()));
+        impactStep = -1;
+    }
+
+    /**
+     * Publish a previously committed reset on this same live body while keeping its reference and identity.
+     * @param committed exact detached state that has already been accepted for this NPC
+     */
+    public synchronized void publishEncounterReset(Npc committed) {
+        if (!npcId.equals(committed.npcId)) {
+            throw new IllegalArgumentException("Encounter body reset changed the identity");
+        }
+        var at = committed.placement.orElseThrow();
+        confirmMotion(at.position(), committed.motion, committed.waypoint);
+        health = committed.health;
+        defense = committed.defense;
+        behavior = committed.behavior;
+        huntTiming = committed.huntTiming;
+        summon = committed.summon;
+        impactStep = -1;
+        contactVersion++;
+    }
+
+    /**
+     * Keep an existing body at home until an exact later attempt adopts the original summon slot.
+     * @throws IllegalStateException if this body has no summon owner or is already active elsewhere
+     */
+    public synchronized void waitForEncounter() {
+        var owner = summon.orElseThrow(() -> new IllegalStateException("Expected encounter summon"));
+        confirmMotion(owner.home(), Motion.WAITING, 0);
+        summon = Optional.of(new Summoned(owner.attempt(), owner.slot(), owner.home(), true));
+    }
+
+    /**
+     * Make a prepared original body eligible to appear in the next exact attempt without renewing its identity.
+     * @param attempt exact new encounter that owns this slot
+     * @throws IllegalStateException if the saved body is not waiting for an attempt
+     */
+    public synchronized void adoptEncounter(UUID attempt) {
+        var owner = summon.filter(Summoned::dormant).orElseThrow(() -> new IllegalStateException("Expected waiting encounter summon"));
+        summon = Optional.of(new Summoned(attempt, owner.slot(), owner.home(), false));
+        placement = Optional.of(new Placement(summon.orElseThrow().placementId(), owner.home()));
+        confirmMotion(owner.home(), Motion.IDLE, 0);
     }
 
     /**
@@ -331,6 +522,10 @@ public final class Npc extends GameObject {
     protected synchronized void writeAttributes(Map<String, Object> attributes) {
         super.writeAttributes(attributes);
         species.ifPresent(value -> attributes.put("species", value.key()));
+        factionProtection.ifPresent(value -> attributes.put("factionProtection", value.attributes()));
+        if (!NpcLoot.Access.ORDINARY.equals(lootAccess)) {
+            attributes.put("lootAccess", lootAccess.attributes());
+        }
         attributes.put("npcId", npcId.toString());
         attributes.put("template", templateId);
         attributes.put("maxHealth", maxHealth);
@@ -347,8 +542,64 @@ public final class Npc extends GameObject {
         }
         placement.ifPresent(value -> attributes.put("placement", value.attributes()));
         behavior.ifPresent(value -> attributes.put("behavior", value.attributes()));
+        huntTiming.ifPresent(value -> attributes.put("huntTiming", value.attributes()));
+        summon.ifPresent(value -> attributes.put("summon", value.attributes()));
         if (!defense.empty()) {
             attributes.put("defense", defense.attributes());
+        }
+    }
+
+    /**
+     * Non-map ownership of a summoned body, retained with that exact NPC in the private area snapshot.
+     * @param attempt original attempt that first admitted the body
+     * @param slot original authored summon key
+     * @param home original encounter cell used for recovery
+     * @param dormant whether a retained original body is awaiting the next confirmed attempt
+     */
+    public record Summoned(UUID attempt, String slot, Cell home, boolean dormant) {
+        /** Validate the authored slot address before it participates in a dynamic placement. */
+        public Summoned {
+            Objects.requireNonNull(attempt, "summon attempt");
+            Objects.requireNonNull(home, "summon home");
+            if (!slot.matches("[a-z0-9][a-z0-9_-]{0,62}")) {
+                throw new IllegalArgumentException("Invalid summon slot");
+            }
+        }
+
+        /** {@return dynamic placement name belonging only to this original attempt slot} */
+        private String placementId() {
+            return "summon-" + attempt + "-" + slot;
+        }
+
+        /**
+         * Resolve the normal placement interface without adding an authored map entry.
+         * @param template captured reusable NPC template
+         * @param level original boss level used by this body
+         * @return non-replenishing dynamic placement
+         */
+        private NpcPlacement placement(String template, int level) {
+            return new NpcPlacement(placementId(), home, template,
+                    new NpcHabitat(java.util.List.of(), 8, level, level, NpcHabitat.Respawn.NONE));
+        }
+
+        /** @return original owned spawn metadata */
+        private AttributeMap attributes() {
+            return new AttributeMap(Map.of("attempt", attempt.toString(), "slot", slot, "home", home.attributes(), "dormant", dormant));
+        }
+
+        /**
+         * Restore an exact original summon and its recovery cell.
+         * @param map saved ownership metadata
+         * @return checked association to the owning attempt
+         */
+        private static Summoned read(AttributeMap map) {
+            String raw = map.require("attempt", String.class);
+            UUID attempt = UUID.fromString(raw);
+            if (!attempt.toString().equals(raw)) {
+                throw new IllegalArgumentException("Non-canonical summon attempt");
+            }
+            return new Summoned(attempt, map.require("slot", String.class), Cell.read(map.require("home", AttributeMap.class)),
+                    map.values().containsKey("dormant") && map.require("dormant", Boolean.class));
         }
     }
 

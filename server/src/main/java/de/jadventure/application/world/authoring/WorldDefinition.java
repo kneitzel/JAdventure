@@ -1,6 +1,7 @@
 package de.jadventure.application.world.authoring;
 
 import de.jadventure.business.world.area.Map;
+import de.jadventure.business.world.craft.GatheringSite;
 import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.quest.QuestCatalog;
@@ -97,6 +98,14 @@ record WorldDefinition(WorldAddress address, UUID identity, String origin, Strin
             if (from.objectType() == Map.class && updated.containsKey("transitions")) {
                 updated.put("transitions", attributes.requireList("transitions", AttributeMap.class).stream()
                         .map(exit -> renameExit(exit, "zone:" + from.key(), "zone:" + to.key(), changes)).toList());
+            }
+        }
+        if (address.objectType() == GatheringSite.class) {
+            if (from.objectType() == Map.class) {
+                replaceLink(updated, "area", "zone:" + from.key(), "zone:" + to.key(), address.value(), changes);
+            } else if (from.objectType() == ItemTemplate.class) {
+                replaceLink(updated, "tool", from.value(), to.value(), address.value(), changes);
+                replaceLink(updated, "material", from.value(), to.value(), address.value(), changes);
             }
         }
         if (address.objectType() == QuestCatalog.class) {

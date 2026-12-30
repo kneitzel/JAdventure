@@ -4,9 +4,14 @@ import de.jadventure.application.world.PersonalViews.ObservedNpc;
 import de.jadventure.application.world.RewardService.Delivery;
 import de.jadventure.application.world.PersonalViews.Session;
 import de.jadventure.application.world.PlayerVisits.Visit;
+import de.jadventure.business.world.craft.CraftRecipe;
+import de.jadventure.business.world.item.EquipmentValuation;
+import de.jadventure.business.world.item.ItemPiece;
+import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.exploration.Exploration;
 import de.jadventure.business.world.quest.QuestBook;
+import de.jadventure.business.world.quest.VisitorCondition;
 import de.jadventure.business.world.quest.QuestCatalog;
 import de.jadventure.business.world.quest.QuestDefinition;
 import de.jadventure.business.world.quest.QuestRun;
@@ -30,6 +35,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -134,7 +141,7 @@ public final class QuestService {
             case PREVIEW -> switch (request.getChoice()) {
                 case ACCEPT -> Set.of(1, 2, 3, 4);
                 case ABANDON -> Set.of(1, 2, 5);
-                case COMPLETE -> Set.of(1, 2, 3, 5);
+                case COMPLETE, DELIVER -> Set.of(1, 2, 3, 5);
                 default -> Set.of();
             };
             case CONFIRM -> Set.of(1, 6, 7);
@@ -194,10 +201,15 @@ public final class QuestService {
         var response = QuestExchange.newBuilder();
         for (QuestRun run : book.runs()) {
             var definition = run.definition();
-            if (run.active(context.now()) && run.ready() && definition.recipient().equals(contact.speaker().template())
-                    && book.standing(definition.terms().faction()) >= definition.terms().minimumReputation()
-                    && (definition.delivery().isEmpty() || rewards.questDelivery(context.visit(), run, context.now()).isPresent())) {
+            if (!run.active(context.now()) || !allowsContact(context, book, definition.terms())) {
+                continue;
+            }
+            if (run.ready() && definition.acceptsTurnIn(contact.speaker().template())
+                    && (definition.delivery().isEmpty() || definition.deliveryPlan() != null
+                        || rewards.questDelivery(context.visit(), run, context.now()).isPresent())) {
                 response.addOptions(choice(Action.COMPLETE, definition, run));
+            } else if (deliveryContact(run, contact) && rewards.questDelivery(context.visit(), run, context.now()).isPresent()) {
+                response.addOptions(choice(Action.DELIVER, definition, run));
             }
         }
         int offered = 0;
@@ -234,23 +246,35 @@ public final class QuestService {
         }
         QuestDefinition definition;
         QuestRun run = null;
-        UUID delivery = null;
+        Delivery delivery = null;
+        ItemPiece letter = null;
         if (action == Action.ACCEPT) {
             definition = definition(request.getQuest());
             requireSpeaker(contact, definition.speaker());
             if (!available(context, book, definition)) {
                 throw unavailable();
             }
+            var plan = definition.deliveryPlan();
+            if (plan != null && !plan.letter().isEmpty()) {
+                letter = ItemPiece.questOriginal(persistence.load(plan.letter().replace(':', '/')));
+            }
         } else {
             run = book.run(uuid(request.getRun())).filter(candidate -> candidate.active(context.now()))
                     .orElseThrow(QuestService::unavailable);
             definition = run.definition();
             if (action == Action.COMPLETE) {
-                requireSpeaker(contact, definition.recipient());
-                requireCompletion(book, run);
-                if (!definition.delivery().isEmpty()) {
-                    delivery = rewards.questDelivery(context.visit(), run, context.now()).orElseThrow(QuestService::unavailable).piece();
+                if (!definition.acceptsTurnIn(contact.speaker().template())) {
+                    throw unavailable();
                 }
+                requireCompletion(context, book, run);
+                if (!definition.delivery().isEmpty() && definition.deliveryPlan() == null) {
+                    delivery = rewards.questDelivery(context.visit(), run, context.now()).orElseThrow(QuestService::unavailable);
+                }
+            } else if (action == Action.DELIVER) {
+                if (!deliveryContact(run, contact) || !allowsContact(context, book, definition.terms())) {
+                    throw unavailable();
+                }
+                delivery = rewards.questDelivery(context.visit(), run, context.now()).orElseThrow(QuestService::unavailable);
             }
         }
         Instant until = context.now().plus(OFFER_LIFE);
@@ -260,13 +284,84 @@ public final class QuestService {
         UUID id = UUID.randomUUID();
         int reputation = reputationAfter(book, definition, action, context.now());
         var offer = new Offer(id, context.session(), context.visit(), contact, action, definition,
-                run == null ? UUID.randomUUID() : run.id(), until, reputation, delivery);
+                run == null ? UUID.randomUUID() : run.id(), until, reputation, delivery == null ? null : delivery.piece(),
+                contact == null ? null : book.facts(definition.terms().faction()),
+                action == Action.COMPLETE ? equipmentReward(definition) : null, letter);
         offers.values().removeIf(previous -> !context.now().isBefore(previous.until()));
         offers.put(context.visit().playerId(), offer);
-        return reply(QuestExchange.newBuilder().setOffer(QuestOffer.newBuilder().setId(id.toString())
+        var proposed = QuestOffer.newBuilder().setId(id.toString())
                 .setOption(choice(action, definition, run)).setRevision(definition.version()).setText(definition.text().offer())
                 .setUntilMs(until.toEpochMilli()).setExperience(experience(definition, action))
-                .setFaction(definition.terms().faction()).setReputationAfter(reputation)));
+                .setFaction(definition.terms().faction()).setReputationAfter(reputation);
+        membershipAfter(definition, action).ifPresent(proposed::setMembershipRankAfter);
+        if (offer.reward() != null) {
+            proposed.setRewardPiece(offer.reward().pieceId().toString());
+        }
+        if (letter != null) {
+            proposed.setStagePiece(letter.pieceId().toString()).setStageItem(letter.name());
+        } else if (delivery != null) {
+            proposed.setStagePiece(delivery.piece().toString()).setStageItem(delivery.name());
+        }
+        return reply(QuestExchange.newBuilder().setOffer(proposed));
+    }
+
+    /**
+     * Match the contact to the still-pending original paper or the current material quota.
+     * @param run owned accepted revision and its confirmed stage
+     * @param contact exact currently observed NPC and location
+     * @return whether that original contact can accept the current intermediate stage
+     */
+    private static boolean deliveryContact(QuestRun run, Contact contact) {
+        var plan = run.definition().deliveryPlan();
+        return contact != null && plan != null && (run.letterPending()
+                ? plan.letterGuide().supplier().equals(contact.speaker().template())
+                        && plan.letterGuide().area().equals(contact.visit().location().areaId())
+                : run.materialDelivered() < plan.required() && run.definition().acceptsTurnIn(contact.speaker().template()));
+    }
+
+    /**
+     * Resolve an original reward only through its still-authorized personal turn-in preview.
+     * @param visit exact authenticated character
+     * @param session exact current personal observation and visit
+     * @param order current quest preview identity
+     * @param piece selected exact reward offered in that preview
+     * @param now authoritative time when rechecking the contact and expiry
+     * @return offered original equipment, with ownership untouched
+     * @throws IOException if current observation or conditions cannot be loaded
+     * @throws IllegalArgumentException if the private offer or its current contact has been invalidated
+     */
+    public ItemPiece comparisonReward(Visit visit, Session session, UUID order, UUID piece, Instant now) throws IOException {
+        if (session == null || !session.belongsTo(visit)) {
+            throw unavailable();
+        }
+        return views.duringNpcObservation(session, (current, area, observed) -> {
+            var offer = offers.get(current.playerId());
+            if (offer == null || offer.session() != session || offer.visit() != visit || !offer.id().equals(order)
+                    || !now.isBefore(offer.until()) || offer.reward() == null || !offer.reward().pieceId().equals(piece)) {
+                throw unavailable();
+            }
+            var context = new Context(session, current, area, observed, now);
+            var book = persistence.questBook(current.playerId());
+            requireCurrentOffer(context, book, offer);
+            currentDelivery(context, book, offer);
+            return offer.reward();
+        });
+    }
+
+    /**
+     * Allocate the unique potential quest reward from the same publication and rating authority as forging.
+     * @param definition selected accepted quest terms
+     * @return exact detached reward or null if the author granted no equipment
+     * @throws IOException if the referenced published recipe or template cannot be loaded
+     */
+    private ItemPiece equipmentReward(QuestDefinition definition) throws IOException {
+        if (definition.rewardRecipe().isEmpty()) {
+            return null;
+        }
+        CraftRecipe recipe = persistence.load("recipe/" + definition.rewardRecipe());
+        ItemTemplate template = persistence.load(recipe.output().replace(':', '/'));
+        return new ItemPiece(template).withValue(EquipmentValuation.rate(template, recipe.revision(), recipe.slot(), recipe.quality(),
+                recipe.level(), recipe.weights(), persistence.equipmentProfile()).produced(recipe.nativeBonuses(), recipe.wearer()));
     }
 
     /**
@@ -293,6 +388,44 @@ public final class QuestService {
                 || offer.visit() != context.visit() || !context.now().isBefore(offer.until())) {
             throw unavailable();
         }
+        requireCurrentOffer(context, book, offer);
+        var definition = offer.definition();
+        UUID staged = offer.letter() == null && offer.action() == Action.DELIVER ? offer.delivery()
+                : offer.letter() == null ? null : offer.letter().pieceId();
+        String recipient = definition.deliveryPlan() != null && offer.action() == Action.COMPLETE
+                ? offer.contact().speaker().template() : "";
+        var receipt = new Receipt(order, offerId, offer.run(), offer.action(), context.now(),
+                experience(definition, offer.action()), offer.reputation(),
+                offer.reputation() - book.standing(definition.terms().faction()), membershipAfter(definition, offer.action()),
+                Optional.ofNullable(staged), recipient);
+        switch (offer.action()) {
+            case ACCEPT -> {
+                var accepted = book.accept(definition, receipt);
+                if (offer.letter() == null) {
+                    persistence.commitQuest(accepted, null);
+                } else {
+                    rewards.issueQuestLetter(accepted, context.visit(), offer.letter());
+                }
+            }
+            case DELIVER -> rewards.commitQuestDelivery(book.deliver(receipt), context.visit(),
+                    currentDelivery(context, book, offer), null);
+            case COMPLETE -> rewards.completeQuestReward(book.close(receipt), context.visit(), receipt.order(), receipt.experience(),
+                    currentDelivery(context, book, offer), offer.reward(), receipt.at());
+            case ABANDON -> persistence.commitQuest(book.close(receipt), null);
+        }
+        offers.remove(owner);
+        return withQuestEquipment(decision(receipt), owner, receipt);
+    }
+
+    /**
+     * Keep inspection and confirmation on the same live facts, actor and exact authored choice.
+     * @param context current personal observation and clock
+     * @param book current confirmed facts and runs
+     * @param offer exact original private preview
+     * @throws IOException if a confirmed input required by the preview cannot be read
+     * @throws IllegalArgumentException if the authorization, displayed facts, or assignment has changed
+     */
+    private void requireCurrentOffer(Context context, QuestBook book, Offer offer) throws IOException {
         if (offer.contact() != null) {
             requireAvailable(context);
             if (!offer.contact().equals(contact(context, offer.contact().speaker().reference()))) {
@@ -300,6 +433,20 @@ public final class QuestService {
             }
         }
         var definition = offer.definition();
+        if (offer.contact() != null && !offer.facts().equals(book.facts(definition.terms().faction()))) {
+            throw unavailable();
+        }
+        if (offer.action() == Action.COMPLETE) {
+            var run = book.run(offer.run()).filter(candidate -> candidate.active(context.now()))
+                    .orElseThrow(QuestService::unavailable);
+            requireCompletion(context, book, run);
+        } else if (offer.action() == Action.DELIVER) {
+            var run = book.run(offer.run()).filter(candidate -> candidate.active(context.now()))
+                    .orElseThrow(QuestService::unavailable);
+            if (!deliveryContact(run, offer.contact()) || !allowsContact(context, book, definition.terms())) {
+                throw unavailable();
+            }
+        }
         if (offer.action() == Action.ACCEPT && (!definition.attributes().equals(definition(definition.name()).attributes())
                 || !available(context, book, definition))) {
             throw unavailable();
@@ -307,22 +454,23 @@ public final class QuestService {
         if (offer.reputation() != reputationAfter(book, definition, offer.action(), context.now())) {
             throw unavailable();
         }
-        var receipt = new Receipt(order, offerId, offer.run(), offer.action(), context.now(),
-                experience(definition, offer.action()), offer.reputation(),
-                offer.reputation() - book.standing(definition.terms().faction()));
-        var next = offer.action() == Action.ACCEPT ? book.accept(definition, receipt) : book.close(receipt);
-        if (offer.delivery() != null) {
-            QuestRun run = book.run(offer.run()).orElseThrow(QuestService::unavailable);
-            Delivery item = rewards.questDelivery(context.visit(), run, context.now())
-                    .filter(candidate -> candidate.piece().equals(offer.delivery())).orElseThrow(QuestService::unavailable);
-            rewards.completeQuest(next, context.visit(), receipt.experience(), item);
-        } else if (offer.action() == Action.COMPLETE) {
-            rewards.completeQuest(next, owner, receipt.experience());
-        } else {
-            persistence.commitQuest(next, null);
+    }
+
+    /**
+     * Recheck the exact originally offered deliverable for both comparison and confirmation.
+     * @param context currently authorized quest participant and time
+     * @param book matching original private quest ledger
+     * @param offer checked offer linked to the exact original run
+     * @return the checked delivery if the assignment needs it, or null
+     * @throws IOException if a confirmed claim or its owner cannot be read
+     * @throws IllegalArgumentException if the chosen original is no longer available
+     */
+    private Delivery currentDelivery(Context context, QuestBook book, Offer offer) throws IOException {
+        if (offer.delivery() == null) {
+            return null;
         }
-        offers.remove(owner);
-        return decision(receipt);
+        QuestRun run = book.run(offer.run()).orElseThrow(QuestService::unavailable);
+        return rewards.questDelivery(context.visit(), run, context.now(), offer.delivery()).orElseThrow(QuestService::unavailable);
     }
 
     /**
@@ -337,11 +485,13 @@ public final class QuestService {
         var response = QuestExchange.newBuilder();
         var result = Play.newBuilder();
         var active = book.runs().stream().filter(run -> run.active(context.now())).toList();
+        var suppliers = new java.util.HashSet<String>();
         for (QuestRun run : active) {
             boolean pinned = book.pins().contains(run.id());
             response.addJournal(line(run, context.now(), pinned));
+            var stage = guidance(context, run, suppliers);
             if (pinned) {
-                result.addQuestGuides(guide(context, run.definition().objective()));
+                result.addQuestGuides(stage == null ? QuestGuide.newBuilder().setDirection(9).build() : guide(context, stage));
             }
         }
         book.runs().reversed().stream().filter(run -> !run.active(context.now())).limit(HISTORY_LIMIT)
@@ -349,15 +499,47 @@ public final class QuestService {
         var factionRows = book.factions().entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .skip(Integer.toUnsignedLong(factionPage) * FACTION_PAGE_SIZE).limit(FACTION_PAGE_SIZE + 1L).toList();
         factionRows.stream().limit(FACTION_PAGE_SIZE).forEach(entry -> response.addFactions(
-                FactionStanding.newBuilder().setFaction(entry.getKey()).setReputation(entry.getValue())));
+                FactionStanding.newBuilder().setFaction(entry.getKey()).setReputation(entry.getValue())
+                        .setMembershipRank(book.facts(entry.getKey()).rank())));
         if (factionRows.size() > FACTION_PAGE_SIZE) {
             response.setNextFactionPage(factionPage + 1);
         }
-        var suppliers = active.stream().filter(run -> !run.ready() && run.definition().objective().area().equals(context.area()))
-                .map(run -> run.definition().objective().supplier()).collect(java.util.stream.Collectors.toSet());
-        context.observed().stream().filter(npc -> suppliers.contains(npc.template())).map(ObservedNpc::reference).sorted()
+        context.observed().stream().filter(npc -> !npc.summoned() && suppliers.contains(npc.template())).map(ObservedNpc::reference).sorted()
                 .forEach(response::addSuppliers);
         return result.setQuest(response).build();
+    }
+
+    /**
+     * Project only the current personal need. An allocated but uncollected claim does not satisfy the delivery.
+     * @param context current personal visit and authoritative time
+     * @param run exact private assignment and confirmed stage history
+     * @param suppliers output template set for this owner's personally observable markers
+     * @return current authored guide point, or null when only contact information is authored
+     * @throws IOException if a saved carried piece or claim cannot be verified
+     */
+    private QuestDefinition.Objective guidance(Context context, QuestRun run, Set<String> suppliers) throws IOException {
+        var definition = run.definition();
+        var plan = definition.deliveryPlan();
+        if (run.letterPending()) {
+            var letter = plan.letterGuide();
+            if (letter.area().equals(context.area())) {
+                suppliers.add(letter.supplier());
+            }
+            return letter;
+        }
+        var objective = definition.objective();
+        boolean needSource = run.needsProof() || run.needsMaterial()
+                || plan != null && rewards.hasOpenQuestMaterial(context.visit(), run, context.now());
+        if (needSource && objective.area().equals(context.area())) {
+            suppliers.add(objective.supplier());
+        }
+        if (plan != null && (run.ready() || run.materialDelivered() < plan.required()
+                && rewards.questDelivery(context.visit(), run, context.now()).isPresent())) {
+            suppliers.add(definition.recipient());
+            suppliers.addAll(plan.recipients());
+            return plan.letterGuide();
+        }
+        return needSource || plan == null ? objective : plan.letterGuide();
     }
 
     /**
@@ -403,7 +585,7 @@ public final class QuestService {
      * @return current contact binding
      */
     private static Contact contact(Context context, long reference) {
-        var speaker = context.observed().stream().filter(npc -> npc.reference() == reference && npc.reachable())
+        var speaker = context.observed().stream().filter(npc -> npc.reference() == reference && npc.reachable() && !npc.summoned())
                 .findFirst().orElseThrow(QuestService::unavailable);
         return new Contact(context.session(), context.visit(), speaker, context.visit().movementVersion());
     }
@@ -431,14 +613,26 @@ public final class QuestService {
 
     /**
      * Check completion's proof count and current faction requirement.
+     * @param context current contact's jurisdiction and authoritative time
      * @param book private confirmed state
      * @param run exact active assignment
      */
-    private static void requireCompletion(QuestBook book, QuestRun run) {
-        var terms = run.definition().terms();
-        if (!run.ready() || book.standing(terms.faction()) < terms.minimumReputation()) {
+    private static void requireCompletion(Context context, QuestBook book, QuestRun run) {
+        if (!run.ready() || !allowsContact(context, book, run.definition().terms())) {
             throw unavailable();
         }
+    }
+
+    /**
+     * Require both the offered membership rule and absence of an outstanding local warrant.
+     * @param context exact contact area and decision time
+     * @param book character whose facts are used by the contact
+     * @param terms exact authored faction terms
+     * @return whether the current contact can offer or accept this choice
+     */
+    private static boolean allowsContact(Context context, QuestBook book, QuestDefinition.Terms terms) {
+        return book.access(terms) == VisitorCondition.Outcome.PASSED
+                && !book.hasLocalWarrant(context.area(), terms.faction(), context.now());
     }
 
     /**
@@ -450,7 +644,7 @@ public final class QuestService {
      * @throws IOException if a required inventory cannot be read
      */
     private boolean available(Context context, QuestBook book, QuestDefinition definition) throws IOException {
-        return book.available(definition, context.now()) && (definition.requiredQuest().isEmpty()
+        return allowsContact(context, book, definition.terms()) && book.available(definition, context.now()) && (definition.requiredQuest().isEmpty()
                 || book.runs().stream().anyMatch(run -> run.definition().name().equals(definition.requiredQuest())
                         && run.phase(context.now()) == QuestRun.Phase.COMPLETED))
                 && rewards.meetsQuestRequirements(context.visit(), definition.requiredItem(), definition.requiredRecipe(),
@@ -526,10 +720,15 @@ public final class QuestService {
      */
     private static QuestLine line(QuestRun run, Instant now, boolean pinned) {
         var definition = run.definition();
-        return QuestLine.newBuilder().setRun(run.name()).setQuest(definition.name()).setTitle(definition.text().title())
+        var line = QuestLine.newBuilder().setRun(run.name()).setQuest(definition.name()).setTitle(definition.text().title())
                 .setGoal(definition.text().goal()).setPhase(run.phase(now).name()).setProgress(run.proofs().size())
                 .setRequired(definition.objective().required()).setDeadlineMs(run.deadline().toEpochMilli()).setPinned(pinned)
-                .setExperience(definition.terms().experience()).build();
+                .setExperience(definition.terms().experience());
+        if (definition.deliveryPlan() != null) {
+            line.setDelivered(run.materialDelivered()).setDeliveriesRequired(definition.deliveryPlan().required())
+                    .setLetterPending(run.letterPending());
+        }
+        return line.build();
     }
 
     /**
@@ -541,11 +740,32 @@ public final class QuestService {
      * @throws IOException if involved durable ownership cannot be restored
      */
     private Play recoverDecision(Context context, QuestBook book, Receipt receipt) throws IOException {
-        if (receipt.action() == Action.COMPLETE && book.run(receipt.run())
-                .filter(run -> !run.definition().delivery().isEmpty()).isPresent()) {
+        if (receipt.piece().isPresent() || receipt.action() == Action.COMPLETE && book.run(receipt.run())
+                .filter(run -> !run.definition().delivery().isEmpty() && run.definition().deliveryPlan() == null).isPresent()) {
             rewards.refreshQuestDelivery(context.visit());
         }
-        return decision(receipt);
+        return withQuestEquipment(decision(receipt), context.visit().playerId(), receipt);
+    }
+
+    /**
+     * Attach the durable exact equipment claim to an authorized original completion receipt.
+     * @param decision original outcome projection
+     * @param owner authenticated owner of the recorded completion
+     * @param receipt original recorded quest decision
+     * @return private original receipt, including its claim if applicable
+     * @throws IOException if the original equipment award cannot be recovered
+     */
+    private Play withQuestEquipment(Play decision, String owner, Receipt receipt) throws IOException {
+        if (receipt.action() != Action.COMPLETE) {
+            return decision;
+        }
+        var award = rewards.questItem(owner, receipt.order());
+        if (award.isEmpty()) {
+            return decision;
+        }
+        var quest = decision.getQuest().toBuilder();
+        return decision.toBuilder().setQuest(quest.setDecision(quest.getDecision().toBuilder()
+                .setRewardPiece(award.orElseThrow().toString()))).build();
     }
 
     /**
@@ -554,10 +774,26 @@ public final class QuestService {
      * @return private quest receipt
      */
     private static Play decision(Receipt receipt) {
-        return reply(QuestExchange.newBuilder().setDecision(QuestDecision.newBuilder().setOrder(receipt.order().toString())
+        var original = QuestDecision.newBuilder().setOrder(receipt.order().toString())
                 .setOffer(receipt.offer().toString()).setRun(receipt.run().toString())
                 .setChoice(Choice.valueOf(receipt.action().name())).setAtMs(receipt.at().toEpochMilli())
-                .setExperience(receipt.experience()).setReputationAfter(receipt.reputation())));
+                .setExperience(receipt.experience()).setReputationAfter(receipt.reputation());
+        receipt.membershipRank().ifPresent(original::setMembershipRankAfter);
+        receipt.piece().ifPresent(piece -> original.setStagePiece(piece.toString()));
+        if (!receipt.recipient().isEmpty()) {
+            original.setRecipient(receipt.recipient());
+        }
+        return reply(QuestExchange.newBuilder().setDecision(original));
+    }
+
+    /**
+     * Read the rank effect of the exact accepted revision for both preview and confirmation.
+     * @param definition fixed quest revision for the selected run
+     * @param action exact choice being proposed or confirmed
+     * @return the explicit resulting membership rank when this choice changes it
+     */
+    private static OptionalInt membershipAfter(QuestDefinition definition, Action action) {
+        return action == Action.COMPLETE ? definition.terms().awardedRank() : OptionalInt.empty();
     }
 
     /**
@@ -619,7 +855,11 @@ public final class QuestService {
      * @param until exclusive deadline
      * @param reputation exact proposed faction outcome
      * @param delivery exact carried original personal claim where required
+     * @param facts standing and membership facts observed at preview, absent for abandonment
+     * @param reward immutable exact detached equipment preview for confirmed turn-in where authored
+     * @param letter exact paper to issue with acceptance, when authorized
      */
     private record Offer(UUID id, Session session, Visit visit, Contact contact, Action action, QuestDefinition definition,
-                         UUID run, Instant until, int reputation, UUID delivery) { }
+                         UUID run, Instant until, int reputation, UUID delivery, VisitorCondition.Facts facts,
+                         ItemPiece reward, ItemPiece letter) { }
 }

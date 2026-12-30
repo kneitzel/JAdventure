@@ -28,7 +28,7 @@ public final class EquipmentSet extends GameObject {
     /** User-facing set label. */
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,31}");
     /** Current slot vocabulary shared with the equipped view. */
-    private static final Set<String> SLOTS = Set.of("MAIN", "OFF", "FEET", "BACK", "CHEST", "LEGS",
+    private static final Set<String> SLOTS = Set.of("MAIN", "OFF", "FEET", "BACK", "CHEST", "LEGS", "HEAD", "RING_LEFT", "RING_RIGHT",
             "BAG_1", "BAG_2", "BAG_3", "BAG_4");
     /** Exact piece assigned to each included equipment slot. */
     @ManualAttributes("entries")

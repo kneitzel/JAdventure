@@ -36,6 +36,9 @@ final class ReferenceWorldProbe {
     private static final String RECIPE = "wiesenklinge";
     /** First run's private evidence for the restart. */
     private static final Path RECORD = Path.of("world-receipts");
+    /** Original farmer-route completion retained for an owner-only restart read. */
+    private static final Path FARMER_RECORD = Path.of("farmer-mill-receipt");
+    private static final Path SMITH_RECORD = Path.of("smith-mill-receipt");
 
     /** Run only the command-line reference world fixture entry point. */
     private ReferenceWorldProbe() { }
@@ -77,6 +80,10 @@ final class ReferenceWorldProbe {
         System.out.println("REFERENCE_WORLD_MEADOW_OK mills=1 blade=crafted dragon=defeated");
         require(quests(second).getJournalCount() == 0 && loot(second).getEntriesCount() == 0,
                 "shared meadow leaves second visitor's quest book and inbox empty");
+        var farmerPayout = alternateMill(second);
+        Files.write(FARMER_RECORD, farmerPayout.toByteArray());
+        require(quest(first, QuestExchange.newBuilder().setCommand(QuestExchange.Command.RECEIPT).setOrder(farmerPayout.getOrder()))
+                .getMessage().equals("QUEST_UNAVAILABLE"), "the other route's exact payout and decision are private");
 
         toTown(first, TOWN, 2);
         move(first, 3, 2);
@@ -87,7 +94,8 @@ final class ReferenceWorldProbe {
         var hunt = choice(first, ownerCook, Choice.ACCEPT, "erlenbrunn-hasenohren", "");
         move(first, 5, 3);
         hunt(first, "Feldhase", 5);
-        require(loot(second).getEntriesCount() == 0 && quests(second).getJournalCount() == 0,
+        require(loot(second).getEntriesCount() == 0 && quests(second).getJournalList().stream()
+                .noneMatch(line -> line.getQuest().equals("erlenbrunn-hasenohren")),
                 "the nearby observer receives neither personal hare loot nor a quest entry");
         var claims = loot(first).getEntriesList();
         String ears = claims.stream().filter(entry -> entry.getLabel().equals("Hasenohren")).findFirst().orElseThrow().getId();
@@ -101,6 +109,8 @@ final class ReferenceWorldProbe {
         String claimOrder = key();
         require(claim(first, ears, claimOrder).getMessage().equals("APPLIED"), "original ears acquired");
         QuestDecision delivery = choice(first, cook, Choice.COMPLETE, "", hunt.getRun());
+        require(delivery.hasMembershipRankAfter() && delivery.getMembershipRankAfter() == 1,
+                "the confirmed original delivery grants local membership rank one");
         require(!frame(first).getInventoryList().contains(ears), "quest handoff consumed the original ears exactly once");
 
         move(first, 11, 2);
@@ -113,8 +123,8 @@ final class ReferenceWorldProbe {
         var sale = cart(first, merchant, MarketSelection.Direction.SELL, fur);
         require(sale.getReceived() == 1 && sale.getBalance() == 1, "the owner sold the claimed pelt for one");
         var purchase = cart(first, merchant, MarketSelection.Direction.BUY, shield);
-        require(purchase.getPaid() == 1 && purchase.getBalance() == 0
-                && frame(first).getInventoryList().contains(shield), "real shop purchase transferred the exact stock piece");
+        require(purchase.getPaid() == 0 && purchase.getBalance() == 1
+                && frame(first).getInventoryList().contains(shield), "the member tariff transferred the exact free stock piece");
         require(market(second, MarketExchange.newBuilder().setCommand(MarketExchange.Command.RECEIPT)
                 .setOrder(purchase.getOrder())).getMessage().equals("MARKET_UNAVAILABLE"), "original market receipt is private");
 
@@ -148,6 +158,34 @@ final class ReferenceWorldProbe {
     }
 
     /**
+     * Complete the same independent village assignment through the alternate farmer contact.
+     * @param link second independently authorized visitor in the shared meadow
+     * @return the private original alternate payout
+     * @throws Exception if a private guide, receipt or normal interaction cannot be confirmed
+     */
+    private static QuestDecision alternateMill(AccountLink link) throws Exception {
+        move(link, 3, 2);
+        var accepted = choice(link, findActor(link, "Bauer am Weidenzaun").getReference(), Choice.ACCEPT, "muehlenauftrag", "");
+        var personal = quests(link).getJournalList().stream().filter(line -> line.getRun().equals(accepted.getRun())).findFirst().orElseThrow();
+        require(personal.getLetterPending() && personal.getDelivered() == 0, "the current personal journal distinguishes the letter");
+        move(link, 7, 2);
+        choice(link, findActor(link, "Schmied am Amboss").getReference(), Choice.DELIVER, "", accepted.getRun());
+        move(link, 4, 4);
+        hunt(link, "Ratte am Mühlenrad", 5);
+        String grain = collect(link, "Kornbeutel der Mühle");
+        move(link, 3, 2);
+        long farmer = findActor(link, "Bauer am Weidenzaun").getReference();
+        var handed = choice(link, farmer, Choice.DELIVER, "", accepted.getRun());
+        require(grain.equals(handed.getStagePiece()) && !frame(link).getInventoryList().contains(grain),
+                "farmer receives the exact original carried grain");
+        var paid = choice(link, farmer, Choice.COMPLETE, "", accepted.getRun());
+        require(paid.getExperience() == 25 && paid.getRecipient().equals("npc:wiesenbauer") && talk(link, farmer).getOptionsList().stream()
+                .noneMatch(option -> option.getRun().equals(accepted.getRun())), "alternate contact awards the one original village payout");
+        System.out.println("REFERENCE_DELIVERY_P279_OK alternate=farmer original-letter=confirmed grain=exact");
+        return paid;
+    }
+
+    /**
      * Complete the farmer, mill, trainer, workshop and dragon chain using live movement and combat.
      * @param link first character's active personal connection
      * @return original dragon turn-in receipt
@@ -156,8 +194,12 @@ final class ReferenceWorldProbe {
     private static QuestDecision meadow(AccountLink link) throws Exception {
         long farmer = findActor(link, "Bauer am Weidenzaun").getReference();
         var mill = choice(link, farmer, Choice.ACCEPT, "muehlenauftrag", "");
+        require(!mill.getStagePiece().isEmpty(), "acceptance issues the exact original letter");
         require(talk(link, farmer).getOptionsList().stream().noneMatch(option -> option.getQuest().equals("drachenwacht")),
                 "the dragon assignment is gated by mill work and the blade");
+        move(link, 7, 2);
+        var delivered = choice(link, findActor(link, "Schmied am Amboss").getReference(), Choice.DELIVER, "", mill.getRun());
+        require(delivered.getStagePiece().equals(mill.getStagePiece()), "smith records the exact issued letter without paying the final reward");
         move(link, 4, 3);
         findActor(link, "Mühlenwart");
         pickup(link, 4, 3);
@@ -165,7 +207,10 @@ final class ReferenceWorldProbe {
         hunt(link, "Ratte am Mühlenrad", 5);
         collect(link, "Kornbeutel der Mühle");
         move(link, 7, 2);
-        choice(link, findActor(link, "Schmied am Amboss").getReference(), Choice.COMPLETE, "", mill.getRun());
+        choice(link, findActor(link, "Schmied am Amboss").getReference(), Choice.DELIVER, "", mill.getRun());
+        var paid = choice(link, findActor(link, "Schmied am Amboss").getReference(), Choice.COMPLETE, "", mill.getRun());
+        require(paid.getRecipient().equals("npc:wiesenschmied"), "smith is the original selected payout contact");
+        Files.write(SMITH_RECORD, paid.toByteArray());
         findActor(link, "Lehrerin der Wiese");
         var career = play(link, Play.newBuilder().setCareerOrder(CareerOrder.newBuilder()
                 .setOperation(CareerOrder.Operation.CHOOSE).setChoice("warrior")));
@@ -201,6 +246,13 @@ final class ReferenceWorldProbe {
      */
     private static void restore(AccountLink first, AccountLink second) throws Exception {
         var original = Account.parseFrom(Files.readAllBytes(RECORD)).getPlay();
+        var farmer = QuestDecision.parseFrom(Files.readAllBytes(FARMER_RECORD));
+        var smith = QuestDecision.parseFrom(Files.readAllBytes(SMITH_RECORD));
+        require(quest(first, QuestExchange.newBuilder().setCommand(QuestExchange.Command.RECEIPT).setOrder(smith.getOrder()))
+                .getPlay().getQuest().getDecision().equals(smith) && smith.getRecipient().equals("npc:wiesenschmied"),
+                "original smith payout survived restart with its selected route");
+        require(quest(second, QuestExchange.newBuilder().setCommand(QuestExchange.Command.RECEIPT).setOrder(farmer.getOrder()))
+                .getPlay().getQuest().getDecision().equals(farmer), "original farmer payout survived restart");
         var priorQuest = original.getQuest().getDecision();
         require(quest(first, QuestExchange.newBuilder().setCommand(QuestExchange.Command.RECEIPT).setOrder(priorQuest.getOrder()))
                 .getPlay().getQuest().getDecision().equals(priorQuest), "exact original delivery receipt after restart");
@@ -225,8 +277,9 @@ final class ReferenceWorldProbe {
                         && findActor(second, "Händler am Platz · Lehmspeer").getReference() > 0,
                 "each original zone and position restored");
         var theirs = quests(second).getJournalList();
-        require(theirs.size() == 1 && theirs.getFirst().getQuest().equals("lehmspeer-hasenohren")
-                        && theirs.getFirst().getPhase().equals("COMPLETED")
+        require(theirs.size() == 2 && theirs.stream().allMatch(line -> line.getPhase().equals("COMPLETED"))
+                        && theirs.stream().anyMatch(line -> line.getQuest().equals("lehmspeer-hasenohren"))
+                        && theirs.stream().anyMatch(line -> line.getRun().equals(farmer.getRun()))
                         && frame(second).getInventoryList().contains(original.getReceipt().getCarried(1)),
                 "second character retains only their own completed run and purchase");
         System.out.println("REFERENCE_WORLD_RESTART_OK positions=2 quests=private receipts=original blade=equipped delivery=consumed");
@@ -341,6 +394,7 @@ final class ReferenceWorldProbe {
      */
     private static void hunt(AccountLink link, String name, int health) throws Exception {
         int damage = 0;
+        var decisions = new java.util.ArrayList<String>();
         for (int attempt = 0; attempt < 18 && damage < health; attempt++) {
             var target = findActor(link, name);
             String key = key();
@@ -348,8 +402,15 @@ final class ReferenceWorldProbe {
                     .setTechnique("combat-action:attack").setTarget(target.getReference());
             var accepted = play(link, Play.newBuilder().setCombatOrder(order)).getPlay().getCombatState();
             if (!accepted.getDecision().equals("ACCEPTED")) {
-                play(link, Play.newBuilder().setAction("approach").setItem(Long.toString(target.getReference())));
-                Thread.sleep(240);
+                var actor = frame(link).getActorsList().stream().filter(VisibleActor::getOwn).findFirst().orElseThrow();
+                var approach = play(link, Play.newBuilder().setAction("approach").setItem(Long.toString(target.getReference())));
+                decisions.add(actor.getX() + "," + actor.getY() + "/" + target.getX() + "," + target.getY()
+                        + "/" + accepted.getDecision() + "/" + approach.getMessage());
+                if (approach.getMessage().equals("ACCEPTED")) {
+                    waitForApproach(link, actor, target);
+                } else {
+                    Thread.sleep(240);
+                }
                 continue;
             }
             var released = new int[1];
@@ -357,13 +418,37 @@ final class ReferenceWorldProbe {
                 var state = play(link, Play.newBuilder().setCombatOrder(CombatOrder.newBuilder()
                         .setOperation(CombatOrder.Operation.STATUS).setOrderId(key))).getPlay().getCombatState();
                 var outcome = state.getOutcomesList().stream().filter(hit -> hit.getOrderId().equals(key)).findFirst();
-                released[0] = outcome.map(hit -> hit.getDamage()).orElse(0);
+                if (outcome.isPresent()) {
+                    released[0] = outcome.orElseThrow().getDamage();
+                    decisions.add(outcome.orElseThrow().getDecision() + "/" + released[0]);
+                }
                 return outcome.isPresent();
             }, 4);
             damage += released[0];
         }
-        require(damage >= health, "confirmed effective damage defeated " + name + " (" + damage + "/" + health + ")");
+        require(damage >= health, "confirmed effective damage defeated " + name + " (" + damage + "/" + health + ") " + decisions);
         Thread.sleep(350);
+    }
+
+    /**
+     * Allow the authoritative walk to advance before replacing it with a new approach request.
+     * @param link current account connection
+     * @param before exact actor position before issuing movement
+     * @param target original independently identified opponent
+     * @throws Exception if a fresh confirmed frame cannot be read
+     */
+    private static void waitForApproach(AccountLink link, VisibleActor before, VisibleActor target) throws Exception {
+        long end = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (System.nanoTime() < end) {
+            var current = frame(link).getActorsList();
+            var own = current.stream().filter(VisibleActor::getOwn).findFirst().orElseThrow();
+            var enemy = current.stream().filter(actor -> actor.getReference() == target.getReference()).findFirst();
+            if (own.getX() != before.getX() || own.getY() != before.getY() || enemy.isEmpty()
+                    || Math.abs(own.getX() - enemy.orElseThrow().getX()) + Math.abs(own.getY() - enemy.orElseThrow().getY()) <= 1) {
+                return;
+            }
+            Thread.sleep(40);
+        }
     }
 
     /**
@@ -429,6 +514,8 @@ final class ReferenceWorldProbe {
      * @throws Exception if the account request or fixture observation fails
      */
     private static QuestDecision choice(AccountLink link, long speaker, Choice choice, String id, String run) throws Exception {
+        await("quest contact available after effective combat", () -> frame(link).getActorsList().stream()
+                .filter(VisibleActor::getOwn).anyMatch(actor -> !actor.getCombatLocked()), 18);
         var options = talk(link, speaker).getOptionsList();
         require(options.stream().anyMatch(option -> option.getChoice() == choice
                         && (id.isEmpty() || option.getQuest().equals(id)) && (run.isEmpty() || option.getRun().equals(run))),

@@ -3,11 +3,11 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 case "${1-}" in
-    ''|--travel) probe=AccountPathProbe ;;
+    ''|--travel|--paid-travel|--desktop-session) probe=AccountPathProbe ;;
     --social) probe=SocialPathProbe ;;
     --desktop-social) probe=DesktopSocialProbe ;;
     --deletion) probe=AccountPathProbe ;;
-    *) echo 'Usage: scripts/check-local-accounts [--travel|--social|--desktop-social|--deletion]' >&2; exit 2 ;;
+    *) echo 'Usage: scripts/check-local-accounts [--travel|--paid-travel|--social|--desktop-social|--deletion|--desktop-session]' >&2; exit 2 ;;
 esac
 . ./.mvn/temurin.sh
 python3 scripts/check-rights.py packages
@@ -15,6 +15,7 @@ python3 scripts/check-rights.py client
 exec python3 - "$JAVA_HOME/bin" "$root" "$probe" "${1:-}" <<'PY'
 from http.client import HTTPConnection
 from pathlib import Path
+import json
 import socket
 import subprocess
 import sys
@@ -62,6 +63,11 @@ def stop(process):
 with tempfile.TemporaryDirectory(prefix='jadventure-v2-account-') as work:
     home = Path(work)
     (home / 'snapshots').mkdir()
+    if mode == '--paid-travel':
+        meadow = json.loads((base / 'server/src/main/resources/maps/fundwiese.json').read_text(encoding='utf-8'))
+        exit = next(row for row in meadow['transitions'] if row['name'] == 'zum-uebungsplatz')
+        exit['passage'] = {'price': 4, 'groupRequired': False, 'capacity': 2, 'alternatives': []}
+        (home / 'snapshots/map~fundwiese.json').write_text(json.dumps(meadow, ensure_ascii=False), encoding='utf-8')
     bootstrap = home / 'first-password'
     bootstrap.touch(mode=0o600)
     bootstrap.write_text('Bootstrap-only-P231\n')
@@ -77,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix='jadventure-v2-account-') as work:
     try:
         process = start(home, port, False)
         stop(process)
-        flags = ['deletion'] if mode == '--deletion' else []
+        flags = {'--deletion': ['deletion'], '--desktop-session': ['desktop-session'], '--paid-travel': ['paid-travel']}.get(mode, [])
         for args in (flags, flags + ['restart']):
             process = start(home, port, True)
             try:

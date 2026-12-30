@@ -1,0 +1,122 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+case "${1:-}:$#" in
+    :0|--push:1) ;;
+    *) echo 'Usage: scripts/check-desktop-transactions [--push]' >&2; exit 2 ;;
+esac
+. ./.mvn/temurin.sh
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+exec python3 - "$JAVA_HOME/bin" "$root" "${1:-}" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+from zipfile import ZipFile
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:3])
+mode = sys.argv[3]
+client, = (root / 'client/target/app').glob('client-*.jar')
+server = root / 'server/target/quarkus-app'
+server_jar, = (server / 'app').glob('server-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+
+
+def author(snapshots):
+    """Use one private source square, original fixtures and a distinct paid arrival."""
+    def save(name, value):
+        (snapshots / f'{name}.json').write_text(json.dumps(value), encoding='utf-8')
+
+    save('map~fundwiese', {
+        'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese', 'width': 7, 'height': 7,
+        'start': {'x': 1, 'y': 1}, 'gates': {}, 'entries': {'schmiede': {'x': 1, 'y': 1}},
+        'npcPlacements': [{'id': 'merchant', 'position': {'x': 2, 'y': 1}, 'template': 'npc:counter-probe'}],
+        'transitions': [{'name': 'stone-arch', 'source': {'x': 1, 'y': 1}, 'destination': 'zone:paid-yard',
+                         'entry': 'start', 'passage': {'price': 4, 'groupRequired': False, 'capacity': 0, 'alternatives': []}}],
+        'itemPlacements': [{'id': item, 'template': f'item:{item}', 'position': {'x': x, 'y': y}, 'refillSeconds': 180}
+                           for item, x, y in [('schmiedehammer', 0, 1), ('roheisen', 1, 1), ('schmiedekohle', 1, 0),
+                                              ('uebungsschild', 1, 2), ('swap-pebble', 2, 1)]],
+    })
+    save('map~paid-yard', {'class': 'de.jadventure.business.world.area.Map', 'name': 'paid-yard',
+                           'width': 8, 'height': 7, 'start': {'x': 5, 'y': 4}, 'gates': {}})
+    save('npc~counter-probe', {'class': 'de.jadventure.business.world.npc.NpcTemplate', 'key': 'counter-probe',
+                               'name': 'Krämer', 'maxHealth': 30})
+    save('item~swap-pebble', {'class': 'de.jadventure.business.world.item.ItemTemplate',
+                             'key': 'swap-pebble', 'name': 'Tauschkiesel', 'kind': 'MATERIAL'})
+    save('market~fundwiese', {'class': 'de.jadventure.business.world.trade.Market', 'name': 'fundwiese',
+                             'area': 'zone:fundwiese', 'placement': 'merchant', 'version': 0, 'buybacks': [],
+                             'rates': [{'template': 'item:swap-pebble', 'buying': 12, 'selling': 12},
+                                       {'template': 'item:schmiedeschwert', 'buying': 0, 'selling': 0}],
+                             'stock': [{'class': 'de.jadventure.business.world.item.ItemPiece', 'name': 'Handelsklinge',
+                                        'pieceId': '00000000-0000-0000-0000-000000000841',
+                                        'template': 'item:schmiedeschwert', 'kind': 'SWORD'}]})
+    with ZipFile(server_jar) as archive:
+        recipe = json.loads(archive.read('recipes/schwertprobe.json'))
+        iron = json.loads(archive.read('items/roheisen.json'))
+        coal = json.loads(archive.read('items/schmiedekohle.json'))
+    recipe['area'] = 'zone:fundwiese'
+    iron['stackSize'] = '3/100'
+    coal['stackSize'] = '2/100'
+    save('recipe~schwertprobe', recipe)
+    save('item~roheisen', iron)
+    save('item~schmiedekohle', coal)
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-desktop-transactions-') as tmp:
+    work = Path(tmp)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    author(snapshots)
+    credentials = work / 'bootstrap'
+    credentials.touch(mode=0o600)
+    credentials.write_text('Bootstrap-only-P275\n', encoding='utf-8')
+    with socket.socket() as available:
+        available.bind(('127.0.0.1', 0))
+        port = available.getsockname()[1]
+    classes = work / 'classes'
+    probes = root / 'scripts/probes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), str(probes / 'CarryingAccountProbe.java'),
+                    str(probes / 'DesktopTransactionProbe.java')], cwd=work, check=True, timeout=20)
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.upper().startswith(('JADVENTURE_', 'QUARKUS_', 'SMALLRYE_', 'MP_CONFIG_'))
+                   and key.upper() not in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS')}
+    log = work / 'server.log'
+    with log.open('wb') as output:
+        process = subprocess.Popen([str(jdk / 'java'), '-Dquarkus.http.host=127.0.0.1', f'-Dquarkus.http.port={port}',
+                                    '-Djadventure.v2.accounts.enabled=true', f'-Djadventure.v2.persistence.directory={snapshots}',
+                                    f'-Djadventure.v2.accounts.bootstrap-file={credentials}', '-jar', str(server / 'quarkus-run.jar')],
+                                   cwd=work, env=environment, stdout=output, stderr=subprocess.STDOUT)
+    try:
+        until = time.monotonic() + 12
+        while process.poll() is None and time.monotonic() < until:
+            connection = HTTPConnection('127.0.0.1', port, timeout=1)
+            try:
+                connection.request('GET', '/account')
+                if connection.getresponse().status == 200:
+                    break
+            except OSError:
+                time.sleep(.025)
+            finally:
+                connection.close()
+        else:
+            raise RuntimeError('Isolated transaction account server did not start')
+        subprocess.run([str(jdk / 'java'), '-cp', f'{classes}:{classpath}', 'de.jadventure.client.DesktopTransactionProbe', str(port), mode],
+                       cwd=work, env=environment, check=True, timeout=70)
+    except (RuntimeError, subprocess.SubprocessError):
+        print(log.read_text(encoding='utf-8'), file=sys.stderr)
+        raise
+    finally:
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+PY

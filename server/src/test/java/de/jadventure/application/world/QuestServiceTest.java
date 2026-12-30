@@ -13,9 +13,11 @@ import de.jadventure.business.world.area.Terrain;
 import de.jadventure.business.world.area.Terrain.Chunk;
 import de.jadventure.business.world.area.Terrain.ChunkPosition;
 import de.jadventure.business.world.combat.CombatActionId;
+import de.jadventure.business.world.dungeon.BossEncounter;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.item.PossessionReceipt;
+import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.player.GridMovement.Gait;
 import de.jadventure.business.world.player.Inventory;
@@ -23,6 +25,7 @@ import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.quest.QuestCatalog;
 import de.jadventure.business.world.quest.QuestBook;
 import de.jadventure.business.world.quest.QuestDefinition;
+import de.jadventure.business.world.quest.VisitorCondition.Membership;
 import de.jadventure.business.world.reward.NpcDefeat;
 import de.jadventure.data.world.JsonAttributeStore;
 import de.jadventure.facade.game.client.protocol.Play;
@@ -42,6 +45,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -92,7 +96,8 @@ class QuestServiceTest {
         var map = new Map("quest-square", new Terrain(32, 4, List.of(chunk)), new Cell(1, 1), java.util.Map.of(),
                 List.of(new NpcPlacement("keeper", new Cell(2, 1), "npc:trail-speaker"),
                         new NpcPlacement("supplier", new Cell(1, 2), "npc:trail-source")),
-                java.util.Map.of("other", new Cell(2, 2)), List.of());
+                java.util.Map.of("other", new Cell(2, 2)), List.of(), List.of(), List.of(),
+                java.util.Map.of("chest", new Cell(1, 1)));
         world.persistence().save(map);
         var zone = world.maps().openZone(map.id());
         world.persistence().save(zone);
@@ -108,6 +113,248 @@ class QuestServiceTest {
     }
 
     /**
+     * Use the same membership facts for offered options, previews and original confirmations.
+     * A change that still meets the threshold nevertheless invalidates the previously shown quote.
+     * @throws IOException if a test definition or personal book cannot be saved
+     */
+    @Test
+    @Tag("JADV-236")
+    void requiresANewDialoguePreviewWhenTheOriginalMembershipFactsChange() throws IOException {
+        var terms = new QuestDefinition.Terms("trail-watch", 0, 12, 40, 120, true, 3, Membership.MEMBER);
+        var open = new QuestDefinition(QUEST, 2, new QuestDefinition.Text("Watch the trail", "Watch the trail.", "Help the keeper."),
+                "npc:trail-speaker", new QuestDefinition.Objective("npc:trail-source", SQUARE, 29, 1, 1), terms);
+        world.persistence().save(new QuestCatalog(List.of(open)));
+        assertTrue(talk(first, NOW).getQuest().getOptionsList().isEmpty());
+        var book = world.persistence().questBook(first.visit().playerId());
+        world.persistence().commitQuest(book.withMembership("trail-watch", 3), null);
+        var preview = acceptPreview(first, NOW);
+        var confirmed = world.persistence().questBook(first.visit().playerId());
+        world.persistence().commitQuest(confirmed.withMembership("trail-watch", 4), null);
+        assertThrows(IllegalArgumentException.class, () -> confirm(first, preview, NOW, UUID.randomUUID()));
+        assertTrue(talk(second, NOW).getQuest().getOptionsList().isEmpty());
+        var accepted = confirm(first, acceptPreview(first, NOW), NOW, UUID.randomUUID()).getQuest().getDecision();
+        assertEquals(Choice.ACCEPT, accepted.getChoice());
+        assertEquals(0, accepted.getReputationAfter());
+    }
+
+    /**
+     * Bind two different issued letters to their own runs and require the exclusive partial-delivery deadline.
+     * @throws IOException if a confirmed item or quest snapshot cannot be read or written
+     */
+    @Test
+    @Tag("JADV-236/G")
+    void booksOnlyTheCurrentOriginalPieceAndRecoversItsReceiptAtTheExclusiveDeadline() throws IOException {
+        installStagedDefinition();
+        var own = confirm(first, acceptPreview(first, NOW), NOW, UUID.randomUUID()).getQuest().getDecision();
+        var other = confirm(second, acceptPreview(second, NOW), NOW, UUID.randomUUID()).getQuest().getDecision();
+        UUID letter = UUID.fromString(own.getStagePiece());
+        UUID unrelated = UUID.fromString(other.getStagePiece());
+        assertFalse(letter.equals(unrelated));
+        assertTrue(first.visit().player().ownership().possessions().carried().stream().anyMatch(piece -> piece.pieceId().equals(letter)
+                && piece.stackSize().isEmpty() && piece.quantity().intValueExact() == 1));
+        assertFalse(QuestCustody.protectedPieces(world.persistence(), second.visit().playerId(), NOW).contains(letter));
+        assertTrue(QuestCustody.protectedPieces(world.persistence(), first.visit().playerId(), NOW).contains(letter));
+        assertEquals(0, world.persistence().questBook(first.visit().playerId()).prove(supplier, "npc:trail-source",
+                SQUARE, NOW.plusSeconds(1)).run(UUID.fromString(own.getRun())).orElseThrow().proofs().size());
+
+        Instant deadline = NOW.plusSeconds(120);
+        Instant justBefore = deadline.minusNanos(1);
+        talk(first, justBefore);
+        var delivery = request(first, justBefore, preview(Choice.DELIVER).setSpeaker(first.speaker())
+                .setRun(own.getRun())).getQuest().getOffer();
+        assertEquals(letter.toString(), delivery.getStagePiece());
+        talk(second, justBefore);
+        var otherDelivery = request(second, justBefore, preview(Choice.DELIVER).setSpeaker(second.speaker())
+                .setRun(other.getRun())).getQuest().getOffer();
+        assertEquals(unrelated.toString(), otherDelivery.getStagePiece());
+        assertThrows(IllegalArgumentException.class, () -> confirm(second, delivery, justBefore, UUID.randomUUID()));
+        assertThrows(IllegalArgumentException.class, () -> confirm(second, otherDelivery, deadline, UUID.randomUUID()));
+
+        UUID order = UUID.randomUUID();
+        store.loseNext = true;
+        assertThrows(IOException.class, () -> confirm(first, delivery, justBefore, order));
+        var restoredBook = world.persistence().questBook(first.visit().playerId());
+        var acceptedRun = restoredBook.run(UUID.fromString(own.getRun())).orElseThrow();
+        assertEquals(1, acceptedRun.deliveries().size());
+        assertFalse(acceptedRun.letterPending());
+        assertEquals(letter, acceptedRun.deliveries().getFirst().piece().orElseThrow());
+        var original = request(first, deadline, QuestExchange.newBuilder().setCommand(Command.RECEIPT).setOrder(order.toString()))
+                .getQuest().getDecision();
+        assertEquals(letter.toString(), original.getStagePiece());
+        assertEquals(Choice.DELIVER, original.getChoice());
+        assertEquals(0, original.getExperience());
+        assertFalse(first.visit().player().ownership().possessions().carried().stream().anyMatch(piece -> piece.pieceId().equals(letter)));
+        assertTrue(second.visit().player().ownership().possessions().carried().stream().anyMatch(piece -> piece.pieceId().equals(unrelated)));
+        assertFalse(QuestCustody.protectedPieces(world.persistence(), second.visit().playerId(), deadline).contains(unrelated));
+        assertThrows(IllegalArgumentException.class, () -> request(second, deadline,
+                QuestExchange.newBuilder().setCommand(Command.RECEIPT).setOrder(order.toString())));
+    }
+
+    /**
+     * Allocate two exact originals to a late witness, count the stored piece against the quota, and keep the
+     * independent supplier and recipient marks while one exact carried item can already be delivered.
+     * @throws IOException if a confirmed item or quest snapshot cannot be read or written
+     */
+    @Test
+    @Tag("JADV-236/G")
+    void reservesMandatoryMaterialForTheRunIndependentlyOfOrdinaryLootAndStorage() throws IOException {
+        installStagedDefinition();
+        var own = confirm(first, acceptPreview(first, NOW), NOW, UUID.randomUUID()).getQuest().getDecision();
+        talk(first, NOW);
+        confirm(first, request(first, NOW, preview(Choice.DELIVER).setSpeaker(first.speaker()).setRun(own.getRun()))
+                .getQuest().getOffer(), NOW, UUID.randomUUID());
+        Instant firstWin = NOW.plusSeconds(1);
+        materialVictory(firstWin);
+        assertTrue(run(first, Command.JOURNAL, firstWin).getQuest().getSuppliersList().contains(first.supplier()));
+        assertFalse(run(second, Command.JOURNAL, firstWin).getQuest().getSuppliersList().contains(second.supplier()));
+        var single = world.rewards().inbox(first.visit(), firstWin).openClaims().getFirst().piece();
+        assertTrue(single.stackSize().isEmpty());
+        assertEquals(1, single.quantity().intValueExact());
+        var claim = single.pieceId();
+        assertEquals(0, world.rewards().inbox(first.visit(), firstWin).experience());
+        var collect = new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.CLAIM, claim);
+        assertEquals(PossessionReceipt.Result.APPLIED, world.rewards().collect(first.visit(), collect, firstWin).result());
+        var marks = run(first, Command.JOURNAL, firstWin).getQuest().getSuppliersList();
+        assertTrue(marks.contains(first.supplier()) && marks.contains(first.speaker()));
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(first.visit(),
+                new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.STORE, claim), firstWin).result());
+        talk(first, firstWin);
+        assertThrows(IllegalArgumentException.class, () -> request(first, firstWin,
+                preview(Choice.DELIVER).setSpeaker(first.speaker()).setRun(own.getRun())));
+
+        Instant secondWin = NOW.plusSeconds(2);
+        materialVictory(secondWin);
+        materialVictory(NOW.plusSeconds(3));
+        var pending = world.rewards().inbox(first.visit(), secondWin).openClaims();
+        assertEquals(1, pending.size());
+        UUID next = pending.getFirst().piece().pieceId();
+        assertEquals(PossessionReceipt.Result.APPLIED, world.rewards().collect(first.visit(),
+                new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.CLAIM, next), secondWin).result());
+        assertFalse(run(first, Command.JOURNAL, secondWin).getQuest().getSuppliersList().contains(first.supplier()));
+        var firstPart = request(first, secondWin, preview(Choice.DELIVER).setSpeaker(first.speaker()).setRun(own.getRun()))
+                .getQuest().getOffer();
+        assertEquals(next.toString(), firstPart.getStagePiece());
+        confirm(first, firstPart, secondWin, UUID.randomUUID());
+        assertEquals(PossessionReceipt.Result.APPLIED, world.possessions().submit(first.visit(),
+                new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.RETRIEVE, claim), secondWin).result());
+        var lastPart = request(first, secondWin, preview(Choice.DELIVER).setSpeaker(first.speaker()).setRun(own.getRun()))
+                .getQuest().getOffer();
+        assertEquals(claim.toString(), lastPart.getStagePiece());
+        confirm(first, lastPart, secondWin, UUID.randomUUID());
+        var complete = request(first, secondWin, preview(Choice.COMPLETE).setSpeaker(first.speaker()).setRun(own.getRun()))
+                .getQuest().getOffer();
+        assertEquals("npc:trail-speaker", confirm(first, complete, secondWin, UUID.randomUUID()).getQuest().getDecision().getRecipient());
+    }
+
+    /**
+     * Complete an older accepted run using its original ordinary claim after the staged revision is published.
+     * @throws IOException if a confirmed item or quest snapshot cannot be read or written
+     */
+    @Test
+    @Tag("JADV-236/G")
+    void preservesAnUnfilledOriginalDeliveryFromBeforeTheStagedEdition() throws IOException {
+        world.persistence().save(new ItemTemplate("test-grain", "Collected grain", ItemTemplate.Kind.MATERIAL, ""));
+        var original = new java.util.LinkedHashMap<>(definition(1, "Deliver the grain", 120, SQUARE).attributes().values());
+        original.put("delivery", "item:test-grain");
+        var old = world.persistence().restoreDetached(new AttributeMap(original), QuestDefinition.class);
+        world.persistence().save(new QuestCatalog(List.of(old)));
+        var accepted = confirm(first, acceptPreview(first, NOW), NOW, UUID.randomUUID()).getQuest().getDecision();
+        installStagedDefinition();
+        store.save("npc/trail-source", AttributeMap.of(NpcTemplate.class, java.util.Map.of(
+                "name", "Thorn Beast", "key", "trail-source", "maxHealth", 10, "rewardMaterials", List.of("item:test-grain"))));
+        Instant after = NOW.plusSeconds(1);
+        var zone = world.maps().openZone("map:quest-square");
+        var defeated = UUID.randomUUID();
+        zone.recordDefeat(new NpcDefeat(defeated, "npc:trail-source", 1, List.of(
+                new NpcDefeat.Contributor(first.visit().playerId(), 1, 1, 1)), Optional.of(after)));
+        assertTrue(world.rewards().confirm(first.visit(), defeated, after).isPresent());
+        var claim = world.rewards().inbox(first.visit(), after).openClaims().getFirst().piece().pieceId();
+        assertEquals(PossessionReceipt.Result.APPLIED, world.rewards().collect(first.visit(),
+                new PossessionReceipt.Order(UUID.randomUUID(), PossessionReceipt.Action.CLAIM, claim), after).result());
+        talk(first, after);
+        var offer = request(first, after, preview(Choice.COMPLETE).setSpeaker(first.speaker()).setRun(accepted.getRun())).getQuest().getOffer();
+        assertEquals(1, offer.getRevision());
+        var result = confirm(first, offer, after, UUID.randomUUID()).getQuest().getDecision();
+        assertEquals(40, result.getExperience());
+        assertTrue(result.getRecipient().isEmpty());
+        assertFalse(first.visit().player().ownership().possessions().carried().stream().anyMatch(piece -> piece.pieceId().equals(claim)));
+    }
+
+    /**
+     * Personally identified temporary bodies remain visible but cannot impersonate an authored supplier or contact.
+     * @throws IOException if the test visit or authorized quest cannot be read or written
+     */
+    @Test
+    @Tag("JADV-227/U")
+    void ignoresVisibleSummonsOfTheSameTemplateForGuidanceAndConversation() throws IOException {
+        var instance = world.maps().createInstance("map:quest-square");
+        var area = new AreaId("instance:" + instance.instanceId());
+        var attempt = UUID.randomUUID();
+        var speaker = new BossEncounter.Summon("false-keeper", "npc:trail-speaker", new Cell(1, 0), "", 0, 0);
+        var supplier = new BossEncounter.Summon("false-source", "npc:trail-source", new Cell(0, 1), "", 0, 0);
+        instance.stageSummons(List.of(Npc.atSummon(world.persistence().load("npc/trail-speaker"), speaker,
+                        attempt, UUID.randomUUID(), 1),
+                Npc.atSummon(world.persistence().load("npc/trail-source"), supplier, attempt, UUID.randomUUID(), 1)), Set.of());
+        world.persistence().save(new QuestCatalog(List.of(definition(2, "Watch the real trail", 120, area))));
+        var visit = world.visits().enter(new Player("Caro", new Inventory(List.of())), area, "start");
+        var session = world.views().open(visit);
+        var frame = world.views().frame(session, 0, true);
+        long speakerRef = roleAt(frame, 2, 1);
+        long supplierRef = roleAt(frame, 1, 2);
+        long falseSpeaker = roleAt(frame, 1, 0);
+        long falseSupplier = roleAt(frame, 0, 1);
+        assertTrue(speakerRef > 0 && supplierRef > 0 && falseSpeaker > 0 && falseSupplier > 0);
+        var exact = new Actor(visit, session, speakerRef, supplierRef);
+        assertThrows(IllegalArgumentException.class, () -> request(exact, NOW,
+                QuestExchange.newBuilder().setCommand(Command.TALK).setSpeaker(falseSpeaker)));
+        confirm(exact, acceptPreview(exact, NOW), NOW, UUID.randomUUID());
+        assertEquals(List.of(supplierRef), run(exact, Command.JOURNAL, NOW).getQuest().getSuppliersList());
+    }
+
+    /**
+     * Resolve an actor at its exact confirmed cell in the scenario.
+     * @param frame current personal actor slice
+     * @param east cell east coordinate
+     * @param north cell north coordinate
+     * @return exact released reference
+     */
+    private static long roleAt(Play frame, int east, int north) {
+        return frame.getActorsList().stream().filter(actor -> actor.getX() == east + .5 && actor.getY() == north + .5)
+                .findFirst().orElseThrow().getReference();
+    }
+
+    /**
+     * Register a real scoped victory with an ordinary participant and an independently eligible late witness.
+     * @param occurred original authoritative occurrence time
+     * @throws IOException if the original result cannot be booked
+     */
+    private void materialVictory(Instant occurred) throws IOException {
+        var zone = world.maps().openZone("map:quest-square");
+        var defeated = UUID.randomUUID();
+        zone.recordDefeat(new NpcDefeat(defeated, "npc:trail-source", 1, List.of(
+                new NpcDefeat.Contributor(second.visit().playerId(), 1, 1, 1)), Optional.of(occurred),
+                List.of(first.visit().playerId(), second.visit().playerId())));
+        assertTrue(world.rewards().confirm(second.visit(), defeated, occurred).isPresent());
+    }
+
+    /**
+     * Use a two-piece authored requirement to exercise partial delivery and the exact stored quota.
+     * @throws IOException if the test templates or definition cannot be saved
+     */
+    private void installStagedDefinition() throws IOException {
+        world.persistence().save(new ItemTemplate("test-letter", "Original letter", ItemTemplate.Kind.MATERIAL, "3/20"));
+        world.persistence().save(new ItemTemplate("test-grain", "Collected grain", ItemTemplate.Kind.MATERIAL, "1/100"));
+        var attributes = new java.util.LinkedHashMap<>(definition(2, "Deliver the letter", 120, SQUARE).attributes().values());
+        attributes.put("delivery", "item:test-grain");
+        attributes.put("deliveryPlan", new AttributeMap(java.util.Map.of(
+                "required", 2, "recipients", List.of(), "letter", "item:test-letter",
+                "letterGuide", new AttributeMap(java.util.Map.of("supplier", "npc:trail-speaker", "area", SQUARE.value(),
+                        "east", 2, "north", 1, "required", 1)))));
+        var staged = world.persistence().restoreDetached(new AttributeMap(attributes), QuestDefinition.class);
+        world.persistence().save(new QuestCatalog(List.of(staged)));
+    }
+
+    /**
      * Prove an actual qualifying victory, then confirm quest experience and reputation once despite a lost ACK.
      * @throws IOException if the production save or restored visit cannot be exercised
      */
@@ -115,7 +362,15 @@ class QuestServiceTest {
     @Tag("JADV-236")
     @Tag("JADV-236/A")
     @Tag("JADV-236/C")
+    @Tag("JADV-237/J")
     void booksOneRealProofAndOneCompletionAcrossAnAmbiguousWrite() throws IOException {
+        var originalQuest = new java.util.LinkedHashMap<>(definition(1, "Watch the trail", 120, SQUARE).attributes().values());
+        originalQuest.put("rewardRecipe", "schwertprobe");
+        var terms = new java.util.LinkedHashMap<>(((AttributeMap) originalQuest.get("terms")).values());
+        terms.put("awardedRank", 1);
+        originalQuest.put("terms", new AttributeMap(terms));
+        var withEquipment = world.persistence().restoreDetached(new AttributeMap(originalQuest), QuestDefinition.class);
+        world.persistence().save(new QuestCatalog(List.of(withEquipment)));
         var accepted = confirm(first, acceptPreview(first, NOW), NOW, UUID.randomUUID());
         assertEquals(Choice.ACCEPT, accepted.getQuest().getDecision().getChoice());
         String run = accepted.getQuest().getDecision().getRun();
@@ -146,6 +401,16 @@ class QuestServiceTest {
                 .getQuest().getOffer();
         assertEquals(40, offer.getExperience());
         assertEquals(12, offer.getReputationAfter());
+        assertEquals(1, offer.getMembershipRankAfter());
+        UUID rewardId = UUID.fromString(offer.getRewardPiece());
+        UUID previewId = UUID.fromString(offer.getId());
+        var exactReward = world.quests().comparisonReward(first.visit(), first.session(), previewId, rewardId, completedAt);
+        assertEquals(rewardId, exactReward.pieceId());
+        assertEquals("item:schmiedeschwert", exactReward.templateId());
+        assertThrows(IllegalArgumentException.class,
+                () -> world.quests().comparisonReward(second.visit(), second.session(), previewId, rewardId, completedAt));
+        assertTrue(world.rewards().inbox(first.visit(), completedAt).openClaims().stream()
+                .noneMatch(claim -> claim.piece().pieceId().equals(rewardId)));
         UUID order = UUID.randomUUID();
         store.loseNext = true;
         assertThrows(IOException.class, () -> confirm(first, offer, completedAt, order));
@@ -153,6 +418,13 @@ class QuestServiceTest {
         assertEquals(order.toString(), original.getOrder());
         assertEquals(40, original.getExperience());
         assertEquals(12, original.getReputationAfter());
+        assertEquals(offer.getRewardPiece(), original.getRewardPiece());
+        assertEquals(offer.getMembershipRankAfter(), original.getMembershipRankAfter());
+        var awarded = world.rewards().inbox(first.visit(), completedAt).openClaims().stream()
+                .filter(claim -> claim.piece().pieceId().equals(rewardId)).findFirst().orElseThrow().piece();
+        assertEquals(exactReward.attributes(), awarded.attributes());
+        assertTrue(world.rewards().inbox(second.visit(), completedAt).openClaims().stream()
+                .noneMatch(claim -> claim.piece().pieceId().equals(rewardId)));
         assertEquals(fightExperience + 40, world.rewards().inbox(first.visit(), completedAt).experience());
         assertEquals(0, world.rewards().inbox(second.visit(), completedAt).experience());
         assertThrows(IllegalArgumentException.class, () -> request(second, completedAt,
@@ -165,6 +437,7 @@ class QuestServiceTest {
         assertEquals("COMPLETED", after.getJournal(0).getPhase());
         assertEquals(1, after.getJournal(0).getProgress());
         assertEquals(12, after.getFactions(0).getReputation());
+        assertEquals(1, after.getFactions(0).getMembershipRank());
         assertEquals(original, request(restored, completedAt, QuestExchange.newBuilder().setCommand(Command.RECEIPT)
                 .setOrder(order.toString())).getQuest().getDecision());
         assertEquals(fightExperience + 40, world.rewards().inbox(restored.visit(), completedAt).experience());

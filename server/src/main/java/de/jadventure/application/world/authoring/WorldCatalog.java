@@ -11,10 +11,13 @@ import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.item.EquipmentValuation;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.craft.CraftRecipe;
+import de.jadventure.business.world.craft.GatheringSite;
+import de.jadventure.business.world.craft.WorkDefinition;
 import de.jadventure.business.world.dungeon.RunCatalog;
 import de.jadventure.business.world.trade.Market;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.quest.QuestCatalog;
+import de.jadventure.business.world.quest.QuestDefinition;
 import de.jadventure.model.world.AttributeMap;
 import lombok.Getter;
 import lombok.experimental.Accessors;
@@ -166,7 +169,13 @@ final class WorldCatalog {
      * @throws IOException if the server rejects an attribute document or a used reference
      */
     private void validateRuntime() throws IOException {
-        var persistence = new Persistence(newIsolatedStore());
+        Persistence persistence;
+        try {
+            persistence = new Persistence(newIsolatedStore());
+            persistence.equipmentProfile();
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid definition equipment-profile:world: " + invalid.getMessage(), invalid);
+        }
         var objects = new ObjectManagement(persistence);
         var world = new WorldMaps(objects);
         boolean hasMap = false;
@@ -178,6 +187,7 @@ final class WorldCatalog {
                     case QuestCatalog quests -> validateQuests(persistence, quests);
                     case RunCatalog runs -> validateRuns(persistence, runs);
                     case CraftRecipe recipe -> validateRecipe(persistence, recipe);
+                    case GatheringSite source -> validateGathering(persistence, source);
                     case Market market -> validateMarket(persistence, market);
                     default -> { }
                 }
@@ -186,6 +196,25 @@ final class WorldCatalog {
                         var definitionObject = persistence.load(new WorldAddress(reward).storeId());
                         if (!(definitionObject instanceof ItemTemplate item) || item.kind() != ItemTemplate.Kind.MATERIAL) {
                             throw new IllegalArgumentException("NPC reward is not a material: " + reward);
+                        }
+                    }
+                    if (npc.loot().isPresent()) {
+                        for (var source : npc.loot().orElseThrow().sources()) {
+                            for (var choice : source.choices()) {
+                                choice.verify(persistence.load(new WorldAddress(choice.template()).storeId()));
+                            }
+                        }
+                        var required = npc.loot().orElseThrow().required();
+                        if (!required.isEmpty()) {
+                            QuestCatalog quests = persistence.load(QuestCatalog.ADDRESS);
+                            for (var entry : required) {
+                                ItemTemplate item = persistence.load(new WorldAddress(entry.template()).storeId());
+                                if (item.kind() != ItemTemplate.Kind.MATERIAL || quests.definitions().stream().noneMatch(quest ->
+                                        quest.name().equals(entry.quest()) && quest.delivery().equals(entry.template())
+                                                && quest.objective().supplier().equals(npc.id()))) {
+                                    throw new IllegalArgumentException("Invalid loot.required for quest " + entry.quest());
+                                }
+                            }
                         }
                     }
                 }
@@ -204,10 +233,15 @@ final class WorldCatalog {
                 for (Map.Transition exit : instance.map().transitions().values()) {
                     String target = exit.destination().zoneMapId().orElseThrow().replace(':', '/');
                     Map destination = persistence.load(target);
-                    var cell = destination.entry(exit.entry()).orElseThrow(() ->
-                            new IllegalArgumentException("Unknown destination entry for transition " + exit.name()));
-                    if (!destination.terrain().isWalkable(cell)) {
-                        throw new IllegalArgumentException("Transition destination terrain is blocked: " + exit.name());
+                    var entries = new ArrayList<String>();
+                    entries.add(exit.entry());
+                    exit.passage().ifPresent(terms -> entries.addAll(terms.alternatives()));
+                    for (String entry : entries) {
+                        var cell = destination.entry(entry).orElseThrow(() ->
+                                new IllegalArgumentException("Unknown destination entry " + entry + " for transition " + exit.name()));
+                        if (!destination.terrain().isWalkable(cell)) {
+                            throw new IllegalArgumentException("Transition destination terrain is blocked: " + exit.name() + "/" + entry);
+                        }
                     }
                 }
                 objects.unload("instance:" + instance.instanceId());
@@ -244,9 +278,21 @@ final class WorldCatalog {
                 }
             }
             for (var stage : run.stages()) {
-                if (map.npcPlacements().stream().noneMatch(npc -> npc.id().equals(stage.placement()))
-                        || !stage.opens().isEmpty() && !map.gates().containsKey(stage.opens())) {
+                var placed = map.npcPlacements().stream().filter(npc -> npc.id().equals(stage.placement())).findFirst();
+                if (placed.isEmpty() || !stage.opens().isEmpty() && !map.gates().containsKey(stage.opens())) {
                     throw new IllegalArgumentException("Missing placement or gate for private stage " + stage.id() + " in " + map.id());
+                }
+                if (stage.encounter().isPresent()) {
+                    var profile = stage.encounter().orElseThrow();
+                    var boss = placed.orElseThrow();
+                    profile.validateMap(map, boss.position(), gate -> run.doors().stream()
+                            .anyMatch(door -> door.gate().equals(gate) && door.personal()));
+                    for (var summon : profile.summons()) {
+                        NpcTemplate template = store.load(summon.template().replace(':', '/'));
+                        for (int level = boss.habitat().minimumLevel(); level <= boss.habitat().maximumLevel(); level++) {
+                            template.assess(level);
+                        }
+                    }
                 }
             }
         }
@@ -260,20 +306,46 @@ final class WorldCatalog {
      * @throws IllegalArgumentException if equipment or a station is incompatible
      */
     private static void validateRecipe(Persistence store, CraftRecipe recipe) throws IOException {
-        Map map = store.load(recipe.area().zoneMapId().orElseThrow().replace(':', '/'));
-        if (map.entry(recipe.entry()).filter(map.terrain()::isWalkable).isEmpty()) {
-            throw new IllegalArgumentException("Missing walkable station " + recipe.entry());
-        }
-        ItemTemplate tool = store.load(recipe.tool().replace(':', '/'));
-        if (tool.toolUses() < 1) {
-            throw new IllegalArgumentException("Tool does not have configured uses: " + recipe.tool());
-        }
+        validateWorkContact(store, recipe);
         ItemTemplate result = store.load(recipe.output().replace(':', '/'));
-        new ItemPiece(result).withValue(EquipmentValuation.rate(result, recipe.revision(), recipe.slot(), recipe.quality(),
-                recipe.level(), recipe.weights()));
+        var rating = EquipmentValuation.rate(result, recipe.revision(), recipe.slot(), recipe.quality(), recipe.level(),
+                recipe.weights(), store.equipmentProfile()).produced(recipe.nativeBonuses(), recipe.wearer());
+        new ItemPiece(result).withValue(rating);
+        recipe.upgrade().ifPresent(rating::improve);
         for (String id : java.util.stream.Stream.concat(recipe.materials().keySet().stream(), recipe.salvage().keySet().stream())
                 .distinct().toList()) {
             store.<ItemTemplate>load(id.replace(':', '/'));
+        }
+    }
+
+    /**
+     * Validate that a finite source awards a usable material through its checked public contact.
+     * @param store normal reader confined to the authored world
+     * @param source original shared resource terms
+     * @throws IOException if a depended-on definition is missing
+     */
+    private static void validateGathering(Persistence store, GatheringSite source) throws IOException {
+        validateWorkContact(store, source);
+        ItemTemplate material = store.load(source.material().replace(':', '/'));
+        if (material.kind() != ItemTemplate.Kind.MATERIAL) {
+            throw new IllegalArgumentException("Gathering yield is not a material: " + source.material());
+        }
+    }
+
+    /**
+     * Check the common contact and durable tool of an authored definition.
+     * @param store normal reader confined to the authored world
+     * @param work exact recipe or source contact
+     * @throws IOException if a map or tool definition cannot be loaded
+     */
+    private static void validateWorkContact(Persistence store, WorkDefinition work) throws IOException {
+        Map map = store.load(work.area().zoneMapId().orElseThrow().replace(':', '/'));
+        if (map.entry(work.entry()).filter(map.terrain()::isWalkable).isEmpty()) {
+            throw new IllegalArgumentException("Missing walkable station " + work.entry());
+        }
+        ItemTemplate tool = store.load(work.tool().replace(':', '/'));
+        if (tool.toolUses() < 1) {
+            throw new IllegalArgumentException("Tool does not have configured uses: " + work.tool());
         }
     }
 
@@ -322,19 +394,46 @@ final class WorldCatalog {
                 if (!speakers.contains(quest.speaker())) {
                     throw new IllegalArgumentException("speaker has no placement: " + quest.speaker());
                 }
-                persistence.<NpcTemplate>load(objective.supplier().replace(':', '/'));
-                String map = objective.area().zoneMapId().orElseThrow(() ->
-                        new IllegalArgumentException("objective.area must identify an authored public zone"));
-                Map target = persistence.load(map.replace(':', '/'));
-                if (!target.terrain().isWalkable(new Cell(objective.east(), objective.north()))) {
-                    throw new IllegalArgumentException("objective guide point is blocked or outside " + map);
+                if (!quest.rewardRecipe().isEmpty()) {
+                    validateRecipe(persistence, persistence.load("recipe/" + quest.rewardRecipe()));
                 }
-                if (target.npcPlacements().stream().noneMatch(npc -> npc.templateId().equals(objective.supplier()))) {
-                    throw new IllegalArgumentException("objective.supplier has no placement in " + map);
+                var plan = quest.deliveryPlan();
+                if (plan != null) {
+                    if (!speakers.contains(quest.recipient()) || !speakers.containsAll(plan.recipients())) {
+                        throw new IllegalArgumentException("deliveryPlan.recipient has no authored placement");
+                    }
+                    persistence.<ItemTemplate>load(quest.delivery().replace(':', '/'));
+                    if (plan.letterGuide() != null) {
+                        persistence.<ItemTemplate>load(plan.letter().replace(':', '/'));
+                        validateQuestObjective(persistence, plan.letterGuide(), "deliveryPlan.letterGuide");
+                    }
                 }
+                validateQuestObjective(persistence, objective, "objective");
             } catch (IOException | IllegalArgumentException failure) {
                 throw new IOException("Quest " + quest.name() + ": " + failure.getMessage(), failure);
             }
+        }
+    }
+
+    /**
+     * Verify a guide against the checked map and a usable authored placement.
+     * @param persistence current fully resolved author definitions
+     * @param objective exact authorized guide
+     * @param field containing authored field for diagnostics
+     * @throws IOException if a referenced template or map cannot be resolved
+     * @throws IllegalArgumentException if the field does not identify a usable placed contact
+     */
+    private static void validateQuestObjective(Persistence persistence, QuestDefinition.Objective objective, String field)
+            throws IOException {
+        persistence.<NpcTemplate>load(objective.supplier().replace(':', '/'));
+        String map = objective.area().zoneMapId().orElseThrow(() ->
+                new IllegalArgumentException(field + ".area must identify an authored public zone"));
+        Map target = persistence.load(map.replace(':', '/'));
+        if (!target.terrain().isWalkable(new Cell(objective.east(), objective.north()))) {
+            throw new IllegalArgumentException(field + " guide point is blocked or outside " + map);
+        }
+        if (target.npcPlacements().stream().noneMatch(npc -> npc.templateId().equals(objective.supplier()))) {
+            throw new IllegalArgumentException(field + ".supplier has no placement in " + map);
         }
     }
 

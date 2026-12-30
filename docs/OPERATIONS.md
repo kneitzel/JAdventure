@@ -9,19 +9,22 @@
 3. [Open the desktop preview](#open-the-desktop-preview)
 4. [Run the offline world tool](#run-the-offline-world-tool)
 5. [Edit a world draft in the terminal](#edit-a-world-draft-in-the-terminal)
-6. [Play the Find Meadow with two profiles](#play-the-find-meadow-with-two-profiles)
-7. [Use local accounts](#use-local-accounts)
-8. [Open the personal account window](#open-the-personal-account-window)
-9. [Use groups and chat](#use-groups-and-chat)
-10. [Check personal quests on the local server](#check-personal-quests-on-the-local-server)
-11. [Manage bags, personal storage and ground drops](#manage-bags-personal-storage-and-ground-drops)
-12. [Check private runs locally](#check-private-runs-locally)
-13. [Operate a single server with a database](#operate-a-single-server-with-a-database)
-14. [Use confirmed combat](#use-confirmed-combat)
-15. [Check the reference worlds locally](#check-the-reference-worlds-locally)
-16. [Operate the cluster mode on PostgreSQL](#operate-the-cluster-mode-on-postgresql)
-17. [Publish a world and use wizard tools](#publish-a-world-and-use-wizard-tools)
-18. [Inspect the original models in play](#inspect-the-original-models-in-play)
+6. [Edit a world draft graphically](#edit-a-world-draft-graphically)
+7. [Play the Find Meadow with two profiles](#play-the-find-meadow-with-two-profiles)
+8. [Start an unpacked desktop image](#start-an-unpacked-desktop-image)
+9. [Use local accounts](#use-local-accounts)
+10. [Open the personal account window](#open-the-personal-account-window)
+11. [Use groups and chat](#use-groups-and-chat)
+12. [Check personal quests on the local server](#check-personal-quests-on-the-local-server)
+13. [Manage bags, personal storage and ground drops](#manage-bags-personal-storage-and-ground-drops)
+14. [Check private runs locally](#check-private-runs-locally)
+15. [Operate a single server with a database](#operate-a-single-server-with-a-database)
+16. [Open class, training and personal loot](#open-class-training-and-personal-loot)
+17. [Use confirmed combat](#use-confirmed-combat)
+18. [Check the reference worlds locally](#check-the-reference-worlds-locally)
+19. [Operate the cluster mode on PostgreSQL](#operate-the-cluster-mode-on-postgresql)
+20. [Publish a world and use wizard tools](#publish-a-world-and-use-wizard-tools)
+21. [Inspect the original models in play](#inspect-the-original-models-in-play)
 
 ## Start the server locally
 <!-- doc: id=v2.start kind=troubleshooting audience=operator -->
@@ -133,6 +136,72 @@ blocked, choose a free port or correct the draft entry. Normal shutdown
 removes the temporary state. World activation follows the separate offline
 release procedure. [P247](ACCEPTANCE.md#p247-check-the-world-editor-and-isolated-play)
 
+## Edit a world draft graphically
+<!-- doc: id=v2.graphical-world-editor kind=troubleshooting audience=operator -->
+<!-- relates: JADV-239 -->
+
+Run the packaged server's offline tool from the project root in a desktop session.
+
+```sh
+scripts/world-folder graphical server/src/test/resources/graphical-world
+```
+
+Open a world directory or its `World.json` with **Open world…**. Select the
+map and a stock piece. With **Place stock piece**, click an exact grid cell.
+Use **Select cell** and the placement list to select the occurrence. Rotate
+or remove it, or use **Move selected piece** and click its destination.
+**Paint terrain** changes an inclusive rectangle from one corner to the
+other in a single checked stroke. Chunk borders and the status line
+identify the exact coordinates.
+
+**Show** controls visibility of each layer and **Lock** protects it during
+direct grid editing. A terrain brush affects movement rules and therefore
+requires both Terrain and Collision to be unlocked. Stock pieces affect
+appearance. The collision overlay distinguishes blocked ground, unavailable chunks and
+closed gates for a fresh preview. **Apply definition edits…** accepts the same edit
+document as the terminal tool for definitions other than maps. **Import
+checked world…**, **Undo** and **Redo** use the shared project history.
+Rejected edits keep the previous checked world available.
+
+Choose **Export copy…** and supply a new directory outside the inputs.
+Open that copy to verify its saved grid. To play the last opened or
+exported copy, select an entry and a free port, then choose **Start saved
+preview**. Follow the terminal setup details and open the ordinary client as for the terminal
+preview. You can also run `scripts/world-folder preview` on the exported
+copy. **Stop preview** removes its temporary state. World activation
+uses the separate offline publication procedure.
+[P260](ACCEPTANCE.md#p260-check-the-graphical-world-editor)
+
+Run `scripts/world-folder movement` to list the two deterministic movement rehearsals. Repeat a named case with the same character and seed to compare its confirmed cell trace. The tool starts a fresh isolated world each time. [P264](ACCEPTANCE.md#p264-repeat-a-local-movement-scenario)
+
+Choose **Definitions and balancing…** to browse the world by definition
+type. Open a template in a tab and select **Open linked definition** on
+an inherited field or its **extends** row to open the parent in another
+tab. The inspector shows local and effective JSON, the owning address,
+and its origin. **Reset local value** restores the inherited value
+when the resulting definition is valid. **Rename…** refreshes its typed
+references within one undo step. The quest catalogue's **definitions**
+field holds authorable quest and dialogue data.
+
+Open an NPC's **Balance and preview…**. Lock the axes to hold, change a
+whole-point value within its limits, then choose **Apply checked
+allocation**. Limits and registered behavior costs are checked before
+the draft changes. **Reload checked allocation** discards a pending
+proposal. Select an encounter, entry, class, gear, level and seed for
+**Run isolated trial**. The report lists the equipment-resolved
+technique and actual released actions. The stock choice **class-starter**
+loads the real class kit. Use **Open native animal preview** with the
+packaged client to inspect a selected animation percentage, its ground
+line, one-cell collision outline and the impact marker in **HIT**.
+A missing mapping identifies the species and phase.
+
+If the opened world or an import used by the current draft changes externally, **Export copy…**
+reports the source and rejects the export. The current checked draft,
+undo and redo remain available. Undoing an import removes its version
+requirement. Its directory stays protected from export. Restore a required source before retrying,
+or use the terminal reconciliation workflow to combine editions.
+[P262](ACCEPTANCE.md#p262-check-graphical-definitions-and-balancing)
+
 ## Play the Find Meadow with two profiles
 <!-- doc: id=v2.local-meadow-operations kind=troubleshooting audience=operator -->
 <!-- relates: JADV-224 -->
@@ -166,6 +235,22 @@ visit. Stop the server and use the same snapshot directory to resume.
 [P230](ACCEPTANCE.md#p230-check-two-local-desktop-profiles)
 
 
+## Start an unpacked desktop image
+<!-- doc: id=v2.portable-desktop kind=troubleshooting audience=operator -->
+<!-- relates: JADV-224 JADV-232 JADV-242 -->
+
+Unpack the archive for macOS arm64, Linux x64 or Windows x64. Keep the
+starter, `app`, `runtime` and `server` together. From the extracted folder,
+run `./jadventure --account 8790` on macOS or Linux, or
+`jadventure.cmd --account 8790` on Windows. The launcher uses the bundled
+Java and connects to the separately enabled local account server.
+A profile path after the port selects a disposable settings file for a test.
+
+Run `./jadventure --meadow` or `jadventure.cmd --meadow` to open a temporary
+loopback server and two local figures. Closing both windows releases the
+server and temporary game state. For a graphical Linux launch, run inside
+a reachable X11 or Wayland session. [P268](ACCEPTANCE.md#p268-check-portable-desktop-images)
+
 ## Use local accounts
 <!-- doc: id=v2.account-operations kind=troubleshooting audience=operator -->
 <!-- relates: JADV-226 -->
@@ -187,6 +272,25 @@ On a single server, leave the game as that character. In the browser, choose to 
 
 [P240](ACCEPTANCE.md#p240-check-public-zone-travel) · [P231](ACCEPTANCE.md#p231-check-local-accounts-and-sessions) · [P255](ACCEPTANCE.md#p255-check-character-deletion-and-session-cleanup)
 
+### Check shared gathering and forge series
+
+At a reachable public contact, **SITE** returns the definition revision,
+required tool, material and remaining shared units. For the bundled
+example, use `erzader` beside **schmiede** in `zone:uebungsplatz`.
+A **GATHER** order uses that definition’s current version, the carried
+tool's exact ID and the current inventory revision. Competing figures
+can prepare against the last unit. The first valid payment receives it.
+
+A series begins with an exact recipe, selected tool, a new series UUID
+and its first ordinal. Every later ordinal needs a new order and the
+current inventory revision. Finish at or after the returned ready time.
+An early request leaves the reservation available. A cancellation must
+match the same order, series, ordinal and total. After cancellation,
+prepare that ordinal again with a new order. After a lost reply, look up
+the original order before preparing any further work. Consult the current
+recipe after a changed revision or an unmet training requirement.
+[P267](ACCEPTANCE.md#p267-check-shared-gathering-and-forge-series)
+
 ## Open the personal account window
 <!-- doc: id=v2.personal-account-window kind=troubleshooting audience=operator -->
 <!-- relates: JADV-227 JADV-232 -->
@@ -205,9 +309,18 @@ connection and login errors keep the registered server selected.
 
 Choose a figure, inspect its rotating 3D preview, then select **Mit …
 eintreten**. **Neue Figur** shows male and female human and orc forms.
+Use **Registrieren** to create a local account if registration is open.
+Use **Passwort ändern** or **Abmelden** from the owned roster. The
+administrator’s **Kontoverwaltung** opens a separate inquiry by account
+name. It shows the character names and races available for that account.
+
 When another connection is active, confirm **Diese Sitzung übernehmen**
-on the offer shown for the account. Use **Sitzung wiederaufnehmen** after
-connection loss during the server's 30-second recovery window.
+on the offer shown for the account. After a lost world connection, the
+desktop shows the current recovery attempt and remaining seconds. On
+success, it reopens the same figure. **Abbrechen und neu anmelden** ends
+a pending recovery. A terminal failure also returns to the selected
+server’s sign-in. Use the original order’s receipt lookup when a confirmed
+play action’s response was lost.
 
 Click an identified figure to select it. A click on overlapping figures,
 or a stationary right click on them, opens a choice. Click a row or use
@@ -266,7 +379,12 @@ profile changes under its neighbouring `.lock` file. Account secrets
 stay in memory. Back up `exploration~*.json` with the server stopped to
 retain exploration.
 
-[P233](ACCEPTANCE.md#p233-check-the-native-account-desktop) · [P232](ACCEPTANCE.md#p232-check-personal-sight-and-resynchronization)
+After entering, a stationary desktop receives the server's personal
+view changes. Losing the current basis clears the view until the server
+sends the next filtered baseline. Earlier account profiles continue to
+request their views.
+
+[P233](ACCEPTANCE.md#p233-check-the-native-account-desktop) · [P232](ACCEPTANCE.md#p232-check-personal-sight-and-resynchronization) · [P259](ACCEPTANCE.md#p259-check-server-delivered-personal-views)
 
 ## Use groups and chat
 <!-- doc: id=v2.social-operations kind=troubleshooting audience=operator -->
@@ -331,6 +449,14 @@ unfinished objectives. A withdrawn view or hint clears the markers.
 For a lost confirmation, keep its order UUID, open **Beleg suchen**
 and enter it under **Belegkennung**. **Beleg lesen** recovers the
 original decision for the same character after reconnecting.
+
+Membership rank and faction standing can change the options that a contact offers. The Erlenbrunn delivery confirms membership rank one for the visiting character and makes the shield’s member price available.
+After a change, reopen the conversation or cart and review the current price.
+A local warrant can deny ordinary trading and dialogue with the issuing faction.
+The private market contract supports looking up the exact warrant and requesting
+a restitution preview from a reachable merchant of that faction. Payment ends
+the selected warrant. The original payment can be read by its order UUID.
+[P265](ACCEPTANCE.md#p265-check-faction-conditions-prices-and-restitution)
 
 Run the separate probe from the project directory. It uses a free loopback
 port and its own snapshot directory.
@@ -409,6 +535,43 @@ the server is stopped to preserve inventories and ground deadlines.
 
 [P253](ACCEPTANCE.md#p253-check-carrying-storage-and-ground-protection)
 
+### Trade, work and travel
+
+Choose a visible merchant and open **Handel**. Select stock, a buyback
+or one carried piece under **Verkaufen**. Check the exact piece and price
+before confirming. Select another visible player and open **Tausch** to
+start a direct swap. The other player can open **Tausch** to see it.
+Choose pieces and coins and save your terms. Both participants consent
+to the same revision before either books. Updating terms clears both consents.
+
+Open **Werkstatt** at its contact and enter the named recipe or gathering
+site. Check the materials, tool and required practice. Select the exact
+original tool and confirm after its timer. **Abbrechen** withdraws the
+unpaid work. Under **Reise**, select a released exit at your confirmed
+position and inspect the arrival cell and fare. The playing surface and
+character selection wait while the confirmed journey is ongoing. If the
+final receipt arrives without an attached visit, the tool shows the exact
+original and offers **Zur Figurenwahl** on the authenticated account.
+
+Use **Belege** to select a workflow and look up its original payment by
+order ID. The window remembers the last ID for the same figure and tool.
+
+### Compare and upgrade equipment
+
+The account console takes generated workshop messages under `play`.
+`craft { operation: COMPARE piece: "<piece ID>" }` compares an owned
+piece. For other offers, include the source and exact identity from its
+current authorized list. Check each ring position and the slots affected
+by a swap. Dormant effects show their required level and attribute.
+
+Request `UPGRADE_PREVIEW` when fitting a stone or replacing an addition.
+Send the identical selection and `upgrade_preview` with `BEGIN`. Replacing
+a fitted stone returns the previous original to your inventory. A buyback
+keeps the weapon and its fitted stone together. Private quest equipment
+appears among loot claims after you confirm the turn-in. Change published
+valuation offline and start a fresh process to activate it.
+
+
 ## Check private runs locally
 <!-- doc: id=v2.run-operations kind=troubleshooting audience=operator -->
 <!-- relates: JADV-235 -->
@@ -472,6 +635,55 @@ run `scripts/world-database restore /path/snapshot.json` to restore. Run
 
 [P250](ACCEPTANCE.md#p250-check-database-profiles-and-backups)
 
+### Start the protected local account profile
+
+Use `scripts/local-play` after building the server package. Set
+`JADV_LOCAL_WORLD` to the checked world folder, `JADV_LOCAL_CERTIFICATE`
+to the local X.509 server leaf PEM and `JADV_LOCAL_KEY` to its separate
+private PEM key. Keep the key, `JADV_DB_PASSWORD_FILE`, the separate
+`JADV_COMPOSE_OWNER_FILE` and any initial
+`JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE` outside the project and world folder.
+
+The launcher starts the Compose database, migrates with the application
+role and compares the installed world identity before starting the secure
+listener. The default TLS port is 8791. Set `JADV_LOCAL_TLS_PORT` to change
+it. Open `https://127.0.0.1:8791/account` for administration with the selected
+certificate trusted. The desktop starts with `jadventure --account-tls
+127.0.0.1 8791 path/to/server.pem`. Choose a certificate whose subject
+alternative name matches that address. The desktop uses its own certificate
+selection without changing the general trust store.
+
+Stop the host process before recreating the database container. Keep its
+volume. For recovery, migrate and restore a separate empty PostgreSQL
+database, set `JADV_DB_LOCATION` to its local address and start
+`scripts/local-play --restored-from /path/to/original-backup.json` with the same checked world.
+It checks the restored snapshot against the complete original evidence before listening.
+[P277](ACCEPTANCE.md#p277-check-the-protected-local-postgresql-profile)
+
+## Open class, training and personal loot
+
+<!-- doc: id=v2.desktop-progression kind=procedure audience=operator -->
+<!-- relates: JADV-229 JADV-232 JADV-233 -->
+
+In the current character's world view, open **Klasse** through **Ansicht**.
+Select a class to preview its starter kit and directions. **Klasse bestätigen**
+chooses that class permanently. After class selection the tool shows the
+confirmed level, free points, equipped pieces and active direction.
+At a reachable trainer, select **+ 1** next to one attribute or select a
+direction. A timed exercise announces the current target and phase. Use the
+issued action when it becomes available. Training records a learned direction.
+**Aktivieren** uses a separate confirmed order. After the tool rejects an
+outdated proposal, **Neu laden** restores the latest available state.
+
+Open **Beute** through **Ansicht**. The personal list shows confirmed claims,
+copper and experience. Select a released claim and choose **Anspruch abholen**,
+or use **Sammelvorschau** and then **Bis zu 10 abholen** for a bounded
+collection. If claims remain, the confirmed hint stays while the list still
+contains outstanding claims. **Originalbeleg** reads the original order. If
+the collection has no confirmation, check its receipt or use **Denselben
+Auftrag wiederholen**. The original receipt belongs to the current figure.
+[P281](ACCEPTANCE.md#p281-check-desktop-class-training-and-personal-loot)
+
 ## Use confirmed combat
 <!-- doc: id=v2.combat-operation kind=procedure audience=operator -->
 <!-- relates: JADV-225 JADV-227 JADV-232 JADV-245 -->
@@ -507,6 +719,32 @@ An equipped bow uses a compatible quiver stack first, then an ordinary
 carried compatible stack. The server consumes a round when the scheduled
 shot releases. Ordinary equipment and inventory operations retain the exact
 piece identities.
+
+Open **Werte** to see your confirmed weapon ranks. A successful ordinary
+weapon release against an eligible opponent can improve its family by a tenth.
+Open **Status** to see the available weapon and primary class actions with
+their current source and rank. Choose **1 belegen** or **2 belegen**, then
+use the corresponding number key or **nutzen**. Select a current target for a
+hostile ability. A restorative ability can default to your own character.
+If the rank or required source changes, choose **belegen** again when the new
+source appears. The current character’s rank survives saving and returning.
+[P263](ACCEPTANCE.md#p263-check-weapon-practice-and-ranked-shortcuts)
+
+A mage can submit `combat-action:frost-field` against an identified enemy
+or `combat-action:life-drain` for direct damage with a simultaneous heal.
+A priest can submit `combat-action:healing-field` around an identified living
+figure or the priest’s own cell and `combat-action:staff-restoration` on
+themselves with a usable equipped staff. Use a generated `combat_order`
+with `operation: SUBMIT`, an original UUID in `order_id`, the action key
+in `technique` and the current personal target reference for an identified
+recipient. To use yourself, omit the target on a lawful self action.
+
+A released field remains centered on the original cell while its pulses
+check current recipients. **Effekte** shows each authorized source. A source
+marked **Unterdrückt** awaits the end or withdrawal of the stronger source.
+Taking off the supplying staff withdraws its source. Use **Ereignisse** to
+see the actual damage and healing the server confirmed.
+[P266](ACCEPTANCE.md#p266-check-fields-life-drain-and-aura-sources)
 
 [P254](ACCEPTANCE.md#p254-check-weapon-phases-and-effects)
 
@@ -558,9 +796,9 @@ scripts/world-database cluster-status zone:west-bank
 Start each process with `jadventure.v2.server.mode=cluster`,
 `jadventure.v2.cluster.node` and the comma-separated
 `jadventure.v2.cluster.areas` alongside the existing PostgreSQL profile.
-The first assigned public area admits new characters. Private solo and
-group runs and deletion of a character use the single-server profile.
-In the cluster, assign an instance from an existing saved instance ID.
+The first assigned public area admits new characters. Character deletion
+uses the single-server profile. In the cluster, existing saved instances
+can be assigned by ID, and enabled nodes can accept dynamic private starts.
 
 If a process loses its PostgreSQL write session, its previous activation
 can still appear in the assignment register. Read the current revision
@@ -596,6 +834,149 @@ After settlement, `cluster-backup` writes the world, assignments and original
 receipts. `cluster-restore` requires a separate empty migrated PostgreSQL database.
 
 [P251](ACCEPTANCE.md#p251-check-cluster-operation-with-postgresql)
+
+### Configure the private node listener
+
+Use a distinct private IP and port on each participating cluster node. Set
+`JADVENTURE_V2_CLUSTER_CONTROL_CONFIG` to a local properties file such as
+the following example for the node `west`.
+
+```properties
+bind=127.0.0.1
+port=9790
+peers=east
+keyStore=west.p12
+keyPasswordFile=west-pass
+trustStore=trusted-peers.p12
+trustPasswordFile=trust-pass
+```
+
+Relative paths use the directory of the properties file. Restrict its key
+and passphrase files to the runtime user. The PKCS12 key store contains one
+private key and its certificate chain. Each node leaf has exactly one node
+URI SAN such as `urn:jadventure:node:west`, the IP SAN of the host used by
+its peers and both TLS server and client authentication usages. The trust
+store contains the issuing CA or explicitly trusted peer certificates. The
+private listener also checks the authenticated URI against `peers`.
+
+Connect the participating nodes to the same PostgreSQL database using the
+same dedicated, non-superuser login role, for example `jadventure`. Set
+`JADVENTURE_V2_PERSISTENCE_DATABASE_USER` to that role on each node. PostgreSQL then
+lets the destination read the source backend start time and check the
+original session lock with the existing database permissions. With
+separate login roles, an invisible original session is treated as stale.
+
+Choose the same stable identity in `JADVENTURE_V2_CLUSTER_NODE` and the
+local certificate. Restrict the control port to the configured peers on the
+private network. The public account listener keeps its existing settings.
+
+Query the remote node from a configured peer.
+
+```sh
+scripts/node-control /path/to/east.properties 127.0.0.1 9790 west status zone:west-bank
+```
+
+Compare version, node, activation, readiness and area revision. Without the
+area argument, the command returns a bounded node summary. For a known paid
+journey, use the following shape with its original order and the latest
+independently verified source and destination scopes.
+
+```text
+scripts/node-control WEST_CONFIG EAST_IP EAST_PORT east reserve ORDER SOURCE_AREA SOURCE_REV SOURCE_ACTIVATION DEST_AREA DEST_REV DEST_ACTIVATION
+```
+
+A successful retry returns the original acknowledgment with the original
+cell and deadline. It does not update the deadline. A stale report is a
+diagnostic only. After an interrupted database session, use the existing
+operator assignment command with the current stored revision before
+activating the node again.
+
+For certificate rotation, make the new CA or peer certificate trusted on
+the other endpoint before replacing the local key store. Preserve the node
+URI and endpoint IP SAN. Stop and restart the node to load the prepared
+files. Check status and the current database assignment before removing
+the retired trust entry. A failed handshake indicates an address, certificate,
+trust or peer-list mismatch. A stale assignment after authentication is
+reported independently. Rotate local file passphrases through the same
+controlled restart. Keep all passphrases out of the protocol and command line.
+[P269](ACCEPTANCE.md#p269-check-authenticated-node-control)
+
+
+### Allow private group runs in the cluster
+
+On each participating node, configure the [private node listener](#configure-the-private-node-listener).
+Set `JADVENTURE_V2_CLUSTER_RUN_CAPACITY` to its maximum open private instances.
+A zero or omitted capacity keeps the feature disabled on that node. Set
+`JADVENTURE_V2_CLUSTER_RUN_STARTS` to its separate pending start limit and
+`JADVENTURE_V2_CLUSTER_RUN_GROUPS` to the groups that may still hold unused
+places. These default to one and four respectively. The pending start limit
+must not exceed the instance capacity.
+
+At the authorized public entrance, send the private run entry with a stable
+order ID. `RUN_STARTING` identifies the pending instance and target node
+while keeping the source visit. Repeat the same order. `RUN_DEPARTED`
+confirms withdrawal of the source visit. Sign into the indicated node and
+enter with the original selected character. For a return, follow the node
+indicated for the stored public entrance.
+
+After loss of an owning PostgreSQL session, inspect the exact instance ID
+with `cluster-status`. Assign the saved instance to an opted-in node using
+`cluster-assign` and the current revision. Wait for `ACTIVE` before joining
+with the original account. Reuse the normal node-local account takeover if
+an older connection on that destination still owns its login lease.
+[P271](ACCEPTANCE.md#p271-check-clustered-private-runs)
+
+### Announce maintenance and take a recoverable backup
+
+Run the following operator commands with the same database configuration as
+`cluster-prepare`. Supply a future RFC 3339 instant with an explicit UTC
+offset, or use `now` for an immediate window.
+
+```sh
+scripts/world-database cluster-maintenance-announce 2030-01-02T18:00:00Z
+scripts/world-database cluster-maintenance-status
+```
+
+Save the reported maintenance ID. Connected players receive system messages
+at announcement and cutoff. The private node status reports the same window.
+After cutoff, new travel, sales, swaps, restitution payments and private
+entries cannot commit. Original receipts remain available. Let original
+journeys arrive or be refunded and stop all nodes.
+Status prints `STOP_INCOMPLETE` while any PostgreSQL runtime session, active
+assignment, obsolete assignment or unsettled journey needs attention. Inspect
+and settle original orders using their original IDs. If needed, restart the
+assigned nodes with the cutoff still in effect to complete those orders.
+
+Use `scripts/world-database cluster-backup backup.json` after status reports
+`STOPPED`. Restore with `scripts/world-database cluster-restore backup.json` against
+an empty PostgreSQL database. Before opening the restored project to players,
+confirm the world fingerprint, original travel and trade receipts, resulting
+stock and character ownership. Run
+`scripts/world-database cluster-maintenance-clear MAINTENANCE_ID` in the selected
+profile to reopen bookings. The command checks the exact active window ID.
+
+### Move a stopped area to a separate profile
+
+Prepare the destination cluster with the same verified world folder. On that
+profile, run `scripts/world-database cluster-transfer-profile` and record its ID and
+fingerprint. Stop the source area, let any journeys settle and move all saved
+characters out of it through the ordinary game. Obtain its current revision
+from `cluster-status`.
+
+```sh
+scripts/world-database cluster-area-export zone:vault-bank SOURCE_REVISION TARGET_ID FINGERPRINT area.json
+scripts/world-database cluster-area-import area.json TARGET_NODE
+```
+
+Run export against the source and import against the destination. Protect the
+handoff file as an operator backup. Initiate import only into the identified
+profile with matching world contents. Treat export as the cutover. It seals
+the source assignment immediately and keeps the original attribute snapshot
+readable. If file writing or delivery is interrupted, export the same
+original revision and target identity to a fresh path. A repeated import
+returns its original assignment receipt. Start the new assignment at the
+destination and confirm the preserved area state before permitting entry.
+[P276](ACCEPTANCE.md#p276-check-cluster-maintenance-and-recovery)
 
 ## Publish a world and use wizard tools
 <!-- doc: id=v2.world-release kind=procedure audience=operator -->

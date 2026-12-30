@@ -94,6 +94,10 @@ public final class AccountConsole {
                 if ("take".equals(action)) {
                     command.setReplacement(session.offer);
                 }
+                if ("travel-confirm".equals(action) && command.getPlay().getActionId().equals(session.passageOrder)
+                        && !session.passageQuote.isEmpty()) {
+                    command.setPlay(command.getPlay().toBuilder().setPassageQuote(session.passageQuote));
+                }
                 Account reply = session.link.request(command);
                 if (session.chatDraft != null && (!session.chatDraft.current(session.link)
                         || command == session.chatDraft.command() && reply.hasSpecial())) {
@@ -106,6 +110,8 @@ public final class AccountConsole {
             } catch (IOException lost) {
                 session.offer = "";
                 session.chatDraft = null;
+                session.passageOrder = "";
+                session.passageQuote = "";
                 terminal.printf("Verbindung unterbrochen.%n");
                 session.link.close();
                 session.link = connect(port, personal);
@@ -332,7 +338,11 @@ public final class AccountConsole {
                 if (exercise == null) {
                     return null;
                 }
-                order.setExercise(exercise);
+                String objective = terminal.readLine("Angezeigter Übungsschritt (UUID) > ");
+                if (objective == null) {
+                    return null;
+                }
+                order.setExercise(exercise).setPracticeObjective(objective);
             }
             return request.setOperation("play").setPlay(Play.newBuilder().setCareerOrder(order));
         } catch (IllegalArgumentException unknown) {
@@ -452,13 +462,28 @@ public final class AccountConsole {
                             state.getLearnedList(), state.getDirection());
                     if (!state.getExercise().isEmpty()) {
                         terminal.printf("Übung %s · %s%n", state.getExercise(), state.getNextPractice());
+                        if (state.hasPractice()) {
+                            var cue = state.getPractice();
+                            terminal.printf("%s · %s · frühestens bei Takt %d · %s%n",
+                                    cue.getLabel(), cue.getPhase(), cue.getDueStep(), cue.getId());
+                        }
                     }
                 }
             }
-            if ("TRAVEL_QUOTED".equals(reply.getMessage())) {
+            if (play.hasLocalPassage()) {
+                var journey = play.getLocalPassage();
+                if (journey.hasQuote()) {
+                    session.passageOrder = play.getActionId();
+                    session.passageQuote = journey.getQuote();
+                } else if (session.passageOrder.equals(play.getActionId())) {
+                    session.passageOrder = "";
+                    session.passageQuote = "";
+                }
+                terminal.printf("%s · %s · %s @ %.0f %.0f · %d Kupfer%s%n", play.getActionId(), journey.getDestination(),
+                        journey.getEntry(), play.getX(), play.getY(), journey.getFare(), journey.getAlternative() ? " · Ausweichziel" : "");
+            } else if ("TRAVEL_QUOTED".equals(reply.getMessage())) {
                 terminal.printf("%s · %s · %s Kupfer%n", play.getActionId(), play.getItem(), play.getNotice());
-            }
-            if (play.getAction().equals("travel")) {
+            } else if (play.getAction().equals("travel")) {
                 terminal.printf("%s · %s @ %.0f %.0f%n", play.getActionId(), play.getNotice(), play.getX(), play.getY());
             }
             play.getActorsList().forEach(actor -> terminal.printf("%s @ %.1f %.1f · %d%n",
@@ -566,6 +591,10 @@ public final class AccountConsole {
         private String ticket = "";
         /** In-memory identifier for the exact offer shown to the user. */
         private String offer = "";
+        /** Original local route order whose most recent price and arrival were shown. */
+        private String passageOrder = "";
+        /** Exact preview identity required when confirming the shown local route. */
+        private String passageQuote = "";
         /** Chat draft limited to the exact original visit and connection release. */
         private ChatDraft chatDraft;
 

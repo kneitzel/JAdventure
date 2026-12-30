@@ -15,7 +15,9 @@ import de.jadventure.client.view.FigureModel;
 import de.jadventure.client.view.PersonalViewState.Scene;
 import de.jadventure.client.view.PersonalViewState.Terrain;
 import de.jadventure.facade.game.client.protocol.ActorInspection;
+import de.jadventure.facade.game.client.protocol.CombatState;
 import de.jadventure.facade.game.client.protocol.EquipmentSlot;
+import de.jadventure.facade.game.client.protocol.PersonalEffect;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
 import de.jadventure.facade.game.client.protocol.VisibleItem;
 import java.nio.file.Files;
@@ -56,6 +58,21 @@ import static org.lwjgl.sdl.SDLKeycode.SDLK_G;
  * the separate local acceptance probe.</p>
  */
 class NativeDesktopTest {
+    /** Render authorized effect sources separately and remove each one at its own deadline. */
+    @Test
+    @Tag("JADV-227/T")
+    void showsSuppressedAndEquipmentAuraSources() {
+        var effects = CombatState.newBuilder()
+                .addEffects(PersonalEffect.newBuilder().setKind("RESTORATION").setSource("SELF")
+                        .setExpiresAtMs(2000).setSourceSlot(1).setSuppressed(true))
+                .addEffects(PersonalEffect.newBuilder().setKind("RESTORATION").setSource("SELF")
+                        .setExpiresAtMs(3000).setSourceSlot(2).setSourceKind(PersonalEffect.SourceKind.EQUIPMENT))
+                .build();
+        assertEquals(List.of("Regeneration 1 · 1 s · Eigene Figur · Unterdrückt",
+                "Regeneration 2 · 2 s · Ausrüstung"), NativeDesktop.effectRows(effects, 1000));
+        assertEquals(List.of("Regeneration 2 · 1 s · Ausrüstung"), NativeDesktop.effectRows(effects, 2000));
+    }
+
     /**
      * Keep each tab recognizable when many tools share a compact dock.
      */

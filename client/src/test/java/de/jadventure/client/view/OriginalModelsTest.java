@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
@@ -58,6 +59,19 @@ final class OriginalModelsTest {
             assertEquals(clock(model).action("fly"), clock(model).getCurrentAction());
             assertNotNull(model.getChild("Funken"));
         }
+    }
+
+    /** An authored hit phase requires its original exact clip and reports unavailable mappings. */
+    @Test
+    void reportsTheExactAnimalAuthorMapping() {
+        var assets = new DesktopAssetManager(true);
+        var wolf = AnimalAuthorPreview.verifiedAnimal(assets, "wolf", "HIT");
+        assertTrue(OriginalModels.pose(wolf, VisibleActor.newBuilder().setAnimation("HIT").setAnimationDuration(1).build(),
+                .5, 0, 0));
+        assertEquals(clock(wolf).action("hit"), clock(wolf).getCurrentAction());
+        var missing = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> AnimalAuthorPreview.verifiedAnimal(assets, "dragon", "HIT"));
+        assertTrue(missing.getMessage().contains("dragon / HIT"));
     }
 
     /** The four bodies load genuine rigs plus original item geometry and independent gait and block. */

@@ -26,10 +26,17 @@ import de.jadventure.client.DesktopPreferences.Tool;
 import de.jadventure.client.DesktopSocialState.Channel;
 import de.jadventure.client.view.FigureModel;
 import de.jadventure.client.view.PersonalViewState.Terrain;
+import de.jadventure.facade.game.client.protocol.CareerPreview;
+import de.jadventure.facade.game.client.protocol.CareerState;
 import de.jadventure.facade.game.client.protocol.CarryingState;
 import de.jadventure.facade.game.client.protocol.CombatState;
+import de.jadventure.facade.game.client.protocol.PersonalEffect;
 import de.jadventure.facade.game.client.protocol.HeldPiece;
 import de.jadventure.facade.game.client.protocol.Hero;
+import de.jadventure.facade.game.client.protocol.CraftExchange;
+import de.jadventure.facade.game.client.protocol.LootEntry;
+import de.jadventure.facade.game.client.protocol.MarketSelection;
+import de.jadventure.facade.game.client.protocol.SwapExchange;
 import de.jadventure.facade.game.client.protocol.QuestExchange.Choice;
 import de.jadventure.facade.game.client.protocol.QuestGuide;
 import de.jadventure.facade.game.client.protocol.QuestLine;
@@ -55,6 +62,8 @@ import java.util.function.UnaryOperator;
 
 import static org.lwjgl.sdl.SDLKeyboard.SDL_StartTextInput;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_StopTextInput;
+import static org.lwjgl.sdl.SDLKeycode.SDLK_1;
+import static org.lwjgl.sdl.SDLKeycode.SDLK_2;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_A;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_C;
 import static org.lwjgl.sdl.SDLKeycode.SDLK_BACKSPACE;
@@ -190,6 +199,8 @@ final class NativeDesktop implements AutoCloseable {
     private PiecePointer piecePointer;
     /** First visible inventory row. */
     private int carryOffset;
+    /** First item in a paged view of the currently worn class equipment. */
+    private int careerEquipmentOffset;
     /** Highlighted row available for keyboard selection. */
     private int carryCursor;
     /** Exact piece whose keyboard highlight should follow it through a reorder. */
@@ -252,6 +263,25 @@ final class NativeDesktop implements AutoCloseable {
     private boolean questLookup;
     /** Most recent order submitted through this window, available only to its original profile. */
     private QuestReceiptKey recentQuestReceipt;
+    /** Most recent original attempted order for each tool and exact authenticated local character. */
+    private final Map<TransactionReceiptKey, String> transactionReceipts = new java.util.HashMap<>();
+    /** Exact last attempted collection remains private to its local account and character scope. */
+    private final Map<Profile, DesktopLoot.Remembered> lootAttempts = new java.util.HashMap<>();
+    /** First visible claim in the current bounded server page. */
+    private int lootOffset;
+    /** Explicit original receipt form, if selected. */
+    private boolean transactionLookup;
+    /** Scroll position among the current tool's exact authorized rows. */
+    private int transactionOffset;
+    /** Whether the market list is showing the owner's possible sales. */
+    private boolean transactionSales;
+    /** Whether the workshop form inspects a gathering site instead of a recipe. */
+    private boolean transactionGather;
+    /** Original IDs currently selected for the displayed revision of a direct exchange. */
+    private final java.util.LinkedHashSet<String> swapSelection = new java.util.LinkedHashSet<>();
+    /** Confirmed proposal revision whose local selected items represent the draft. */
+    private long swapRevision;
+
     /** First dialogue choice or detail line in the open quest sheet. */
     private int questSheetOffset;
     /** Last scroll position for the sheet most recently painted. */
@@ -278,14 +308,33 @@ final class NativeDesktop implements AutoCloseable {
      */
     NativeDesktop(AssetManager assets, Node gui, Node worldRoot, RenderManager render, CameraRig camera,
                   long window, int port, Path file) {
+        this(assets, gui, worldRoot, render, camera, window, port, null, file);
+    }
+
+    /**
+     * Set up native account tools for an ordinary or explicitly protected connection.
+     * @param assets licensed application assets
+     * @param gui screen overlay
+     * @param worldRoot scene root
+     * @param render render manager supplying the roster preview
+     * @param camera current personal view camera
+     * @param window native window handle
+     * @param port initially selected local endpoint
+     * @param tls fixed private TLS profile, if selected by the launcher
+     * @param file portable preference path
+     */
+    NativeDesktop(AssetManager assets, Node gui, Node worldRoot, RenderManager render, CameraRig camera,
+                  long window, int port, TlsAccountEndpoint tls, Path file) {
         this.assets = assets;
         this.camera = camera;
         this.worldRoot = worldRoot;
         explorationMap = new PersonalExplorationMap(assets);
         this.window = window;
-        account = new DesktopAccount(port);
+        account = new DesktopAccount(port, tls);
         preferences = load(file);
-        register(port);
+        if (!account.secured()) {
+            register(port);
+        }
         values.put(Field.ADDRESS, address());
         gui.attachChild(overlay);
         previewPort = render.createMainView("roster-model", new Camera(1, 1));
@@ -334,6 +383,8 @@ final class NativeDesktop implements AutoCloseable {
             world.update(System.nanoTime());
             world.animate(seconds);
             adoptOriginalQuestOrder(world.quest().snapshot());
+            adoptTransactionOrder(world.transactions().snapshot());
+            rememberLootAttempt();
             if (isSocialField(field) && !world.social().snapshot().authorized()) {
                 focus(null);
             }
@@ -342,10 +393,11 @@ final class NativeDesktop implements AutoCloseable {
             }
             if (world.failed() || (leaving && world.canReturnLink())) {
                 boolean lost = world.failed();
+                long observedAt = System.nanoTime();
                 world.close();
                 world = null;
                 clearToolInput();
-                account.leaveWorld(lost);
+                account.leaveWorld(lost, observedAt);
                 leaving = false;
                 drawing = null;
             }
@@ -355,7 +407,7 @@ final class NativeDesktop implements AutoCloseable {
             cancelInventoryInput();
             drawing = null;
         }
-        if (world != null && (wizardOpen() || viewMenu || targetChoiceOpen() || questOpen(world.quest().snapshot()))) {
+        if (world != null && (wizardOpen() || viewMenu || targetChoiceOpen() || questOpen(world.quest().snapshot()) || transactionOpen() || careerOpen() || lootOpen())) {
             cancelInventoryInput();
         }
         boolean wizardOpen = wizardOpen();
@@ -395,6 +447,7 @@ final class NativeDesktop implements AutoCloseable {
             focus(null);
             values.remove(Field.PASSWORD);
             values.remove(Field.REPLACEMENT);
+            values.remove(Field.ADMIN_LOGIN);
             chosen = account.roster().getSelected();
             creating = false;
             clearToolInput();
@@ -417,6 +470,7 @@ final class NativeDesktop implements AutoCloseable {
             questOffsets.clear();
             values.remove(Field.GROUP_NAME);
             values.remove(Field.QUEST_RECEIPT);
+            resetTransactionInput();
             previous = account.page();
         }
         if (account.page() == DesktopAccount.Page.WORLD && world == null && !account.busy()) {
@@ -439,7 +493,7 @@ final class NativeDesktop implements AutoCloseable {
         if (wizard != null && wizard.open()) {
             return new Drawing(width, height, account.page(), false, "", account.roster(),
                     null, null, CombatState.getDefaultInstance(), List.of(), List.of(), List.of(), false,
-                    wizard, true, null, null, null, null, false, null, List.of());
+                    wizard, true, null, null, null, null, false, null, List.of(), List.of(), Map.of(), world.transactions().snapshot(), 0, null, null);
         }
         var scene = world == null ? null : world.confirmed();
         var own = scene == null ? null : scene.actors().values().stream().filter(VisibleActor::getOwn).findFirst().orElse(null);
@@ -451,7 +505,8 @@ final class NativeDesktop implements AutoCloseable {
         }
         var target = world == null ? null : world.selected();
         CombatState combat = scene == null ? CombatState.getDefaultInstance() : world.combat();
-        return new Drawing(width, height, account.page(), account.busy(), account.notice(),
+        String result = account.page() == DesktopAccount.Page.RESUME ? recoveryProgress() : account.notice();
+        return new Drawing(width, height, account.page(), account.busy(), result,
                 account.roster(), own, target,
                 combat,
                 DesktopObservations.character(own, vocation),
@@ -463,7 +518,10 @@ final class NativeDesktop implements AutoCloseable {
                 world == null ? null : world.social().snapshot(),
                 world == null ? null : world.quest().snapshot(),
                 target != null && DesktopQuestState.canTalk(scene, target.getReference()),
-                world == null ? null : world.inventory().snapshot(), effectRows(combat, System.currentTimeMillis()));
+                world == null ? null : world.inventory().snapshot(), effectRows(combat, System.currentTimeMillis()),
+                world == null ? List.of() : world.combatShortcuts(), world == null ? Map.of() : world.weaponPractice(),
+                world == null ? null : world.transactions().snapshot(), transactionClock(),
+                world == null ? null : world.career().snapshot(), world == null ? null : world.loot().snapshot());
     }
 
     /**
@@ -491,14 +549,14 @@ final class NativeDesktop implements AutoCloseable {
             layout = new DesktopLayout(state.width(), state.height(), tool -> Dock.HIDDEN);
             accountPane(state);
         }
-        if ((isSocialField(field) || field == Field.QUEST_RECEIPT) && !listedFields.contains(field)) {
+        if ((isSocialField(field) || field == Field.QUEST_RECEIPT || field == Field.LOOT_RECEIPT || isTransactionField(field)) && !listedFields.contains(field)) {
             focus(null);
         }
     }
 
     /** {@return canonical label of the selected endpoint} */
     private String address() {
-        return "127.0.0.1:" + account.port();
+        return account.address();
     }
 
     /**
@@ -521,30 +579,62 @@ final class NativeDesktop implements AutoCloseable {
                 case PASSWORD -> password();
                 case TAKEOVER -> takeover();
                 case RESUME -> {
-                    text(layout.form(266, 197, 426, 32), "Die Verbindung wurde unterbrochen.", 18, INK);
-                    button(layout.form(266, 252, 426, 40), "Sitzung wiederaufnehmen", account::resume, true);
-                    button(layout.form(266, 303, 426, 40), "Neu anmelden", account::reset, false);
+                    text(layout.form(266, 197, 426, 32), "Die Sitzung wird wiederaufgenommen.", 18, INK);
+                    text(layout.form(266, 239, 426, 32), state.result(), 17, MUTED);
+                    button(layout.form(266, 303, 426, 40), "Abbrechen und neu anmelden", account::reset, false);
                 }
+                case ADMIN_ROSTER -> adminRoster();
                 default -> { }
             }
         }
         text(roster ? layout.form(74, 506, 368, 30) : layout.form(266, 506, 428, 30),
-                state.busy() ? "Warte auf Server" : notice(), 15, ACCENT);
+                state.page() == DesktopAccount.Page.RESUME ? "" : state.busy() ? "Warte auf Server" : notice(), 15, ACCENT);
+    }
+
+    /**
+     * Describe the existing recovery attempt and its original deadline for the active pane.
+     * @return localized progress, including the remaining seconds
+     */
+    private String recoveryProgress() {
+        return "Versuch " + Math.max(1, account.recoveryAttempts()) + " · noch " + account.recoverySeconds() + " s"
+                + ("RESUME_RETRY".equals(account.notice()) ? " · erneute Verbindung" : "");
+    }
+
+    /** Render an administrator's inquiry without offering selection or world entry. */
+    private void adminRoster() {
+        input(layout.form(266, 181, 274, 41), Field.ADMIN_LOGIN, "Kontoname");
+        button(layout.form(548, 181, 144, 41), "Anzeigen", () -> account.inspectRoster(value(Field.ADMIN_LOGIN)), true);
+        var heroes = account.adminRoster().getHeroesList();
+        for (int index = 0; index < heroes.size(); index++) {
+            var hero = heroes.get(index);
+            text(layout.form(266, 245 + 27 * index, 426, 24),
+                    hero.getName() + " · " + switch (hero.getRace()) {
+                        case "human" -> "Mensch";
+                        case "orc" -> "Ork";
+                        default -> hero.getRace();
+                    }, 17, INK);
+        }
+        if (heroes.isEmpty() && "ADMIN_ROSTER".equals(account.notice())) {
+            text(layout.form(266, 245, 426, 24), "Keine Figuren zur Auskunft.", 17, MUTED);
+        }
+        button(layout.form(266, 449, 426, 36), "Zur eigenen Figurenwahl", account::closeAdminRoster, false);
     }
 
     /**
      * Draw sign-in and local server registration controls.
      */
     private void signIn() {
-        input(layout.form(266, 176, 274, 41), Field.ADDRESS, "Lokale Adresse");
-        button(layout.form(548, 176, 144, 41), "Verbinden", () -> account.connect(value(Field.ADDRESS)), false);
-        var servers = preferences.servers();
-        if (servers.size() > 1) {
-            button(layout.form(266, 224, 426, 32), "Registrierten Server wechseln", () -> {
-                int next = (servers.indexOf(account.port()) + 1) % servers.size();
-                account.registered(servers.get(next));
-                values.put(Field.ADDRESS, address());
-            }, false);
+        if (!account.secured()) {
+            input(layout.form(266, 176, 274, 41), Field.ADDRESS, "Lokale Adresse");
+            button(layout.form(548, 176, 144, 41), "Verbinden", () -> account.connect(value(Field.ADDRESS)), false);
+            var servers = preferences.servers();
+            if (servers.size() > 1) {
+                button(layout.form(266, 224, 426, 32), "Registrierten Server wechseln", () -> {
+                    int next = (servers.indexOf(account.port()) + 1) % servers.size();
+                    account.registered(servers.get(next));
+                    values.put(Field.ADDRESS, address());
+                }, false);
+            }
         }
         input(layout.form(266, 271, 426, 43), Field.LOGIN, "Kontoname");
         input(layout.form(266, 325, 426, 43), Field.PASSWORD, "Passwort");
@@ -561,12 +651,15 @@ final class NativeDesktop implements AutoCloseable {
         values.remove(Field.PASSWORD);
     }
 
-    /** Show the mandatory password change without offering an unapproved roster. */
+    /** Show the password form and allow cancellation only for an explicitly requested change. */
     private void password() {
         input(layout.form(266, 218, 426, 42), Field.PASSWORD, "Bisheriges Passwort");
         input(layout.form(266, 273, 426, 42), Field.REPLACEMENT, "Neues Passwort");
         button(layout.form(266, 336, 426, 42), "Passwort ändern", this::change, true);
         button(layout.form(266, 388, 426, 42), "Abmelden", account::signOut, false);
+        if (account.voluntaryPassword()) {
+            button(layout.form(266, 442, 426, 38), "Zur Figurenwahl", account::cancelPasswordChange, false);
+        }
     }
 
     /** Submit a password change through the authorized socket. */
@@ -596,6 +689,10 @@ final class NativeDesktop implements AutoCloseable {
             focus(null);
         }, false);
         button(layout.form(253, 449, 188, 36), "Abmelden", account::signOut, false);
+        button(layout.form(74, 406, 168, 34), "Passwort ändern", account::startPasswordChange, false);
+        if (account.accountAdmin()) {
+            button(layout.form(253, 406, 188, 34), "Kontoverwaltung", account::openAdminRoster, false);
+        }
         if (creating) {
             author(state);
         } else {
@@ -681,6 +778,1117 @@ final class NativeDesktop implements AutoCloseable {
         text(layout.form(500, 398, 410, 42), label + "  ·  " + body(model.body()), 21, INK);
     }
 
+    /** @return whether the current foreground transaction surface owns native input */
+    private boolean transactionOpen() {
+        return world != null && world.transactions().snapshot().tool() != null;
+    }
+
+    /** @return confirmed whole seconds only while a timed workshop unit is visible */
+    private long transactionClock() {
+        var work = world == null ? null : world.transactions().snapshot().work();
+        return work == null ? 0 : Math.max(0, work.getReadyMs() - System.currentTimeMillis() + 999) / 1000;
+    }
+
+    /**
+     * Open the exact native workflow using an identified contact or the current confirmed player cell.
+     * @param tool selected marketplace, swap, works or journey view
+     * @param contact exact visible personally identified actor, or zero when absent
+     */
+    private void openTransaction(DesktopTransactions.Tool tool, long contact) {
+        if (world == null || world.transactions().blocksPlay()) {
+            return;
+        }
+        clearToolInput();
+        world.closeTargetChoices();
+        resetTransactionInput();
+        world.transactions().open(tool, contact);
+        drawing = null;
+    }
+
+    /** Clear transient transaction controls without losing the owner's original attempted order keys. */
+    private void resetTransactionInput() {
+        transactionLookup = false;
+        transactionOffset = 0;
+        transactionSales = false;
+        transactionGather = false;
+        swapRevision = 0;
+        swapSelection.clear();
+        values.remove(Field.TX_RECEIPT);
+        values.remove(Field.TX_RECIPE);
+        values.remove(Field.TX_MONEY);
+    }
+
+    /** Dismiss the native transaction surface or first withdraw the authorized workshop reservation. */
+    private void closeTransaction() {
+        var state = world.transactions().snapshot();
+        if (state.detachedTerminal()) {
+            finishDetachedTravel();
+            return;
+        }
+        if (state.travelBlocked()) {
+            return;
+        }
+        if (state.work() != null && !state.work().getOrder().isEmpty()) {
+            workDecision(state.work(), CraftExchange.Operation.CANCEL);
+        } else {
+            world.transactions().close();
+            resetTransactionInput();
+            focus(null);
+            drawing = null;
+        }
+    }
+
+    /**
+     * Draw one native modal using the latest private projection and ordinary generated controls.
+     * @param state authoritative current tool, preview or receipt
+     * @param held confirmed private holdings for selections
+     */
+    private void transactionPane(DesktopTransactions.Snapshot state,
+                                 de.jadventure.facade.game.client.protocol.CarryingState held) {
+        paint(layout.form(130, 62, 700, 491), PANEL, 1);
+        text(layout.form(157, 83, 480, 35), transactionName(state.tool()), 25, INK);
+        if (state.travelBlocked()) {
+            text(layout.form(157, 176, 650, 37), "Die Reise läuft. Warte auf den bestätigten Aufenthalt.", 19, INK);
+            return;
+        }
+        if (state.detachedTerminal()) {
+            text(layout.form(157, 177, 650, 34), transactionNotice(state.notice()), 19, INK);
+            transactionReceipt(state.receipt());
+            button(layout.form(157, 465, 195, 38), "Zur Figurenwahl", this::finishDetachedTravel, true);
+            return;
+        }
+        button(layout.form(684, 83, 118, 34), "Schließen", this::closeTransaction, false);
+        if (!state.busy()) {
+            button(layout.form(550, 83, 124, 34), "Belege", () -> openTransactionReceipts(state.tool()), transactionLookup);
+        }
+        if (transactionLookup) {
+            transactionReceiptInput(state);
+        } else if (state.receipt() != null) {
+            transactionReceipt(state.receipt());
+        } else {
+            switch (state.tool()) {
+                case MARKET -> marketPane(state, held);
+                case SWAP -> swapPane(state, held);
+                case CRAFT -> workPane(state, held);
+                case TRAVEL -> travelPane(state);
+            }
+        }
+        String notice = state.busy() ? "Warte auf Server …" : transactionNotice(state.notice());
+        text(layout.form(156, 513, 642, 28), notice, 15, ACCENT);
+    }
+
+    /** Return a paid or refunded original receipt to normal signed-in character selection. */
+    private void finishDetachedTravel() {
+        if (world == null || !world.transactions().snapshot().detachedTerminal() || !account.returnFromDetachedTravel()) {
+            return;
+        }
+        world.close();
+        world = null;
+        clearToolInput();
+        resetTransactionInput();
+        drawing = null;
+    }
+
+    /**
+     * Render the market's real catalogue and quote the exact selected whole piece.
+     * @param state current checked merchant and complete private quote
+     * @param held confirmed candidate carried offers for sale
+     */
+    private void marketPane(DesktopTransactions.Snapshot state, de.jadventure.facade.game.client.protocol.CarryingState held) {
+        var quote = state.quote();
+        if (quote != null) {
+            transactionRows(quote.getPiecesList().stream().map(line -> new TransactionRow(marketLine(line), null, false)).toList(), 173, 6);
+            text(layout.form(158, 383, 640, 24), "Zahlen " + quote.getPaid() + " · Erhalten " + quote.getReceived()
+                    + " · Guthaben danach " + quote.getBalance(), 16, INK);
+            if (!state.busy()) {
+                button(layout.form(158, 447, 174, 36), "Bestätigen", () -> world.transactions().confirmMarket(
+                        rememberTransaction(state.tool(), UUID.randomUUID().toString())), true);
+                button(layout.form(343, 447, 150, 36), "Verwerfen", () -> openTransaction(state.tool(), state.contact()), false);
+            }
+            return;
+        }
+        if (state.market() == null) {
+            text(layout.form(158, 166, 632, 25), "Wähle einen erreichbaren Händler.", 17, MUTED);
+            return;
+        }
+        button(layout.form(158, 132, 150, 32), "Angebote", () -> { transactionSales = false; transactionOffset = 0; drawing = null; }, !transactionSales);
+        button(layout.form(319, 132, 145, 32), "Verkaufen", () -> { transactionSales = true; transactionOffset = 0; drawing = null; }, transactionSales);
+        text(layout.form(495, 135, 305, 29), "Guthaben " + state.market().getBalance(), 17, INK);
+        var rows = transactionSales ? carried(held).stream().map(piece -> new TransactionRow(piece.getName() + " × " + piece.getUnits() + " · " + shortKey(piece.getId()),
+                state.busy() ? null : () -> world.transactions().quote(MarketSelection.Direction.SELL, piece.getId()), false)).toList()
+                : state.market().getPiecesList().stream().map(line -> new TransactionRow(marketLine(line), state.busy() ? null
+                : () -> world.transactions().quote(line.getSelection().getDirection(), line.getSelection().getPiece()), false)).toList();
+        transactionRows(rows, 181, 9);
+    }
+
+    /**
+     * Describe a shown exact merchant line with its whole-piece payment direction.
+     * @param line original checked market row
+     * @return localized direction, label, amount and price
+     */
+    private static String marketLine(de.jadventure.facade.game.client.protocol.MarketLine line) {
+        String type = switch (line.getSelection().getDirection()) {
+            case BUY -> "Kauf";
+            case SELL -> "Verkauf";
+            case BUYBACK -> "Rückkauf";
+            default -> "Stück";
+        };
+        return type + " · " + line.getLabel() + " × " + line.getUnits() + " · " + line.getPrice() + " Münzen · " + shortKey(line.getSelection().getPiece());
+    }
+
+    /**
+     * Show both offered sides with their exact displayed revision before submitting any direction of payment.
+     * @param state authoritative private negotiation
+     * @param held confirmed current owned pieces that can be offered
+     */
+    private void swapPane(DesktopTransactions.Snapshot state, de.jadventure.facade.game.client.protocol.CarryingState held) {
+        var swap = state.swap();
+        if (swap == null) {
+            text(layout.form(158, 165, 630, 29), "Kein offener Tausch. Wähle eine erreichbare Figur.", 17, MUTED);
+            return;
+        }
+        if (swapRevision != swap.getRevision()) {
+            swapRevision = swap.getRevision();
+            swapSelection.clear();
+            swap.getGivingList().forEach(piece -> swapSelection.add(piece.getPiece()));
+            values.put(Field.TX_MONEY, Long.toString(swap.getMoney()));
+        }
+        text(layout.form(158, 129, 632, 28), swap.getCounterpart() + " · Angebot " + swap.getRevision(), 18, INK);
+        text(layout.form(158, 164, 310, 24), "Du gibst · " + swap.getMoney() + " Münzen · " + consent(swap.getOwnConsent()), 15, INK);
+        text(layout.form(486, 164, 308, 24), "Du erhältst · " + swap.getTheirMoney() + " Münzen · " + consent(swap.getTheirConsent()), 15, INK);
+        drawSwapTerms(swap.getGivingList(), 158);
+        drawSwapTerms(swap.getReceivingList(), 486);
+        input(layout.form(568, 303, 222, 42), Field.TX_MONEY, "Deine angebotenen Münzen");
+        var rows = carried(held).stream().map(piece -> new TransactionRow(piece.getName() + " × " + piece.getUnits() + " · " + shortKey(piece.getId()), () -> {
+            if (!swapSelection.remove(piece.getId()) && swapSelection.size() < 16) {
+                swapSelection.add(piece.getId());
+            }
+            drawing = null;
+        }, swapSelection.contains(piece.getId()))).toList();
+        transactionRows(rows, 351, 3);
+        if (!state.busy()) {
+            button(layout.form(158, 459, 179, 36), "Angebot speichern", () -> sendSwap(swap, SwapExchange.Command.OFFER), false);
+            if (swap.getOwnTerms() && swap.getTheirTerms() && !swap.getOwnConsent()) {
+                button(layout.form(347, 459, 130, 36), "Zustimmen", () -> sendSwap(swap, SwapExchange.Command.CONSENT), true);
+            }
+            if (swap.getOwnConsent() && swap.getTheirConsent()) {
+                button(layout.form(487, 459, 114, 36), "Buchen", () -> sendSwap(swap, SwapExchange.Command.CONFIRM), true);
+            }
+            button(layout.form(612, 459, 142, 36), "Abbrechen", () -> sendSwap(swap, SwapExchange.Command.CANCEL), false);
+        }
+    }
+
+    /**
+     * Draw checked offered item names and exact quantities on one side of the swap.
+     * @param terms exact offered whole pieces
+     * @param x modal column
+     */
+    private void drawSwapTerms(List<de.jadventure.facade.game.client.protocol.SwapItem> terms, int x) {
+        int first = Math.clamp(transactionOffset, 0, Math.max(0, terms.size() - 5));
+        for (int i = first; i < Math.min(first + 5, terms.size()); i++) {
+            var item = terms.get(i);
+            text(layout.form(x, 191 + (i - first) * 21, 308, 21), item.getLabel() + " × " + item.getUnits() + " · " + shortKey(item.getPiece()), 14, MUTED);
+        }
+    }
+
+    /**
+     * Format the consent applying to the exact viewed revision.
+     * @param accepted whether this side accepted the current terms
+     * @return localized short consent label
+     */
+    private static String consent(boolean accepted) {
+        return accepted ? "zugestimmt" : "offen";
+    }
+
+    /**
+     * Bind the explicit swap button to the visible revision and original payment identity.
+     * @param swap exact displayed current proposal
+     * @param command player operation selected on that proposal
+     */
+    private void sendSwap(SwapExchange swap, SwapExchange.Command command) {
+        var request = SwapExchange.newBuilder().setCommand(command).setProposal(swap.getProposal()).setRevision(swap.getRevision());
+        if (command == SwapExchange.Command.OFFER) {
+            String amount = value(Field.TX_MONEY);
+            try {
+                if (!amount.matches("[0-9]{0,19}")) {
+                    focus(Field.TX_MONEY);
+                    return;
+                }
+                request.addAllOffered(swapSelection).setMoney(amount.isEmpty() ? 0 : Long.parseLong(amount));
+            } catch (NumberFormatException overflow) {
+                focus(Field.TX_MONEY);
+                return;
+            }
+        } else if (command == SwapExchange.Command.CONFIRM) {
+            request.setOrder(rememberTransaction(DesktopTransactions.Tool.SWAP, UUID.randomUUID().toString()));
+        }
+        world.transactions().swap(request);
+    }
+
+    /**
+     * Present a station's actual terms and keep the exact two-second confirmation separate.
+     * @param state current terms and private work reservation
+     * @param held original candidate tools in the carried projection
+     */
+    private void workPane(DesktopTransactions.Snapshot state, de.jadventure.facade.game.client.protocol.CarryingState held) {
+        var work = state.work();
+        var terms = state.craft();
+        if (work != null) {
+            text(layout.form(158, 132, 620, 29), "Vorbereitet · " + (terms == null ? "Werkstatt" : terms.getRecipe()), 18, INK);
+            workTerms(terms);
+            long millis = Math.max(0, work.getReadyMs() - System.currentTimeMillis());
+            text(layout.form(158, 390, 630, 27), millis > 0 ? "Bereit in " + (millis + 999) / 1000 + " s" : "Bereit zur Bestätigung", 16, INK);
+            if (!state.busy()) {
+                if (millis == 0) {
+                    button(layout.form(158, 453, 170, 37), "Bestätigen", () -> workDecision(work, CraftExchange.Operation.FINISH), true);
+                }
+                button(layout.form(341, 453, 148, 37), "Abbrechen", () -> workDecision(work, CraftExchange.Operation.CANCEL), false);
+            }
+            return;
+        }
+        button(layout.form(158, 130, 126, 32), "Rezept", () -> { transactionGather = false; drawing = null; }, !transactionGather);
+        button(layout.form(292, 130, 133, 32), "Sammelstelle", () -> { transactionGather = true; drawing = null; }, transactionGather);
+        input(layout.form(158, 175, 344, 44), Field.TX_RECIPE, transactionGather ? "Sammelstelle" : "Rezeptschlüssel");
+        if (!state.busy()) {
+            button(layout.form(518, 179, 253, 36), transactionGather ? "Bedingungen prüfen" : "Rezept lernen und prüfen", this::inspectWork, false);
+        }
+        if (terms == null || terms.getRecipe().isEmpty()) {
+            var known = terms == null ? List.<String>of() : terms.getKnownList();
+            transactionRows(known.stream().map(recipe -> new TransactionRow(recipe, () -> {
+                transactionGather = false;
+                values.put(Field.TX_RECIPE, recipe);
+                inspectWork();
+            }, false)).toList(), 250, 7);
+            return;
+        }
+        workTerms(terms);
+        boolean gather = terms.hasSourceRemaining();
+        if (!state.busy() && held != null) {
+            var tools = carried(held).stream().filter(piece -> piece.getTemplate().equals(terms.getToolTemplate())).toList();
+            transactionRows(tools.stream().map(tool -> new TransactionRow((gather ? "Sammeln" : "Schmieden") + " · " + tool.getName(),
+                    () -> reserveWork(terms, held.getRevision(), tool.getId()), false)).toList(), 397, 3);
+        }
+    }
+
+    /**
+     * Present server-authored material, tool, skill and work duration.
+     * @param terms published checked recipe or source response
+     */
+    private void workTerms(CraftExchange terms) {
+        if (terms == null) {
+            return;
+        }
+        text(layout.form(158, 240, 650, 23), "Werkzeug · " + terms.getToolTemplate().replace("item:", "") + " · Dauer 2 s", 16, INK);
+        if (terms.hasSourceRemaining()) {
+            text(layout.form(158, 268, 650, 24), "Bestand " + terms.getSourceRemaining() + " · Ertrag "
+                    + terms.getMaterialTemplate().replace("item:", ""), 16, INK);
+        } else {
+            var materials = new java.util.TreeMap<>(terms.getMaterialsMap()).entrySet().stream().toList();
+            int first = Math.clamp(transactionOffset, 0, Math.max(0, materials.size() - 6));
+            for (int line = 0; line < Math.min(6, materials.size() - first); line++) {
+                var entry = materials.get(first + line);
+                text(layout.form(158 + 320 * (line % 2), 270 + 24 * (line / 2), 310, 22),
+                        entry.getValue() + " × " + entry.getKey().replace("item:", ""), 15, MUTED);
+            }
+        }
+        text(layout.form(158, 339, 650, 24), "Mindestübung " + terms.getMinimumExperience() / 10.0, 15, MUTED);
+    }
+
+    /** Ask the reachable original station for its terms using the explicitly supplied key. */
+    private void inspectWork() {
+        String key = value(Field.TX_RECIPE).strip();
+        if (!key.matches("[a-z0-9][a-z0-9_-]{0,62}")) {
+            focus(Field.TX_RECIPE);
+            return;
+        }
+        focus(null);
+        world.transactions().craft(CraftExchange.newBuilder().setRecipe(key).setOperation(transactionGather
+                ? CraftExchange.Operation.SITE : CraftExchange.Operation.LEARN));
+    }
+
+    /**
+     * Reserve one exact work unit against the displayed recipe terms, tool and ownership revision.
+     * @param terms original authored station response
+     * @param revision current exact private ownership revision
+     * @param tool selected original available workshop tool
+     */
+    private void reserveWork(CraftExchange terms, long revision, String tool) {
+        world.transactions().craft(CraftExchange.newBuilder().setOperation(CraftExchange.Operation.BEGIN)
+                .setAction(terms.hasSourceRemaining() ? CraftExchange.Action.GATHER : CraftExchange.Action.FORGE)
+                .setRecipe(terms.getRecipe()).setRecipeVersion(terms.getRecipeVersion()).setInventoryRevision(revision)
+                .setOrder(UUID.randomUUID().toString()).setTool(tool));
+    }
+
+    /**
+     * Confirm or cancel the exact separately prepared workshop unit.
+     * @param work exact displayed timed reservation
+     * @param operation explicit confirm or cancel control
+     */
+    private void workDecision(CraftExchange work, CraftExchange.Operation operation) {
+        if (operation == CraftExchange.Operation.FINISH) {
+            rememberTransaction(DesktopTransactions.Tool.CRAFT, work.getOrder());
+        }
+        world.transactions().craft(CraftExchange.newBuilder().setOperation(operation).setOrder(work.getOrder()));
+    }
+
+    /**
+     * Show actual available exits and the exact paid or free quote before dispatch.
+     * @param state currently visible authoritative routes and quote
+     */
+    private void travelPane(DesktopTransactions.Snapshot state) {
+        var quote = state.travel();
+        if (quote == null) {
+            var exits = state.exits();
+            if (exits == null || exits.getPublicExitsCount() == 0) {
+                text(layout.form(158, 168, 634, 31), "Kein Ausgang an diesem Standort.", 17, MUTED);
+            } else {
+                transactionRows(exits.getPublicExitsList().stream().map(exit -> new TransactionRow(exit.getDestination() + " · "
+                        + exit.getEntry(), state.busy() ? null : () -> world.transactions().previewTravel(exit.getRoute()), false)).toList(), 151, 10);
+            }
+            return;
+        }
+        String terms = quote.hasLocalPassage() ? quote.getLocalPassage().getDestination() + " · " + quote.getLocalPassage().getEntry()
+                : quote.getItem();
+        text(layout.form(158, 166, 630, 32), terms, 20, INK);
+        text(layout.form(158, 208, 630, 28), "Ankunft · " + (int) quote.getX() + " / " + (int) quote.getY(), 17, INK);
+        text(layout.form(158, 245, 630, 28), "Preis · " + quote.getNotice() + " Münzen", 17, INK);
+        if (!state.busy()) {
+            button(layout.form(158, 430, 180, 39), "Reise bestätigen", () -> {
+                String order = world.transactions().depart();
+                if (!order.isEmpty()) {
+                    rememberTransaction(state.tool(), order);
+                }
+            }, true);
+            button(layout.form(349, 430, 142, 39), "Verwerfen", () -> openTransaction(state.tool(), 0), false);
+        }
+    }
+
+    /**
+     * Open the original receipt lookup and prefill only the selected account's exact last order.
+     * @param tool original transaction family
+     */
+    private void openTransactionReceipts(DesktopTransactions.Tool tool) {
+        if (world.transactions().snapshot().work() != null) {
+            return;
+        }
+        world.transactions().receiptForm(tool);
+        transactionLookup = true;
+        transactionOffset = 0;
+        values.put(Field.TX_RECEIPT, transactionReceipts.getOrDefault(new TransactionReceiptKey(account.profile(), tool), ""));
+        focus(Field.TX_RECEIPT);
+    }
+
+    /**
+     * Present the exact lookup input and allow choosing an original result family without touching stock.
+     * @param state currently selected receipt family and any original payment
+     */
+    private void transactionReceiptInput(DesktopTransactions.Snapshot state) {
+        int x = 158;
+        for (var kind : DesktopTransactions.Tool.values()) {
+            button(layout.form(x, 132, 151, 35), transactionName(kind), () -> {
+                openTransactionReceipts(kind);
+            }, state.tool() == kind);
+            x += 159;
+        }
+        input(layout.form(158, 178, 412, 44), Field.TX_RECEIPT, "Originale Auftrags-ID");
+        if (!state.busy()) {
+            button(layout.form(583, 183, 199, 35), "Beleg lesen", this::readTransactionReceipt, true);
+        }
+        if (state.receipt() != null) {
+            transactionReceipt(state.receipt());
+        }
+    }
+
+    /** Ask only for a valid exact already booked identity using the chosen private lookup. */
+    private void readTransactionReceipt() {
+        String id = value(Field.TX_RECEIPT).strip();
+        try {
+            if (!UUID.fromString(id).toString().equals(id)) {
+                return;
+            }
+        } catch (IllegalArgumentException invalid) {
+            return;
+        }
+        world.transactions().receipt(world.transactions().snapshot().tool(), id);
+        focus(null);
+    }
+
+    /**
+     * Project only the original payment chosen and authorized by the server, separated from live offers.
+     * @param reply matched response of the exact booked or recovered result
+     */
+    private void transactionReceipt(de.jadventure.facade.game.client.protocol.Account reply) {
+        var play = reply.getPlay();
+        String order = transactionOrder(reply);
+        text(layout.form(158, 249, 630, 25), "Originalbeleg · " + order, 16, INK);
+        List<TransactionRow> rows = new ArrayList<>();
+        if (play.hasMarket()) {
+            var market = play.getMarket();
+            rows.add(new TransactionRow("Gezahlt " + market.getPaid() + " · Erhalten " + market.getReceived(), null, false));
+            market.getPiecesList().forEach(line -> rows.add(new TransactionRow(marketLine(line), null, false)));
+        } else if (play.hasSwap()) {
+            var swap = play.getSwap();
+            rows.add(new TransactionRow("Gezahlt " + swap.getMoney() + " · Erhalten " + swap.getTheirMoney(), null, false));
+            swap.getGivingList().forEach(line -> rows.add(new TransactionRow("Gegeben · " + line.getLabel() + " × " + line.getUnits(), null, false)));
+            swap.getReceivingList().forEach(line -> rows.add(new TransactionRow("Erhalten · " + line.getLabel() + " × " + line.getUnits(), null, false)));
+        } else if (play.hasCraft()) {
+            var craft = play.getCraft();
+            rows.add(new TransactionRow("Werkzeug · " + craft.getRemainingUses() + " Einsätze übrig", null, false));
+            craft.getResultsList().forEach(piece -> rows.add(new TransactionRow("Erhalten · " + piece, null, false)));
+        } else {
+            rows.add(new TransactionRow("Aufenthalt · " + play.getNotice() + " · " + (int) play.getX() + " / " + (int) play.getY(), null, false));
+            if (play.hasLocalPassage()) {
+                rows.add(new TransactionRow("Gezahlt · " + play.getLocalPassage().getFare() + " Münzen", null, false));
+            }
+        }
+        transactionRows(rows, 283, 6);
+    }
+
+    /**
+     * Save the exact server-assigned original identity for idempotent recovery from a person-specific tool.
+     * @param state authoritative private original payment, if already available
+     */
+    private void adoptTransactionOrder(DesktopTransactions.Snapshot state) {
+        if (state.receipt() != null) {
+            rememberTransaction(state.tool(), transactionOrder(state.receipt()));
+        }
+    }
+
+    /**
+     * Capture a submitted or recognized receipt key against the selected local account and figure.
+     * @param tool current booking family
+     * @param order exact original UUID
+     * @return unchanged booking identity for the generated command
+     */
+    private String rememberTransaction(DesktopTransactions.Tool tool, String order) {
+        if (account.profile() != null && !order.isEmpty()) {
+            transactionReceipts.put(new TransactionReceiptKey(account.profile(), tool), order);
+        }
+        return order;
+    }
+
+    /**
+     * Decode the exact original order identity from one matched private workflow reply.
+     * @param receipt already authorized original response
+     * @return exact original order UUID
+     */
+    private static String transactionOrder(de.jadventure.facade.game.client.protocol.Account receipt) {
+        var play = receipt.getPlay();
+        if (play.hasMarket()) {
+            return play.getMarket().getOrder();
+        }
+        if (play.hasSwap()) {
+            return play.getSwap().getOrder();
+        }
+        if (play.hasCraft()) {
+            return play.getCraft().getOrder();
+        }
+        return play.getActionId();
+    }
+
+    /**
+     * Render a bounded native slice of rows and use the exact same locations for pointer actions.
+     * @param rows authorized rows in their original displayed sequence
+     * @param firstY vertical origin in logical pixels
+     * @param shown number of rows allowed by this modal region
+     */
+    private void transactionRows(List<TransactionRow> rows, int firstY, int shown) {
+        int first = Math.clamp(transactionOffset, 0, Math.max(0, rows.size() - shown));
+        for (int i = first; i < Math.min(first + shown, rows.size()); i++) {
+            var row = rows.get(i);
+            var box = layout.form(158, firstY + (i - first) * 33, 632, 30);
+            if (row.action() == null) {
+                text(box, row.label(), 15, INK);
+            } else {
+                button(box, row.label(), row.action(), row.selected());
+            }
+        }
+    }
+
+    /**
+     * Limit exchange inputs to presently confirmed normal carried inventory.
+     * @param inventory private current carrying snapshot
+     * @return owned available exact carried pieces, without bank or equipment rows
+     */
+    private static List<HeldPiece> carried(de.jadventure.facade.game.client.protocol.CarryingState inventory) {
+        return inventory == null ? List.of() : inventory.getPiecesList().stream().filter(item -> "carried".equals(item.getWhere())).toList();
+    }
+
+    /**
+     * Route the SDL keys only into the active transaction form or explicit dismissal.
+     * @param key SDL key symbol
+     * @param repeat whether a held key generated the event
+     */
+    private void transactionKey(int key, boolean repeat) {
+        var state = world.transactions().snapshot();
+        if (state.detachedTerminal()) {
+            if ((key == SDLK_ESCAPE || key == SDLK_RETURN) && !repeat) {
+                finishDetachedTravel();
+            }
+            return;
+        }
+        if (state.travelBlocked()) {
+            return;
+        }
+        if (key == SDLK_ESCAPE && !repeat) {
+            closeTransaction();
+        } else if (key == SDLK_BACKSPACE) {
+            eraseField();
+        } else if (key == SDLK_RETURN && !repeat && transactionLookup) {
+            readTransactionReceipt();
+        } else if (key == SDLK_RETURN && !repeat && field == Field.TX_RECIPE) {
+            inspectWork();
+        } else if (key == SDLK_UP || key == SDLK_DOWN) {
+            transactionOffset = Math.max(0, transactionOffset + (key == SDLK_UP ? -1 : 1));
+            drawing = null;
+        }
+    }
+
+    /**
+     * Identify the text fields that own transaction input.
+     * @param chosen current focused editable field, or null
+     * @return whether the transaction owns this input
+     */
+    private static boolean isTransactionField(Field chosen) {
+        return chosen == Field.TX_MONEY || chosen == Field.TX_RECEIPT || chosen == Field.TX_RECIPE;
+    }
+
+    /**
+     * Localize the requested native workflow title.
+     * @param tool exact private transaction family
+     * @return short visible tool label
+     */
+    private static String transactionName(DesktopTransactions.Tool tool) {
+        return switch (tool) {
+            case MARKET -> "Handel";
+            case SWAP -> "Tausch";
+            case CRAFT -> "Werkstatt";
+            case TRAVEL -> "Reise";
+        };
+    }
+
+    /**
+     * Localize checked server outcomes without using raw foreign work or order data.
+     * @param status last matched order or contact status
+     * @return safe readable native result
+     */
+    private static String transactionNotice(String status) {
+        return switch (status) {
+            case "" -> "";
+            case "TRAVEL_QUOTED" -> "Reise geprüft.";
+            case "TRAVEL_CONFIRMED" -> "Ankunft bestätigt.";
+            case "TRAVEL_REFUNDED" -> "Reisepreis erstattet.";
+            case "CLOCK_PENDING" -> "Noch nicht bereit. Versuche es erneut.";
+            case "WORK_TOO_EARLY" -> "Das Werkstück ist noch nicht bereit.";
+            case "CONTACT_CHANGED" -> "Der Kontakt oder Standort hat sich geändert.";
+            case "RECEIPT_UNAVAILABLE" -> "Kein verfügbarer Originalbeleg.";
+            default -> "Vorgang zurzeit nicht verfügbar.";
+        };
+    }
+
+    /**
+     * Current participant-local identity for a retained read-only receipt key.
+     * @param profile exact selected endpoint and figure
+     * @param tool confirmed original payment family
+     */
+    private record TransactionReceiptKey(Profile profile, DesktopTransactions.Tool tool) { }
+
+    /**
+     * One shown transaction row with an optional explicit action.
+     * @param label visible source-owned label
+     * @param action checked local intent or null for a read-only result
+     * @param selected whether an offered piece belongs to the current local draft
+     */
+    private record TransactionRow(String label, Runnable action, boolean selected) { }
+
+    /** {@return whether the class tool currently owns native input} */
+    private boolean careerOpen() {
+        return world != null && world.career().snapshot().open();
+    }
+
+    /** Read this visit's class with no retained preview from an earlier sheet. */
+    private void openCareer() {
+        if (world == null || world.confirmed() == null) {
+            return;
+        }
+        clearToolInput();
+        careerEquipmentOffset = 0;
+        world.career().open();
+        drawing = null;
+    }
+
+    /** Close the idle class sheet and release its native input. */
+    private void closeCareer() {
+        world.career().close();
+        drawing = null;
+    }
+
+    /**
+     * Render server-owned progression, an unbooked class proposal or the exact current exercise.
+     * @param state authoritative current class tool state
+     * @param held confirmed private equipment, when available
+     * @param step own current combat step used to present the issued cue interval
+     * @param available whether the current own scene was personally confirmed
+     */
+    private void careerPane(DesktopCareer.Snapshot state, CarryingState held, long step, boolean available) {
+        paint(layout.form(130, 62, 700, 491), PANEL, 1);
+        text(layout.form(157, 83, 380, 35), "Klasse und Ausbildung", 25, INK);
+        if (!state.busy()) {
+            button(layout.form(546, 83, 128, 34), "Neu laden", world.career()::refresh, false);
+            button(layout.form(684, 83, 118, 34), "Schließen", this::closeCareer, false);
+        }
+        if (!available) {
+            text(layout.form(157, 177, 645, 35), "Warte auf den bestätigten Aufenthalt.", 17, MUTED);
+            return;
+        }
+        var career = state.state();
+        if (career != null && career.getProfession().isEmpty()) {
+            careerChoices(career, state.preview(), state.busy());
+        } else if (career != null) {
+            careerProgress(career, held, step, state.busy());
+        }
+        text(layout.form(157, 513, 642, 28), state.busy() ? "Warte auf Bestätigung …" : careerNotice(state.notice()), 15, ACCENT);
+    }
+
+    /**
+     * Choose from the server's published classes and confirm an explicitly read starter kit.
+     * @param status private selectable classes
+     * @param preview server's exact proposed class, or null until one has been read
+     * @param busy whether inputs are suspended for the current exchange
+     */
+    private void careerChoices(CareerState status, CareerPreview preview, boolean busy) {
+        text(layout.form(157, 132, 625, 27), "Wähle die dauerhafte Klasse deiner Figur.", 17, MUTED);
+        var professions = status.getProfessionsList();
+        for (int index = 0; index < professions.size(); index++) {
+            String profession = professions.get(index);
+            var box = layout.form(157, 174 + index * 43, 182, 38);
+            if (busy) {
+                text(box, careerLabel(profession), 16, MUTED);
+            } else {
+                button(box, careerLabel(profession), () -> world.career().preview(profession),
+                        preview != null && preview.getProfession().equals(profession));
+            }
+        }
+        if (preview != null) {
+            text(layout.form(378, 174, 413, 27), careerLabel(preview.getProfession()), 18, INK);
+            text(layout.form(378, 204, 413, 24), "Startausrüstung", 16, INK);
+            labels(preview.getEquipmentList(), 378, 230, 413);
+            text(layout.form(378, 370, 413, 24), "Richtungen: " + preview.getDirectionsList().stream()
+                    .map(NativeDesktop::careerLabel).collect(java.util.stream.Collectors.joining(" · ")), 15, MUTED);
+            if (!busy) {
+                button(layout.form(378, 422, 234, 40), "Klasse bestätigen", () -> world.career().choose(preview), true);
+            }
+        }
+    }
+
+    /**
+     * Present the current level and original points, equipped pieces, directions and exact exercise cue.
+     * @param state latest confirmed owner status and its training version
+     * @param held latest usable owner carrying projection
+     * @param step current applied combat step
+     * @param busy whether any training control awaits a new response
+     */
+    private void careerProgress(CareerState state, CarryingState held, long step, boolean busy) {
+        text(layout.form(157, 130, 645, 29), careerLabel(state.getProfession()) + " · Stufe " + state.getLevel()
+                + " · " + state.getExperience() + " EP · " + state.getFreePoints() + " freie Punkte", 18, INK);
+        text(layout.form(157, 165, 300, 24), "Attribute", 17, INK);
+        var attributes = state.getAttributesMap().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList();
+        for (int index = 0; index < attributes.size(); index++) {
+            var attribute = attributes.get(index);
+            int y = 193 + index * 30;
+            text(layout.form(157, y, 246, 26), ratingLabel(attribute.getKey()) + "  " + attribute.getValue(), 16, MUTED);
+            if (!busy && state.getFreePoints() > 0) {
+                button(layout.form(354, y, 66, 27), "+ 1", () -> world.career().allocate(attribute.getKey(), state), false);
+            }
+        }
+        text(layout.form(461, 165, 340, 23), "Aktive Richtung: "
+                + (state.getDirection().isEmpty() ? "Keine" : careerLabel(state.getDirection())), 16, INK);
+        for (int index = 0; index < state.getDirectionsCount(); index++) {
+            String direction = state.getDirections(index);
+            boolean active = direction.equals(state.getDirection());
+            boolean learned = state.getLearnedList().contains(direction);
+            var box = layout.form(461, 193 + index * 30, 340, 27);
+            String label = (active ? "Aktiv · " : learned ? "Aktivieren · " : "Üben · ") + careerLabel(direction);
+            if (busy || active) {
+                text(box, label, 15, active ? INK : MUTED);
+            } else {
+                button(box, label, () -> world.career().direction(direction, state), false);
+            }
+        }
+        if (state.hasPractice()) {
+            var cue = state.getPractice();
+            text(layout.form(157, 390, 645, 27), careerCue(cue.getLabel(), cue.getPhase()), 16, INK);
+            boolean started = Long.compareUnsigned(step, cue.getDueStep()) >= 0;
+            boolean inTime = cue.getUntilStep() == 0 || Long.compareUnsigned(step, cue.getUntilStep()) < 0;
+            if (started && inTime && !busy) {
+                button(layout.form(157, 426, 264, 38), careerLabel(state.getNextPractice()), () -> world.career().practice(state), true);
+            } else if (!busy) {
+                text(layout.form(157, 426, 264, 38), inTime ? "Warte auf die Übung" : "Zeitfenster beendet", 16, MUTED);
+            }
+        }
+        careerEquipment(held);
+    }
+
+    /**
+     * Draw the character's actually equipped pieces, with pagination for a full outfit.
+     * @param held private versioned carrying projection, or null before confirmation
+     */
+    private void careerEquipment(CarryingState held) {
+        text(layout.form(461, 299, 340, 23), "Angelegte Ausrüstung", 17, INK);
+        var items = held == null ? List.<String>of("Warte auf bestätigte Ausrüstung") : held.getPiecesList().stream()
+                .filter(piece -> piece.getSlotsCount() > 0).map(HeldPiece::getName).toList();
+        if (items.isEmpty()) {
+            items = List.of("Keine Ausrüstung angelegt");
+        }
+        int first = Math.clamp(careerEquipmentOffset, 0, Math.max(items.size() - 6, 0));
+        labels(items.subList(first, Math.min(first + 6, items.size())), 461, 326, 340);
+        if (items.size() > 6) {
+            if (first > 0) {
+                button(layout.form(461, 473, 105, 28), "Zurück", () -> pageCareerEquipment(first - 6), false);
+            }
+            if (first + 6 < items.size()) {
+                button(layout.form(573, 473, 105, 28), "Weiter", () -> pageCareerEquipment(first + 6), false);
+            }
+        }
+    }
+
+    /**
+     * Move the equipment slice without making another account request.
+     * @param offset first visible row in the current equipment
+     */
+    private void pageCareerEquipment(int offset) {
+        careerEquipmentOffset = offset;
+        drawing = null;
+    }
+
+    /**
+     * Draw a project-owned list of short readable labels inside the given form column.
+     * @param rows verified display text in its ordinary order
+     * @param x form left coordinate
+     * @param y first form row coordinate
+     * @param width available width in form units
+     */
+    private void labels(List<String> rows, int x, int y, int width) {
+        for (int index = 0; index < rows.size(); index++) {
+            text(layout.form(x, y + index * 23, width, 23), rows.get(index), 15, MUTED);
+        }
+    }
+
+    /**
+     * Translate known class and exercise display keys without imposing action or session rules.
+     * @param key registered owner-visible career name
+     * @return ordinary German label, or the registered value for a newer key
+     */
+    private static String careerLabel(String key) {
+        return switch (key) {
+            case "WARRIOR" -> "Krieger";
+            case "MAGE" -> "Magier";
+            case "PRIEST" -> "Priester";
+            case "ROGUE" -> "Schurke";
+            case "PALADIN" -> "Paladin";
+            case "defender" -> "Verteidiger";
+            case "berserker" -> "Berserker";
+            case "arms" -> "Waffenmeister";
+            case "fire" -> "Feuer";
+            case "frost" -> "Frost";
+            case "arcane" -> "Arkan";
+            case "renewal" -> "Erneuerung";
+            case "protection" -> "Schutz";
+            case "devotion" -> "Hingabe";
+            case "assassin" -> "Assassine";
+            case "duelist" -> "Duellant";
+            case "ranger" -> "Waldläufer";
+            case "guardian" -> "Wächter";
+            case "light" -> "Licht";
+            case "vindicator" -> "Rächer";
+            case "BIND" -> "Ziel binden";
+            case "BLOCK" -> "Angriff abwehren";
+            case "STRIKE" -> "Übungsangriff ausführen";
+            case "AIM" -> "Anvisieren";
+            case "FOCUS" -> "Fokus bestätigen";
+            case "WAIT" -> "Auf Signal warten";
+            case "INTERRUPT" -> "Zauber unterbrechen";
+            case "AID" -> "Ziel unterstützen";
+            default -> key;
+        };
+    }
+
+    /**
+     * Describe the exact target and current observed phase of the owner's practice cue.
+     * @param label server-issued course and target display key
+     * @param phase current issued practice phase
+     * @return a readable target and phase using the registered label as fallback
+     */
+    private static String careerCue(String label, String phase) {
+        String[] parts = label.split("/", 2);
+        if (parts.length != 2) {
+            return label;
+        }
+        String target = switch (parts[1]) {
+            case "first-guard" -> "Erstes Schutzziel";
+            case "second-guard" -> "Zweites Schutzziel";
+            case "guard" -> "Schutzziel";
+            case "patient" -> "Heilziel";
+            case "opponent" -> "Übungsgegner";
+            case "focus" -> "Fokusziel";
+            case "caster" -> "Übungszauberer";
+            default -> parts[1];
+        };
+        String status = switch (phase) {
+            case "CASTING" -> "Zauber angekündigt";
+            case "INCOMING_STRIKE" -> "Angriff angekündigt";
+            case "NEEDS_HEALING" -> "Heilung erforderlich";
+            default -> "Bereit";
+        };
+        return careerLabel(parts[0]) + " · " + target + " · " + status;
+    }
+
+    /**
+     * Translate an authorized result or a local unreadable response for the current class tool.
+     * @param reason generated progression result or local read failure
+     * @return German account message for confirmed, rejected or missing results
+     */
+    private static String careerNotice(String reason) {
+        return switch (reason) {
+            case "" -> "";
+            case "CAREER_PREVIEW" -> "Vorschau der Startausrüstung";
+            case "CAREER_CONFIRMED" -> "Ausbildung bestätigt";
+            case "CAREER_VERSION" -> "Stufe oder Punktestand hat sich geändert. Lade die Klasse neu.";
+            case "CAREER_COMBAT" -> "Im Kampf ist keine Ausbildung möglich.";
+            case "CAREER_TRAINER_REQUIRED" -> "Diese Ausbildung benötigt einen erreichbaren Trainer.";
+            case "CAREER_COURSE_UNAVAILABLE" -> "Die Prüfung ist für diese Figur derzeit nicht verfügbar.";
+            case "CAREER_PRACTICE_EARLY" -> "Die Übung ist noch nicht bereit. Lade den aktuellen Schritt neu.";
+            case "CAREER_PRACTICE_TARGET", "CAREER_PRACTICE_PHASE_ENDED", "CAREER_EXERCISE_EXPIRED" -> "Der Übungsschritt ist nicht mehr verfügbar.";
+            case "CAREER_UNREADABLE" -> "Die Klasse ist nicht lesbar. Lade den bestätigten Stand neu.";
+            default -> "Ausbildung abgelehnt: " + reason;
+        };
+    }
+
+    /** {@return whether the personal loot sheet currently owns native input} */
+    private boolean lootOpen() {
+        return world != null && world.loot().snapshot().open();
+    }
+
+    /** Read only the current character's claims and restore that profile's most recent attempt. */
+    private void openLoot() {
+        if (world == null || world.confirmed() == null) {
+            return;
+        }
+        clearToolInput();
+        lootOffset = 0;
+        var remembered = lootAttempts.get(account.profile());
+        values.remove(Field.LOOT_RECEIPT);
+        if (remembered != null) {
+            values.put(Field.LOOT_RECEIPT, remembered.attempt().order());
+        }
+        world.loot().open(remembered);
+        drawing = null;
+    }
+
+    /** Dismiss the idle loot sheet and its original-receipt input. */
+    private void closeLoot() {
+        world.loot().close();
+        focus(null);
+        drawing = null;
+    }
+
+    /**
+     * Render personally released claims and the separate action or original-receipt state.
+     * @param state authoritative current loot page and confirmation
+     * @param available whether the current own scene was personally confirmed
+     */
+    private void lootPane(DesktopLoot.Snapshot state, boolean available) {
+        paint(layout.form(130, 62, 700, 491), PANEL, 1);
+        text(layout.form(157, 83, 380, 35), "Persönliche Beute", 25, INK);
+        if (!state.busy()) {
+            button(layout.form(546, 83, 128, 34), "Neu laden", () -> turnLootPage(0), false);
+            button(layout.form(684, 83, 118, 34), "Schließen", this::closeLoot, false);
+        }
+        if (!available) {
+            text(layout.form(157, 177, 645, 35), "Warte auf den bestätigten Aufenthalt.", 17, MUTED);
+            return;
+        }
+        lootClaims(state);
+        lootResult(state);
+        text(layout.form(157, 513, 642, 28), state.busy() ? "Warte auf Bestätigung …" : lootNotice(state.notice()), 15, ACCENT);
+    }
+
+    /**
+     * Show only the current page of released claims and its bounded scroll and navigation controls.
+     * @param state active private loot sheet
+     */
+    private void lootClaims(DesktopLoot.Snapshot state) {
+        var list = state.list();
+        if (list == null) {
+            return;
+        }
+        text(layout.form(157, 137, 352, 24), "Kupfer " + list.getCopperBalance() + " · Erfahrung " + list.getExperience(), 16, INK);
+        text(layout.form(157, 166, 178, 26), "Offene Ansprüche", 17, INK);
+        if (!state.busy() && !state.unresolved() && list.getEntriesCount() > 0) {
+            button(layout.form(353, 165, 144, 26), "Sammelvorschau", world.loot()::selectBatch, state.firstBatch());
+        }
+        var entries = list.getEntriesList();
+        if (entries.isEmpty()) {
+            text(layout.form(157, 180, 341, 31), "Keine offenen Ansprüche", 16, MUTED);
+        }
+        int first = Math.clamp(lootOffset, 0, Math.max(entries.size() - 7, 0));
+        lootOffset = first;
+        if (first > 0) {
+            button(layout.form(506, 197, 22, 31), "▲", () -> scrollLoot(-1), false);
+        }
+        for (int index = first; index < Math.min(entries.size(), first + 7); index++) {
+            var entry = entries.get(index);
+            var box = layout.form(157, 197 + (index - first) * 34, 340, 31);
+            var label = entry.getLabel() + " × " + entry.getUnits() + " · " + lootQuality(entry);
+            if (state.busy() || state.unresolved()) {
+                text(box, label, 15, MUTED);
+            } else {
+                button(box, label, () -> world.loot().select(entry), entry.equals(state.selection()));
+            }
+        }
+        if (first + 7 < entries.size()) {
+            button(layout.form(157, 436, 142, 25), "▼ Nach unten", () -> scrollLoot(1), false);
+        }
+        if (!state.busy()) {
+            if (list.getPage() > 0) {
+                button(layout.form(157, 472, 125, 29), "Vorherige Seite", () -> turnLootPage(list.getPage() - 1), false);
+            }
+            if (list.hasNextPage()) {
+                button(layout.form(294, 472, 125, 29), "Nächste Seite", () -> turnLootPage(list.getNextPage()), false);
+            }
+        }
+    }
+
+    /**
+     * Render the explicit current claim, same-order recovery, or most recently confirmed original result.
+     * @param state current owned attempt and retrospective receipt
+     */
+    private void lootResult(DesktopLoot.Snapshot state) {
+        text(layout.form(528, 138, 272, 26), "Originalbeleg", 18, INK);
+        if (!state.busy()) {
+            input(layout.form(528, 170, 272, 39), Field.LOOT_RECEIPT, "Originale Auftrags-ID");
+            button(layout.form(528, 219, 152, 34), "Beleg abrufen", this::lookupLoot, false);
+        }
+        if (state.firstBatch()) {
+            text(layout.form(528, 278, 273, 25), "Vorschau · Bis zu zehn Ansprüche", 15, INK);
+            if (!state.busy()) {
+                button(layout.form(528, 316, 219, 36), "Bis zu 10 abholen", () -> confirmLoot(null, true), true);
+            }
+        } else if (state.selection() != null) {
+            var selected = state.selection();
+            text(layout.form(528, 278, 273, 25), "Vorschau · " + selected.getLabel() + " × " + selected.getUnits(), 15, INK);
+            if (!state.busy()) {
+                button(layout.form(528, 316, 219, 36), "Anspruch abholen", () -> confirmLoot(selected, false), true);
+            }
+        } else if (state.unresolved() && state.attempt() != null) {
+            text(layout.form(528, 278, 273, 25), "Ausstehend · " + shortKey(state.attempt().order()), 15, INK);
+            if (!state.busy()) {
+                button(layout.form(528, 316, 252, 36), "Denselben Auftrag wiederholen", world.loot()::retry, false);
+            }
+        } else if (state.receipt() != null && !"LOOT_RECEIPT_MISSING".equals(state.notice())
+                && !"LOOT_REJECTED".equals(state.notice())) {
+            var receipt = state.receipt();
+            text(layout.form(528, 278, 273, 25), "Bestätigter Auftrag · " + shortKey(receipt.getOrder()), 15, INK);
+            text(layout.form(528, 311, 273, 24), "Abgeholte Stücke: " + receipt.getClaimedCount(), 15, MUTED);
+            if (receipt.getClaimedCount() == 1) {
+                text(layout.form(528, 341, 273, 24), "Originalstück · " + shortKey(receipt.getClaimed(0)), 15, MUTED);
+            }
+        }
+        if (state.more()) {
+            text(layout.form(528, 400, 273, 25), "Weitere Ansprüche sind offen.", 16, ACCENT);
+        }
+    }
+
+    /**
+     * Display the authenticated claim quality or its durable quest requirement.
+     * @param entry exact current owner claim
+     * @return ordinary German registered quality label
+     */
+    private static String lootQuality(LootEntry entry) {
+        if (entry.getRequired()) {
+            return "Pflichtanspruch";
+        }
+        return switch (entry.getQuality()) {
+            case "GREY" -> "Grau";
+            case "WHITE" -> "Weiß";
+            case "GREEN" -> "Grün";
+            case "BLUE" -> "Blau";
+            case "SILVER" -> "Silber";
+            case "GOLD" -> "Gold";
+            default -> "Material";
+        };
+    }
+
+    /**
+     * Confirm a displayed exact claim or bounded collection and remember its order under the exact profile.
+     * @param selected original privately released claim attached to the rendered button
+     * @param batch whether the displayed confirmation described the first eligible batch
+     */
+    private void confirmLoot(LootEntry selected, boolean batch) {
+        var attempt = world.loot().confirm(selected, batch);
+        if (attempt != null) {
+            rememberLootAttempt();
+            values.put(Field.LOOT_RECEIPT, attempt.order());
+        }
+        focus(null);
+        drawing = null;
+    }
+
+    /** Remember the current attempt and whether it is still pending under the exact local profile. */
+    private void rememberLootAttempt() {
+        var remembered = world.loot().remembered();
+        var profile = account.profile();
+        if (remembered != null && profile != null) {
+            lootAttempts.put(profile, remembered);
+        }
+    }
+
+    /** Send an owner-only lookup for the exact text of the current original order. */
+    private void lookupLoot() {
+        world.loot().lookup(value(Field.LOOT_RECEIPT).strip());
+        focus(null);
+        drawing = null;
+    }
+
+    /**
+     * Read a new server page and start at its first visible entry.
+     * @param page server-issued page index
+     */
+    private void turnLootPage(int page) {
+        lootOffset = 0;
+        world.loot().page(page);
+        drawing = null;
+    }
+
+    /**
+     * Scroll the bounded current page without changing claim or receipt authority.
+     * @param amount signed number of rows to move
+     */
+    private void scrollLoot(int amount) {
+        lootOffset = Math.max(0, lootOffset + amount);
+        drawing = null;
+    }
+
+    /**
+     * Translate separate observed claim outcomes without treating a missing receipt as confirmed.
+     * @param reason owner-visible status key
+     * @return ordinary German result for the current tool
+     */
+    private static String lootNotice(String reason) {
+        return switch (reason) {
+            case "LOOT_PREVIEW" -> "Prüfe den bestätigten Anspruch vor der Abholung.";
+            case "LOOT_PENDING" -> "Abholung gesendet. Die Bestätigung steht noch aus.";
+            case "LOOT_UNCONFIRMED" -> "Abholung unbestätigt. Prüfe den Originalbeleg oder wiederhole denselben Auftrag.";
+            case "LOOT_CONFIRMED" -> "Abholung bestätigt.";
+            case "LOOT_ORIGINAL_RECEIPT" -> "Originalbeleg abgerufen. Die Abholung wurde bestätigt.";
+            case "LOOT_REJECTED" -> "Dieser Abholauftrag wurde abgelehnt.";
+            case "LOOT_FULL" -> "Abholung abgelehnt. Die Taschen sind voll.";
+            case "LOOT_RECEIPT_MISSING" -> "Kein Originalbeleg für diesen Auftrag verfügbar.";
+            case "LOOT_UNREADABLE" -> "Die persönlichen Ansprüche sind derzeit nicht lesbar.";
+            default -> "";
+        };
+    }
+
     /**
      * Render the account HUD and profile-bounded panels.
      * @param state confirmed pieces, selected and own figures and transport status
@@ -688,19 +1896,33 @@ final class NativeDesktop implements AutoCloseable {
     private void worldTools(Drawing state) {
         float s = layout.scale;
         paint(new Box(0, 0, layout.width, layout.toolbar), BACK, 0);
-        text(new Box(18 * s, (preferencesNotice.isEmpty() ? 14 : 6) * s, 194 * s, 30 * s),
+        String session = "RESUMED".equals(state.result()) ? "Sitzung wiederaufgenommen." : preferencesNotice;
+        text(new Box(18 * s, (session.isEmpty() ? 14 : 6) * s, 194 * s, 30 * s),
                 state.own() == null ? "JAdventure" : state.own().getName(), 23, INK);
-        if (!preferencesNotice.isEmpty()) {
-            text(new Box(18 * s, 32 * s, 194 * s, 18 * s), preferencesNotice, 13, ACCENT);
+        if (!session.isEmpty()) {
+            text(new Box(18 * s, 32 * s, 194 * s, 18 * s), session, 13, ACCENT);
         }
         button(new Box(224 * s, 9 * s, 108 * s, 35 * s), "Ansicht", this::showViewMenu, viewMenu);
-        button(new Box(layout.width - 158 * s, 9 * s, 142 * s, 35 * s), "Zur Figurenwahl", this::leave, false);
+        if (!world.transactions().blocksPlay()) {
+            button(new Box(layout.width - 158 * s, 9 * s, 142 * s, 35 * s), "Zur Figurenwahl", this::leave, false);
+        }
         if (state.wizardAvailable()) {
             button(new Box(344 * s, 9 * s, 108 * s, 35 * s), "Magier", this::openWizard, state.wizard() != null);
         }
         if (state.talkAvailable() && state.quest().authorized()) {
             long speaker = state.target().getReference();
-            button(new Box(464 * s, 9 * s, 124 * s, 35 * s), "Sprechen", () -> talkQuest(speaker), false);
+            button(new Box(462 * s, 9 * s, 94 * s, 35 * s), "Sprechen", () -> talkQuest(speaker), false);
+        }
+        if (!world.transactions().blocksPlay()) {
+            boolean merchant = DesktopTransactions.canMarket(state.own(), state.target());
+            long target = state.target() == null || state.target().getOwn()
+                    || !merchant && !"player".equals(state.target().getForm()) ? 0 : state.target().getReference();
+            button(new Box(562 * s, 9 * s, 80 * s, 35 * s), merchant ? "Handel" : "Tausch",
+                    () -> openTransaction(merchant ? DesktopTransactions.Tool.MARKET : DesktopTransactions.Tool.SWAP, target), false);
+            button(new Box(645 * s, 9 * s, 94 * s, 35 * s), "Werkstatt",
+                    () -> openTransaction(DesktopTransactions.Tool.CRAFT, 0), false);
+            button(new Box(741 * s, 9 * s, 60 * s, 35 * s), "Reise",
+                    () -> openTransaction(DesktopTransactions.Tool.TRAVEL, 0), false);
         }
         if (state.wizard() != null) {
             paintLayer = 16;
@@ -723,7 +1945,19 @@ final class NativeDesktop implements AutoCloseable {
             renderedLoss = loss;
             lossConfirmFocused = false;
         }
-        if (loss != null) {
+        if (transactionOpen()) {
+            paintingMenu = true;
+            transactionPane(state.transactions(), state.inventory().carrying());
+            paintingMenu = false;
+        } else if (state.loot() != null && state.loot().open()) {
+            paintingMenu = true;
+            lootPane(state.loot(), state.own() != null);
+            paintingMenu = false;
+        } else if (state.career() != null && state.career().open()) {
+            paintingMenu = true;
+            careerPane(state.career(), state.inventory().carrying(), state.combat().getStep(), state.own() != null);
+            paintingMenu = false;
+        } else if (loss != null) {
             paintingMenu = true;
             lossPane(state.inventory());
             paintingMenu = false;
@@ -869,11 +2103,16 @@ final class NativeDesktop implements AutoCloseable {
         var offer = state.offer();
         text(layout.form(217, 135, 515, 30),
                 questChoice(offer.getOption().getChoice()) + " · " + offer.getOption().getTitle(), 19, INK);
-        questParagraph(layout.form(217, 173, 515, 102), offer.getText());
+        String proposal = offer.getText();
+        if (!offer.getStageItem().isEmpty()) {
+            proposal += " · " + offer.getStageItem() + " (" + offer.getStagePiece() + ")";
+        }
+        questParagraph(layout.form(217, 173, 515, 102), proposal);
         text(layout.form(217, 289, 510, 23), "Erfahrung · " + offer.getExperience(), 16, INK);
         if (!offer.getFaction().isEmpty()) {
+            String rank = offer.hasMembershipRankAfter() ? " · Rang " + offer.getMembershipRankAfter() : "";
             text(layout.form(217, 317, 510, 23),
-                    "Ruf danach · " + offer.getFaction() + "  " + offer.getReputationAfter(), 16, INK);
+                    "Ruf danach · " + offer.getFaction() + "  " + offer.getReputationAfter() + rank, 16, INK);
         }
         text(layout.form(217, 345, 510, 23), "Angebot gültig bis · " + questDate(offer.getUntilMs()), 15, MUTED);
         if (!state.busy()) {
@@ -944,7 +2183,11 @@ final class NativeDesktop implements AutoCloseable {
             text(layout.form(217, 285, 510, 22), "Gebucht · " + questDate(decision.getAtMs()), 15, MUTED);
             text(layout.form(217, 312, 510, 22), "Aufgabenlauf · " + decision.getRun(), 15, MUTED);
             text(layout.form(217, 339, 510, 22), "Erfahrung · " + decision.getExperience(), 16, INK);
-            text(layout.form(217, 366, 510, 22), "Ruf danach · " + decision.getReputationAfter(), 16, INK);
+            String rank = decision.hasMembershipRankAfter() ? " · Rang " + decision.getMembershipRankAfter() : "";
+            text(layout.form(217, 366, 510, 22), "Ruf danach · " + decision.getReputationAfter() + rank, 16, INK);
+            if (!decision.getStagePiece().isEmpty()) {
+                text(layout.form(217, 393, 510, 22), "Originalstück · " + decision.getStagePiece(), 15, MUTED);
+            }
         }
     }
 
@@ -1050,7 +2293,8 @@ final class NativeDesktop implements AutoCloseable {
     private static String questChoice(Choice choice) {
         return switch (choice) {
             case ACCEPT -> "Annehmen";
-            case COMPLETE -> "Abgeben";
+            case COMPLETE -> "Abschließen";
+            case DELIVER -> "Teil abgeben";
             case ABANDON -> "Abbrechen";
             default -> "Entscheidung";
         };
@@ -1380,6 +2624,8 @@ final class NativeDesktop implements AutoCloseable {
     private void viewOptions() {
         paint(layout.form(151, 63, 658, 476), BACK, 1);
         text(layout.form(170, 76, 254, 24), "Ansicht", 20, INK);
+        button(layout.form(388, 72, 128, 30), "Beute", this::openLoot, false);
+        button(layout.form(525, 72, 128, 30), "Klasse", this::openCareer, false);
         button(layout.form(663, 72, 131, 30), "Schließen", this::closeViewMenu, false);
         Tool[] tools = Tool.values();
         int start = viewToolPage * VIEW_TOOL_PAGE_SIZE;
@@ -1505,7 +2751,7 @@ final class NativeDesktop implements AutoCloseable {
             case AUSRUESTUNG -> legacyInventory(box, state.inventory(), "equipped");
             case TASCHEN -> bags(box, state.inventory());
             case KURZBEFEHLE -> shortcuts(box, state.inventory());
-            case WERTE -> privateRows(tool, box, ratingRows(state.combat()), ratingsOffset, "Keine bestätigten Werte");
+            case WERTE -> privateRows(tool, box, ratingRows(state.combat(), state.practice()), ratingsOffset, "Keine bestätigten Werte");
             case EFFEKTE -> privateRows(tool, box, state.effects(), effectsOffset, "Keine aktiven Effekte");
             case CHARAKTER -> panelRows(box, state.character(), "Keine bestätigte Figur");
             case UMGEBUNG -> panelRows(box, state.surroundings(), "Keine freigegebenen Beobachtungen");
@@ -1515,7 +2761,7 @@ final class NativeDesktop implements AutoCloseable {
             case CHAT -> chatPane(box, state.social());
             case JOURNAL, AUFGABEN, FRAKTIONEN -> questTool(tool, box, state.quest());
             case ZIEL -> combatTarget(box, state.target(), state.targetWithdrawn());
-            case STATUS -> combatStatus(box, state.combat(), state.own());
+            case STATUS -> combatStatus(box, state.combat(), state.own(), state.shortcuts());
         }
     }
 
@@ -1524,8 +2770,9 @@ final class NativeDesktop implements AutoCloseable {
      * @param panel containing status tool
      * @param state current visit's private combat snapshot
      * @param own current actor confirmed as the account owner's character
+     * @param shortcuts current owner-only ranked ability controls
      */
-    private void combatStatus(Box panel, CombatState state, VisibleActor own) {
+    private void combatStatus(Box panel, CombatState state, VisibleActor own, List<DesktopCombatState.Shortcut> shortcuts) {
         var body = socialInterior(panel, Tool.STATUS);
         var rows = new ArrayList<>(DesktopCombatPresentation.status(state));
         if (!rows.isEmpty() && own != null && state.getHealth() > 0) {
@@ -1550,7 +2797,37 @@ final class NativeDesktop implements AutoCloseable {
                 }
             }
         }
-        combatRows(Tool.STATUS, action ? above(body, footer) : body, rows, "Keine bestätigten Ressourcen");
+        shortcuts.stream().map(DesktopCombatPresentation::shortcut).forEach(rows::add);
+        Box rowArea = action ? above(body, footer) : body;
+        Box shortcutFooter = shortcuts.isEmpty() ? null : combatFooter(rowArea, layout.scale);
+        if (shortcutFooter != null && shortcutFooter.width() >= shortcuts.size() * 85 * layout.scale) {
+            combatShortcuts(shortcutFooter, shortcuts);
+            rowArea = above(rowArea, shortcutFooter);
+        }
+        combatRows(Tool.STATUS, rowArea, rows, "Keine bestätigten Ressourcen");
+    }
+
+    /**
+     * Offer binding or immediate use of each exact confirmed ability.
+     * @param footer area reserved below the combat status rows
+     * @param shortcuts current owner-only candidates or active bindings
+     */
+    private void combatShortcuts(Box footer, List<DesktopCombatState.Shortcut> shortcuts) {
+        float gap = 4 * layout.scale;
+        float width = (footer.width() - gap * (shortcuts.size() - 1)) / shortcuts.size();
+        for (int index = 0; index < shortcuts.size(); index++) {
+            var shortcut = shortcuts.get(index);
+            var button = new Box(footer.x() + index * (width + gap), footer.y(), width, footer.height());
+            if (shortcut.bound()) {
+                socialButton(button, shortcut.key() + " nutzen",
+                        () -> world.useCombatShortcut(shortcut.key(), shortcut.ability()), true);
+            } else {
+                socialButton(button, shortcut.key() + " belegen", () -> {
+                    world.bindCombatShortcut(shortcut);
+                    drawing = null;
+                }, false);
+            }
+        }
     }
 
     /**
@@ -1801,7 +3078,11 @@ final class NativeDesktop implements AutoCloseable {
         for (int i = first; i < Math.min(first + rows, factions.size()); i++) {
             var faction = factions.get(i);
             float y = body.y() + (i - first) * 21 * s;
-            text(new Box(body.x(), y, body.width() - 61 * s, 21 * s), faction.getFaction(), 13, INK);
+            String name = faction.getFaction();
+            if (faction.getMembershipRank() > 0) {
+                name += " · Rang " + faction.getMembershipRank();
+            }
+            text(new Box(body.x(), y, body.width() - 61 * s, 21 * s), name, 13, INK);
             text(new Box(body.x() + body.width() - 58 * s, y, 58 * s, 21 * s),
                     Integer.toString(faction.getReputation()), 13, ACCENT);
         }
@@ -1854,7 +3135,12 @@ final class NativeDesktop implements AutoCloseable {
             case "EXPIRED" -> "Abgelaufen";
             default -> "Aufgabe";
         };
-        return phase + " · " + line.getProgress() + "/" + line.getRequired();
+        String progress = phase + " · " + line.getProgress() + "/" + line.getRequired();
+        if (line.getDeliveriesRequired() == 0) {
+            return progress;
+        }
+        String letter = line.getLetterPending() ? " · Brief ausstehend" : "";
+        return progress + " · Abgaben " + line.getDelivered() + "/" + line.getDeliveriesRequired() + letter;
     }
 
     /**
@@ -3036,9 +4322,10 @@ final class NativeDesktop implements AutoCloseable {
     /**
      * Build the current confirmed private combat values.
      * @param state combat projection released to this character
+     * @param practice weapon ranks from the latest authorized frame
      * @return compact, deterministically ordered labels
      */
-    private static List<String> ratingRows(CombatState state) {
+    private static List<String> ratingRows(CombatState state, Map<String, Integer> practice) {
         var rows = new ArrayList<String>();
         if (state.getHealthLimit() > 0) {
             rows.add("Leben · " + state.getHealth() + "/" + state.getHealthLimit());
@@ -3048,6 +4335,9 @@ final class NativeDesktop implements AutoCloseable {
         }
         state.getRatingsMap().entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> rows.add(ratingLabel(entry.getKey()) + " · " + entry.getValue()));
+        practice.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> rows.add(DesktopCombatPresentation.weapon(entry.getKey()) + " · "
+                        + DesktopCombatPresentation.rank(entry.getValue())));
         return rows;
     }
 
@@ -3055,7 +4345,7 @@ final class NativeDesktop implements AutoCloseable {
      * Format the active effects at the display boundary so timers expire even between network frames.
      * @param state current private combat response
      * @param now wall time in milliseconds
-     * @return authorized active effects and remaining time
+     * @return authorized source rows and remaining time, identifying locally suppressed effects
      */
     static List<String> effectRows(CombatState state, long now) {
         return state.getEffectsList().stream().filter(effect -> effect.getExpiresAtMs() > now).map(effect -> {
@@ -3065,8 +4355,11 @@ final class NativeDesktop implements AutoCloseable {
                 default -> effect.getKind();
             };
             long remaining = 1 + (effect.getExpiresAtMs() - now - 1) / 1000;
-            return name + " · " + remaining + " s"
-                    + ("SELF".equals(effect.getSource()) ? " · Eigene Figur" : "");
+            String source = effect.getSourceKind() == PersonalEffect.SourceKind.EQUIPMENT ? " · Ausrüstung"
+                    : "SELF".equals(effect.getSource()) ? " · Eigene Figur" : "";
+            String slot = effect.getSourceSlot() > 0 ? " " + effect.getSourceSlot() : "";
+            return name + slot + " · " + remaining + " s" + source
+                    + (effect.getSuppressed() ? " · Unterdrückt" : "");
         }).toList();
     }
 
@@ -3113,7 +4406,7 @@ final class NativeDesktop implements AutoCloseable {
 
     /** Wait for the last authorized view request before returning to the character list. */
     private void leave() {
-        if (world != null) {
+        if (world != null && !world.transactions().blocksPlay()) {
             clearToolInput();
             leaving = true;
             world.stopPolling();
@@ -3140,7 +4433,7 @@ final class NativeDesktop implements AutoCloseable {
         toolDrag = null;
         cancelInventoryInput();
         focusedTool = null;
-        if (isSocialField(field) || field == Field.QUEST_RECEIPT) {
+        if (isSocialField(field) || field == Field.QUEST_RECEIPT || field == Field.LOOT_RECEIPT) {
             focus(null);
         }
         if (world != null) {
@@ -3235,12 +4528,15 @@ final class NativeDesktop implements AutoCloseable {
         boolean choiceModal = targetChoiceOpen();
         boolean questModal = world != null && questOpen(world.quest().snapshot());
         boolean lossModal = inventoryLossOpen();
-        boolean modal = viewMenu || wizardModal || choiceModal || questModal || lossModal;
+        boolean transactionModal = transactionOpen();
+        boolean careerModal = careerOpen();
+        boolean lootModal = lootOpen();
+        boolean modal = viewMenu || wizardModal || choiceModal || questModal || lossModal || transactionModal || careerModal || lootModal;
         Tool hit = world != null && !modal ? layout.toolAt(x, y) : null;
         if (left && pressControl(x, y, hit, modal)) {
             return true;
         }
-        if (lossModal) {
+        if (transactionModal || lossModal || careerModal || lootModal) {
             return true;
         }
         if (wizardModal) {
@@ -3335,7 +4631,7 @@ final class NativeDesktop implements AutoCloseable {
     private boolean pressControl(float x, float y, Tool hit, boolean modal) {
         for (var control : controls.reversed()) {
             if (control.menu() == modal && Objects.equals(control.tool(), hit) && control.box().contains(x, y)) {
-                if (!account.busy()) {
+                if (!account.busy() || account.page() == DesktopAccount.Page.RESUME) {
                     if (hit != null) {
                         focusTool(hit);
                     }
@@ -3404,6 +4700,18 @@ final class NativeDesktop implements AutoCloseable {
      * @return whether a panel or modal consumed the wheel
      */
     boolean wheel(float x, float y, double delta) {
+        if (lootOpen()) {
+            scrollLoot(-(int) Math.signum(delta));
+            return true;
+        }
+        if (careerOpen()) {
+            return true;
+        }
+        if (transactionOpen()) {
+            transactionOffset = Math.max(0, transactionOffset - (int) Math.signum(delta));
+            drawing = null;
+            return true;
+        }
         if (world != null && questOpen(world.quest().snapshot())) {
             if (layout != null && questSheetBox().contains(x, y)) {
                 scrollQuestSheet(-(int) Math.signum(delta));
@@ -3470,7 +4778,7 @@ final class NativeDesktop implements AutoCloseable {
     boolean allowsCameraDrag() {
         return world != null && world.confirmed() != null && !leaving && !viewMenu && toolDrag == null
                 && focusedTool == null && !isSocialField(field) && !wizardOpen() && !targetChoiceOpen()
-                && !questOpen(world.quest().snapshot()) && !inventoryLossOpen() && piecePointer == null;
+                && !questOpen(world.quest().snapshot()) && !inventoryLossOpen() && !transactionOpen() && !careerOpen() && !lootOpen() && piecePointer == null;
     }
 
     /**
@@ -3480,6 +4788,26 @@ final class NativeDesktop implements AutoCloseable {
      * @return whether the key belongs to a tool or native account flow
      */
     boolean key(int key, boolean repeat) {
+        if (lootOpen()) {
+            if (key == SDLK_ESCAPE && !repeat) {
+                closeLoot();
+            } else if (field == Field.LOOT_RECEIPT && key == SDLK_BACKSPACE) {
+                eraseField();
+            } else if (field == Field.LOOT_RECEIPT && key == SDLK_RETURN && !repeat) {
+                lookupLoot();
+            }
+            return true;
+        }
+        if (careerOpen()) {
+            if (key == SDLK_ESCAPE && !repeat) {
+                closeCareer();
+            }
+            return true;
+        }
+        if (transactionOpen()) {
+            transactionKey(key, repeat);
+            return true;
+        }
         if (inventoryLossOpen()) {
             lossKey(key, repeat);
             return true;
@@ -3536,6 +4864,12 @@ final class NativeDesktop implements AutoCloseable {
                 }
                 return true;
             }
+            if (key == SDLK_1 || key == SDLK_2) {
+                if (!repeat && !leaving && (focusedTool == null || focusedTool == Tool.STATUS)) {
+                    world.useCombatShortcut(key == SDLK_1 ? 1 : 2, null);
+                }
+                return true;
+            }
             if (focusedTool == Tool.TASCHEN && !leaving) {
                 bagKey(key, repeat);
                 return true;
@@ -3579,12 +4913,12 @@ final class NativeDesktop implements AutoCloseable {
         }
         if (key == SDLK_TAB && !repeat && !listedFields.isEmpty()) {
             focus(listedFields.get((listedFields.indexOf(field) + 1) % listedFields.size()));
-        } else if (key == SDLK_BACKSPACE) {
+        } else if (key == SDLK_BACKSPACE && !account.busy()) {
             eraseField();
         } else if (key == SDLK_RETURN && !repeat && !account.busy()) {
             enter();
         } else if (key == SDLK_ESCAPE && !repeat) {
-            if (account.page() == DesktopAccount.Page.TAKEOVER) {
+            if (account.page() == DesktopAccount.Page.TAKEOVER || account.page() == DesktopAccount.Page.RESUME) {
                 account.reset();
             }
             focus(null);
@@ -3738,8 +5072,8 @@ final class NativeDesktop implements AutoCloseable {
             }
         } else if (account.page() == DesktopAccount.Page.PASSWORD) {
             change();
-        } else if (account.page() == DesktopAccount.Page.RESUME) {
-            account.resume();
+        } else if (account.page() == DesktopAccount.Page.ADMIN_ROSTER) {
+            account.inspectRoster(value(Field.ADMIN_LOGIN));
         }
     }
 
@@ -3753,7 +5087,8 @@ final class NativeDesktop implements AutoCloseable {
             int length = switch (field) {
                 case CHAT_BODY -> CHAT_LIMIT;
                 case CHAT_RECIPIENT, GROUP_NAME -> NAME_LIMIT;
-                case QUEST_RECEIPT -> 36;
+                case QUEST_RECEIPT, TX_RECEIPT, LOOT_RECEIPT -> 36;
+                case TX_MONEY -> 19;
                 default -> TEXT_LIMIT;
             };
             committed.codePoints().filter(code -> !Character.isISOControl(code)).limit(length)
@@ -3789,6 +5124,7 @@ final class NativeDesktop implements AutoCloseable {
 
     /**
      * Draw a focused or idle text field with hidden password contents.
+     * Keep all characters of a loot order visible in the compact receipt field.
      * @param box bounds shared with hit testing
      * @param id field key
      * @param hint accessible visible field label
@@ -3801,7 +5137,7 @@ final class NativeDesktop implements AutoCloseable {
         text(new Box(box.x() + 10 * s, box.y() + 2 * s, box.width() - 20 * s, 18 * s),
                 hint, 11, field == id ? BACK : MUTED);
         text(new Box(box.x() + 10 * s, box.y() + 18 * s, box.width() - 20 * s, 22 * s),
-                field == id ? content + "|" : content, 16, field == id ? BACK : INK);
+                field == id ? content + "|" : content, id == Field.LOOT_RECEIPT ? 11 : 16, field == id ? BACK : INK);
         listedFields.add(id);
         controls.add(new Control(box, () -> focus(id), paintingTool, paintingMenu));
     }
@@ -3905,6 +5241,10 @@ final class NativeDesktop implements AutoCloseable {
         switch (id) {
             case CHAT_BODY -> world.social().draft(text);
             case CHAT_RECIPIENT -> world.social().recipient(text);
+            case ADMIN_LOGIN -> {
+                account.clearAdminRoster();
+                values.put(id, text);
+            }
             default -> values.put(id, text);
         }
     }
@@ -3917,12 +5257,25 @@ final class NativeDesktop implements AutoCloseable {
             case "UNAVAILABLE" -> "Der Server ist nicht erreichbar.";
             case "CONNECTED" -> "Verbindung bestätigt.";
             case "SIGNED_OUT" -> "Abgemeldet.";
+            case "REGISTERED" -> "Konto registriert. Jetzt anmelden.";
+            case "REGISTRATION_REJECTED" -> "Die Registrierung wurde abgelehnt.";
+            case "PASSWORD_CHANGED" -> "Passwort geändert.";
+            case "PASSWORD_UNCHANGED" -> "Wähle ein anderes Passwort.";
+            case "PASSWORD_LENGTH" -> "Das Passwort hat eine ungültige Länge.";
+            case "ACCOUNT_REQUIRED" -> "Die Anmeldung ist nicht mehr gültig.";
+            case "ADMIN_REQUIRED" -> "Die Verwaltung ist für dieses Konto gesperrt.";
+            case "INVALID_LOGIN" -> "Der Kontoname hat ein ungültiges Format.";
+            case "ADMIN_ROSTER" -> "";
+            case "RESUME_EXPIRED" -> "Die Frist zur Wiederaufnahme ist abgelaufen.";
+            case "RESUME_FAILED" -> "Die Wiederaufnahme wurde unterbrochen. Bitte neu anmelden.";
             case "RESUME_UNAVAILABLE" -> "Die Sitzung kann nicht wiederaufgenommen werden.";
+            case "RESUMED" -> "Sitzung wiederaufgenommen.";
+            case "TRAVEL_SETTLED" -> "Reise abgeschlossen. Die Figurenwahl ist wieder verfügbar.";
             case "OFFER_UNAVAILABLE" -> "Diese Sitzungsübernahme ist abgelaufen.";
             case "SIGN_IN_FAILED", "LOGIN_REJECTED", "CREDENTIALS_REJECTED", "AUTHENTICATION_FAILED" ->
                     "Anmeldung fehlgeschlagen.";
             case "CHARACTER_REJECTED" -> "Die Figur konnte nicht angelegt werden.";
-            case "SIGNED_IN", "TAKEOVER_OFFER", "CHARACTER_SELECTED", "ENTERED", "RESUMED", "LEFT", "TAKEN_OVER" -> "";
+            case "SIGNED_IN", "TAKEOVER_OFFER", "CHARACTER_SELECTED", "ENTERED", "LEFT", "TAKEN_OVER" -> "";
             default -> account.notice();
         };
     }
@@ -3937,6 +5290,7 @@ final class NativeDesktop implements AutoCloseable {
             case PASSWORD -> "Passwort ändern";
             case TAKEOVER -> "Sitzung übernehmen";
             case RESUME -> "Verbindung verloren";
+            case ADMIN_ROSTER -> "Kontoverwaltung";
             default -> "JAdventure";
         };
     }
@@ -4002,6 +5356,8 @@ final class NativeDesktop implements AutoCloseable {
         ADDRESS,
         /** Account login. */
         LOGIN,
+        /** Selected account name for the read-only administrator's roster inquiry. */
+        ADMIN_LOGIN,
         /** Current credential. */
         PASSWORD,
         /** Replacement credential. */
@@ -4019,7 +5375,15 @@ final class NativeDesktop implements AutoCloseable {
         /** Visit-scoped message draft. */
         CHAT_BODY,
         /** Exact historical quest order used only for a receipt read. */
-        QUEST_RECEIPT
+        QUEST_RECEIPT,
+        /** Authored recipe or gathering contact key. */
+        TX_RECIPE,
+        /** Exact attempted transaction UUID for read-only lookup. */
+        TX_RECEIPT,
+        /** Original personal loot order entered for a read-only owner receipt lookup. */
+        LOOT_RECEIPT,
+        /** Whole coin amount explicitly offered from a private wallet. */
+        TX_MONEY
     }
 
     /**
@@ -4164,6 +5528,12 @@ final class NativeDesktop implements AutoCloseable {
      * @param talkAvailable whether the selected NPC can currently be approached in dialogue
      * @param inventory private inventory, selected row and outstanding confirmation
      * @param effects still active personal effects with remaining time
+     * @param shortcuts ranked, privately confirmed action rows for this visit
+     * @param practice privately confirmed ranks of the ordinary weapon families
+     * @param transactions exact current transaction tool projection
+     * @param transactionClock wall-clock seconds only while a workshop timer is displayed
+     * @param career private class preview and progression for the current visit
+     * @param loot personally released claims, original result and current selection
      */
     private record Drawing(int width, int height, DesktopAccount.Page page, boolean busy, String result,
                            de.jadventure.facade.game.client.protocol.Roster roster,
@@ -4172,5 +5542,7 @@ final class NativeDesktop implements AutoCloseable {
                            WizardDesktopState.Snapshot wizard, boolean wizardAvailable, Terrain terrain,
                            DesktopTargetChoice.View targetChoice, DesktopSocialState.Snapshot social,
                            DesktopQuestState.Snapshot quest, boolean talkAvailable, DesktopInventoryState.Snapshot inventory,
-                           List<String> effects) { }
+                           List<String> effects, List<DesktopCombatState.Shortcut> shortcuts, Map<String, Integer> practice,
+                           DesktopTransactions.Snapshot transactions, long transactionClock, DesktopCareer.Snapshot career,
+                           DesktopLoot.Snapshot loot) { }
 }

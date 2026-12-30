@@ -5,8 +5,12 @@ import de.jadventure.application.world.PlayerVisits.Visit;
 import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.item.ItemPiece;
+import de.jadventure.business.world.npc.Npc;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.Possessions;
+import de.jadventure.business.world.quest.FactionIncident;
+import de.jadventure.business.world.quest.QuestBook;
+import de.jadventure.business.world.quest.VisitorCondition.Facts;
 import de.jadventure.business.world.trade.Market;
 import de.jadventure.business.world.trade.Market.Buyback;
 import de.jadventure.business.world.trade.TradeCommit;
@@ -14,6 +18,7 @@ import de.jadventure.business.world.trade.TradeReceipt;
 import de.jadventure.business.world.trade.TradeReceipt.Direction;
 import de.jadventure.business.world.trade.TradeReceipt.Line;
 import de.jadventure.business.world.trade.TradeReceipt.Statement;
+import de.jadventure.business.world.trade.TradeRules;
 import de.jadventure.business.world.trade.Wallet;
 import jakarta.inject.Singleton;
 
@@ -64,6 +69,8 @@ public final class TradeService {
     private final Persistence persistence;
     /** One current market quote per canonical character. */
     private final Map<String, Issued> quotes = new HashMap<>();
+    /** One exact local payment draft per owner and visit. */
+    private final Map<String, LocalQuote> restitution = new HashMap<>();
     /** Active negotiation state, keyed by proposal ID. */
     private final Map<UUID, Swap> swaps = new LinkedHashMap<>();
 
@@ -95,13 +102,44 @@ public final class TradeService {
         return visits.duringVisit(visit, (player, area, location) -> {
             Market market = market(marketId);
             requireMerchant(visit, player, area, market, merchant);
+            var tariff = tariff(market, visit, now);
             var rights = market.buybacks().stream().filter(row -> row.owner().equals(visit.playerId())
                     && now.isBefore(row.until())).map(row -> new BuybackOffer(line(row.piece(), Direction.BUYBACK, row.price()),
                     row.until())).toList();
             return new Catalog(market.version(), wallet(owner(visit)).balance(),
-                    market.stock().stream().map(piece -> line(piece, Direction.BUY, price(piece, rate(market, piece).buying()))).toList(),
+                    market.stock().stream().filter(piece -> rate(market, tariff, piece).buying() >= 0)
+                            .map(piece -> line(piece, Direction.BUY, price(piece, rate(market, tariff, piece).buying()))).toList(),
                     rights);
         });
+    }
+
+    /**
+     * Read an exact piece displayed in the caller's checked list of public stock or private buybacks.
+     * @param visit current authorized character
+     * @param marketId canonical market address identified by the presentation adapter
+     * @param merchant personally reachable living merchant
+     * @param piece exact displayed inventory identity
+     * @param buyback whether this identity uses the caller's private repurchase rights
+     * @param limit maximum list entries made available by the presentation adapter
+     * @param now authoritative time and expiration basis
+     * @return exact piece owned by the current market
+     * @throws IOException if the current stock cannot be read
+     * @throws IllegalArgumentException if the authorization or displayed piece is unavailable
+     */
+    public synchronized ItemPiece comparisonMarket(Visit visit, String marketId, UUID merchant, UUID piece,
+                                                   boolean buyback, int limit, Instant now) throws IOException {
+        var catalog = browse(visit, marketId, merchant, now);
+        var market = market(marketId);
+        if (buyback && catalog.buybacks().stream().limit(limit).anyMatch(offer -> offer.line().item().equals(piece))) {
+            return market.buybacks().stream().filter(row -> row.owner().equals(visit.playerId()) && now.isBefore(row.until())
+                    && row.piece().pieceId().equals(piece)).map(Buyback::piece).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Market piece unavailable"));
+        }
+        if (!buyback && catalog.stock().stream().limit(limit).anyMatch(offer -> offer.item().equals(piece))) {
+            return market.stock().stream().filter(item -> item.pieceId().equals(piece)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Market piece unavailable"));
+        }
+        throw new IllegalArgumentException("Market piece unavailable");
     }
 
     /**
@@ -127,10 +165,11 @@ public final class TradeService {
         }
         return visits.duringVisit(visit, (player, area, location) -> {
             Market market = market(marketId);
-            requireMerchant(visit, player, area, market, merchant);
+            var contact = requireMerchant(visit, player, area, market, merchant);
             Player saved = committed(player, visit);
             Wallet wallet = wallet(owner(visit));
-            Cart cart = plan(visit, saved, wallet, market, requested, now);
+            var tariff = tariff(market, visit, now);
+            Cart cart = plan(visit, saved, wallet, market, tariff, requested, now);
             Map<UUID, Instant> deadlines = new LinkedHashMap<>();
             for (Line entry : cart.statement().pieces()) {
                 if (entry.direction() == Direction.BUYBACK) {
@@ -141,7 +180,8 @@ public final class TradeService {
             Quote quote = new Quote(UUID.randomUUID(), market.id(), merchant, market.version(), now.plus(QUOTE_LIFE),
                     cart.statement().pieces(), deadlines, cart.statement().balance(), cart.statement().paid(), cart.statement().received());
             quotes.values().removeIf(issued -> !now.isBefore(issued.quote().until()));
-            quotes.put(visit.playerId(), new Issued(visit, quote, requested, saved.ownership().snapshotVersion(), wallet.version()));
+            quotes.put(visit.playerId(), new Issued(visit, quote, requested, saved.ownership().snapshotVersion(),
+                    wallet.version(), visit.movementVersion(), contact.contactVersion(), tariff));
             return quote;
         });
     }
@@ -174,14 +214,17 @@ public final class TradeService {
             }
             Quote quote = issued.quote();
             Market market = market(quote.market());
-            requireMerchant(visit, player, area, market, quote.merchant());
+            var contact = requireMerchant(visit, player, area, market, quote.merchant());
             Player saved = committed(player, visit);
             Wallet wallet = wallet(owner(visit));
+            var tariff = tariff(market, visit, now);
             if (market.version() != quote.version() || saved.ownership().snapshotVersion() != issued.playerVersion()
-                    || wallet.version() != issued.walletVersion()) {
+                    || wallet.version() != issued.walletVersion() || visit.movementVersion() != issued.movement()
+                    || contact.contactVersion() != issued.contactVersion()
+                    || !tariff.equals(issued.tariff())) {
                 throw new IllegalArgumentException("Cart changed; request another preview");
             }
-            Cart cart = plan(visit, saved, wallet, market, issued.selection(), now);
+            Cart cart = plan(visit, saved, wallet, market, tariff, issued.selection(), now);
             if (!cart.statement().pieces().equals(quote.lines()) || cart.statement().balance() != quote.balance()) {
                 throw new IllegalArgumentException("Cart changed; request another preview");
             }
@@ -221,6 +264,141 @@ public final class TradeService {
      */
     public synchronized void withdrawCart(Visit visit) {
         quotes.computeIfPresent(visit.playerId(), (owner, quote) -> quote.visit() == visit ? null : quote);
+        restitution.computeIfPresent(visit.playerId(), (owner, quote) -> quote.visit() == visit ? null : quote);
+    }
+
+    /**
+     * Read active warrants in the caller's current area, without exposing other offenders.
+     * @param visit current authorized character
+     * @param now authoritative decision time
+     * @return bounded current local incidents of this character
+     * @throws IOException if the character book is unavailable
+     */
+    synchronized List<FactionIncident> incidents(Visit visit, Instant now) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> persistence.questBook(visit.playerId()).incidents().stream()
+                .filter(row -> row.area().equals(visit.location().areaId()) && row.active(now)).limit(32).toList());
+    }
+
+    /**
+     * Prepare payment for one exact local incident at a living merchant of that faction.
+     * @param visit paying character
+     * @param marketId exact official market contact's address
+     * @param merchant identified living resident
+     * @param incident original private warrant identity
+     * @param now authoritative decision time
+     * @return bounded draft for an explicit confirmation
+     * @throws IOException if a saved precondition is unreadable
+     * @throws IllegalArgumentException if the contact or warrant is unavailable, the balance is insufficient
+     *         or the payment would use funds reserved for barter
+     */
+    synchronized LocalQuote previewRestitution(Visit visit, String marketId, UUID merchant, UUID incident, Instant now)
+            throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> {
+            var market = market(marketId);
+            var contact = requireMerchant(visit, player, area, market, merchant);
+            var row = payable(persistence.questBook(visit.playerId()), market, incident, now);
+            var wallet = wallet(owner(visit));
+            requireFunds(visit, wallet, row, now);
+            Instant until = now.plus(QUOTE_LIFE);
+            if (row.until().isBefore(until)) {
+                until = row.until();
+            }
+            var quote = new LocalQuote(UUID.randomUUID(), visit, market.id(), merchant, visit.movementVersion(),
+                    contact.contactVersion(), wallet.version(), row, until);
+            restitution.values().removeIf(previous -> !now.isBefore(previous.until()));
+            restitution.put(visit.playerId(), quote);
+            return quote;
+        });
+    }
+
+    /**
+     * Settle only a selected warrant or recover its original receipt after an uncertain booking.
+     * @param visit current owner and exact visit of an unconfirmed draft
+     * @param offer exact quote previously shown to this character
+     * @param order new order UUID or original retry UUID
+     * @param now authoritative decision time
+     * @return exact settled private incident
+     * @throws IOException if the atomic debit and book cannot be written or read back
+     * @throws IllegalArgumentException if the offer is foreign, inactive or stale, the contact or wallet changed,
+     *         or the payment would spend unavailable funds
+     */
+    synchronized FactionIncident confirmRestitution(Visit visit, UUID offer, UUID order, Instant now) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> {
+            var book = persistence.questBook(visit.playerId());
+            var original = book.incidents().stream().filter(row -> row.payment()
+                    .filter(receipt -> receipt.order().equals(order)).isPresent()).findFirst()
+                    .or(() -> book.incidents().stream().filter(row -> row.payment()
+                            .filter(receipt -> receipt.offer().equals(offer)).isPresent()).findFirst());
+            if (original.isPresent()) {
+                return original.filter(row -> row.payment().orElseThrow().offer().equals(offer)).orElseThrow(TradeService::noWarrant);
+            }
+            var quote = restitution.get(visit.playerId());
+            if (quote == null || quote.visit() != visit || !quote.id().equals(offer) || !now.isBefore(quote.until())
+                    || quote.movement() != visit.movementVersion()) {
+                throw noWarrant();
+            }
+            var market = market(quote.market());
+            var contact = requireMerchant(visit, player, area, market, quote.merchant());
+            var incident = payable(book, market, quote.incident().identity(), now);
+            var wallet = wallet(owner(visit));
+            if (!quote.incident().equals(incident) || quote.walletVersion() != wallet.version()
+                    || contact.contactVersion() != quote.contactVersion()) {
+                throw noWarrant();
+            }
+            long balance = requireFunds(visit, wallet, incident, now);
+            var settled = book.settleIncident(incident.identity(), order, offer, now);
+            persistence.commitRestitution(settled, wallet.withBalance(balance));
+            restitution.remove(visit.playerId());
+            return settled.incidents().stream().filter(row -> row.identity().equals(incident.identity())).findFirst().orElseThrow();
+        });
+    }
+
+    /**
+     * Read one original payment by its order using the character's own book.
+     * @param visit current authorized owner
+     * @param order original private order UUID
+     * @return confirmed incident containing its original settlement
+     * @throws IOException if the owner book cannot be restored
+     */
+    synchronized Optional<FactionIncident> restitutionReceipt(Visit visit, UUID order) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> persistence.questBook(visit.playerId()).incidents().stream()
+                .filter(row -> row.payment().filter(receipt -> receipt.order().equals(order)).isPresent()).findFirst());
+    }
+
+    /**
+     * Check jurisdiction, faction and exclusive deadline against one exact incident.
+     * @param book owning character's current snapshot
+     * @param market exact authorized merchant contact
+     * @param identity original private warrant
+     * @param now transaction time
+     * @return selected still-payable incident in this jurisdiction
+     */
+    private static FactionIncident payable(QuestBook book, Market market, UUID identity, Instant now) {
+        String faction = market.visitorRules().orElseThrow(TradeService::noWarrant).faction();
+        return book.incidents().stream().filter(row -> row.identity().equals(identity) && row.area().equals(market.area())
+                && row.terms().faction().equals(faction) && row.active(now)).findFirst().orElseThrow(TradeService::noWarrant);
+    }
+
+    /**
+     * Check the payment without spending money already committed to another player in barter.
+     * @param visit paying character
+     * @param wallet current confirmed wallet
+     * @param incident exact original price and authority
+     * @param now transaction time for live reservations
+     * @return staged balance after the payment
+     */
+    private long requireFunds(Visit visit, Wallet wallet, FactionIncident incident, Instant now) {
+        long balance = checkedBalance(wallet.balance(), incident.terms().restitution(), 0);
+        var reservation = visits.tradeHold(visit, now);
+        if (reservation != null && balance < reservation.money()) {
+            throw noWarrant();
+        }
+        return balance;
+    }
+
+    /** {@return the same rejection for absent, foreign, stale or already closed warrants} */
+    private static IllegalArgumentException noWarrant() {
+        return new IllegalArgumentException("Local incident unavailable");
     }
 
     /**
@@ -289,6 +467,91 @@ public final class TradeService {
     }
 
     /**
+     * Read one exact offered piece for the other participant without exposing the sender's inventory.
+     * @param visit authorized recipient of the proposal
+     * @param id original swap identity
+     * @param revision exact displayed proposal revision
+     * @param piece exact presented offered identity
+     * @param now authoritative expiration clock
+     * @return the same checked carried piece held for this proposal
+     * @throws IOException if the other party's authorized committed inventory cannot be read
+     * @throws IllegalArgumentException if the proposal, reach or reservation is unavailable
+     */
+    public synchronized ItemPiece comparisonSwap(Visit visit, UUID id, long revision, UUID piece, Instant now) throws IOException {
+        Swap swap = activeSwap(visit, id, now);
+        return visits.duringPair(swap.first, swap.second, (first, second, area) -> {
+            requirePair(swap.first, swap.second, first, second, area);
+            swap.requireVersion(revision);
+            var other = swap.other(visit);
+            var terms = other == swap.first ? swap.left : swap.right;
+            var hold = visits.tradeHold(other, now);
+            if (terms == null || !terms.pieces().contains(piece) || hold == null || !hold.swap().equals(id)
+                    || !hold.items().contains(piece)) {
+                throw new IllegalArgumentException("Swap piece unavailable");
+            }
+            return transferable(committed(other == swap.first ? first : second, other).ownership().possessions().carriedPiece(piece));
+        });
+    }
+
+    /**
+     * Read current mutually reachable terms in the caller's order, with only the exact counterpart identified.
+     * @param visit current authorized participant
+     * @param now authoritative expiry clock
+     * @return direction-correct private presentation, if the exchange is still actionable
+     * @throws IOException if a previous uncertain commit must be resolved
+     */
+    public synchronized Optional<SwapPresentation> presentSwap(Visit visit, Instant now) throws IOException {
+        var pending = pendingSwap(visit, now);
+        if (pending.isEmpty()) {
+            return Optional.empty();
+        }
+        var proposal = pending.orElseThrow();
+        var swap = activeSwap(visit, proposal.id(), now);
+        return visits.duringPair(swap.first, swap.second, (first, second, area) -> {
+            requirePair(swap.first, swap.second, first, second, area);
+            boolean left = visit == swap.first;
+            return Optional.of(new SwapPresentation(proposal, left, swap.other(visit)));
+        });
+    }
+
+    /**
+     * Replace only the explicitly displayed basis of an offer before invalidating both consents.
+     * @param visit current authorized participant
+     * @param id original proposal identity
+     * @param revision exact basis displayed to this participant
+     * @param terms exact original carried items and currency
+     * @param now authoritative expiry clock
+     * @throws IOException if a proposal or confirmed item cannot be restored
+     * @throws IllegalArgumentException if the revision, authorization or selected holdings no longer agree
+     */
+    public synchronized void offer(Visit visit, UUID id, long revision, Terms terms, Instant now) throws IOException {
+        activeSwap(visit, id, now).requireVersion(revision);
+        offer(visit, id, terms, now);
+    }
+
+    /**
+     * Cancel only the currently displayed revision, preserving other proposals and confirmed receipts.
+     * @param visit current authorized participant
+     * @param id original proposal identity
+     * @param revision exact displayed proposal revision
+     * @param now authoritative expiry clock
+     * @throws IOException if a previous booking cannot be reconciled
+     * @throws IllegalArgumentException if the proposal changed
+     */
+    public synchronized void cancel(Visit visit, UUID id, long revision, Instant now) throws IOException {
+        activeSwap(visit, id, now).requireVersion(revision);
+        cancel(visit, id);
+    }
+
+    /**
+     * Exact mutual terms scoped to one private authorized visit.
+     * @param proposal issued original pending terms
+     * @param left whether this caller owns the first side
+     * @param counterpart original other participant scoped to this proposal
+     */
+    public record SwapPresentation(Proposal proposal, boolean left, Visit counterpart) { }
+
+    /**
      * Replace the caller's side of the swap and revoke both earlier consents.
      * @param visit proposing participant
      * @param id swap identity
@@ -307,7 +570,7 @@ public final class TradeService {
             Player player = visit == swap.first ? first : second;
             Player saved = committed(player, visit);
             Wallet wallet = wallet(owner(visit));
-            checkOffer(terms, saved, wallet);
+            checkOffer(terms, saved, wallet, visit, now);
             var offered = pieces(saved, terms).stream().map(piece -> line(piece, Direction.GIVE, 0)).toList();
             if (visit == swap.first) {
                 swap.left = terms;
@@ -401,8 +664,8 @@ public final class TradeService {
             Player savedSecond = committed(second, swap.second);
             Wallet firstWallet = wallet(owner(swap.first));
             Wallet secondWallet = wallet(owner(swap.second));
-            checkOffer(swap.left, savedFirst, firstWallet);
-            checkOffer(swap.right, savedSecond, secondWallet);
+            checkOffer(swap.left, savedFirst, firstWallet, swap.first, now);
+            checkOffer(swap.right, savedSecond, secondWallet, swap.second, now);
             var fromFirst = pieces(savedFirst, swap.left);
             var fromSecond = pieces(savedSecond, swap.right);
             if (!swap.leftLines.equals(fromFirst.stream().map(piece -> line(piece, Direction.GIVE, 0)).toList())
@@ -489,17 +752,22 @@ public final class TradeService {
      * @param player current durable player
      * @param wallet current durable wallet
      * @param market current market
+     * @param tariff exact private rule decision of this visitor
      * @param requests exact selected items
      * @param now authoritative time
      * @return complete detached cart
+     * @throws IOException if the current protected originals cannot be read
      */
-    private Cart plan(Visit visit, Player player, Wallet wallet, Market market, List<Selection> requests, Instant now) {
+    private Cart plan(Visit visit, Player player, Wallet wallet, Market market, Tariff tariff,
+                      List<Selection> requests, Instant now) throws IOException {
         var stock = new ArrayList<>(market.stock());
         var buybacks = new ArrayList<>(market.buybacks().stream().filter(row -> now.isBefore(row.until())).toList());
         var owned = player.ownership().possessions();
         var carried = new ArrayList<>(owned.carried());
         var lines = new ArrayList<Line>();
         var reservation = visits.tradeHold(visit, now);
+        var protectedItems = requests.stream().anyMatch(request -> request.direction() == Direction.SELL)
+                ? QuestCustody.protectedPieces(persistence, visit.playerId(), now) : Set.<UUID>of();
         long paid = 0;
         long received = 0;
         for (Selection request : requests) {
@@ -507,7 +775,7 @@ public final class TradeService {
                 case BUY -> {
                     ItemPiece piece = stock.stream().filter(item -> item.pieceId().equals(request.piece()))
                             .findFirst().orElseThrow(() -> new IllegalArgumentException("Stock unavailable"));
-                    long price = price(piece, rate(market, piece).buying());
+                    long price = price(piece, rate(market, tariff, piece).buying());
                     paid = Math.addExact(paid, price);
                     stock.remove(piece);
                     carried.add(piece);
@@ -517,12 +785,15 @@ public final class TradeService {
                     if (reservation != null && reservation.items().contains(request.piece())) {
                         throw new IllegalArgumentException("Piece reserved for barter");
                     }
+                    if (protectedItems.contains(request.piece())) {
+                        throw new IllegalArgumentException("A currently required quest original cannot be sold");
+                    }
                     ItemPiece piece = transferable(owned.carriedPiece(request.piece()));
-                    long tariff = rate(market, piece).selling();
-                    if (tariff < 0 || buybacks.stream().filter(row -> row.owner().equals(visit.playerId())).count() >= BUYBACK_LIMIT) {
+                    long unitPrice = rate(market, tariff, piece).selling();
+                    if (buybacks.stream().filter(row -> row.owner().equals(visit.playerId())).count() >= BUYBACK_LIMIT) {
                         throw new IllegalArgumentException("Sale unavailable");
                     }
-                    long price = price(piece, tariff);
+                    long price = price(piece, unitPrice);
                     received = Math.addExact(received, price);
                     carried.remove(piece);
                     buybacks.add(new Buyback(visit.playerId(), piece, price, now.plus(BUYBACK_LIFE)));
@@ -583,16 +854,39 @@ public final class TradeService {
      * @param area active area
      * @param market registered merchant stock
      * @param merchant exact NPC identity
+     * @return the exact currently reachable merchant, including its contact version
      */
-    private void requireMerchant(Visit visit, Player player, Area area, Market market, UUID merchant) {
+    private Npc requireMerchant(Visit visit, Player player, Area area, Market market, UUID merchant) {
         requireAvailable(visit, player);
-        if (!market.area().equals(visit.location().areaId())
-                || area.npcs().stream().filter(npc -> npc.npcId().equals(merchant) && npc.vulnerable())
-                .flatMap(npc -> npc.placement().stream())
-                .noneMatch(placed -> placed.id().equals(market.placement())
-                        && new TerrainSight(area, visit.location().cell()).sees(placed.position(), 2))) {
+        if (!market.area().equals(visit.location().areaId())) {
             throw new IllegalArgumentException("Merchant out of reach");
         }
+        var sight = new TerrainSight(area, visit.location().cell());
+        return area.npcs().stream().filter(npc -> npc.npcId().equals(merchant) && npc.vulnerable())
+                .filter(npc -> npc.placement().filter(placed -> placed.id().equals(market.placement())
+                        && sight.sees(placed.position(), 2)).isPresent()).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Merchant out of reach"));
+    }
+
+    /**
+     * Read the visitor's confirmed faction facts and resolve the current merchant rule.
+     * @param market exact authorized merchant market
+     * @param visit current authorized buyer or seller
+     * @param now transaction time used for active warrants
+     * @return the selected tariffs and their private preconditions
+     * @throws IOException if the visitor's quest book cannot be read
+     */
+    private Tariff tariff(Market market, Visit visit, Instant now) throws IOException {
+        var rules = market.visitorRules().orElse(null);
+        if (rules == null) {
+            return new Tariff(null, null, Map.of());
+        }
+        var book = persistence.questBook(visit.playerId());
+        if (book.hasLocalWarrant(visit.location().areaId(), rules.faction(), now)) {
+            throw new TradeRules.Rejected(TradeRules.Outcome.EXCLUDED);
+        }
+        var facts = book.facts(rules.faction());
+        return new Tariff(rules, facts, rules.select(facts));
     }
 
     /**
@@ -790,10 +1084,17 @@ public final class TradeService {
      * @param terms proposed side
      * @param character durable player snapshot
      * @param wallet durable wallet
+     * @param owner exact participant whose current stage may protect these items
+     * @param now authoritative payment time
+     * @throws IOException if a confirmed quest or reward history cannot be read
      */
-    private void checkOffer(Terms terms, Player character, Wallet wallet) {
+    private void checkOffer(Terms terms, Player character, Wallet wallet, Visit owner, Instant now) throws IOException {
         if (terms.money() > wallet.balance()) {
             throw new IllegalArgumentException("Insufficient funds");
+        }
+        var protectedItems = QuestCustody.protectedPieces(persistence, owner.playerId(), now);
+        if (terms.pieces().stream().anyMatch(protectedItems::contains)) {
+            throw new IllegalArgumentException("A currently required quest original cannot be traded");
         }
         pieces(character, terms);
     }
@@ -888,13 +1189,14 @@ public final class TradeService {
     /**
      * Resolve a fixed tariff for an actual item template.
      * @param market current confirmed rules
+     * @param tariff the visitor's confirmed category overrides
      * @param piece selected identified item
      * @return pricing rule
      */
-    private Market.Rate rate(Market market, ItemPiece piece) {
-        var rate = market.rates().get(piece.templateId());
+    private Market.Rate rate(Market market, Tariff tariff, ItemPiece piece) {
+        var rate = tariff.overrides().getOrDefault(piece.templateId(), market.rates().get(piece.templateId()));
         if (rate == null) {
-            throw new IllegalArgumentException("Item is excluded from trade");
+            throw new TradeRules.Rejected(TradeRules.Outcome.ITEM_UNAVAILABLE);
         }
         return rate;
     }
@@ -907,6 +1209,9 @@ public final class TradeService {
      * @throws ArithmeticException if the total would exceed a wallet amount
      */
     private long price(ItemPiece piece, long tariff) {
+        if (tariff < 0) {
+            throw new TradeRules.Rejected(TradeRules.Outcome.ITEM_UNAVAILABLE);
+        }
         return piece.quantity().multiply(BigInteger.valueOf(tariff)).longValueExact();
     }
 
@@ -1060,8 +1365,35 @@ public final class TradeService {
      * @param selection exact intent
      * @param playerVersion player's committed snapshot version
      * @param walletVersion committed wallet version
+     * @param movement original confirmed movement count of this visit
+     * @param contactVersion exact confirmed merchant contact version at preview
+     * @param tariff exact private rules and facts of the original quote
      */
-    private record Issued(Visit visit, Quote quote, List<Selection> selection, long playerVersion, long walletVersion) { }
+    private record Issued(Visit visit, Quote quote, List<Selection> selection, long playerVersion, long walletVersion,
+                          long movement, long contactVersion, Tariff tariff) { }
+
+    /**
+     * Private price preconditions captured by both preview and confirmation.
+     * @param rules exact authored category set, absent for a market with fixed rates
+     * @param facts personal directed faction facts, absent for a market with fixed rates
+     * @param overrides winning checked category rates
+     */
+    private record Tariff(TradeRules rules, Facts facts, Map<String, Market.Rate> overrides) { }
+
+    /**
+     * Exact visit, merchant and price captured during a restitution preview.
+     * @param id token returned to the paying character
+     * @param visit original authorized visit
+     * @param market official market for the incident's area and faction
+     * @param merchant exact living contact
+     * @param movement original confirmed movement count
+     * @param contactVersion exact confirmed merchant contact version at preview
+     * @param walletVersion original confirmed wallet version
+     * @param incident exact still-payable private warrant
+     * @param until exclusive deadline of the draft
+     */
+    record LocalQuote(UUID id, Visit visit, String market, UUID merchant, long movement, long contactVersion, long walletVersion,
+                      FactionIncident incident, Instant until) { }
 
     /**
      * Detached staged market purchase or sale.

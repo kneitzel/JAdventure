@@ -62,6 +62,29 @@ final class WorldPublicationTest {
     private static final WorldAddress YARD = new WorldAddress("map:river-yard");
 
     /**
+     * Stop a candidate with an unpriced property before any publication can occur.
+     * @throws IOException if the original synthetic world cannot be loaded
+     */
+    @Test
+    @Tag("JADV-237/H")
+    void rejectsAnEquipmentProfileWithAnUnpricedProperty() throws IOException {
+        var base = WorldFolder.read(WORLD);
+        var definitions = new ArrayList<>(base.definitions());
+        var attributes = new de.jadventure.model.world.AttributeMap(java.util.Map.of(
+                "class", "de.jadventure.business.world.item.EquipmentProfile", "name", "world", "pointsPerLevel", 10,
+                "slotFactors", new de.jadventure.model.world.AttributeMap(java.util.Map.of()), "curves", new de.jadventure.model.world.AttributeMap(java.util.Map.of()),
+                "factors", new de.jadventure.model.world.AttributeMap(java.util.Map.of(
+                        "STRENGTH", 1, "DEXTERITY", 1, "INTELLIGENCE", 1, "CONSTITUTION", 1,
+                        "WISDOM", 1, "CHARISMA", 1, "PRIMARY", 1, "SECONDARY", 1))));
+        definitions.add(new WorldDefinition(new WorldAddress("equipment-profile:world"), new UUID(0, 76),
+                "Original incomplete equipment cost fixture", "MIT", List.of(), attributes));
+        var failure = assertThrows(IOException.class, () -> new WorldCatalog(base.identity(), definitions, base.media()));
+        assertTrue(failure.getMessage().contains("equipment-profile:world"));
+        assertTrue(failure.getMessage().contains("BLOCK"));
+        assertTrue(base.definitions().stream().noneMatch(entry -> entry.address().value().equals("equipment-profile:world")));
+    }
+
+    /**
      * Merge independent edits at different keys, reporting an overlapping field without an output world.
      * @throws IOException if a test world cannot be loaded or compared
      */

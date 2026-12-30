@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -25,7 +26,9 @@ import java.util.UUID;
  * the stronger effect ends.</p>
  *
  * <p>Advance already due work before {@link #install(Aura)} refreshes or adds an effect. Use
- * {@link #activeFor(String, Instant)} for the owner-facing view at a specific time.</p>
+ * {@link #sourcesFor(String, Instant)} for the owner-facing view of each current source at a specific time.
+ * An equipment effect includes the exact original piece while an actor effect carries the original actor.
+ * Use {@link #retainEquipped(Set)} before progressing a timeline to remove a revoked equipment source.</p>
  */
 public final class CombatEffects extends GameObject {
     /** Bound the number of independently sourced simultaneous effects on one actor. */
@@ -55,8 +58,8 @@ public final class CombatEffects extends GameObject {
     private CombatEffects(List<Aura> auras) {
         super("combat-effects");
         this.auras = List.copyOf(auras);
-        var identities = new HashSet<String>();
-        if (auras.size() > CAPACITY || auras.stream().anyMatch(aura -> !identities.add(aura.kind.name() + " " + aura.source))) {
+        var identities = new HashSet<SourceKey>();
+        if (auras.size() > CAPACITY || auras.stream().anyMatch(aura -> !identities.add(aura.key()))) {
             throw new IllegalArgumentException("Invalid combat effect roster");
         }
     }
@@ -78,12 +81,45 @@ public final class CombatEffects extends GameObject {
      * @return currently effective kinds and deadlines without foreign identities
      */
     public List<ActiveEffect> activeFor(String owner, Instant now) {
-        var active = new ArrayList<ActiveEffect>();
+        return sourcesFor(owner, now).stream().filter(aura -> !aura.suppressed())
+                .map(aura -> new ActiveEffect(aura.kind(), aura.ownSource(), aura.ends())).toList();
+    }
+
+    /**
+     * Project current and suppressed sources without giving the recipient another player's identifier or order.
+     * @param owner canonical identity of the affected character
+     * @param now wall time of the authorized read
+     * @return detached effect rows, including a display-only source number for a multi-source family
+     */
+    public List<VisibleAura> sourcesFor(String owner, Instant now) {
+        var visible = new ArrayList<VisibleAura>();
         for (Kind kind : Kind.values()) {
-            auras.stream().filter(aura -> aura.kind == kind && !now.isBefore(aura.starts) && now.isBefore(aura.ends))
-                    .min(PRIORITY).ifPresent(aura -> active.add(new ActiveEffect(kind, aura.source.equals(owner), aura.ends)));
+            var current = auras.stream().filter(aura -> aura.kind == kind && !now.isBefore(aura.starts) && now.isBefore(aura.ends))
+                    .sorted(Comparator.comparing(Aura::starts).thenComparing(Aura::id)).toList();
+            var winner = current.stream().min(PRIORITY).orElse(null);
+            for (int index = 0; index < current.size(); index++) {
+                Aura aura = current.get(index);
+                visible.add(new VisibleAura(kind, aura.source.equals(owner), aura.ends, aura.equipment != null,
+                        aura != winner, current.size() > 1 ? index + 1 : 0));
+            }
         }
-        return List.copyOf(active);
+        return List.copyOf(visible);
+    }
+
+    /** {@return whether the timeline must be checked against the recipient's current equipment} */
+    public boolean equipmentBound() {
+        return auras.stream().anyMatch(aura -> aura.equipment != null);
+    }
+
+    /**
+     * Withdraw every equipment effect whose exact supplying piece is no longer available.
+     * Actor effects have independent deadlines and remain after their original visit ends.
+     * @param equipped currently eligible pieces of the affected character
+     * @return remaining immutable timeline
+     */
+    public CombatEffects retainEquipped(Set<UUID> equipped) {
+        var retained = auras.stream().filter(aura -> aura.equipment == null || equipped.contains(aura.equipment)).toList();
+        return retained.isEmpty() ? empty() : retained.size() == auras.size() ? this : new CombatEffects(retained);
     }
 
     /**
@@ -93,19 +129,39 @@ public final class CombatEffects extends GameObject {
      * @return whether this lasting effect can be installed
      */
     public boolean accepts(Kind kind, String source) {
-        return auras.size() < CAPACITY || auras.stream().anyMatch(aura -> aura.kind == kind && aura.source.equals(source));
+        return accepts(kind, source, null);
     }
 
     /**
-     * Install or refresh an effect after already due work has been accounted for.
+     * Check capacity using the complete original authority, including its equipment when required.
+     * @param kind effect family
+     * @param source canonical casting actor
+     * @param equipment exact required piece, or null for a portable actor effect
+     * @return whether the timeline accepts this new or refreshed source
+     */
+    public boolean accepts(Kind kind, String source, UUID equipment) {
+        var key = new SourceKey(kind, source, equipment);
+        return auras.size() < CAPACITY || auras.stream().anyMatch(aura -> aura.key().equals(key));
+    }
+
+    /**
+     * Install or refresh one effect after settling the old source's deadlines through the new start.
+     *
+     * <p>Use {@link #accepts(Kind, String, UUID)} before starting a new source when capacity may be
+     * exhausted. A refresh with the same source uses its original provenance and keeps an earlier
+     * unspent pulse when the interval remains the same.</p>
      * @param aura authorized new effect from the original source
      * @return complete new timeline
+     * @throws IllegalArgumentException if the original source still has due work, a new source would exceed capacity,
+     *                                  or the refresh would create an invalid schedule
+     * @throws NullPointerException if the supplied aura is absent
      */
     public CombatEffects install(Aura aura) {
+        Objects.requireNonNull(aura, "aura");
         var next = new ArrayList<>(auras);
         for (int i = 0; i < next.size(); i++) {
             var previous = next.get(i);
-            if (previous.kind == aura.kind && previous.source.equals(aura.source)) {
+            if (previous.key().equals(aura.key())) {
                 if (!previous.next.isAfter(aura.starts) && !previous.next.isAfter(previous.ends)) {
                     throw new IllegalArgumentException("An earlier due effect must settle before refresh");
                 }
@@ -171,6 +227,26 @@ public final class CombatEffects extends GameObject {
      */
     public record ActiveEffect(Kind kind, boolean ownSource, Instant ends) { }
 
+    /**
+     * Private display entry for one original source of an effect family.
+     * @param kind effect family
+     * @param ownSource whether the recipient also cast this effect
+     * @param ends exclusive display deadline
+     * @param equipment whether an equipped piece is the source
+     * @param suppressed whether another current source supplies the effective pulses
+     * @param sourceSlot deterministic display ordinal when this family has more than one active source, or zero
+     */
+    public record VisibleAura(Kind kind, boolean ownSource, Instant ends, boolean equipment,
+                              boolean suppressed, int sourceSlot) { }
+
+    /**
+     * Identity of an independently refreshed effect source.
+     * @param kind effect family
+     * @param actor original canonical caster
+     * @param equipment required piece, or null for a portable actor effect
+     */
+    private record SourceKey(Kind kind, String actor, UUID equipment) { }
+
     /** One independently restorable effect together with its original source and next absolute deadline. */
     public static final class Aura extends GameObject {
         /** Effect family used to determine which simultaneous auras compete. */
@@ -179,6 +255,9 @@ public final class CombatEffects extends GameObject {
         /** Canonical character that installed the effect. */
         @ManualAttributes("source")
         private final String source;
+        /** Optional exact equipped source, omitted for portable legacy actor effects. */
+        @ManualAttributes("sourcePiece")
+        private final UUID equipment;
         /** Exact source visit used to credit pulses to the original admission. */
         @ManualAttributes("visit")
         private final UUID visit;
@@ -208,10 +287,36 @@ public final class CombatEffects extends GameObject {
          * @param starts first active instant
          * @param periodMillis pulse interval
          * @param intervals how many whole intervals the effect lasts
+         * @throws IllegalArgumentException if source, magnitude or the bounded schedule is invalid
+         * @throws NullPointerException if the identity, family, source, visit or start time is absent
+         * @throws java.time.DateTimeException if the absolute deadline is outside the supported clock range
          */
         public Aura(UUID id, Kind kind, String source, UUID visit, int magnitude, Instant starts, int periodMillis, int intervals) {
             this(id, kind, source, visit, magnitude, starts, starts.plusMillis((long) periodMillis * intervals),
-                    starts.plusMillis(periodMillis), periodMillis);
+                    starts.plusMillis(periodMillis), periodMillis, null);
+        }
+
+        /**
+         * Create a personal effect bound to the exact piece supplying it.
+         * @param id original action order
+         * @param kind typed effect family
+         * @param source original canonical piece owner
+         * @param visit exact source visit used to credit pulses
+         * @param equipment required equipped piece
+         * @param magnitude positive authorized effect size
+         * @param starts first active instant
+         * @param periodMillis pulse interval
+         * @param intervals how many whole intervals the effect lasts
+         * @return initial equipment-dependent aura timeline
+         * @throws IllegalArgumentException if source, magnitude or the bounded schedule is invalid
+         * @throws NullPointerException if the identity, family, source, visit, start time or required piece is absent
+         * @throws java.time.DateTimeException if the absolute deadline is outside the supported clock range
+         */
+        public static Aura fromEquipment(UUID id, Kind kind, String source, UUID visit, UUID equipment, int magnitude,
+                                         Instant starts, int periodMillis, int intervals) {
+            Objects.requireNonNull(equipment, "effect equipment");
+            return new Aura(id, kind, source, visit, magnitude, starts, starts.plusMillis((long) periodMillis * intervals),
+                    starts.plusMillis(periodMillis), periodMillis, equipment);
         }
 
         /**
@@ -223,7 +328,9 @@ public final class CombatEffects extends GameObject {
             this(UUID.fromString(attributes.require("name", String.class)), Kind.valueOf(attributes.require("kind", String.class)),
                     attributes.require("source", String.class), UUID.fromString(attributes.require("visit", String.class)),
                     attributes.require("magnitude", BigInteger.class).intValueExact(), time(attributes, "starts"),
-                    time(attributes, "ends"), time(attributes, "next"), attributes.require("periodMillis", BigInteger.class).intValueExact());
+                    time(attributes, "ends"), time(attributes, "next"), attributes.require("periodMillis", BigInteger.class).intValueExact(),
+                    attributes.map().values().containsKey("sourcePiece")
+                            ? UUID.fromString(attributes.require("sourcePiece", String.class)) : null);
         }
 
         /**
@@ -237,13 +344,17 @@ public final class CombatEffects extends GameObject {
          * @param ends last eligible pulse instant
          * @param next current absolute pulse cursor
          * @param periodMillis milliseconds between scheduled pulses
-         * @throws IllegalArgumentException if the source, timing or magnitude is outside the supported bounds
+         * @param equipment optional exact equipped source
+         * @throws IllegalArgumentException if the source is not a player, the magnitude is outside 1–1,000,
+         *                                  or the pulse interval or cursor falls outside the bounded timeline
+         * @throws NullPointerException if a required identity, family, source, visit or clock value is absent
          */
         private Aura(UUID id, Kind kind, String source, UUID visit, int magnitude, Instant starts,
-                     Instant ends, Instant next, int periodMillis) {
+                     Instant ends, Instant next, int periodMillis, UUID equipment) {
             super(id.toString());
             this.kind = Objects.requireNonNull(kind, "effect family");
             this.source = Objects.requireNonNull(source, "effect source");
+            this.equipment = equipment;
             this.visit = Objects.requireNonNull(visit, "effect visit");
             this.magnitude = magnitude;
             this.starts = starts;
@@ -256,6 +367,11 @@ public final class CombatEffects extends GameObject {
                     || !next.isAfter(starts) || next.isAfter(ends.plusMillis(periodMillis))) {
                 throw new IllegalArgumentException("Invalid bounded combat effect timeline");
             }
+        }
+
+        /** {@return the source identity used for independent refresh and capacity} */
+        private SourceKey key() {
+            return new SourceKey(kind, source, equipment);
         }
 
         /**
@@ -282,7 +398,7 @@ public final class CombatEffects extends GameObject {
          * @return the advanced timeline entry
          */
         private Aura at(Instant due) {
-            return new Aura(id(), kind, source, visit, magnitude, starts, ends, due, periodMillis);
+            return new Aura(id(), kind, source, visit, magnitude, starts, ends, due, periodMillis, equipment);
         }
 
         /**
@@ -294,7 +410,7 @@ public final class CombatEffects extends GameObject {
             Instant due = periodMillis == renewal.periodMillis && next.isBefore(renewal.next) ? next : renewal.next;
             Instant cap = starts.plusMillis(60L * renewal.periodMillis);
             Instant until = renewal.ends.isBefore(cap) ? renewal.ends : cap;
-            return new Aura(id(), kind, source, visit, renewal.magnitude, starts, until, due, renewal.periodMillis);
+            return new Aura(id(), kind, source, visit, renewal.magnitude, starts, until, due, renewal.periodMillis, equipment);
         }
 
         /**
@@ -313,6 +429,9 @@ public final class CombatEffects extends GameObject {
             super.writeAttributes(attributes);
             attributes.put("kind", kind.name());
             attributes.put("source", source);
+            if (equipment != null) {
+                attributes.put("sourcePiece", equipment.toString());
+            }
             attributes.put("visit", visit.toString());
             attributes.put("magnitude", magnitude);
             attributes.put("starts", starts.toString());

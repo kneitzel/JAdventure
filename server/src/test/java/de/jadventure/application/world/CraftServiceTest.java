@@ -4,7 +4,10 @@ import de.jadventure.application.world.CraftService.Intent;
 import de.jadventure.application.world.PlayerVisits.Visit;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Map.Cell;
+import de.jadventure.business.world.career.Career;
+import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.craft.CraftBook.Action;
+import de.jadventure.business.world.craft.CraftBook.Unit;
 import de.jadventure.business.world.item.EquipmentValue;
 import de.jadventure.business.world.item.EquipmentValue.Quality;
 import de.jadventure.business.world.item.ItemPiece;
@@ -28,6 +31,9 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +57,72 @@ class CraftServiceTest {
     /** Individual store for each file-backed case. */
     @TempDir
     Path directory;
+
+    /**
+     * Compare both exact ring positions and displace one original through the ordinary service.
+     * @throws IOException if a test piece or ownership snapshot cannot be read or written
+     */
+    @Test
+    @Tag("JADV-237/J")
+    void considersBothRingsAndHandsWithTheSameEquipAuthority() throws IOException {
+        var runtime = new Runtime(new JsonAttributeStore(directory));
+        var ring = new ItemTemplate("test-band", "Test band", ItemTemplate.Kind.MATERIAL, "");
+        var first = rated(ring, EquipmentValue.Slot.RING, 1, 4);
+        var second = rated(ring, EquipmentValue.Slot.RING, 2, 8);
+        var replacement = rated(ring, EquipmentValue.Slot.RING, 3, 12);
+        var sword = rated(new ItemTemplate("test-main", "Test main", ItemTemplate.Kind.SWORD, ""),
+                EquipmentValue.Slot.MAIN_HAND, 1, 10);
+        var shield = rated(new ItemTemplate("test-off", "Test off", ItemTemplate.Kind.SHIELD, ""),
+                EquipmentValue.Slot.OFF_HAND, 1, 10);
+        var longblade = rated(new ItemTemplate("test-long", "Test long", ItemTemplate.Kind.TWO_HANDED, ""),
+                EquipmentValue.Slot.TWO_HANDS, 2, 40);
+        var player = new Player("Bandbearer", new Inventory(List.of(first, second, replacement, sword, shield, longblade)));
+        var visit = runtime.visits.enter(player, FORGE, "start");
+        runtime.persistence.save(player);
+        var equip = PossessionReceipt.Action.EQUIP;
+        assertEquals(PossessionReceipt.Result.APPLIED, runtime.possessions.submit(visit,
+                new Order(UUID.randomUUID(), equip, first.pieceId()), NOW).result());
+        var free = runtime.crafts.compare(visit, second.pieceId());
+        assertEquals(List.of(), free.displaced());
+        assertEquals(List.of(first.pieceId()), free.alternatives().getFirst().displaced());
+        assertEquals(List.of(), free.alternatives().getLast().displaced());
+        for (var item : List.of(second, sword, shield)) {
+            assertEquals(PossessionReceipt.Result.APPLIED, runtime.possessions.submit(visit,
+                    new Order(UUID.randomUUID(), equip, item.pieceId()), NOW).result());
+        }
+        var full = runtime.crafts.compare(visit, replacement.pieceId());
+        assertEquals(List.of(first.pieceId()), full.alternatives().getFirst().displaced());
+        assertEquals(List.of(second.pieceId()), full.alternatives().getLast().displaced());
+        assertEquals(PossessionReceipt.Result.APPLIED, runtime.possessions.submit(visit,
+                new Order(UUID.randomUUID(), equip, replacement.pieceId()), NOW).result());
+        assertEquals(replacement.pieceId(), player.ownership().possessions().equipmentSlots().get("RING_LEFT"));
+        assertEquals(second.pieceId(), player.ownership().possessions().equipmentSlots().get("RING_RIGHT"));
+        assertEquals(PossessionReceipt.Result.APPLIED, runtime.possessions.submit(visit,
+                new Order(UUID.randomUUID(), PossessionReceipt.Action.UNEQUIP, replacement.pieceId()), NOW).result());
+        var persisted = runtime.persistence.<Player>load("player/bandbearer").ownership().possessions();
+        assertEquals(second.pieceId(), persisted.equipmentSlots().get("RING_RIGHT"));
+        assertFalse(persisted.equipmentSlots().containsKey("RING_LEFT"));
+        var projected = runtime.crafts.compare(visit, longblade.pieceId());
+        assertEquals(Set.of(sword.pieceId(), shield.pieceId()), Set.copyOf(projected.displaced()));
+        assertEquals(List.of("MAIN", "OFF"), projected.alternatives().getFirst().slots());
+        assertEquals(PossessionReceipt.Result.APPLIED, runtime.possessions.submit(visit,
+                new Order(UUID.randomUUID(), equip, longblade.pieceId()), NOW).result());
+        assertEquals(List.of(longblade.pieceId()), runtime.crafts.compare(visit, shield.pieceId()).displaced());
+    }
+
+    /**
+     * Construct an individually rated synthetic test piece for a confirmed slot.
+     * @param template reusable fixture type
+     * @param slot actual accounted position
+     * @param level fixed original produced level
+     * @param budget raw original points allocated to strength
+     * @return exact individually identified rated piece
+     */
+    private static ItemPiece rated(ItemTemplate template, EquipmentValue.Slot slot, int level, int budget) {
+        var points = BigDecimal.valueOf(budget);
+        return new ItemPiece(template).withValue(new EquipmentValue(template.id(), 1, slot, Quality.WHITE, level,
+                points, java.util.Map.of("STRENGTH", points)));
+    }
 
     /**
      * Compare a second rated robe against the exact piece occupying its wearable slot.
@@ -226,6 +298,237 @@ class CraftServiceTest {
     }
 
     /**
+     * Charge the final shared unit to one owner even if the successful commit acknowledgement is lost.
+     * @throws Exception if a temporary source or concurrent booking cannot be checked
+     */
+    @Test
+    @Tag("JADV-237/E")
+    @Tag("JADV-231")
+    void booksTheLastSharedUnitOnlyOnceAndRestoresTheOriginalResult() throws Exception {
+        var store = new FaultStore(directory);
+        var runtime = new Runtime(store);
+        var site = store.load("gathering-site/erzader");
+        override(store, "gathering-site/erzader", site, java.util.Map.of("initialStock", 1));
+        var robin = runtime.enter("Robin", 1);
+        var mira = runtime.enter("Mira", 1);
+        var first = gather(robin);
+        var second = gather(mira);
+        runtime.crafts.begin(robin, first, NOW);
+        runtime.crafts.begin(mira, second, NOW);
+        assertEquals(1, runtime.crafts.source(robin, "erzader").remaining());
+        store.loseWorkConfirmation = true;
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = workers.submit(() -> tryFinalGather(runtime, robin, first, start));
+            var b = workers.submit(() -> tryFinalGather(runtime, mira, second, start));
+            start.countDown();
+            var results = List.of(a.get(), b.get());
+            assertTrue(results.contains("reply-lost"), results.toString());
+            assertTrue(results.contains("WORK_SOURCE_EMPTY"), results.toString());
+        }
+
+        var restarted = new Runtime(new JsonAttributeStore(directory));
+        var loadedA = restarted.visits.restore(restarted.persistence.load("player/robin"));
+        var loadedB = restarted.visits.restore(restarted.persistence.load("player/mira"));
+        assertEquals(0, restarted.crafts.source(loadedA, "erzader").remaining());
+        var firstPaid = restarted.crafts.status(loadedA).receipt(first.order()).isPresent();
+        var winner = firstPaid ? loadedA : loadedB;
+        var loser = firstPaid ? loadedB : loadedA;
+        var paid = firstPaid ? first : second;
+        var unpaid = firstPaid ? second : first;
+        var receipt = restarted.crafts.receipt(winner, paid.order());
+        assertEquals(0, receipt.sourceRemaining().orElseThrow());
+        assertEquals(11, receipt.remaining());
+        assertEquals(receipt, restarted.crafts.begin(winner, paid, NOW.plusSeconds(5)).receipt().orElseThrow());
+        assertEquals(receipt, restarted.crafts.finish(winner, paid.order(), NOW.plusSeconds(6)));
+        assertEquals(1, restarted.crafts.status(winner).experience().get("bergbau"));
+        assertEquals(BigInteger.TWO, winner.player().ownership().possessions().carriedPiece(receipt.pieces().getFirst()).quantity());
+        assertThrows(IllegalArgumentException.class, () -> restarted.crafts.receipt(loser, unpaid.order()));
+        assertThrows(IllegalArgumentException.class, () -> restarted.crafts.receipt(loser, paid.order()));
+        assertTrue(restarted.crafts.status(loser).experience().isEmpty());
+        assertEquals(12, loser.player().ownership().possessions().carriedPiece(unpaid.tool()).wear().remaining());
+    }
+
+    /**
+     * Recheck the chosen tool, travel state and current carry capacity before spending any shared unit.
+     * @throws IOException if a test source or booking cannot be restored
+     */
+    @Test
+    @Tag("JADV-244/J")
+    void gatheringRechecksLiveContactToolAndCapacityWithoutPayingForFailures() throws IOException {
+        var runtime = new Runtime(new JsonAttributeStore(directory));
+        var robin = runtime.enter("Robin", 0);
+        var mira = runtime.enter("Mira", 0);
+        var chosen = gather(robin);
+        runtime.crafts.begin(robin, chosen, NOW);
+        runtime.visits.setTradeHold(robin, new PlayerVisits.TradeHold(UUID.randomUUID(), mira, Set.of(chosen.tool()),
+                0, NOW.plusSeconds(10)));
+        assertEquals("WORK_TOOL_UNAVAILABLE", assertThrows(IllegalArgumentException.class,
+                () -> runtime.crafts.finish(robin, chosen.order(), NOW.plusSeconds(2))).getMessage());
+        runtime.visits.setTradeHold(robin, null);
+        assertEquals(PlayerVisits.MoveResult.ACCEPTED, runtime.visits.requestMove(robin, new Cell(0, 1), Gait.WALK, 0));
+        runtime.visits.advance(robin, 1_000_000_000L);
+        assertEquals("WORK_BASIS_CHANGED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.crafts.finish(robin, chosen.order(), NOW.plusSeconds(3))).getMessage());
+
+        var tools = new java.util.ArrayList<ItemPiece>();
+        tools.add(new ItemPiece(runtime.persistence.<ItemTemplate>load("item/schmiedehammer")));
+        var filler = new ItemTemplate("limited-flint", "Flint", ItemTemplate.Kind.MATERIAL, "");
+        for (int i = 1; i < 40; i++) {
+            tools.add(new ItemPiece(filler));
+        }
+        var packer = new Player("Packed", new Inventory(List.copyOf(tools)));
+        var packed = runtime.visits.enter(packer, FORGE, "start");
+        runtime.persistence.save(packer);
+        assertEquals("WORK_CAPACITY", assertThrows(IllegalArgumentException.class,
+                () -> runtime.crafts.begin(packed, gather(packed), NOW)).getMessage());
+        assertTrue(runtime.crafts.status(packed).pending().isEmpty());
+
+        var hammer = new ItemPiece(runtime.persistence.<ItemTemplate>load("item/schmiedehammer"));
+        var ballast = new ItemPiece(new ItemTemplate("test-weight", "Test weight", ItemTemplate.Kind.MATERIAL, "", 28_850));
+        var weighted = new Player("Weighted", new Inventory(List.of(hammer, ballast)));
+        var laden = runtime.visits.enter(weighted, FORGE, "start");
+        runtime.persistence.save(weighted);
+        var reservation = gather(laden);
+        runtime.crafts.begin(laden, reservation, NOW);
+        var career = new Career(Profession.MAGE);
+        weighted.publishCareer(career, career.fullVitals());
+        runtime.persistence.save(weighted);
+        assertEquals("WORK_CAPACITY", assertThrows(IllegalArgumentException.class,
+                () -> runtime.crafts.finish(laden, reservation.order(), NOW.plusSeconds(2))).getMessage());
+        assertTrue(runtime.crafts.status(laden).pending().isPresent());
+        assertEquals(12, weighted.ownership().possessions().carriedPiece(reservation.tool()).wear().remaining());
+        assertEquals(6, runtime.crafts.source(mira, "erzader").remaining());
+        assertEquals(12, robin.player().ownership().possessions().carriedPiece(chosen.tool()).wear().remaining());
+        assertTrue(runtime.crafts.status(robin).experience().isEmpty());
+    }
+
+    /**
+     * Verify the next unit, exact cancellation and bounded training after a lost reply and a restart.
+     * @throws IOException if a temporary recipe or original result cannot be restored
+     */
+    @Test
+    @Tag("JADV-237/F")
+    @Tag("JADV-237/G")
+    void seriesHasExactPaidUnitsAndRetainsConfirmedLimitsAcrossRestart() throws IOException {
+        var store = new FaultStore(directory);
+        var runtime = new Runtime(store);
+        var recipe = store.load("recipe/" + RECIPE);
+        override(store, "recipe/" + RECIPE, recipe, java.util.Map.of("trainingLimit", 2));
+        override(store, "recipe/advanced", recipe, java.util.Map.of("name", "advanced", "minimumExperience", 3));
+        var owner = runtime.enter("Robin", 9);
+        runtime.crafts.learn(owner, RECIPE);
+        var id = UUID.randomUUID();
+        var first = serial(owner, new Unit(id, 1, 3));
+        var early = serial(owner, new Unit(id, 2, 3));
+        assertThrows(IllegalArgumentException.class, () -> new Unit(id, 1, 101));
+        assertThrows(IllegalArgumentException.class, () -> runtime.crafts.begin(owner, early, NOW));
+        assertTrue(runtime.crafts.status(owner).series().isEmpty());
+        assertEquals(NOW.plusSeconds(2), runtime.crafts.begin(owner, first, NOW).work().ready());
+        assertThrows(IllegalArgumentException.class, () -> runtime.crafts.begin(owner, early, NOW.plusSeconds(1)));
+        assertEquals("WORK_TOO_EARLY", assertThrows(IllegalArgumentException.class,
+                () -> runtime.crafts.finish(owner, first.order(), first.unit(), NOW.plusSeconds(1))).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> runtime.crafts.cancel(owner, first.order(), early.unit()));
+        assertTrue(runtime.crafts.status(owner).experience().isEmpty());
+
+        store.loseWorkConfirmation = true;
+        assertThrows(IOException.class, () -> runtime.crafts.finish(owner, first.order(), first.unit(), NOW.plusSeconds(2)));
+        var original = runtime.crafts.receipt(owner, first.order());
+        assertEquals(1, runtime.crafts.status(owner).series().orElseThrow().completed());
+        var canceled = serial(owner, new Unit(id, 2, 3));
+        runtime.crafts.begin(owner, canceled, NOW.plusSeconds(3));
+        assertEquals(original, runtime.crafts.receipt(owner, first.order()));
+        assertThrows(IllegalArgumentException.class, () -> runtime.crafts.cancel(owner, first.order(), first.unit()));
+        assertEquals(canceled.order(), runtime.crafts.status(owner).pending().orElseThrow().order());
+        runtime.crafts.cancel(owner, canceled.order(), canceled.unit());
+        assertEquals("WORK_ORDER_CONFLICT", assertThrows(IllegalArgumentException.class,
+                () -> runtime.crafts.begin(owner, canceled, NOW.plusSeconds(4))).getMessage());
+        assertEquals(1, runtime.crafts.status(owner).series().orElseThrow().completed());
+        assertEquals(1, runtime.crafts.status(owner).experience().get("schmieden"));
+        var second = serial(owner, new Unit(id, 2, 3));
+        runtime.crafts.begin(owner, second, NOW.plusSeconds(4));
+        var secondResult = runtime.crafts.finish(owner, second.order(), second.unit(), NOW.plusSeconds(6));
+        assertEquals(10, secondResult.remaining());
+        assertFalse(original.pieces().equals(secondResult.pieces()));
+        assertEquals(2, runtime.crafts.status(owner).experience().get("schmieden"));
+
+        var restarted = new Runtime(new JsonAttributeStore(directory));
+        var loaded = restarted.visits.restore(restarted.persistence.load("player/robin"));
+        var third = serial(loaded, new Unit(id, 3, 3));
+        var wrongRecipe = new Intent(third.order(), third.action(), third.recipe(), 2, third.inventoryRevision(),
+                third.tool(), third.item(), third.unit());
+        assertThrows(IllegalArgumentException.class, () -> restarted.crafts.begin(loaded, wrongRecipe, NOW.plusSeconds(8)));
+        assertEquals("WORK_TRAINING_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> restarted.crafts.learn(loaded, "advanced")).getMessage());
+        restarted.crafts.begin(loaded, third, NOW.plusSeconds(8));
+        assertEquals(9, restarted.crafts.finish(loaded, third.order(), third.unit(), NOW.plusSeconds(10)).remaining());
+        assertEquals(original, restarted.crafts.finish(loaded, first.order(), first.unit(), NOW.plusSeconds(11)));
+        var progress = restarted.crafts.status(loaded);
+        assertEquals(3, progress.series().orElseThrow().completed());
+        assertEquals(2, progress.experience().get("schmieden"));
+        assertTrue(loaded.player().ownership().possessions().carried().stream().noneMatch(piece -> piece.templateId().equals("item:roheisen")));
+    }
+
+    /**
+     * Attempt the final gathering payment under a shared starting signal.
+     * @param runtime normal file-backed workshop services
+     * @param visitor independently admitted character
+     * @param order exact original preparation
+     * @param start releases both workers to race over the same site
+     * @return checked reason or payment status
+     * @throws Exception if the competing action cannot be staged
+     */
+    private static String tryFinalGather(Runtime runtime, Visit visitor, Intent order, CountDownLatch start) throws Exception {
+        start.await();
+        try {
+            runtime.crafts.finish(visitor, order.order(), NOW.plusSeconds(2));
+            return "paid";
+        } catch (IllegalArgumentException rejected) {
+            return rejected.getMessage();
+        } catch (IOException lost) {
+            if (!"Controlled lost work confirmation".equals(lost.getMessage())) {
+                throw lost;
+            }
+            return "reply-lost";
+        }
+    }
+
+    /**
+     * Save authored fields under a temporary source or recipe key without editing a bundled file.
+     * @param store normal test adapter
+     * @param id address of the synthetic definition
+     * @param original bundled definition used for unchanged fields
+     * @param changes exact fields of the exercise
+     * @throws IOException if the local fixture cannot be saved
+     */
+    private static void override(Store store, String id, AttributeMap original, java.util.Map<String, Object> changes) throws IOException {
+        var fields = new java.util.LinkedHashMap<>(original.values());
+        fields.putAll(changes);
+        store.save(id, new AttributeMap(fields));
+    }
+
+    /**
+     * Select the visitor's exact hammer and current inventory revision for one authored source.
+     * @param visit current workshop visitor
+     * @return new gathering preparation
+     */
+    private static Intent gather(Visit visit) {
+        return new Intent(UUID.randomUUID(), Action.GATHER, "erzader", 1, visit.player().ownership().possessions().revision(),
+                visit.player().ownership().possessions().carried().getFirst().pieceId(), Optional.empty());
+    }
+
+    /**
+     * Select the currently confirmed inventory for a new attempt at the exact series unit.
+     * @param visit current workshop visitor
+     * @param unit immutable series and ordinal
+     * @return new exact forge preparation
+     */
+    private static Intent serial(Visit visit, Unit unit) {
+        return new Intent(UUID.randomUUID(), Action.FORGE, RECIPE, 1, visit.player().ownership().possessions().revision(),
+                visit.player().ownership().possessions().carried().getFirst().pieceId(), Optional.empty(), Optional.of(unit));
+    }
+
+    /**
      * Build an exact actor intent from the currently confirmed inventory.
      * @param visit current workshop customer
      * @param action approved operation
@@ -304,12 +607,12 @@ class CraftServiceTest {
         }
     }
 
-    /** Fail only the return acknowledgment of a real two-root workshop update. */
+    /** Fail only the return acknowledgment of an atomic paid workshop update. */
     private static final class FaultStore implements Store {
         /** Normal atomic disk store. */
         private final JsonAttributeStore disk;
         /** Whether the next combined workshop acknowledgment is lost. */
-        private boolean loseWorkConfirmation;
+        private volatile boolean loseWorkConfirmation;
 
         /** @param folder real isolated snapshot directory */
         private FaultStore(Path folder) {
@@ -332,7 +635,8 @@ class CraftServiceTest {
         @Override
         public void saveAll(java.util.Map<String, AttributeMap> snapshots) throws IOException {
             disk.saveAll(snapshots);
-            if (loseWorkConfirmation && snapshots.size() == 2 && snapshots.containsKey("craft/robin")) {
+            if (loseWorkConfirmation && snapshots.keySet().stream().anyMatch(id -> id.startsWith("craft/"))
+                    && snapshots.keySet().stream().anyMatch(id -> id.startsWith("player/"))) {
                 loseWorkConfirmation = false;
                 throw new IOException("Controlled lost work confirmation");
             }

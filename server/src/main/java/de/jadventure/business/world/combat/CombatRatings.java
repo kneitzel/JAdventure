@@ -2,13 +2,13 @@ package de.jadventure.business.world.combat;
 
 import de.jadventure.business.world.career.Career;
 import de.jadventure.business.world.career.Career.Attribute;
+import de.jadventure.business.world.item.EquipmentProfile;
 import de.jadventure.business.world.item.EquipmentValuation;
 import de.jadventure.business.world.item.ItemPiece;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +29,10 @@ public final class CombatRatings {
     /** Stateless rating functions. */
     private CombatRatings() { }
 
+    /** Existing roleplay apparel pieces retain their purely visual effects. */
+    private static final java.util.Set<String> VISUAL_APPAREL = java.util.Set.of("item:starter-boots", "item:travel-cloak",
+            "item:starter-robe", "item:starter-chest", "item:starter-legs");
+
     /**
      * Resolve effective attribute inputs from the approved pieces currently equipped.
      * @param career character's confirmed career, if selected
@@ -36,7 +40,18 @@ public final class CombatRatings {
      * @return effective combat snapshot for the current phase
      */
     public static Rating rate(Optional<Career> career, List<ItemPiece> equipped) {
-        return new Rating(EffectiveAttributes.evaluate(attributeRules(career, equipped)), career);
+        return rate(career, equipped, EquipmentProfile.standard());
+    }
+
+    /**
+     * Resolve effective values using the same offline profile as ordinary personal comparisons.
+     * @param career current trained attributes
+     * @param equipped exact confirmed equipment on this recipient
+     * @param profile startup equipment conversion
+     * @return confirmed effective combat projection
+     */
+    public static Rating rate(Optional<Career> career, List<ItemPiece> equipped, EquipmentProfile profile) {
+        return new Rating(EffectiveAttributes.evaluate(attributeRules(career, equipped, profile)), career);
     }
 
     /**
@@ -45,7 +60,7 @@ public final class CombatRatings {
      * @return complete positive resource capacities
      */
     public static CombatVitals classVitals(Career career) {
-        var rules = attributeRules(Optional.of(career), List.of());
+        var rules = attributeRules(Optional.of(career), List.of(), EquipmentProfile.standard());
         rules.put("health", rule(50, dependency(Attribute.CONSTITUTION, 10)));
         var resource = career.profession().resource();
         rules.put("resource", switch (resource) {
@@ -61,27 +76,31 @@ public final class CombatRatings {
      * Capture declaration-order development and flat equipped sources before any dependency is evaluated.
      * @param career current trained attributes
      * @param equipped exact durable equipment
+     * @param profile checked conversion used for confirmed effects
      * @return candidate attribute rules with all confirmed sources
      */
-    private static Map<String, EffectiveAttributes.Rule> attributeRules(Optional<Career> career, List<ItemPiece> equipped) {
-        var sources = new EnumMap<Attribute, List<EffectiveAttributes.Source>>(Attribute.class);
+    private static Map<String, EffectiveAttributes.Rule> attributeRules(Optional<Career> career, List<ItemPiece> equipped,
+                                                                        EquipmentProfile profile) {
+        var sources = new LinkedHashMap<String, List<EffectiveAttributes.Source>>();
         for (Attribute attribute : Attribute.values()) {
             int progression = career.map(value -> value.stats().get(attribute.ordinal()) - initial(career, attribute)).orElse(0);
-            sources.put(attribute, new ArrayList<>(List.of(new EffectiveAttributes.Source("career-growth", DEVELOPMENT, progression))));
+            sources.put(attribute.name(), new ArrayList<>(List.of(new EffectiveAttributes.Source("career-growth", DEVELOPMENT, progression))));
         }
-        equipped.stream().filter(item -> item.kind().held() && item.value() != null
-                        && (item.wear() == null || item.wear().remaining() > 0))
-                .forEach(item -> EquipmentValuation.effective(item.value(), career).points().forEach((name, amount) -> {
-                    Attribute field = switch (name) {
-                        case "PRIMARY" -> Attribute.STRENGTH;
-                        case "SECONDARY" -> Attribute.DEXTERITY;
-                        default -> Attribute.valueOf(name);
+        equipped.stream().filter(item -> item.value() != null && !VISUAL_APPAREL.contains(item.templateId())
+                && (item.wear() == null || item.wear().remaining() > 0))
+                .forEach(item -> EquipmentValuation.effective(item.value(), career, profile).points().forEach((name, amount) -> {
+                    String field = switch (name) {
+                        case "PRIMARY" -> Attribute.STRENGTH.name();
+                        case "SECONDARY" -> Attribute.DEXTERITY.name();
+                        default -> name;
                     };
-                    sources.get(field).add(new EffectiveAttributes.Source(item.pieceId().toString(), ADD, amount, null, 0, true));
+                    sources.computeIfAbsent(field, ignored -> new ArrayList<>())
+                            .add(new EffectiveAttributes.Source(item.pieceId().toString(), ADD, amount, null, 0, true));
                 }));
         var rules = new LinkedHashMap<String, EffectiveAttributes.Rule>();
-        sources.forEach((attribute, modifiers) -> rules.put(attribute.name(),
-                new EffectiveAttributes.Rule(BigDecimal.valueOf(initial(career, attribute)), modifiers, RoundingMode.HALF_UP)));
+        sources.forEach((attribute, modifiers) -> rules.put(attribute, new EffectiveAttributes.Rule(
+                BigDecimal.valueOf("BLOCK".equals(attribute) ? 0 : initial(career, Attribute.valueOf(attribute))),
+                modifiers, RoundingMode.HALF_UP)));
         return rules;
     }
 

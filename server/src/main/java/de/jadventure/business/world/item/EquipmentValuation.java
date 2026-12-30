@@ -39,11 +39,27 @@ public final class EquipmentValuation {
      */
     public static EquipmentValue rate(ItemTemplate template, long revision, Slot slot, Quality quality, int level,
                                       Map<String, Integer> distribution) {
+        return rate(template, revision, slot, quality, level, distribution, EquipmentProfile.standard());
+    }
+
+    /**
+     * Allocate the published profile's budget and retain the original independent points.
+     * @param template reusable item definition
+     * @param revision authored revision
+     * @param slot published place
+     * @param quality original production category
+     * @param level fixed produced level
+     * @param distribution complete nonnegative allocation percentages
+     * @param profile active offline valuation
+     * @return captured proposed rating for an individual piece
+     */
+    public static EquipmentValue rate(ItemTemplate template, long revision, Slot slot, Quality quality, int level,
+                                      Map<String, Integer> distribution, EquipmentProfile profile) {
         if (distribution.values().stream().mapToLong(Integer::longValue).sum() != 100
                 || distribution.values().stream().anyMatch(value -> value < 0)) {
             throw new IllegalArgumentException("Equipment allocation must sum to 100 percent");
         }
-        BigDecimal budget = BigDecimal.valueOf((long) level * slot.pointsPerLevel());
+        BigDecimal budget = profile.budget(slot, level);
         var points = new LinkedHashMap<String, BigDecimal>();
         distribution.forEach((key, share) -> points.put(key, budget.multiply(BigDecimal.valueOf(share)).divide(PERCENT)));
         return new EquipmentValue(template.id(), revision, slot, quality, level, budget, points);
@@ -56,24 +72,71 @@ public final class EquipmentValuation {
      * @return exact private equipment effects and level estimates
      */
     public static Effective effective(EquipmentValue value, Optional<Career> career) {
+        return effective(value, career, EquipmentProfile.standard());
+    }
+
+    /**
+     * Evaluate active and potential properties using the same profile as the live combat graph.
+     * @param value exact original equipment rating
+     * @param career wearer's confirmed class and independently earned training
+     * @param profile startup conversion authority
+     * @return converted active and potential statistics with independent dormancy and base usability
+     */
+    public static Effective effective(EquipmentValue value, Optional<Career> career, EquipmentProfile profile) {
         String primary = career.map(EquipmentValuation::primary).orElse("PRIMARY");
-        String secondary = career.map(profile -> secondary(profile, primary)).orElse("SECONDARY");
-        var effective = new LinkedHashMap<String, BigDecimal>();
-        value.points().forEach((statistic, points) -> add(effective, statistic, points, primary, secondary));
-        BigDecimal applied = BigDecimal.ZERO;
-        BigDecimal potential = BigDecimal.ZERO;
+        String secondary = career.map(candidate -> secondary(candidate, primary)).orElse("SECONDARY");
+        var potential = new LinkedHashMap<String, BigDecimal>();
+        value.points().forEach((statistic, points) -> add(potential, statistic, points, primary, secondary));
+        var active = new LinkedHashMap<>(potential);
+        var baseFailure = value.wearer().flatMap(requirements -> reason(requirements, career, primary));
+        if (baseFailure.isPresent()) {
+            active.clear();
+        }
+        var bonuses = new java.util.ArrayList<>(value.nativeBonuses());
+        value.improvement().ifPresent(bonuses::add);
+        value.socket().ifPresent(bonuses::add);
+        value.stone().ifPresent(piece -> {
+            var requirement = piece.value().wearer().orElseGet(() -> new EquipmentValue.Requirements(1, 0));
+            piece.value().points().forEach((stat, points) -> {
+                if (points.signum() > 0) {
+                    bonuses.add(new Bonus(stat, points, requirement.level(), requirement.primary()));
+                }
+            });
+        });
+        BigDecimal activeExtra = BigDecimal.ZERO;
+        BigDecimal potentialExtra = BigDecimal.ZERO;
         var dormant = new java.util.ArrayList<Bonus>();
-        for (var bonus : List.of(value.improvement(), value.socket()).stream().flatMap(Optional::stream).toList()) {
-            potential = potential.add(bonus.points());
-            if (usable(bonus, career, primary)) {
-                applied = applied.add(bonus.points());
-                add(effective, bonus.statistic(), bonus.points(), primary, secondary);
+        for (var bonus : bonuses) {
+            potentialExtra = potentialExtra.add(bonus.points());
+            add(potential, bonus.statistic(), bonus.points(), primary, secondary);
+            if (baseFailure.isEmpty() && usable(bonus, career, primary)) {
+                activeExtra = activeExtra.add(bonus.points());
+                add(active, bonus.statistic(), bonus.points(), primary, secondary);
             } else {
                 dormant.add(bonus);
             }
         }
-        return new Effective(value.level(), itemLevel(value, potential), itemLevel(value, applied),
-                Map.copyOf(effective), List.copyOf(dormant));
+        active.replaceAll(profile::convert);
+        potential.replaceAll(profile::convert);
+        return new Effective(value.level(), itemLevel(value, potentialExtra),
+                baseFailure.isPresent() ? 0 : itemLevel(value, activeExtra), Map.copyOf(active),
+                List.copyOf(dormant), Map.copyOf(potential), baseFailure);
+    }
+
+    /**
+     * Find the first independently verifiable reason a wearer cannot use an equipment effect.
+     * @param required authored level and class-relative attribute requirements
+     * @param career confirmed current career
+     * @param primary resolved class-relative attribute key
+     * @return a private diagnostic with the required value, if unavailable
+     */
+    private static Optional<String> reason(EquipmentValue.Requirements required, Optional<Career> career, String primary) {
+        int level = career.map(Career::level).orElse(1);
+        int points = career.map(current -> current.stats().get(Career.Attribute.valueOf(primary).ordinal())).orElse(0);
+        if (level < required.level()) {
+            return Optional.of("Requires level " + required.level());
+        }
+        return points < required.primary() ? Optional.of("Requires " + required.primary() + " " + primary) : Optional.empty();
     }
 
     /**
@@ -112,9 +175,7 @@ public final class EquipmentValuation {
      * @return whether the addition is active for this wearer
      */
     private static boolean usable(Bonus bonus, Optional<Career> value, String primary) {
-        return value.map(career -> career.level() >= bonus.level()
-                && career.stats().get(Career.Attribute.valueOf(primary).ordinal()) >= bonus.primary())
-                .orElse(bonus.level() == 1 && bonus.primary() == 0);
+        return reason(new EquipmentValue.Requirements(bonus.level(), bonus.primary()), value, primary).isEmpty();
     }
 
     /**
@@ -153,7 +214,9 @@ public final class EquipmentValuation {
      * @param usableLevel current level with only active bonuses
      * @param points exact active statistics
      * @param dormant installed bonuses whose wearer requirements are unmet
+     * @param potentialPoints converted benefits when every addition can be used
+     * @param unavailable independent unmet requirement of the original piece
      */
     public record Effective(int originalLevel, int globalLevel, int usableLevel, Map<String, BigDecimal> points,
-                            List<Bonus> dormant) { }
+                            List<Bonus> dormant, Map<String, BigDecimal> potentialPoints, Optional<String> unavailable) { }
 }

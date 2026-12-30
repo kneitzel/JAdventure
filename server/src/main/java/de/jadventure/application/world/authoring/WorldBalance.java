@@ -1,5 +1,6 @@
 package de.jadventure.application.world.authoring;
 
+import de.jadventure.application.world.CareerService;
 import de.jadventure.application.world.CombatService;
 import de.jadventure.application.world.ObjectManagement;
 import de.jadventure.application.world.Persistence;
@@ -13,6 +14,7 @@ import de.jadventure.business.world.area.Map.Cell;
 import de.jadventure.business.world.career.Career;
 import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.combat.CombatActionId;
+import de.jadventure.business.world.combat.CombatActions;
 import de.jadventure.business.world.combat.CombatVitals;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
@@ -21,15 +23,22 @@ import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.player.GridMovement.Gait;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.Possessions;
+import de.jadventure.business.world.player.Possessions.Hand;
+import de.jadventure.data.world.JsonAttributeStore;
 import de.jadventure.model.world.AttributeMap;
+import de.jadventure.application.world.Store;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.PrintStream;
+import java.nio.file.NoSuchFileException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -44,6 +53,8 @@ import java.util.UUID;
 final class WorldBalance {
     /** Fixed time origin for author simulations, including reward and respawn clocks. */
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
+    /** Select the real kit granted to a newly confirmed permanent class. */
+    static final String CLASS_STARTER = "class-starter";
     /** A run times out after 600 server steps, or 30 seconds. */
     private static final int TIME_LIMIT = 600;
     /** Maximum runs per class for one command. */
@@ -190,13 +201,65 @@ final class WorldBalance {
         for (Profession profession : Profession.values()) {
             int victories = 0;
             int defeats = 0;
+            var results = new ArrayList<Result>();
             for (int run = 0; run < setup.runs(); run++) {
                 Result result = fightOnce(catalog, setup, profession, run);
+                results.add(result);
                 victories += result.outcome().equals("VICTORY") ? 1 : 0;
                 defeats += result.outcome().equals("DEFEAT") ? 1 : 0;
                 output.printf("%s run=%d resource=%s %s%n", profession, run + 1, profession.resource(), result);
             }
             output.printf("%s victories=%d defeats=%d timeouts=%d%n", profession, victories, defeats, setup.runs() - victories - defeats);
+            output.printf("%s steps=%s survival=%s damage=%s protection=%s resource-cost=%s life-cost=%s%n", profession,
+                    spread(results, Result::steps), spread(results, Result::lifeRemaining), spread(results, Result::damage),
+                    spread(results, Result::protection), spread(results, Result::resourceSpent), spread(results, Result::lifeSpent));
+        }
+    }
+
+    /**
+     * Show the mean and observed range from the common repeated inputs.
+     * @param results actual confirmed runs of one class
+     * @param metric value measured before any regeneration where appropriate
+     * @return formatted fixed-locale summary with a variation marker above ten percent
+     */
+    private static String spread(List<Result> results, java.util.function.ToLongFunction<Result> metric) {
+        var stats = results.stream().mapToLong(metric).summaryStatistics();
+        return String.format(Locale.ROOT, "%.2f[%d..%d]%s", stats.getAverage(), stats.getMin(), stats.getMax(),
+                stats.getMax() - stats.getMin() > stats.getAverage() * .10 ? "!" : "");
+    }
+
+    /**
+     * Compare the ordinary equipment-resolved class rule with accepted releases in one isolated scenario.
+     * @param catalog current checked candidate, held fixed throughout the trial
+     * @param setup exact source of the map, entry, seed and equipment
+     * @param profession single class being compared
+     * @param output report destination
+     * @throws IOException if the candidate or gameplay result cannot be loaded
+     */
+    static void selectedTrial(WorldCatalog catalog, Setup setup, Profession profession, PrintStream output) throws IOException {
+        checkRunning();
+        var persistence = new Persistence(catalog.newIsolatedStore());
+        Player profile = player(catalog, persistence, setup, profession);
+        var possessions = profile.ownership().possessions();
+        var hands = possessions.hands();
+        var declared = profession.technique();
+        var rule = CombatActions.resolve(declared, hands, profile.career());
+        output.printf("%s/%s at %s · level=%d seed=%d · %s %s%n", setup.map().value(), setup.placement(), setup.entry(),
+                setup.level(), setup.seed(), profession, profession.resource());
+        output.printf("Equipment: %s · main=%s · off=%s · carried=%s%n", setup.equipment(),
+                hands.containsKey(Hand.MAIN) ? hands.get(Hand.MAIN).templateId() : "bare",
+                hands.containsKey(Hand.OFF) ? hands.get(Hand.OFF).templateId() : "bare",
+                possessions.carried().stream().map(ItemPiece::templateId).sorted().toList());
+        if (rule.isPresent()) {
+            var resolved = rule.orElseThrow();
+            output.printf("Resolved technique: %s (%s, range=%d, cost=%d, windup steps=%d)%n",
+                    declared.value(), resolved.effect(), resolved.range(), resolved.cost(), resolved.windup());
+        } else {
+            output.println("Resolved technique: " + declared.value() + " unavailable with these hands");
+        }
+        for (int run = 0; run < setup.runs(); run++) {
+            var result = fightOnce(catalog, setup, profession, run);
+            output.printf("Confirmed run %d: %s%n", run + 1, result);
         }
     }
 
@@ -210,6 +273,7 @@ final class WorldBalance {
      * @throws IOException if any ordinary world or reward operation fails
      */
     private static Result fightOnce(WorldCatalog catalog, Setup setup, Profession profession, int run) throws IOException {
+        checkRunning();
         long seed = setup.seed() + run;
         var identities = new Random(seed);
         var persistence = new Persistence(catalog.newIsolatedStore());
@@ -217,21 +281,33 @@ final class WorldBalance {
         var maps = new WorldMaps(directory, () -> new UUID(identities.nextLong(), identities.nextLong()));
         var visits = new PlayerVisits(directory, maps);
         var rewards = new RewardService(visits, persistence, new PossessionService(visits, persistence), new Random(seed ^ 1));
-        var combat = new CombatService(visits, rewards, new Random(seed ^ 2));
+        var combat = CombatService.forBalanceTrial(visits, rewards, new Random(seed ^ 2));
         var zone = maps.openZone(setup.map().value());
         var area = new AreaId("zone:" + zone.name());
         var target = zone.npcs().stream().filter(npc -> npc.placement().orElseThrow().id().equals(setup.placement())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown NPC placement: " + setup.placement()));
-        Player player = player(persistence, setup, profession);
+        Player player = player(catalog, persistence, setup, profession);
         var visit = visits.enter(player, area, setup.entry());
         int initialHealth = player.combatVitals().health();
         int steps = 0;
         long nextOrder = 0;
+        long protection = 0;
+        long resourceSpent = 0;
+        long lifeSpent = 0;
+        long damage = 0;
         var releases = new TreeMap<CombatActionId, Integer>();
         for (; steps < TIME_LIMIT && target.health() > 0 && player.combatVitals().alive(); steps++) {
+            checkRunning();
             var resolution = combat.advance(area, steps, START.plusNanos(steps * CombatService.STEP_NANOS), java.util.Map.of());
             resolution.releases().stream().filter(release -> release.result() == CombatService.Decision.ACCEPTED)
                     .forEach(release -> releases.merge(release.order().action(), 1, Integer::sum));
+            damage += resolution.releases().stream().mapToLong(CombatService.Release::damage).sum();
+            var usage = resolution.usage().get(visit.playerId());
+            if (usage != null) {
+                protection += usage.protection();
+                resourceSpent += usage.resource();
+                lifeSpent += usage.life();
+            }
             if (steps < nextOrder || target.health() == 0 || !player.combatVitals().alive()) {
                 continue;
             }
@@ -247,7 +323,18 @@ final class WorldBalance {
         var award = rewards.inbox(visit, START.plusNanos(steps * CombatService.STEP_NANOS));
         return new Result(target.health() == 0 ? "VICTORY" : player.combatVitals().alive() ? "TIMEOUT" : "DEFEAT",
                 target.level(), steps, target.health(), initialHealth - player.combatVitals().health(),
-                award.experience(), award.openClaims().size(), player.combatVitals().energy(), releases.toString());
+                award.experience(), award.openClaims().size(), player.combatVitals().energy(), player.combatVitals().health(),
+                damage, protection, resourceSpent, lifeSpent, releases.toString());
+    }
+
+    /**
+     * Stop a local rehearsal when its owner closes the associated workbench.
+     * @throws InterruptedIOException if the run has been cancelled
+     */
+    private static void checkRunning() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("The isolated combat trial was cancelled");
+        }
     }
 
     /**
@@ -278,17 +365,21 @@ final class WorldBalance {
 
     /**
      * Prepare a synthetic participant with ordinary career and confirmed equipment attributes.
+     * @param catalog candidate definitions for optional stock starter gear
      * @param persistence fully isolated world loader
      * @param setup configured level and optional authored weapon
      * @param profession published class
      * @return fresh participant, with no imported account or progression state
      * @throws IOException if the chosen item template cannot be loaded
      */
-    private static Player player(Persistence persistence, Setup setup, Profession profession) throws IOException {
+    private static Player player(WorldCatalog catalog, Persistence persistence, Setup setup, Profession profession) throws IOException {
         var player = new Player("author-test", new Inventory(List.of()));
         var career = new Career(profession).advance(50L * setup.level() * (setup.level() - 1));
         player.publishCareer(career, career.fullVitals());
-        if (!setup.equipment().equals("bare")) {
+        if (setup.equipment().equals(CLASS_STARTER)) {
+            var stocked = CareerService.stageStarterKit(starterTemplates(catalog), new Possessions(), profession, "player:author-test");
+            player.publishOwnership(new Player.Ownership(0, stocked));
+        } else if (!setup.equipment().equals("bare")) {
             var address = new WorldAddress(setup.equipment());
             if (address.objectType() != ItemTemplate.class) {
                 throw new IllegalArgumentException("Expected bare or a weapon template address");
@@ -300,6 +391,36 @@ final class WorldBalance {
             player.publishOwnership(new Player.Ownership(0, new Possessions().receive(weapon).equip(weapon.pieceId())));
         }
         return player;
+    }
+
+    /**
+     * Match the isolated account preview's lookup order for the selected stock starter kit.
+     * @param candidate checked candidate with any explicitly authored kit definitions
+     * @return read-only loader with approved bundled starter templates as a fallback
+     */
+    private static Persistence starterTemplates(WorldCatalog candidate) {
+        var isolated = candidate.newIsolatedStore();
+        var bundled = new JsonAttributeStore(Optional.empty());
+        return new Persistence(new Store() {
+            /** {@inheritDoc} */
+            @Override
+            public AttributeMap load(String id) throws IOException {
+                try {
+                    return isolated.load(id);
+                } catch (NoSuchFileException missing) {
+                    if (!id.startsWith("item/starter-")) {
+                        throw missing;
+                    }
+                    return bundled.load(id);
+                }
+            }
+
+            /** {@inheritDoc} */
+            @Override
+            public void save(String id, AttributeMap attributes) throws IOException {
+                throw new IOException("Starter kit templates are read-only: " + id);
+            }
+        });
     }
 
     /**
@@ -326,7 +447,7 @@ final class WorldBalance {
      * @param level synthetic player level
      * @param seed initial reproducible roll seed
      * @param runs number of repeats per class
-     * @param equipment bare or exact authored weapon identifier
+     * @param equipment bare, the class starter kit, or an exact authored weapon identifier
      */
     record Setup(WorldAddress map, String entry, String placement, int level, long seed, int runs, String equipment) {
         /**
@@ -350,8 +471,14 @@ final class WorldBalance {
      * @param experience booked cumulative experience after this run
      * @param claims number of original open loot claims
      * @param energy remaining class resource
+     * @param lifeRemaining confirmed surviving health
+     * @param damage actual effective damage
+     * @param protection damage stopped by defenses
+     * @param resourceSpent sum of original class resource costs before regeneration
+     * @param lifeSpent sum of life costs before other effects
      * @param released stable listing of actions actually released
      */
     private record Result(String outcome, int opponentLevel, int steps, int npcHealth, int healthLost, long experience,
-                          int claims, int energy, String released) { }
+                          int claims, int energy, int lifeRemaining, long damage, long protection, long resourceSpent,
+                          long lifeSpent, String released) { }
 }

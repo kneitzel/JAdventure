@@ -59,7 +59,13 @@ final class ClusterAccountProbe {
      */
     public static void main(String[] args) throws Exception {
         switch (args[0]) {
-            case "depart" -> depart(Integer.parseInt(args[1]), Integer.parseInt(args[2]));
+            case "depart" -> {
+                int west = Integer.parseInt(args[1]);
+                int east = Integer.parseInt(args[2]);
+                verifyAccountRevocation(west, east);
+                depart(west, east);
+            }
+            case "depart-booking" -> depart(Integer.parseInt(args[1]), Integer.parseInt(args[2]));
             case "arrive" -> arrive(Integer.parseInt(args[1]), false);
             case "restore" -> arrive(Integer.parseInt(args[1]), true);
             case "fence" -> fence();
@@ -76,7 +82,6 @@ final class ClusterAccountProbe {
      * @throws Exception if a local account request or the original booking cannot complete
      */
     private static void depart(int west, int east) throws Exception {
-        verifyAccountRevocation(west, east);
         try (var source = AccountLink.personal(west); var independent = AccountLink.personal(east);
              var operator = open()) {
             String id = account(source, "traveler", "River Traveler", true);
@@ -429,7 +434,7 @@ final class ClusterAccountProbe {
      * @return JDBC store for the disposable PostgreSQL fixture
      * @throws IOException if opening or validating the disposable profile fails
      */
-    private static JdbcAttributeStore open() throws IOException {
+    static JdbcAttributeStore open() throws IOException {
         return JdbcAttributeStore.open(new DatabaseProfile(DatabaseProfile.Engine.POSTGRESQL,
                 System.getenv("JADV_DB_LOCATION"), System.getenv("JADV_DB_USER"),
                 Path.of(System.getenv("JADV_DB_PASSWORD_FILE")), true));
@@ -444,7 +449,7 @@ final class ClusterAccountProbe {
      * @return selected character's exact ID
      * @throws Exception if the account request or fixture observation fails
      */
-    private static String account(AccountLink link, String login, String name, boolean create) throws Exception {
+    static String account(AccountLink link, String login, String name, boolean create) throws Exception {
         if (create) {
             expect(link, op("register").setLogin(login).setPassword(PASSWORD), "REGISTERED");
         }
@@ -477,7 +482,7 @@ final class ClusterAccountProbe {
      * @return matched account reply
      * @throws Exception if the account request or fixture observation fails
      */
-    private static Account expect(AccountLink link, Account.Builder request, String expected) throws Exception {
+    static Account expect(AccountLink link, Account.Builder request, String expected) throws Exception {
         var reply = link.request(request);
         require(expected.equals(reply.getMessage()), "expected " + expected + ", got " + reply.getMessage());
         return reply;
@@ -488,7 +493,7 @@ final class ClusterAccountProbe {
      * @param operation generated account operation name
      * @return account builder with its operation set
      */
-    private static Account.Builder op(String operation) {
+    static Account.Builder op(String operation) {
         return Account.newBuilder().setOperation(operation);
     }
 

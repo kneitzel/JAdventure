@@ -40,6 +40,30 @@ final class GeneratedContractTest {
             + "4a280a2430303030303030302d303030302d303030302d303030302d3030303030303030303030311003";
 
     /**
+     * Keep the existing required features and preserve separately typed view feedback.
+     * @throws InvalidProtocolBufferException if a generated transport cannot be read back
+     */
+    @Test
+    @Tag("JADV-206")
+    void negotiatesOptionalPushWithoutChangingPersonalPolling() throws InvalidProtocolBufferException {
+        var polling = AccountWire.personalGreeting(false);
+        var pushed = AccountWire.pushedGreeting(false);
+        assertEquals(polling.getRequiredFeatures(), pushed.getRequiredFeatures());
+        assertTrue(AccountWire.personal(pushed));
+        assertTrue(AccountWire.pushed(pushed));
+        assertFalse(AccountWire.pushed(polling));
+        assertFalse(AccountWire.pushed(AccountWire.greeting(false).toBuilder()
+                .setSupportedFeatures(pushed.getSupportedFeatures()).build()));
+
+        var applied = Transport.newBuilder().setVisit(11).setRelease(11).setApplied(4).build();
+        var rebuild = applied.toBuilder().setRebuild(4).build();
+        assertEquals(applied, Transport.parseFrom(applied.toByteArray()));
+        assertEquals(rebuild, Transport.parseFrom(rebuild.toByteArray()));
+        assertFalse(rebuild.hasApplied());
+        assertFalse(rebuild.hasRequest());
+    }
+
+    /**
      * An explicit empty Play in the existing account frame remains distinct from an absent Play.
      * @throws InvalidProtocolBufferException if a frame cannot be parsed
      */

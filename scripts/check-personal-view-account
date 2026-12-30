@@ -3,8 +3,8 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 case "${1:-}:$#" in
-    :0|--desktop:1|--models:1|--phases:1) ;;
-    *) echo 'Usage: scripts/check-personal-view-account [--desktop|--models|--phases]' >&2; exit 2 ;;
+    :0|--desktop:1|--models:1|--phases:1|--pushed:1) ;;
+    *) echo 'Usage: scripts/check-personal-view-account [--desktop|--models|--phases|--pushed]' >&2; exit 2 ;;
 esac
 . ./.mvn/temurin.sh
 python3 scripts/check-rights.py packages
@@ -23,7 +23,7 @@ import time
 jdk, root = map(Path, sys.argv[1:3])
 mode = sys.argv[3]
 probe = {'--desktop': 'DesktopAccountProbe', '--models': 'DesktopEquipmentProbe',
-         '--phases': 'DesktopPhaseProbe'}.get(mode, 'PersonalAccountProbe')
+         '--phases': 'DesktopPhaseProbe', '--pushed': 'PushedPersonalAccountProbe'}.get(mode, 'PersonalAccountProbe')
 app = root / 'client/target/app'
 client, = app.glob('client-*.jar')
 classpath = f'{client}:{app}/lib/*'
@@ -33,6 +33,15 @@ with tempfile.TemporaryDirectory(prefix='jadventure-v2-personal-account-') as tm
     snapshots = work / 'snapshots'
     snapshots.mkdir()
     server_image = root / 'server/target/quarkus-app'
+    if mode == '--pushed':
+        # A closed gate blocks the line between the stationary observer and the east cell. The lower route stays open.
+        (snapshots / 'map~fundwiese.json').write_text(json.dumps({
+            'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese', 'width': 8, 'height': 5,
+            'start': {'x': 1, 'y': 1}, 'gates': {'test-gate': {'x': 4, 'y': 1}},
+            'decorations': [{'x': 4, 'y': 1, 'artwork': 'door', 'gate': 'test-gate'}],
+            'itemPlacements': [{'id': 'probe-shield', 'position': {'x': 1, 'y': 2},
+                                'template': 'item:uebungsschild', 'refillSeconds': 120}]
+        }), encoding='utf-8')
     if mode == '--models':
         server_archive, = (server_image / 'app').glob('server-*.jar')
         with ZipFile(server_archive) as package:

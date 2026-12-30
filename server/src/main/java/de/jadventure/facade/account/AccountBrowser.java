@@ -65,8 +65,9 @@ final class AccountBrowser {
         router.post(PATH).order(0).handler(context -> {
             String origin = context.request().getHeader("Origin");
             String content = context.request().getHeader("Content-Type");
+            String scheme = context.request().isSSL() ? "https://" : "http://";
             if (!AccountSocket.loopback(context.request())
-                    || !("http://" + context.request().getHeader("Host")).equals(origin)
+                    || !(scheme + context.request().getHeader("Host")).equals(origin)
                     || content == null || !content.startsWith("application/x-www-form-urlencoded")) {
                 context.response().setStatusCode(403).end();
             } else {
@@ -544,10 +545,10 @@ final class AccountBrowser {
                     .putHeader("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
                     .putHeader("X-Content-Type-Options", "nosniff");
             if (csrf != null) {
-                response.headers().add("Set-Cookie", cookie("jadv-form", csrf));
+                response.headers().add("Set-Cookie", cookie("jadv-form", csrf, request.context().request().isSSL()));
             }
             if (ticket != null) {
-                response.headers().add("Set-Cookie", cookie("jadv-account", ticket));
+                response.headers().add("Set-Cookie", cookie("jadv-account", ticket, request.context().request().isSSL()));
             }
             response.end(content).onComplete(result -> request.exchange().delivery.complete(
                     result.succeeded() ? ticket : null));
@@ -555,13 +556,15 @@ final class AccountBrowser {
     }
 
     /**
-     * Format an opaque browser cookie scoped to the explicit HTTP loopback profile.
+     * Format an opaque browser cookie scoped to this loopback account path and transport.
      * @param name fixed cookie name
      * @param value opaque token, empty when deleting
+     * @param tls whether the current request uses the protected HTTPS profile
      * @return cookie header
      */
-    private static String cookie(String name, String value) {
-        return name + "=" + value + "; Path=/account; HttpOnly; SameSite=Strict" + (value.isEmpty() ? "; Max-Age=0" : "");
+    private static String cookie(String name, String value, boolean tls) {
+        return name + "=" + value + "; Path=/account; HttpOnly; SameSite=Strict"
+                + (tls ? "; Secure" : "") + (value.isEmpty() ? "; Max-Age=0" : "");
     }
 
     /**

@@ -50,9 +50,10 @@ public final class JsonAttributeStore implements Store {
     /** Resource directories for bundled definitions by address type. */
     private static final Map<String, String> BUNDLED_DIRECTORIES =
             Map.of("map", "/maps/", "npc", "/npcs/", "item", "/items/",
-                    "quest-catalog", "/quest-catalogs/", "market", "/markets/", "recipe", "/recipes/");
+                    "quest-catalog", "/quest-catalogs/", "market", "/markets/", "recipe", "/recipes/",
+                    "gathering-site", "/gathering-sites/");
     /** Types whose definitions belong to the independently selected offline world. */
-    private static final Set<String> WORLD_DEFINITIONS = Set.of("map", "npc", "item", "quest-catalog", "run-catalog", "market", "recipe");
+    private static final Set<String> WORLD_DEFINITIONS = Set.of("map", "npc", "item", "quest-catalog", "run-catalog", "market", "recipe", "gathering-site", "equipment-profile");
     /** One authoritative file for all addresses enrolled in atomic snapshots. */
     private static final String COMMITTED_FILE = ".possessions.json";
 
@@ -116,10 +117,37 @@ public final class JsonAttributeStore implements Store {
     /** {@inheritDoc} */
     @Override
     public synchronized void saveAll(Map<String, AttributeMap> snapshots, Set<String> retired) throws IOException {
+        saveBatch(snapshots, retired, Set.of());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public synchronized void saveForOwners(Map<String, AttributeMap> snapshots, Set<String> required) throws IOException {
+        if (required.isEmpty()) {
+            saveAll(snapshots);
+        } else {
+            saveBatch(snapshots, Set.of(), required);
+        }
+    }
+
+    /**
+     * Apply version, existence and retirement checks to the same committed image.
+     * @param snapshots changes to save together
+     * @param retired exact addresses becoming permanently unavailable
+     * @param required player snapshot addresses that must still exist
+     * @throws IOException if a required snapshot or write basis no longer exists
+     */
+    private void saveBatch(Map<String, AttributeMap> snapshots, Set<String> retired, Set<String> required) throws IOException {
         if (snapshots.isEmpty() && retired.isEmpty()) {
             return;
         }
         Map<String, Object> committed = committed();
+        for (String id : required) {
+            Object value = committed.get(id);
+            if (RETIRED.equals(value) || value == null && !Files.isRegularFile(file(id), LinkOption.NOFOLLOW_LINKS)) {
+                throw new NoSuchFileException(id);
+            }
+        }
         for (var entry : snapshots.entrySet()) {
             String id = entry.getKey();
             file(id);
@@ -371,6 +399,16 @@ public final class JsonAttributeStore implements Store {
      */
     public static String encode(AttributeMap attributes) throws IOException {
         return JSON.writeValueAsString(toObject(attributes));
+    }
+
+    /**
+     * Parse an in-memory authoring document using the ordinary attribute format.
+     * @param document checked-size JSON supplied by a local authoring tool
+     * @return decoded attribute object
+     * @throws IOException if the input is malformed or has an invalid attribute representation
+     */
+    public static AttributeMap parseAttributes(String document) throws IOException {
+        return decode(document, "authoring fields");
     }
 
     /**

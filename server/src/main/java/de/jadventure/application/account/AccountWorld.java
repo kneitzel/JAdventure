@@ -1,5 +1,11 @@
 package de.jadventure.application.account;
 
+import de.jadventure.application.cluster.ClusterAccess.BookingClosed;
+
+import de.jadventure.business.world.trade.TradeRules;
+import de.jadventure.facade.game.client.protocol.LocalPassage;
+import de.jadventure.business.world.player.PlayerLocation;
+
 import de.jadventure.application.world.CareerService;
 import de.jadventure.application.world.CombatService;
 import de.jadventure.application.world.CraftService;
@@ -8,6 +14,7 @@ import de.jadventure.application.world.Persistence;
 import de.jadventure.application.world.PersonalViews;
 import de.jadventure.application.world.QuestService;
 import de.jadventure.application.world.RewardService;
+import de.jadventure.business.world.reward.LootBatch;
 import de.jadventure.application.world.TownTrade;
 import de.jadventure.application.world.PlayerVisits;
 import de.jadventure.application.world.PlayerVisits.Visit;
@@ -34,11 +41,13 @@ import de.jadventure.business.world.travel.ClusterJourney;
 import de.jadventure.business.world.travel.TravelJournal;
 import de.jadventure.facade.game.client.protocol.Account;
 import de.jadventure.facade.game.client.protocol.CareerOrder;
+import de.jadventure.facade.game.client.protocol.CareerPreview;
 import de.jadventure.facade.game.client.protocol.CareerState;
 import de.jadventure.facade.game.client.protocol.CarryingState;
 import de.jadventure.facade.game.client.protocol.EquipmentSlot;
 import de.jadventure.facade.game.client.protocol.HeldPiece;
 import de.jadventure.facade.game.client.protocol.SavedOutfit;
+import de.jadventure.facade.game.client.protocol.CombatAbility;
 import de.jadventure.facade.game.client.protocol.CombatOrder;
 import de.jadventure.facade.game.client.protocol.CombatOutcome;
 import de.jadventure.facade.game.client.protocol.CombatState;
@@ -46,6 +55,7 @@ import de.jadventure.facade.game.client.protocol.PendingCombatAction;
 import de.jadventure.facade.game.client.protocol.PersonalEffect;
 import de.jadventure.facade.game.client.protocol.InventoryResult;
 import de.jadventure.facade.game.client.protocol.LootEntry;
+import de.jadventure.facade.game.client.protocol.LootBatchResult;
 import de.jadventure.facade.game.client.protocol.LootExchange;
 import de.jadventure.facade.game.client.protocol.AccountWire;
 import de.jadventure.facade.game.client.protocol.Play;
@@ -66,6 +76,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.NavigableMap;
@@ -141,6 +152,8 @@ public final class AccountWorld {
     private final CareerService careers;
     /** Personal workflow for confirmed craft operations. */
     private final CraftService crafts;
+    /** Resolve each comparison input through its original approved source. */
+    private final EquipmentInspection equipmentInspection;
     /** Private run admission, seats and per-instance gameplay. */
     private final RunService runs;
     /** Earliest next connected-seat checkpoint. */
@@ -182,6 +195,7 @@ public final class AccountWorld {
         this.quests = quests;
         this.combat = combat;
         this.crafts = crafts;
+        equipmentInspection = new EquipmentInspection(possessions, personalViews, rewards, townTrade, quests);
         this.runs = runs;
         this.rewards = rewards;
         this.townTrade = townTrade;
@@ -250,6 +264,14 @@ public final class AccountWorld {
                 return arrival;
             });
         }
+        var recovery = runs.clusterRecovery(player, cluster.orElseThrow().now());
+        if (recovery.isPresent()) {
+            var destination = recovery.orElseThrow();
+            return persistence.duringArea(destination.areaId(), () -> {
+                runs.recoverCluster(character, destination);
+                return enter(hero, character, destination.areaId(), true);
+            });
+        }
         AreaId area = player.location().map(location -> location.areaId()).or(() -> cluster.orElseThrow().startArea())
                 .orElseThrow(() -> new IOException("This node has no authorized public entry"));
         return persistence.duringArea(area, () -> enter(hero, character, area, true));
@@ -268,7 +290,7 @@ public final class AccountWorld {
         var location = player.location();
         var savedArea = location.map(saved -> saved.areaId()).orElse(start);
         Visit visit;
-        var privateArrival = runs.restore(player, Instant.now());
+        var privateArrival = runs.restore(player, cluster ? persistence.cluster().orElseThrow().now() : Instant.now());
         if (privateArrival.isPresent()) {
             visit = privateArrival.orElseThrow();
         } else if (location.isPresent() && savedArea.zoneMapId().isPresent()
@@ -414,7 +436,15 @@ public final class AccountWorld {
         var vanished = active.keySet().stream().filter(visit -> !current(visit)).toList();
         vanished.forEach(this::discardStaleRunVisit);
         boolean renew = !wall.isBefore(renewRunsAt);
+        boolean announced = false;
         if (renew) {
+            var cluster = persistence.cluster();
+            if (cluster.isPresent()) {
+                var status = cluster.orElseThrow().controlStatus(Optional.empty());
+                if (status.ready()) {
+                    announced = social.maintenance(status.maintenance());
+                }
+            }
             renewRunsAt = wall.plusSeconds(5);
             for (Visit visit : active.keySet()) {
                 if (!expiredVisits.contains(visit)) {
@@ -441,7 +471,7 @@ public final class AccountWorld {
         active.keySet().stream().filter(visit -> ((!expiredVisits.contains(visit) && visits.acceptsGameplay(visit))
                 || visit.ammunitionPending()) && admissions.getOrDefault(visit, 0L) <= scheduledStep)
                 .forEach(visit -> anchors.putIfAbsent(visit.location().areaId(), visit));
-        boolean changed = !vanished.isEmpty();
+        boolean changed = announced || !vanished.isEmpty();
         long retainFrom = scheduledStep;
         for (Visit anchor : anchors.values()) {
             changed |= advanceArea(anchor);
@@ -602,7 +632,8 @@ public final class AccountWorld {
                 return answer.setMessage("WORK_UNAVAILABLE").build();
             }
             try {
-                return answer.setPlay(Play.newBuilder().setCraft(AccountCraft.execute(crafts, visit, play.getCraft()))).build();
+                return answer.setPlay(Play.newBuilder().setCraft(AccountCraft.execute(crafts, visit, play.getCraft(),
+                        (selection, now) -> equipmentInspection.piece(visit, view, selection, now)))).build();
             } catch (IllegalArgumentException unavailable) {
                 String reason = unavailable.getMessage();
                 return answer.setMessage(reason != null && reason.matches("WORK_[A-Z_]{1,28}") ? reason : "WORK_UNAVAILABLE").build();
@@ -622,7 +653,8 @@ public final class AccountWorld {
                 return answer.setMessage("MIXED_CAREER_ORDER").build();
             }
             try {
-                return answer.setPlay(Play.newBuilder().setCareerState(career(visit, play.getCareerOrder()))).build();
+                return answer.setPlay(Play.newBuilder().setCareerState(career(visit, play.getCareerOrder()))
+                        .setTick(step(System.nanoTime()))).build();
             } catch (CareerService.Rejected unavailable) {
                 return answer.setMessage("CAREER_" + unavailable.reason().name()).build();
             } catch (CareerService.UncertainCommit uncertain) {
@@ -634,6 +666,22 @@ public final class AccountWorld {
                 revision++;
                 throw uncertain;
             }
+        }
+        if (play.hasSwap()) {
+            if (view == null || play.getAllFields().size() != 1) {
+                return answer.setMessage("SWAP_UNAVAILABLE").build();
+            }
+            try {
+                return answer.setPlay(Play.newBuilder().setSwap(townTrade.swap(visit, view, play.getSwap(), Instant.now()))).build();
+            } catch (IllegalArgumentException | ArithmeticException unavailable) {
+                return answer.setMessage("SWAP_UNAVAILABLE").build();
+            }
+        }
+        if ("travel-options".equals(play.getAction())) {
+            if (play.getAllFields().size() != 1) {
+                return answer.setMessage("TRAVEL_UNAVAILABLE").build();
+            }
+            return answer.setPlay(publicExits(visit, play.getAction())).build();
         }
         if (play.hasLoot() || play.hasMarket()) {
             if (play.getAllFields().size() != 1) {
@@ -648,6 +696,12 @@ public final class AccountWorld {
             }
             try {
                 return answer.setPlay(Play.newBuilder().setMarket(townTrade.execute(visit, view, play.getMarket(), now))).build();
+            } catch (TradeRules.Rejected rejected) {
+                return answer.setMessage("MARKET_" + rejected.reason().name()).build();
+            } catch (BookingClosed maintenance) {
+                return answer.setMessage(maintenance.getMessage()).build();
+            } catch (ArithmeticException overflow) {
+                return answer.setMessage("MARKET_PRICE_OVERFLOW").build();
             } catch (IllegalArgumentException unavailable) {
                 return answer.setMessage("MARKET_UNAVAILABLE").build();
             }
@@ -770,17 +824,21 @@ public final class AccountWorld {
         }
         return switch (request.getCommand()) {
             case LIST -> {
-                if (!request.getClaim().isEmpty() || !request.getOrder().isEmpty() || request.getEntriesCount() != 0
-                        || request.hasResult() || request.hasNextPage()) {
+                if (request.getAllFields().size() != (request.getPage() == 0 ? 1 : 2)) {
                     throw new IllegalArgumentException("INVALID_ORDER");
                 }
                 int pageSize = 32;
                 long skip = Integer.toUnsignedLong(request.getPage()) * pageSize;
-                var claims = rewards.inbox(visit, now).openClaims();
+                var inbox = rewards.inbox(visit, now);
+                var claims = inbox.openClaims();
+                response.setExperience(inbox.experience()).setCopperBalance(inbox.copperBalance())
+                        .setMinimumQuality(inbox.minimumQuality());
+                inbox.moreClaims().ifPresent(response::setMoreClaims);
                 claims.stream().skip(skip).limit(pageSize).forEach(claim -> {
                     var piece = claim.piece();
                     response.addEntries(LootEntry.newBuilder().setId(piece.pieceId().toString()).setLabel(piece.name())
-                            .setUnits(piece.quantity().toString()).setExpiresMs(claim.expiresAt().toEpochMilli()));
+                            .setUnits(piece.quantity().toString()).setExpiresMs(claim.permanent() ? 0 : claim.expiresAt().toEpochMilli())
+                            .setRequired(claim.required()).setQuality(claim.quality().name()));
                 });
                 if (skip + pageSize < claims.size()) {
                     response.setNextPage(request.getPage() + 1);
@@ -797,8 +855,40 @@ public final class AccountWorld {
                 revision++;
                 yield response.setResult(receipt(confirmed)).build();
             }
+            case CLAIM_BATCH -> {
+                if (request.getOrder().isEmpty() || request.getAllFields().size() != (request.getClaimsCount() == 0 ? 2 : 3)
+                        || request.getClaimsCount() > LootBatch.LIMIT) {
+                    throw new IllegalArgumentException("INVALID_ORDER");
+                }
+                var selected = request.getClaimsList().stream().map(UUID::fromString).toList();
+                var result = rewards.collectBatch(visit, UUID.fromString(request.getOrder()), selected, now);
+                revision++;
+                yield response.setBatch(lootBatch(result)).build();
+            }
+            case BATCH_RECEIPT -> {
+                if (request.getOrder().isEmpty() || request.getAllFields().size() != 2) {
+                    throw new IllegalArgumentException("INVALID_ORDER");
+                }
+                yield response.setBatch(lootBatch(rewards.batchReceipt(visit, UUID.fromString(request.getOrder())))).build();
+            }
+            case SET_PREFERENCE -> {
+                if (!request.hasMinimumQuality() || request.getAllFields().size() != 2) {
+                    throw new IllegalArgumentException("INVALID_ORDER");
+                }
+                yield response.setMinimumQuality(rewards.minimumQuality(visit, request.getMinimumQuality())).build();
+            }
             default -> throw new IllegalArgumentException("INVALID_ORDER");
         };
+    }
+
+    /**
+     * Project only the exact authorized collector result and its original remaining-claims hint.
+     * @param receipt already committed private result or an indistinguishable unavailable receipt
+     * @return owner-only generated batch result
+     */
+    private static LootBatchResult lootBatch(LootBatch receipt) {
+        return LootBatchResult.newBuilder().setOrder(receipt.order().toString()).setStatus(receipt.status().name())
+                .setMore(receipt.more()).addAllClaimed(receipt.claimed().stream().map(UUID::toString).toList()).build();
     }
 
     /**
@@ -830,15 +920,20 @@ public final class AccountWorld {
      * Dispatch one local career command and project only the calling character's confirmed state.
      * @param visit current authorized character
      * @param order generated private command
-     * @return own progression and any current exercise objective
+     * @return own progression and any current exercise objective, or a read-only class proposal
      * @throws IOException if a confirmed career or reward cannot be read or written
      */
     private CareerState career(Visit visit, CareerOrder order) throws IOException {
         Instant now = Instant.now();
         long step = step(System.nanoTime());
         String choice = order.getChoice();
+        if (order.getOperation() == CareerOrder.Operation.PREVIEW) {
+            Profession proposed = Profession.valueOf(choice.toUpperCase(Locale.ROOT));
+            return CareerState.newBuilder().setPreview(CareerPreview.newBuilder().setProfession(proposed.name())
+                    .addAllEquipment(careers.previewEquipment(visit, proposed)).addAllDirections(proposed.paths())).build();
+        }
         var current = switch (order.getOperation()) {
-            case STATUS -> new CareerService.Practice(careers.view(visit, now).orElse(null), Optional.empty());
+            case STATUS -> careers.trainingStatus(visit, step, now);
             case CHOOSE -> new CareerService.Practice(careers.choose(visit, Profession.valueOf(
                     choice.toUpperCase(Locale.ROOT)), now), Optional.empty());
             case ALLOCATE -> new CareerService.Practice(careers.allocate(visit, Career.Attribute.valueOf(
@@ -849,11 +944,12 @@ public final class AccountWorld {
                 var exercise = careers.beginTrial(visit, choice, step, now);
                 yield new CareerService.Practice(careers.view(visit, now).orElseThrow(), Optional.of(exercise));
             }
-            case PRACTICE -> careers.practice(visit, UUID.fromString(order.getExercise()), choice, step, now);
-            case UNRECOGNIZED -> throw new IllegalArgumentException("UNKNOWN_CAREER_ORDER");
+            case PRACTICE -> careers.practice(visit, UUID.fromString(order.getExercise()),
+                    UUID.fromString(order.getPracticeObjective()), choice, step, now);
+            case PREVIEW, UNRECOGNIZED -> throw new IllegalArgumentException("UNKNOWN_CAREER_ORDER");
         };
         if (current.career() == null) {
-            return CareerState.getDefaultInstance();
+            return CareerState.newBuilder().addAllProfessions(java.util.Arrays.stream(Profession.values()).map(Profession::name).toList()).build();
         }
         var career = current.career();
         var vitals = careers.vitals(visit);
@@ -866,7 +962,14 @@ public final class AccountWorld {
         for (var attribute : Career.Attribute.values()) {
             state.putAttributes(attribute.name(), career.stats().get(attribute.ordinal()));
         }
-        current.exercise().ifPresent(trial -> state.setExercise(trial.id().toString()).setNextPractice(trial.nextAction()));
+        current.exercise().ifPresent(trial -> {
+            var cue = trial.cue();
+            state.setExercise(trial.id().toString()).setNextPractice(trial.nextAction())
+                    .setPractice(de.jadventure.facade.game.client.protocol.PracticeCue.newBuilder()
+                            .setId(cue.id().toString()).setTarget(cue.target().toString()).setLabel(cue.label())
+                            .setPhase(cue.phase()).setOpenedStep(cue.opened()).setDueStep(cue.due())
+                            .setUntilStep(cue.until() == Long.MAX_VALUE ? 0 : cue.until()));
+        });
         return state.build();
     }
 
@@ -910,7 +1013,9 @@ public final class AccountWorld {
             throw new IllegalArgumentException("Invalid personal view base");
         }
         var frame = personalViews.frame(view, base, base == 0);
-        return frame.toBuilder().setCombatState(privateCombat(CombatState.newBuilder(), combat.personal(visit, null, Instant.now()))).build();
+        Instant now = Instant.now();
+        return frame.toBuilder().setCombatState(privateCombat(CombatState.newBuilder(),
+                combat.personal(visit, null, now, social.activeGroups(now)))).build();
     }
 
     /**
@@ -932,6 +1037,20 @@ public final class AccountWorld {
     }
 
     /**
+     * Offer authored public transitions at the actual confirmed current position.
+     * @param visit exact currently authorized departure
+     * @param action read-only account route name
+     * @return bounded route display without a confirmation or mutation
+     * @throws IOException if the current visit cannot be resolved
+     */
+    private Play publicExits(Visit visit, String action) throws IOException {
+        var result = Play.newBuilder().setAction(action);
+        travel.exits(visit).forEach(exit -> result.addPublicExits(de.jadventure.facade.game.client.protocol.PublicExit.newBuilder()
+                .setRoute(exit.route()).setDestination(exit.destination()).setEntry(exit.entry())));
+        return result.build();
+    }
+
+    /**
      * Validate the authorized source and dispatch a local journey or original receipt query.
      * @param visit current visit
      * @param play generated travel operation
@@ -943,7 +1062,9 @@ public final class AccountWorld {
     private TravelReply scopedTravel(Visit visit, Play play, long request, long step) throws IOException {
         var answer = Account.newBuilder().setVersion(AccountWire.VERSION).setRequest(request).setOperation("play");
         boolean historic = play.getAction().equals("travel-receipt");
-        if (play.getAllFields().size() != (historic ? 2 : 3)
+        boolean hasQuote = play.hasPassageQuote();
+        if (hasQuote && (historic || "travel-preview".equals(play.getAction()) || persistence.cluster().isPresent())
+                || play.getAllFields().size() != (historic ? 2 : hasQuote ? 4 : 3)
                 || historic && !play.getItem().isEmpty() || !historic && play.getItem().isEmpty()) {
             throw new IllegalArgumentException("INVALID_ORDER");
         }
@@ -975,13 +1096,19 @@ public final class AccountWorld {
             return clusterTravel(visit, play, order, exit, answer);
         }
         if ("travel-preview".equals(play.getAction())) {
-            return new TravelReply(visit, answer.setMessage("TRAVEL_UNAVAILABLE").build());
+            Instant now = Instant.now();
+            var quote = travel.preview(visit, new TravelJournal.Order(order, new AreaId(exit[0]), exit[1]), now, social.activeGroups(now));
+            return new TravelReply(visit, answer.setMessage("TRAVEL_QUOTED").setPlay(Play.newBuilder()
+                    .setActionId(order.toString()).setItem(play.getItem()).setNotice(Long.toString(quote.passage().fare()))
+                    .setX(quote.arrival().cell().x()).setY(quote.arrival().cell().y())
+                    .setLocalPassage(passage(quote.passage(), quote.arrival()).setQuoteUntilMs(quote.until().toEpochMilli())
+                            .setQuote(quote.id().toString()))).build());
         }
         TravelService.Result result;
         try {
             Instant now = Instant.now();
             result = travel.submit(visit, new TravelJournal.Order(order, new AreaId(exit[0]), exit[1]),
-                    step, now, social.activeGroups(now));
+                    hasQuote ? UUID.fromString(play.getPassageQuote()) : null, step, now, social.activeGroups(now));
         } catch (TravelService.UncertainCommit uncertain) {
             quests.withdraw(visit);
             townTrade.withdraw(visit);
@@ -1015,10 +1142,19 @@ public final class AccountWorld {
      * @throws IOException if a confirmed load or booking cannot be read or written
      */
     public TravelReply run(Visit visit, Play play, long request) throws IOException {
+        return persistence.duringArea(visit.location().areaId(), () -> scopedRun(visit, play, request));
+    }
+
+    /**
+     * Execute one private-run command while holding the source assignment in cluster mode.
+     * @param visit authenticated character's exact current visit
+     * @param play generated private-run command
+     * @param request matching connection sequence
+     * @return owner-only private run result
+     * @throws IOException if a confirmed load or booking cannot be read or written
+     */
+    private TravelReply scopedRun(Visit visit, Play play, long request) throws IOException {
         var answer = Account.newBuilder().setVersion(AccountWire.VERSION).setRequest(request).setOperation("play");
-        if (persistence.cluster().isPresent()) {
-            return new TravelReply(visit, answer.setMessage("RUN_UNAVAILABLE").build());
-        }
         if (visit.ammunitionPending()) {
             return new TravelReply(visit, answer.setMessage("CLOCK_PENDING").build());
         }
@@ -1026,8 +1162,19 @@ public final class AccountWorld {
         if (!play.hasRun() || play.getAllFields().size() != 1 || order.getAllFields().keySet().stream().anyMatch(field -> field.getNumber() > 3)) {
             return new TravelReply(visit, answer.setMessage("RUN_UNAVAILABLE").build());
         }
-        Instant now = Instant.now();
+        var cluster = persistence.cluster();
+        Instant now = cluster.isPresent() ? cluster.orElseThrow().now() : Instant.now();
         try {
+            if (cluster.isPresent()) {
+                if (order.getCommand() == RunExchange.Command.ENTER) {
+                    return clusterRunReply(visit, runs.enterCluster(visit, order.getTarget(), UUID.fromString(order.getOrder()),
+                            step(System.nanoTime()), social.activeGroups(now)), answer);
+                }
+                if (order.getCommand() == RunExchange.Command.RETURN) {
+                    return clusterRunReply(visit, runs.leaveCluster(visit, UUID.fromString(order.getOrder()),
+                            step(System.nanoTime()), social.activeGroups(now)), answer);
+                }
+            }
             return switch (order.getCommand()) {
                 case STATUS -> new TravelReply(visit, runState(answer, runs.status(visit, now)));
                 case ENTER -> runTransfer(visit, runs.enter(visit, order.getTarget(), UUID.fromString(order.getOrder()),
@@ -1040,6 +1187,8 @@ public final class AccountWorld {
                         runs.encounter(visit, Optional.of(UUID.fromString(order.getTarget())), now)));
                 default -> new TravelReply(visit, answer.setMessage("RUN_UNAVAILABLE").build());
             };
+        } catch (BookingClosed maintenance) {
+            return new TravelReply(visit, answer.setMessage(maintenance.getMessage()).build());
         } catch (IllegalArgumentException unavailable) {
             return new TravelReply(visit, answer.setMessage("RUN_UNAVAILABLE").build());
         } catch (TravelService.UncertainCommit uncertain) {
@@ -1083,6 +1232,16 @@ public final class AccountWorld {
         }
         Instant now = Instant.now();
         try {
+            if (persistence.cluster().isPresent()) {
+                return persistence.duringArea(visit.location().areaId(), () -> {
+                    if (!runs.isExpired(visit, persistence.cluster().orElseThrow().now())) {
+                        return Optional.empty();
+                    }
+                    var handoff = runs.leaveCluster(visit, UUID.randomUUID(), step(System.nanoTime()), social.activeGroups(now));
+                    return Optional.of(clusterRunReply(visit, handoff, Account.newBuilder().setVersion(AccountWire.VERSION)
+                            .setRequest(request.getRequest()).setOperation(request.getOperation())));
+                });
+            }
             var result = runs.expired(visit, step(System.nanoTime()), now, social.activeGroups(now));
             return result.map(returned -> runTransfer(visit, returned, Account.newBuilder().setVersion(AccountWire.VERSION)
                     .setRequest(request.getRequest()).setOperation(request.getOperation()).setMessage("RUN_ENDED")));
@@ -1109,6 +1268,7 @@ public final class AccountWorld {
         if ("travel-preview".equals(play.getAction())) {
             if (destination == null || !request.source().equals(visit.location().areaId())
                     || !destination.source().equals(visit.location().cell())
+                    || destination.passage().isPresent()
                     || persistence.cluster().orElseThrow().assignment(destination.destination())
                     .filter(assignment -> assignment.ready()).isEmpty()) {
                 return new TravelReply(visit, answer.setMessage("TRAVEL_UNAVAILABLE").build());
@@ -1198,6 +1358,23 @@ public final class AccountWorld {
         return new TravelReply(result.visit(), answer.setPlay(Play.newBuilder()
                 .setRun(RunExchange.newBuilder().setOrder(receipt.order().id().toString()).setArea(receipt.arrival().areaId().value())))
                 .build());
+    }
+
+    /**
+     * Present the current route or withdraw the previous view after the departure was committed.
+     * @param previous exact previous visit
+     * @param handoff current original private placement
+     * @param answer authorized generated response builder
+     * @return route and current visit, if the start is still pending
+     */
+    private TravelReply clusterRunReply(Visit previous, RunService.Handoff handoff, Account.Builder answer) {
+        if (handoff.departed()) {
+            withdrawClusterDeparture(previous, Instant.now());
+        }
+        return new TravelReply(handoff.departed() ? null : previous, answer
+                .setMessage(handoff.departed() ? "RUN_DEPARTED" : "RUN_STARTING")
+                .setPlay(Play.newBuilder().setRun(RunExchange.newBuilder().setOrder(handoff.order().toString())
+                        .setArea(handoff.area().value()).setTargetNode(handoff.node()))).build());
     }
 
     /**
@@ -1291,10 +1468,24 @@ public final class AccountWorld {
      */
     private static Account travelAnswer(Account.Builder answer, TravelJournal.Receipt receipt) {
         var arrival = receipt.arrival();
-        return answer.setMessage("TRAVEL_CONFIRMED").setPlay(Play.newBuilder().setAction("travel")
+        var result = Play.newBuilder().setAction("travel")
                 .setActionId(receipt.order().id().toString()).setItem(receipt.order().source().value()
                         + "/" + receipt.order().transition()).setNotice(arrival.areaId().value())
-                .setX(arrival.cell().x()).setY(arrival.cell().y())).build();
+                .setX(arrival.cell().x()).setY(arrival.cell().y());
+        receipt.passage().ifPresent(booking -> result.setLocalPassage(passage(booking, arrival)));
+        return answer.setMessage("TRAVEL_CONFIRMED").setPlay(result).build();
+    }
+
+    /**
+     * Project already authorized terms of a paid or conditional local route.
+     * @param booking quoted or confirmed exact departure and fare
+     * @param arrival quoted or confirmed selected destination cell
+     * @return the private route details for the matching account response
+     */
+    private static LocalPassage.Builder passage(TravelJournal.PassageBooking booking, PlayerLocation arrival) {
+        return LocalPassage.newBuilder().setSourceVisit(booking.sourceVisit().toString()).setFare(booking.fare())
+                .setDestination(arrival.areaId().value()).setEntry(booking.entry()).setAlternative(booking.alternative())
+                .setDepartureX(booking.departure().cell().x()).setDepartureY(booking.departure().cell().y());
     }
 
     /**
@@ -1317,7 +1508,7 @@ public final class AccountWorld {
         var result = CombatState.newBuilder();
         var operation = order.getOperation();
         UUID key = order.getOrderId().isEmpty() ? null : UUID.fromString(order.getOrderId());
-        if (operation != CombatOrder.Operation.SUBMIT && (order.hasTarget() || !order.getTechnique().isEmpty() || order.getFollowup())) {
+        if (operation != CombatOrder.Operation.SUBMIT && (order.hasTarget() || !order.getTechnique().isEmpty() || order.getFollowup() || order.hasBinding())) {
             throw new IllegalArgumentException("INVALID_ORDER");
         }
         switch (operation) {
@@ -1328,17 +1519,22 @@ public final class AccountWorld {
                 }
                 CombatActionId technique = CombatActionId.parse(order.getTechnique());
                 long observation = order.hasTarget() ? order.getTarget() : 0;
+                CombatService.Ability binding = order.hasBinding() ? combatAbility(order.getBinding()) : null;
+                if (binding != null && binding.action() != technique) {
+                    throw new IllegalArgumentException("INVALID_ORDER");
+                }
                 var previous = combat.personal(visit, key);
                 if (previous.receipt() != null) {
                     var recorded = previous.receipt().order();
-                    if (recorded.action() != technique || recorded.observation() != observation || recorded.followup() != order.getFollowup()) {
+                    if (recorded.action() != technique || recorded.observation() != observation || recorded.followup() != order.getFollowup()
+                            || !Objects.equals(recorded.binding(), binding)) {
                         result.setDecision(CombatService.Decision.ORDER_CONFLICT.name());
                     } else {
                         combatReceipt(result, previous.receipt());
                     }
                     break;
                 }
-                if (previous.ammunitionBooked()) {
+                if (previous.ammunitionBooked() || previous.practiceBooked()) {
                     result.setDecision(CombatService.Decision.RELEASE_RECORDED.name());
                     break;
                 }
@@ -1353,7 +1549,7 @@ public final class AccountWorld {
                 } else {
                     try {
                         var accepted = combat.submit(visit, new CombatService.Order(key, technique, target.orElseThrow(),
-                                order.getFollowup(), observation));
+                                order.getFollowup(), observation, binding), social.activeGroups(Instant.now()));
                         combatReceipt(result, accepted);
                     } catch (IllegalStateException unavailable) {
                         result.setDecision("CLOCK_PENDING");
@@ -1375,7 +1571,7 @@ public final class AccountWorld {
                     result.setDecision("CLOCK_PENDING");
                     break;
                 }
-                boolean revived = combat.revive(visit, key);
+                boolean revived = combat.revive(visit, key, social.activeGroups(Instant.now()));
                 result.setDecision(revived ? "REVIVED" : "UNAVAILABLE");
             }
             case UNRECOGNIZED -> throw new IllegalArgumentException("INVALID_ORDER");
@@ -1383,11 +1579,12 @@ public final class AccountWorld {
         if (key != null) {
             result.setOrderId(key.toString());
         }
-        var state = combat.personal(visit, key, Instant.now());
+        Instant now = Instant.now();
+        var state = combat.personal(visit, key, now, social.activeGroups(now));
         if (operation == CombatOrder.Operation.STATUS) {
             if (state.receipt() != null) {
                 combatReceipt(result, state.receipt());
-            } else if (state.ammunitionBooked()) {
+            } else if (state.ammunitionBooked() || state.practiceBooked()) {
                 result.setDecision(CombatService.Decision.RELEASE_RECORDED.name());
             }
         }
@@ -1437,9 +1634,18 @@ public final class AccountWorld {
             response.addPendingActions(PendingCombatAction.newBuilder().setOrderId(phase.order().toString())
                     .setTechnique(phase.technique().value()).setDueStep(phase.dueStep()).setFollowup(phase.followup()));
         }
-        response.putAllRatings(state.ratings());
+        response.putAllRatings(state.ratings()).putAllWeaponPractice(state.practice());
+        for (var ability : state.abilities()) {
+            response.addAbilities(CombatAbility.newBuilder().setTechnique(ability.action().value())
+                    .setSource(ability.source()).setEquipment(ability.equipment()).setOffHand(ability.offHand())
+                    .setRankTenths(ability.rankTenths()).setSelfAllowed(ability.selfAllowed()));
+        }
         for (var effect : state.effects()) {
-            var row = PersonalEffect.newBuilder().setKind(effect.kind().name()).setExpiresAtMs(effect.ends().toEpochMilli());
+            var row = PersonalEffect.newBuilder().setKind(effect.kind().name()).setExpiresAtMs(effect.ends().toEpochMilli())
+                    .setSuppressed(effect.suppressed()).setSourceSlot(effect.sourceSlot());
+            if (effect.equipment()) {
+                row.setSourceKind(PersonalEffect.SourceKind.EQUIPMENT);
+            }
             if (effect.ownSource()) {
                 row.setSource("SELF");
             }
@@ -1453,6 +1659,16 @@ public final class AccountWorld {
                     .addAllWeaponUsed(outcome.weaponUses()));
         }
         return response;
+    }
+
+    /**
+     * Decode the exact private ability identity echoed by a shortcut command.
+     * @param binding generated source and rank echoed from the owner's projection
+     * @return candidate compared with the authorized combat rule
+     */
+    private static CombatService.Ability combatAbility(CombatAbility binding) {
+        return new CombatService.Ability(CombatActionId.parse(binding.getTechnique()), binding.getSource(),
+                binding.getEquipment(), binding.getOffHand(), binding.getRankTenths(), binding.getSelfAllowed());
     }
 
     /**

@@ -1,0 +1,30 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Yard Wolf",
+  "key": "rated-wolf",
+  "behavior": {
+    "id": "npc-behavior:alpha",
+    "parameters": {
+      "sight": 6,
+      "hunt": {
+        "helpers": 1,
+        "callRadius": 3,
+        "returnSteps": 15,
+        "restSeconds": 4,
+        "regenSeconds": 2,
+        "regenPercent": 40
+      }
+    }
+  },
+  "balance": {
+    "health": 20,
+    "damage": 18,
+    "attackSpeed": 12,
+    "armor": 8,
+    "resistance": 7,
+    "movement": 10,
+    "dodge": 5,
+    "reach": 10,
+    "behavior": 10
+  }
+}

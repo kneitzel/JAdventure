@@ -690,9 +690,13 @@ Fenstern erreichen. Vergleiche beide Rassen und Körperformen in der
 3D-Vorschau. Prüfe bei Adress- und Anmeldefehlern die Serverauswahl.
 Die erste Verbindung bleibt aktiv, während im zweiten Fenster das
 konkrete Übernahmeangebot erscheint. Bestätige es und prüfe, ob die
-erste Szene verschwindet. Wähle nach einer kontrollierten Unterbrechung
-innerhalb von 30 Sekunden **Sitzung wiederaufnehmen** und vergleiche die
-berechtigte Figur und die bestätigte Position. Lege einen Fund an. Öffne **Ausrüstung** und prüfe den bestätigten
+erste Szene verschwindet. Prüfe nach einer kontrollierten Unterbrechung
+den automatischen Wiederaufnahmeversuch innerhalb der ursprünglichen
+30 Sekunden. Vergleiche bei Erfolg die berechtigte Figur und die bestätigte
+Position. [P261](#p261-konto-und-sitzungswiederaufnahme-am-desktop-prüfen)
+prüft die automatische Wiederaufnahme. Die frühere P233-Fensterprobe
+verwendete eine Schaltfläche für den manuellen Versuch.
+Lege einen Fund an. Öffne **Ausrüstung** und prüfe den bestätigten
 Handplatz. **Inventar** listet die getragenen Stücke. Fokussiere
 **Ausrüstung** über **Ansicht** und prüfe, dass Werkzeugeingaben keine Bewegung
 oder Zielwahl auslösen. Öffne **Karte** über **Ansicht**. Klicke auf
@@ -1255,6 +1259,705 @@ Das Profil erzeugt einen lokalen Dokumentationsbaum. Das Maven-Protokoll
 zeigt die Kompilierung und die Dokumentationsberichte. Verwende den
 regulären Build-Befehl, wenn du ein Anwendungspaket brauchst.
 [JADV-250](SPECIFICATION_de.md#v2-servergrundlage)
+
+## P259 Serverseitig zugestellte persönliche Sichten prüfen
+
+Baue im Projektverzeichnis mit dem vorgesehenen JDK die Pakete und
+führe die isolierte Zwei-Konto-Probe aus.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/check-pushed-personal-view
+```
+
+Prüfe JADV-206, JADV-226 und JADV-227 mit A-213. Beide Clients handeln
+das Merkmal vor der Anmeldung aus. Die stehende Figur erhält die Bewegung
+der anderen Figur ohne Sichtabfrage. Das geschlossene Tor in der
+Prüfkarte verdeckt die Figur dahinter. Eine verzögerte Bestätigung begrenzt
+die Beobachtungen, während eine Aufnahme ihren zugeordneten Originalbeleg
+liefert. Die Probe erkennt eine Basislücke, fordert eine gefilterte
+Basis an und ignoriert eine fremde Freigabe. Eine neue Verbindung
+mit dem bisherigen Merkmalspaar fragt einen Sichtstand ab.
+Die Probe gibt außerdem den blockierten Sichtplatz frei und sendet einen
+Bewegungsauftrag auf derselben Verbindung. Bis zur zugeordneten Antwort
+dürfen höchstens zwei Beobachtungen eintreffen.
+
+Erwartet wird `PERSONAL_PUSH_OK peers=2 passive=move+closed-gate-filter credit=bounded receipt=exact rebuild=filtered legacy=poll`.
+Erwartet wird außerdem `PERSONAL_PUSH_READY_CREDIT_OK views_before_move_reply=N limit=2`
+mit `N` zwischen null und zwei.
+Für die native Prüfung verwende zwei getrennte Desktopprofile nach
+[P233](#p233-den-nativen-kontoclient-prüfen). Lass eine Figur stehen und
+bewege die andere durch ihr Sichtfeld. Der stehende Desktop aktualisiert
+ohne Eingabe und verliert das Ziel, wenn das geschlossene Tor es
+verdeckt. Speise mit dem isolierten Prüftreiber einmal eine ungültige
+Beobachtungsbasis ein. Die alte Szene, Karte und Zielwahl verschwinden.
+Die neue Basis berücksichtigt das geschlossene Tor. Unterbrich die
+Verbindung der bewegten Figur wie in [P261](#p261-konto-und-sitzungswiederaufnahme-am-desktop-prüfen).
+Ihr Fenster zeigt, wie viel Zeit für die Wiederaufnahme verbleibt, und
+kehrt unter einem neuen Aufenthalt zur selben Figur und Zelle zurück.
+Das andere Fenster behält seinen Aufenthalt und sein eigenes Inventar.
+
+## P260 Den grafischen Welteditor prüfen
+
+Baue Server und Client mit dem normalen Maven-Paketbefehl. Führe
+`scripts/check-world-editor` aus. Erwartet werden `EDITOR_GRID_P260_OK`
+und `EDITOR_GRID_ISOLATION_P260_OK`. Der reguläre Konto-Clienttransport
+prüft den exportierten Einstieg `porch`, beide Wandplatzierungen, die
+versetzte und gedrehte zweite Wand und die gemalte Kollisionsgrenze.
+Eine Bewegung auf das gemalte Hindernis wird abgewiesen. Die Bewegung auf
+die Zelle mit der dekorativen Wand wird angenommen. Die Probe prüft die
+Dateiinhalte des Eingabeordners, des Exports und der aktiven Testdaten.
+
+<!-- manual: JADV-239 -->
+
+Öffne für die Fensterprobe die ursprüngliche Beispielwelt wie im
+[Bedienkapitel](OPERATIONS_de.md#einen-weltentwurf-grafisch-bearbeiten).
+Platziere auf `map:lantern-yard` je eine `straight-wall` bei (29, 3)
+und (33, 3). Wähle die zweite Platzierung, drehe sie einmal und versetze
+sie nach (32, 3). Entferne sie und nimm das Entfernen zurück.
+Ziehe den undurchsichtigen Pinsel von (31, 5) nach (32, 5). Prüfe beide
+bearbeiteten Zellen, die Chunkgrenze und die Ausrichtung des gewählten
+Bauteils. Blende **Collision** aus und wieder ein. Sperre **Buildings**
+und versuche eine weitere Wand zu platzieren. Die Ablehnung benennt
+Feld und gesperrte Ebene. Nimm die Geländebearbeitung zurück und wiederhole
+sie. Exportiere und öffne die Kopie erneut. Wähle `porch`, starte eine
+Spielprobe und tritt mit dem regulären Desktop-Client ein. Prüfe beide
+Wände, ihre Drehrichtung und die versperrte Grenze.
+[JADV-239](SPECIFICATION_de.md#v2-servergrundlage)
+
+## P264 Lokale Bewegungsszenarien wiederholen
+
+Baue aus dem Projektstamm mit dem Projekt-JDK das Serverpaket.
+Führe das Offline-Werkzeug je zweimal mit derselben Figur und demselben
+Seed aus.
+
+```sh
+./mvnw -o -B -ntp -pl server -am package
+scripts/world-folder movement
+scripts/world-folder movement detour Mira 42
+scripts/world-folder movement closing-gate Mira 42
+```
+
+Prüfe JADV-219 mit A-218. Beide Läufe beginnen am benannten Einstieg
+`start`. Der Umweg weist das geschlossene Tor als Ziel ab, erreicht
+die Zielzelle zu Fuß und bestätigt vor dem Anhalten einen Laufschritt.
+Ein Tor, das auf einer laufenden Route schließt, hält die Figur davor an.
+Nach dem Öffnen bleibt die Figur bis zum nächsten Bewegungsauftrag
+stehen. Vergleiche bei der Wiederholung jeweils die identischen
+Ausgaben. Ein unbekannter Fall scheitert vor dem Aufbau seiner
+eigenen Welt. Der Kontodienst bietet die regulären Bewegungsaufträge.
+Die Szenariosteuerung liegt beim Offline-Werkzeug.
+
+## P263 Waffenübung und ranggebundene Schnellplätze prüfen
+
+Führe die gezielten Prüfungen mit JDK 25 aus.
+
+```sh
+./mvnw -o -B -ntp -Dtest=CombatServiceTest,DesktopCombatStateTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Prüfe bei einer gespeicherten Figur mit angelegtem Schwert den Startwert 15,0.
+Ein bestätigter wirksamer Schwerttreffer erhöht ihn auf 15,1. Die Faust bleibt
+bei 15,0. Vollständig abgewehrte Treffer, konfigurierte Bosse und getrennte
+Balancierproben bringen keine Übung. Ein Neustart mit denselben Snapshots
+erhält den Rang und den Beleg der ursprünglichen Steigerung. Ein veralteter
+Rang oder eine andere Spezialisierung mit gleichem Rang entwertet die alte
+Bindung.
+
+<!-- manual: JADV-232 -->
+
+Öffne für die separate Fensterprobe den regulären Client nach
+[P233](#p233-den-nativen-kontoclient-prüfen) und wähle **Status** und
+**Werte**. Belege die bestätigte Waffe über **1 belegen**, wähle einen
+berechtigten Gegner und drücke 1. Prüfe den Zehntelzuwachs und die erneute
+Anzeige von **1 belegen**. Belege den neuen Rang und wechsle das angelegte
+Stück. Die Taste 1 bleibt bis zur neuen Belegung unwirksam. Wiederhole die
+Prüfung für die Klassentechnik mit **2 belegen** und bestätigtem Richtungswechsel.
+
+[JADV-232, JADV-233, JADV-245](SPECIFICATION_de.md#v2-servergrundlage)
+
+## P261 Konto und Sitzungswiederaufnahme am Desktop prüfen
+
+Erstelle die Pakete mit dem regulären Maven-Paketbefehl. Führe die
+isolierten Konto- und Desktopprüfungen aus.
+
+```sh
+scripts/check-local-accounts --desktop-session
+scripts/check-personal-view-account --desktop
+```
+
+Erwartet werden `DESKTOP_SESSION_P261_OK offers=11 admin=name+race foreign-admission=denied`
+und `DESKTOP_RECOVERY_P261_OK automatic=true cancel=sign-in ready-deadline=original reply-deadline=worker`.
+Die Kontoprüfung hält alle elf Angebote gleichzeitig offen, weist das
+nächste Angebot ab, bestätigt ein konkretes Angebot und prüft den
+ursprünglichen Besitzbeleg nach Antwortverlust und Prozessneustart. Zwei
+angemeldete Konten prüfen den Zugriff mit und ohne Administratorrolle.
+Die Desktopprüfung prüft Serveradressfehler, Registrierung, freiwilligen
+Passwortwechsel, Abmeldung und Abbruch. Zum Zeitpunkt der ursprünglichen
+Frist schließt eine echte Verbindung READY ab. Eine andere Verbindung
+kann das Ticket danach weiterhin einlösen. Der Versuch nach Fristablauf
+hat daher keine Wiederaufnahmeanfrage gesendet.
+Die Fristprobe verzögert außerdem die Darstellung. Eine vor Fristablauf
+zugeordnete Antwort wird übernommen. Eine Antwort genau zum Fristende
+wird abgewiesen.
+
+<!-- manual: JADV-232 -->
+
+Melde dich im [nativen Kontofenster](OPERATIONS_de.md#persönliche-sicht-im-kontofenster-öffnen)
+auf einem isolierten lokalen Server an und betrete die Welt. Unterbrich
+nur diese Spielverbindung. Prüfe während der gültigen Wiederaufnahmefrist
+Versuch und Restzeit sowie anschließend die wiederhergestellte Figur und
+„Sitzung wiederaufgenommen“. Wiederhole den Versuch nach einer bestätigten
+Übernahme durch einen zweiten Client. Das erste Fenster zeigt kurz den
+Versuch und danach die Fehlermeldung und eine funktionsfähige Anmeldung
+am selben Server. Wähle während eines laufenden Versuchs **Abbrechen und
+neu anmelden**, um sofort zur Anmeldung zurückzukehren. Prüfe JADV-226,
+JADV-232 und JADV-246 mit A-215.
+
+## P262 Grafische Definitionen und Balancing prüfen
+
+Baue aus dem Projektstamm beide Pakete mit dem Projekt-JDK. Starte die
+automatisierte Prüfung und den regulären Kontotransport.
+
+```sh
+./mvnw -o -B -ntp package
+scripts/check-world-editor
+```
+
+Die Definitionstests prüfen Vererbung samt Herkunft und Zurücksetzen,
+typisiertes Umbenennen mit Rücknahme, einen Quellkonflikt ohne Export,
+die genauen Budgetsperren und die Kollision bei Treffer und Leiche.
+Erwartet werden
+`EDITOR_DEFINITION_ACCOUNT_P262_OK combat-action:warrior-strike` und
+`EDITOR_DEFINITION_ISOLATION_P262_OK`. Klasse, Anfangsausrüstung und
+bestätigte Technik stimmen zwischen wiederholter Probe mit festem Seed
+und bestätigter Ausführung auf dem separaten regulären Kontoserver
+für dieselbe geprüfte Kopie überein. Der Kontoserver verwendet seine
+reguläre Uhr und temporäre Konten und Spielstände. Die Quelle und die
+exportierte Kopie behalten ihre Bytes.
+[JADV-239](SPECIFICATION_de.md#funktionale-spezifikation) · [A-216](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+<!-- manual: JADV-239 -->
+
+Öffne das Beispiel in einer angemeldeten Sitzung unter macOS arm64.
+
+```sh
+scripts/world-folder graphical server/src/test/resources/editor-world
+```
+
+Öffne **Definitions and balancing…**, dann **item:custom-blade** und
+**item:practice-blade**. Setze **name** beim abgeleiteten Gegenstand zurück.
+Prüfe den wirksamen Namen und die Herkunft. Benenne die Elternvorlage um
+und verwende Rücknahme und Wiederholung bei zwei offenen Reitern.
+Wähle **npc:fox**, ergänze **species** mit `"wolf"` und öffne **Balance and
+preview…**. Sperre **behavior** und **attackSpeed**, erhöhe **health** von
+20 auf 21 und übernimm die geprüften 100 Punkte. Sperre die übrigen
+verfügbaren Achsen und versuche einen anderen Lebenswert. Prüfe die
+Meldung zu den Grenzen und lade die geprüfte Verteilung erneut. Führe
+die isolierte Probe mit **lookout**, Klasse **WARRIOR**, **class-starter**,
+Stufe 1 und Seed 770 aus. Wähle **HIT** bei 50 % im nativen Tierfenster.
+Prüfe Bodenlinie, Zellenbegrenzung und Treffermarker. **DEAD** zeigt
+eine freie Zelle. **FLYING** meldet für den Wolf eine ungültige Phase.
+Exportiere in einen unbenutzten Ordner, öffne die Kopie und prüfe sie
+in der regulären Kontoprobe.
+[JADV-239](SPECIFICATION_de.md#funktionale-spezifikation)
+
+## P266 Felder, Lebensraub und Auraquellen prüfen
+
+Führe die gezielten Prüfungen am Projektstamm mit JDK 25 aus.
+
+```sh
+./mvnw -o -B -ntp -Dtest=CombatEffectsTest,CombatServiceTest,CareerServiceTest,AttributeContractTest,NativeDesktopTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Löse ein Frostfeld am ursprünglichen Ziel aus. Bewege dieses Ziel aus dem
+Zentrum und öffne das Tor. Prüfe, dass der nächste Puls weiterhin den
+ursprünglichen Bereich und die neu freie Linie erreicht. Der geschützte NPC
+behält seine Lebenspunkte. Das Feld endet bei einer verdeckten Linie zum
+ursprünglichen Ziel oder wenn dieses Siedlungsschutz betritt. Das Heilfeld
+meldet bei gemeinsamem Puls mit einer Aura nur die Heilung des Feldauftrags.
+Zielentzug und Abbruch beenden spätere Pulse vor der Zahlung. Ein geschütztes Ziel leitet einen Teil des
+Lebensraubs zum Beschützer um und reflektiert Schaden. Vergleiche wirklichen
+Lebensverlust, Absorption, wirksame Heilung und Überleben der Magierin im
+selben Schritt. Reise danach mit zwei getrennten Quellen desselben Priesters,
+starte den Server neu und lege den ursprünglichen Stab vor dem nächsten
+tragbaren Aurapuls ab.
+
+[CareerServiceTest](../server/src/test/java/de/jadventure/application/world/CareerServiceTest.java)
+prüft die private Wire-Sicht, und
+[NativeDesktopTest](../client/src/test/java/de/jadventure/client/NativeDesktopTest.java)
+prüft die getrennte Anzeige und den Ablauf ihrer Reihen.
+
+[JADV-225, JADV-227, JADV-245](SPECIFICATION_de.md#v2-servergrundlage)
+
+## P267 Sammelstellen und Schmiedeserien prüfen
+
+Baue aus dem Projektstamm beide Pakete mit dem Projekt-JDK. Starte die
+isolierte Werkstattprobe.
+
+```sh
+./mvnw -o -B -ntp package
+scripts/check-craft-account --series
+```
+
+Der [CraftServiceTest](../server/src/test/java/de/jadventure/application/world/CraftServiceTest.java)
+lässt zwei Figuren um die letzte Einheit sammeln, unterbricht die
+Bestätigungsantwort des Gewinners und prüft Originalbeleg, Verschleiß,
+Material und Lernen nach Neustart. Weitere Fälle weisen verlorenen
+Kontakt, reserviertes Werkzeug und gesunkene Tragfähigkeit ab. Die
+Schmiedeprobe prüft frühe Anfragen, einen veralteten Abbruch, eine gültige
+Wiederholung, Mindeststand und Lernobergrenze sowie neues Material je Einheit.
+
+Der Pakettest verwendet den generierten Kontovertrag über
+IPv4-Loopback mit Wegwerf-Snapshots. Erwartet werden
+`CRAFT_SERIES_P267_OK` und `CRAFT_SERIES_RESTART_P267_OK`.
+Die erschöpfte Sammelstelle und beide Originalbelege bleiben nach dem
+Prozessneustart verfügbar. Geprüft wird das paketierte Kontoprotokoll.
+[JADV-237](SPECIFICATION_de.md#funktionale-spezifikation) · [A-221](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+## P265 Fraktionsbedingungen, Preise und Ausgleich prüfen
+
+Führe die gezielten Prüfungen am V2-Projektstamm mit dem vorgesehenen JDK aus.
+
+```sh
+./mvnw -o -B -ntp -Dtest=TradeServiceTest,QuestServiceTest,FactionReportsTest,AttributeContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Prüfe JADV-231 und JADV-236 mit A-219. Ein Markt hat einen gewöhnlichen
+Preis, eine kostenlose Mitgliederkategorie und einen vorrangigen Ausschluss
+ab einem höheren Rang. Geänderte persönliche Daten entwerten einen offenen
+Warenkorb. Ein widersprüchlicher Gleichstand scheitert beim Laden.
+Gesperrte Ware und eine zu große Gesamtsumme liefern getrennte Fehler.
+Zwei Figuren sehen unterschiedliche Dialogoptionen. Ein Wechsel des
+weiterhin zulässigen Mitgliedsrangs entwertet das frühere Angebot.
+
+Zwei wirksame Treffer in derselben Begegnung erzeugen bei einem geschützten NPC genau einen
+Vorfall für den erkannten Verursacher. Die zweite Figur erhält keine Meldung.
+Buche den Ausgleich für einen von zwei Vorfällen. Nach verlorener Bestätigung
+und Neustart bleiben Originalauftrag und Abbuchung erhalten. Der andere
+Vorfall und der dauerhafte Rufverlust bestehen fort. Prüfe Meldung und Beleg
+über die generierten Marktnachrichten. Jede Zahlung beendet ihren eigenen
+ursprünglichen Haftbefehl.
+
+Führe `scripts/check-reference-world` am frisch gebauten Paket aus. Die
+bestätigte Abgabe in Erlenbrunn vergibt über das normale Konto Mitgliedsrang
+eins. Dieselbe Figur erhält das genaue Übungsschild zum Mitgliederpreis.
+Der gespeicherte Originalbeleg bleibt nach Neustart erhalten.
+
+## P269 Authentifizierte Knotensteuerung prüfen
+
+Erzeuge das normale Paket mit JDK 25 und starte die Wegwerfprobe.
+Auf dem Rechner stehen PostgreSQL und das Keytool des gewählten JDK bereit.
+
+```sh
+./mvnw -o -B -ntp package
+scripts/check-node-control
+```
+
+Erwartet werden `NODE_CONTROL_P269_BOOKING_OK valid-peers same-receipt unlisted-denied lost-original-session`
+und `NODE_CONTROL_P269_OK mutual-tls original-reservation fenced-source independent-play`.
+Zwei gepackte Kontoprozesse verwenden getrennte private Listener.
+Prüfe beide Knotenidentitäten und Zuordnungsrevisionen. Ein nicht gelistetes
+Zertifikat und eine veraltete Anfrage hinterlassen keinen Platzbeleg.
+Der autorisierte Originalauftrag und zwei Wiederholungen liefern
+denselben Beleg und Platz. Die Probe beendet genau die ursprüngliche
+PostgreSQL-Sitzung des Quellknotens. Sein Listener zeigt die alte
+Zuordnung als nicht bereit. Der Zielknoten lehnt sie ab und erlaubt
+unabhängiges Spiel und die bereits bezahlte Ankunft. Die Wegwerfpasswörter
+für Datenbank, Startkonto und Schlüsselspeicher fehlen in beiden
+Serverprotokollen.
+
+[JADV-226, JADV-242, JADV-243](SPECIFICATION_de.md#v2-servergrundlage)
+
+## P268 Portable Desktop-Pakete prüfen
+
+Erstelle die regulären Maven-Pakete. Führe anschließend den Paketbau für
+jedes Ziel aus.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/build-desktop-image --target macos-arm64
+scripts/build-desktop-image --target linux-x64
+scripts/build-desktop-image --target windows-x64
+```
+
+Vergleiche die SHA-256-Prüfsumme des Archivs mit der Begleitdatei. Entpacke
+jedes Paket auf seiner Plattform in einem Pfad mit Leerzeichen. Führe
+`scripts/build-desktop-image --verify IMAGE` im Quellbaum aus. Erwartet
+wird `DESKTOP_IMAGE_OK` mit Plattform und Laufzeit. Führe im Quellbaum
+`python3 scripts/probes/DesktopImageCheck.py IMAGE` aus. Erwartet wird
+`P268_IMAGE_COMPLETENESS_OK omitted=7`. Die Probe entfernt erforderliche
+Dateien aus einer Wegwerfkopie, berechnet ihr Manifest neu und prüft, dass
+die Prüfung jeden unvollständigen Bestand abweist. Führe aus dem Paket
+`jadventure --version` oder `jadventure.cmd --version` mit einem Suchpfad
+ohne Java aus. Der ausgegebene Laufzeitpfad gehört zum Paket.
+
+<!-- manual: JADV-224 JADV-232 -->
+
+Starte `--meadow` aus dem Paket und prüfe die beiden temporären Profile
+in getrennten Fenstern. Schließe die Fenster nacheinander. Führe im
+Quellbaum `scripts/check-local-meadow --image IMAGE` aus, um P230 über
+Starter, Java und Server des Pakets zu wiederholen. Die Windows-Probe
+weist die Einschränkung beim signalbasierten Herunterfahren gesondert aus.
+Starte `--account PORT PROFILE` mit einem isolierten Kontoserver und
+prüfe die passenden Schritte von [P232](#p232-persönliche-sicht-und-neuabgleich-prüfen)
+und [P233](#p233-den-nativen-kontoclient-prüfen). `--check` führt die
+Vorschau mit SDL und OpenGL als separate Fensterprobe aus.
+
+Entferne für Linux `DISPLAY`, `WAYLAND_DISPLAY` und `SDL_VIDEODRIVER`,
+bevor du `--check` startest. Erwartet werden Fehlerstatus `2` und eine
+Meldung zu X11 oder Wayland. Wiederhole die Probe mit erreichbarer Anzeige.
+Halte Plattform und Grafik-Backend je Lauf fest. Bei einer fehlenden
+Grafikumgebung dokumentiere den versuchten Schritt und seine Meldung.
+Der private Windows-Server-2022-Runner verwendete Microsoft Hyper-V Video
+und stellte kein OpenGL 3.2 Core bereit. Die beiden Windows-Fenster und
+die Kontodarstellung erfordern einen grafikfähigen Rechner. Paket und
+beigefügte Laufzeit wurden auf diesem Runner geprüft.
+Prüfe JADV-224, JADV-232 und JADV-242 mit A-222.
+
+## P272 Einen bestätigten lokalen Übergang prüfen
+
+Baue die regulären Pakete mit JDK 25. Prüfe den vorhandenen kostenlosen
+Übergang und die isolierte bezahlte Variante über den üblichen generierten
+Kontovertrag.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/check-local-accounts --travel
+scripts/check-local-accounts --paid-travel
+```
+
+Erwarte `LOCAL_PASSAGE_P272_OK fare=4 original-receipt=retained response-loss=recovered`
+und `LOCAL_PASSAGE_RESTART_P272_OK original-fare=4 original-arrival=confirmed`.
+Die bezahlte Variante bereitet eine temporäre Geldbörse vor, erreicht den
+Ausgang und bestätigt die genaue Vorschau. Der Client schließt die Verbindung,
+bevor er die Antwort verarbeitet. Nach Wiederaufnahme und Serverneustart
+sind ursprünglicher Preis und Ankunft im Beleg lesbar.
+
+[TravelServiceTest](../server/src/test/java/de/jadventure/application/world/TravelServiceTest.java)
+prüft geforderte Gruppe und Fraktionsrang, den benannten Ausweicheinstieg,
+die Kapazität eines neu geladenen Bereichs, eine ersetzte Vorschaukennung, die abgelaufene Vorschau und die
+verlorene Antwort einer erfolgreich gespeicherten Zahlung. P240 und P251
+decken die vorhandenen kostenlosen und knotenübergreifenden Reisen ab.
+
+## P270 Aufwertungen und Ausrüstungsvergleich prüfen
+
+```sh
+. ./.mvn/temurin.sh
+./mvnw -o -B -ntp package
+scripts/check-craft-account --equipment
+```
+
+Die Paketprobe meldet `EQUIPMENT_P270_OK` und `EQUIPMENT_RESTART_P270_OK`.
+Sie schmiedet über den normalen Kontoweg, prüft ruhende Zusätze, setzt
+zwei konkrete Steine nacheinander ein und verlangt eine neue Vorschau.
+Nach dem Serverneustart gelten ein neuer Faktor und eine interpolierte
+Kostenkurve. Stück, Stein, Qualitätsstufe, Budget und ursprüngliche
+Buchung bleiben erhalten.
+
+`WorldPublicationTest` lehnt eine fehlende Bewertungsregel vor der
+Freigabe ab. `CraftServiceTest` vergleicht freie und belegte Ringplätze und
+den Wechsel zwischen beiden Händen und einem Zweihänder. `TradeServiceTest`
+prüft privaten Rückkauf zum ursprünglichen Preis mit beiden Stück-IDs.
+Fraktionsausschlüsse und offene Vorfälle sperren auch den Vergleich.
+`QuestServiceTest` prüft Rang und genauen Ausrüstungslohn aus derselben
+Abgabe mit Wiederholung nach verlorener Antwort und Neustart.
+
+[JADV-237](SPECIFICATION_de.md#v2-servergrundlage) · [A-224](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+## P271 Private Durchläufe im Verbund prüfen
+
+Starte die gezielte Probe mit dem gebauten Paket.
+
+```sh
+scripts/check-cluster-runs
+```
+
+Die Probe verwendet zwei gepackte Kontoknoten, einen temporären
+PostgreSQL-Verbund und eigene TLS-Identitäten. Der Ostknoten hat vier freie
+Instanzplätze, der Westknoten einen. Zwei Kontoverbindungen senden den
+Eintritt derselben Gruppe. Bei ausstehender Zuteilung bleibt der bisherige
+Besuch gültig. Beide Anfragen wählen dieselbe Ostinstanz und verwenden eine
+Gruppenreservierung. Zwei Plätze werden verbraucht, der dritte läuft nach
+PostgreSQL-Zeit ab. Ein unbeteiligtes Profil kann nicht eintreten.
+
+Die Probe bestätigt per regulärem Kampf eine definierte Etappe und beobachtet
+das geöffnete gemeinsame Tor. Eine Neuzuordnung auf demselben laufenden
+Knoten sperrt den noch verbundenen Altbesuch. Ein neuer Besuch übernimmt
+die gespeicherte Etappe und das Tor. Die Probe beendet anschließend die
+ursprüngliche Datenbanksitzung,
+prüft die gesperrten alten Aktionen und bestätigt die Erreichbarkeit der
+öffentlichen Quellzone. Danach weist ein Betreiber die gespeicherte Instanz
+dem Westknoten zu. Die ursprüngliche Figur meldet sich dort an und sieht
+dieselbe Etappe, Torstellung und Instanz-ID. Erwartet werden
+`CLUSTER_RUN_P271_BOOKING_OK` und `CLUSTER_RUN_P271_OK`.
+Eine getrennte Probe hält den eigenen Zielprozess kurz an, reserviert zwei
+unabhängige Starts und macht nur die erste gespeicherte Instanz unlesbar.
+Der zweite Start wird trotzdem bereit. Nach Neuzuordnung bei laufendem altem
+Prozess bestätigt ein anderer dort geladener Lauf fristgerecht seinen
+Endmarker. Erwartet wird `CLUSTER_RUN_P271_ISOLATION_OK`.
+Prüfe JADV-213, JADV-234, JADV-235 und JADV-243 mit A-225.
+
+## P274 Autorisierte NPC-Jagdprofile prüfen
+
+Erstelle das Projekt und führe die paketierten Autorenbefehle vom
+Projektverzeichnis aus.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/world-folder validate server/src/test/resources/npc-hunt-world
+scripts/world-folder balance server/src/test/resources/npc-hunt-world server/src/test/resources/npc-hunt-world
+scripts/world-folder fight server/src/test/resources/npc-hunt-world map:hunt-yard watch leader 4 23 1 bare WARRIOR
+```
+
+Der Budgetbericht zeigt die Referenz und die wirksamen Werte für die Stufen
+2 bis 6. Für den geprüften Wolf kostet das Verhalten 9 Punkte. Führe die
+Kampfprobe zweimal aus und vergleiche die Berichte bytegenau. Sie nutzt das
+registrierte Verhalten und den regulären Kampfdienst mit einem festen
+Startwert für die Platzierung. Setze in einer Wegwerfkopie `helpers` für
+den Alpha auf `3`. Die Prüfung lehnt `behavior.parameters.hunt.helpers` ab.
+Setze in derselben Kopie nach Rücknahme dieser Änderung `callRadius` auf
+`8`. Das Budget lehnt die zusätzlichen Kosten ab, wenn sie die
+Verhaltenszuteilung überschreiten. Der Wert `90` oder ein zu großer
+Ganzzahlwert in `balance.health` benennt `balance.health` vor der Prüfung
+der Budgetsummen.
+
+`NpcWorldTest` prüft dieselbe Anwendungssimulation mit zwei Instanzen.
+Ein sichtbares berechtigtes Ziel erlaubt einen begrenzten Ruf. Gelände und
+Schutz schließen die anderen Ziele aus. Der heimkehrende NPC wartet auf
+den geprüften Takt und ein freies Heimatfeld. Im wieder geöffneten Bereich
+bleiben seine UUID, Stufe, wirksamen Werte und die Heilfrist erhalten. Die
+Probe prüft vor und am Ablauf. Ein zweites Öffnen erhält die ursprüngliche
+Ruhefrist und verarbeitet ihren Ablauf. Die andere Instanz behält ihr
+eigenes Leben, ihre Stufe und ihren Fortschritt.
+
+[JADV-228, JADV-239, JADV-245](SPECIFICATION_de.md#v2-servergrundlage) · [A-228](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+## P273 Richtungsfähigkeiten und Übungsziele prüfen
+
+[JADV-225, JADV-233, JADV-239 und JADV-245](SPECIFICATION_de.md#v2-servergrundlage)
+
+Starte die gezielten Trainer- und Kampftests im Projektverzeichnis.
+
+```sh
+./mvnw -o -B -ntp -pl server -am   -Dtest=CareerServiceTest,CombatServiceTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Alle fünfzehn Prüfungen bestätigen eigene private Ziele. Sie weisen veraltete
+und verfrühte Antworten sowie einen abgelaufenen Übungszauber ab. In der
+Verteidigerübung folgen auf zwei Zielbindungen zehn Schutzschritte im
+Sekundentakt. Besitz, Erfahrung und Vorräte bleiben beim Abschluss erhalten.
+Ein Richtungswechsel setzt den erlernten Weg voraus. Der generierte
+Übungshinweis enthält Schritt, Ziel, Phase und Zeitfenster.
+
+Prüfe getrennte Schulsperren, beide Originalwaffen beim Doppelschlag und
+Tarnung für unterschiedlich weit entfernte Beobachter. Der Heilkreis prüft
+bei jedem Impuls die aktuelle Gruppe. Das Opfer lässt an der erlaubten
+Untergrenze einen Lebenspunkt. Der Kampfrückruf verbraucht sein Angebot für
+genau einen bestätigten Tod an der geprüften Zelle.
+
+Führe `scripts/check-world-editor` mit dem frischen Paket aus. Erwarte
+`EDITOR_P247_OK` für alle fünf Klassen mit demselben Gegner, Stufe,
+Ausrüstungswahl und Zufallsfolge. Der Bericht hält Dauer, Restleben, Schaden,
+verhinderten Schaden und tatsächlich bezahlte Vorräte mit Mittelwert und
+Spannweite fest.
+
+## P275 Handel, Werkstatt und Reisen im Desktop prüfen
+
+```sh
+. ./.mvn/temurin.sh
+./mvnw -o -B -ntp package
+scripts/check-desktop-transactions
+scripts/check-desktop-transactions --push
+```
+
+Die Probe öffnet zwei getrennte native Eingabe-Controller mit echtem
+Kontoserver und einem Offscreen-Renderer. Sie verwirft die alte gemeinsame
+Tauschrevision, bestätigt die erneuerte Revision und prüft beide genauen
+Besitzstücke. Sie führt Kauf, Verkauf und Rückkauf aus, bricht eine
+Werkstatteinheit ab, schmiedet eine zweite und bestätigt eine bezahlte
+Reise in den wirklichen Zielbesuch. Ein fremder Beleg bleibt verborgen.
+`DesktopTransactionsTest` prüft zusätzlich die Eingabesperre bei einer
+ausstehenden Reise, endgültige und erstattete Belege ohne aktiven Besuch
+und die Rücknahme einer Vorschau ohne gültigen Kontakt. Zwei getrennte
+Cocoa-Fenster nahmen synthetische SDL-Eingaben an und zeichneten die
+geprüfte Markt- und Werkstattvorschau auf der GPU.
+
+`DESKTOP_TRANSACTIONS_P275_OK`
+
+## P277 Geschütztes lokales PostgreSQL-Profil prüfen
+
+Baue das lokale Paket und nutze eine laufende Docker-Compose-Umgebung.
+
+```sh
+./mvnw -o -B -ntp clean package
+scripts/check-local-tls
+```
+
+Das temporäre Compose-Projekt lässt beide Ports geschlossen, wenn die
+Datenbankrolle oder der Weltordner abgewiesen wird. Korrigiere die Eingabe
+und starte dasselbe Projekt. Die HTTPS-Verwaltung verwendet sichere Cookies
+und lehnt eine unverschlüsselte Herkunft ab. Der gepackte Java-Client
+öffnet die ausgewählte WSS-Verbindung und weist falschen Hostnamen und
+unbekanntes Serverzertifikat vor der Anmeldung ab. Zusätzliche
+Quarkus-Konfigurationsquellen aus der Aufrufumgebung und dem
+Aufrufverzeichnis dürfen dabei den unverschlüsselten Zugang nicht öffnen. Erwarte `LOCAL_TLS_P277_CONFIGURATION_OK`.
+
+Ersetze den Datenbankcontainer mit demselben Volume. Prüfe dieselbe Figur,
+ihren ursprünglichen Besitzbeleg und die bestätigte Ankunft. Stelle die
+Daten in einer getrennten leeren Datenbank wieder her und prüfe dieselbe
+Inhaltskennung, Besitz und Reise. Ein abweichender Snapshot mit identischer
+Inhaltskennung muss vor dem Öffnen des Zugangs scheitern. Erwarte `LOCAL_TLS_P277_ADMIN_HTTPS_OK`,
+zweimal `LOCAL_TLS_P277_REJECTED` und `LOCAL_TLS_P277_OK`.
+
+Prüfe JADV-226, JADV-232 und JADV-242 mit A-231.
+
+## P276 Wartung und Wiederanlauf im Verbund prüfen
+
+Starte `scripts/check-cluster-maintenance` nach dem Paketbau mit den
+PostgreSQL-Werkzeugen in `PATH`. Das Skript startet zwei gepackte Knoten und
+Kontoclients mit eigener temporärer Datenbank, TLS-Identitäten und Testkonten.
+
+Zwei Kontoclients konkurrieren um dasselbe Händlerstück. Die Probe behält
+den Beleg des Käufers und lässt eine bezahlte Reise offen. Beide Clients
+sehen Ankündigung und Beginn der Wartung. Die Probe versucht eine neue
+benannte bezahlte Abfahrt, einen Kauf und eine Ausgleichszahlung. Die
+ursprünglichen Belege für Handel und Ausgleich bleiben abrufbar. Die Sicherung scheitert
+bei laufenden Knotensitzungen oder offener Reise. Nach Wechsel der
+Zielzuständigkeit sowie Stopp und Neustart beider Knoten wird die ursprüngliche
+Reise abgewickelt. Besitz des Stücks und Kontostand bleiben erhalten. Der
+Folgeauftrag wirkt genau einmal. Eine Rücksicherung in eine leere Datenbank
+bewahrt Inhaltskennung, ursprüngliche Belege und Besitz der Figuren.
+
+Die Probe exportiert ein gestopptes unbesetztes Gebiet mit gespeichertem
+offenen Tor. Ein abweichender Weltstand bewahrt die Quelle für eine korrekte
+Übergabe. Das richtige Ziel erhält eine höhere Zuordnungsrevision und sieht
+das offene Tor im normalen Kontobetrieb. Die versiegelte Quelle lässt sich
+weder neu zuordnen noch starten. Ein wiederholter Import liefert den
+ursprünglichen Beleg, ohne die aktive Zielrevision zu ändern.
+
+Erwarte `CLUSTER_MAINTENANCE_P276_RESTORE_OK` und `CLUSTER_MAINTENANCE_P276_OK`.
+Prüfe JADV-230, JADV-231, JADV-242 und JADV-243 mit A-230.
+
+## P278 Bossbegegnungen prüfen
+
+Führe die Durchlaufproben und die Prüfung gespeicherter Attribute vom
+Projektverzeichnis aus.
+
+```sh
+./mvnw -o -B -ntp -pl server -am   -Dtest=RunServiceTest,AttributeContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Ein Stabangriff eröffnet die offene, lokale und instanzweit gesperrte
+Variante jeweils erst mit dem bestätigten Treffer. Die Instanzsperre
+weist einen neuen Teilnehmer ab und lässt die ursprüngliche Figur
+wieder eintreten. Die lokale Variante schließt nur ihre eigene Tür und
+wartet, solange ein loses Stück auf dem Türfeld liegt.
+Zwei Beschwörungsplätze behalten verschiedene UUIDs, ihr Erscheinen
+nach Bestätigung des Vorgängers und dieselbe Identität über einen Neustart.
+Prüfe am Ablauf der gespeicherten Ruhefrist mit einer lebenden Figur
+außerhalb des Kampfbereichs die Heimkehr des ursprünglichen
+Bosses, die Wiederverwendung zuvor beschworener Körper im neuen Versuch
+oder den Austausch des genau betroffenen Bosses. Der unabhängige Helfer
+bleibt in allen drei Varianten erhalten. Ein gültiger Kampfrückruf am
+Körper hält die Rücksetzung auf, auch wenn der gewöhnliche Start außerhalb
+liegt. Endet die Gruppenzugehörigkeit, wird der Rückruf ungültig und die
+Ruhefrist beginnt erneut.
+
+Baue für die paketierte Kontoprobe mit `./mvnw -o -B -ntp clean package`
+und starte `scripts/check-private-run-account boss`. Der reguläre Angriff
+schließt die gemeinsame Tür. Beide Beschwörungen erscheinen in Reihenfolge.
+Der neu gestartete Server stellt denselben Versuch und die unabhängigen
+Körper wieder her. Erwartet werden `BOSS_ACCOUNT_P278_STARTED`,
+`BOSS_ACCOUNT_P278_RESTORED` und `BOSS_ACCOUNT_P278_OK`.
+
+Weise den ersten Schreibvorgang vor der Buchung ab. Der nächste Schritt
+verwendet den ursprünglichen Trefferzeitpunkt und bestätigt den genauen
+Treffer ohne weiteren Schaden.
+
+Ein besiegter beschworener Körper erzeugt keine eigene Siegbelohnung. Nach
+der verlorenen Siegbestätigung und einem Neustart erscheinen der erste
+Originalbeleg, die bestätigte Etappe und der begrenzte Bonus einmal.
+
+[JADV-228, JADV-229, JADV-235](SPECIFICATION_de.md#v2-servergrundlage) · [A-232](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+## P279 Teilabgaben und beide Wiesenkontakte prüfen
+
+Baue das lokale Paket mit `./mvnw -o -B -ntp clean package` und starte
+`scripts/check-reference-world`. Betritt die gemeinsame Wiese mit zwei
+Konten. Hole je einen Originalbrief, melde beide beim Schmied und gewinne
+die passende Begegnung an der Mühle. Sammle das jeweilige Originalstück
+ein. Die erste Figur gibt beim Schmied ab und erhält dort den Dorflohn.
+Die zweite Figur wählt den Bauern. Beide sehen nur ihren eigenen Beleg.
+Melde nach Neustart beide Konten erneut an und vergleiche die
+Auszahlungsbelege samt ursprünglichem Kontakt. Erwarte
+`REFERENCE_DELIVERY_P279_OK` und `REFERENCE_WORLD_RESTART_OK`.
+
+`QuestServiceTest` prüft die Quote über zwei Stücke einschließlich
+eingelagertem Original, späte wirksame Teilnahme ohne gewöhnliche Beute,
+die exklusive Frist und einen zuvor angenommenen Definitionsstand.
+Prüfe JADV-227, JADV-236 und JADV-238 mit A-233.
+
+## P280 Gewichtete persönliche Beute und Abholung prüfen
+
+```sh
+./mvnw -o -B -ntp -pl server -am   -Dtest=NpcLootTest,RewardServiceTest,AttributeContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Prüfe ausdrückliche Nullgewichte, den Leeranteil und die Abweisung einer
+unvollständigen Tabelle. Jede gewählte Qualitätsstufe liefert nur eine
+klassenpassende gewichtete Variante. Eine persönliche Mindestqualität
+kann optionale Ausrüstung ablehnen. Nur der erste Kreis erhält den
+begrenzten Verzichtsbonus. Das gewöhnliche Fenster endet nach relativem
+Schritt 19. Beim offenen Drachen kann sich ein wirksamer späterer Kreis
+qualifizieren. Ein berechtigtes nahes Gruppenmitglied kann teilnehmen.
+Endgültig gelöschte Figuren werden vor der Auszahlung ausgeschlossen.
+
+Ein später reiner Questzeuge erhält das dauerhaft verfügbare
+Originalstück und schließt damit die angenommene Quest ab. Ein
+gewöhnlicher Anspruch läuft nach sieben Tagen ab. Verlorene Sieg- und
+Abholantworten erhalten die genauen Stücke, Kupfer und Erfahrung über
+einen Neustart. Die erste Abholung liefert zehn Stücke und erhält den
+Resthinweis. Nach der nächsten erfolgreichen Abholung ohne Rest entfällt
+der Hinweis. Ein fremder Beleg bleibt unverfügbar. Bei voller Geldbörse
+werden beide Erfahrungsanteile und das übrige Kupfer für die andere
+berechtigte Figur gebucht.
+
+[JADV-229, JADV-236](SPECIFICATION_de.md#v2-servergrundlage) · [A-234](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
+
+## P281 Desktop-Klasse, Ausbildung und persönliche Beute prüfen
+
+Führe die nativen Werkzeuge aus dem gebauten Projektverzeichnis mit dem
+gepackten Server und beiden Sichtprofilen aus.
+
+```sh
+. ./.mvn/temurin.sh
+./mvnw -o -B -ntp package
+scripts/check-desktop-progression
+scripts/check-desktop-progression --push
+```
+
+Die Testfigur ohne Klasse erhält Erfahrung für Stufe zehn. Der native Client
+mit Offscreen-Renderer öffnet **Klasse** über **Ansicht** und liest den
+Zauberstab und die Magier-Richtungen vor der Bestätigung. Prüfe den genau
+angelegten Zauberstab, Stufe zehn, den ausgegebenen Attributpunkt und die
+Ankündigung des Arkanzaubers vor seiner erlaubten Unterbrechung. Ausbildung und
+Aktivierung sind getrennt. Erwartet wird `DESKTOP_PROGRESSION_P281_CAREER_OK`.
+
+`DesktopCareerTest` prüft, dass alte Punkteversionen oder unlesbare Antworten
+die alte Vorschau schließen und die Aktionsfreigaben sperren. Ein lesbarer
+Stand und eine neuere persönliche Kampfsicht geben die Aktionen frei.
+
+Im zweiten Teil öffnet die Probe **Beute** beim Besitzer und bei einer
+unabhängigen Figur. Prüfe elf vorgebuchte genaue Ansprüche, 37 Kupfer und
+4.500 EP. Die Probe bucht die ersten zehn Stücke, hält die bestätigte Antwort
+vor dem Desktop-Modell zurück, unterbricht das Socket und wiederholt den gleichen Auftrag nach der Wiederaufnahme. Der
+Originalbeleg enthält dieselben zehn UUIDs und seinen Resthinweis. Die nächste
+Liste behält den Hinweis, solange der letzte Anspruch offen ist. Hole genau
+diesen mit einem neuen Auftrag ab und prüfe, dass der Resthinweis erlischt. Das
+andere Profil sieht weder die ursprünglichen Ansprüche noch den Originalbeleg.
+Erwartet wird `DESKTOP_PROGRESSION_P281_LOOT_OK`. `DesktopLootTest` prüft
+fehlende Belege, die Wiederholung und den bestätigten Wechsel des Resthinweises.
 
 ---
 

@@ -403,6 +403,37 @@ public final class LocalAccounts {
     }
 
     /**
+     * Read only the character labels permitted to the administrator's current game session.
+     * Unknown or inactive target accounts yield an empty result.
+     * @param admin authenticated account UUID
+     * @param authorization exact authorization generation of the requesting lease
+     * @param rawLogin selected target login
+     * @return detached names and races with no character or ownership identifiers
+     * @throws IllegalArgumentException if the authorization, role or login syntax is invalid
+     */
+    public synchronized List<CharacterLabel> inspectRoster(UUID admin, long authorization, String rawLogin) {
+        User current = playable(admin).user();
+        if (current.authorization() != authorization) {
+            throw new IllegalArgumentException("ACCOUNT_REQUIRED");
+        }
+        if (!current.admin()) {
+            throw new IllegalArgumentException("ADMIN_REQUIRED");
+        }
+        Entry selected = entries.get(login(rawLogin));
+        if (selected == null || !selected.user().active()) {
+            return List.of();
+        }
+        return selected.heroes().stream().map(hero -> new CharacterLabel(hero.name(), hero.race())).toList();
+    }
+
+    /**
+     * The only character fields disclosed by the administrator's read-only roster route.
+     * @param name displayed character name
+     * @param race display catalogue key
+     */
+    public record CharacterLabel(String name, String race) { }
+
+    /**
      * Change independent role and activation flags as a browser administrator.
      * @param admin authenticated browser account
      * @param rawLogin target account

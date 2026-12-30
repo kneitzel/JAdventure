@@ -1,6 +1,7 @@
 package de.jadventure.data.world;
 
 import de.jadventure.application.cluster.ClusterAccess;
+import de.jadventure.application.cluster.ClusterRuns;
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.player.PlayerLocation;
 import de.jadventure.model.world.AttributeMap;
@@ -30,6 +31,10 @@ final class JdbcClusterDirectory implements ClusterAccess {
     static final String PROFILE = "cluster/profile";
     /** Area ownership records in the same SQL transaction as ordinary snapshot changes. */
     private static final String PREFIX = "assignment/";
+    /** Operational acknowledgments written only with both original fences checked. */
+    private static final String ACKNOWLEDGMENTS = "node-reservation/";
+    /** Maximum area rows in an operator's unfiltered private status. */
+    private static final int STATUS_LIMIT = 40;
     /** Database adapter and its atomic metadata lock. */
     private final JdbcAttributeStore database;
     /** Exact configured node identity. */
@@ -40,6 +45,8 @@ final class JdbcClusterDirectory implements ClusterAccess {
     private final Map<AreaId, Assignment> active = new ConcurrentHashMap<>();
     /** Application operations run synchronously in their own scoped worker. */
     private final ThreadLocal<Assignment> fence = new ThreadLocal<>();
+    /** Private placement on the same connection and assignments. */
+    private final JdbcRunDirectory runs;
     /** First locally assigned public area, selected by the ordered startup configuration. */
     private volatile Optional<AreaId> start = Optional.empty();
     /** Activation is reserved before load and usable only after all definitions were checked. */
@@ -56,6 +63,7 @@ final class JdbcClusterDirectory implements ClusterAccess {
         }
         this.database = database;
         this.node = node;
+        this.runs = new JdbcRunDirectory(this, database, node, process);
     }
 
     /** {@inheritDoc} */
@@ -77,6 +85,7 @@ final class JdbcClusterDirectory implements ClusterAccess {
         return database.transaction(connection -> {
             database.metadata(connection, true);
             requirePrepared(connection, database);
+            JdbcClusterTransfer.requireWritable(database, connection, area);
             String source = area.zoneMapId().orElseGet(area::value).replace(':', '/');
             if (database.readClusterValue(connection, source).isEmpty()) {
                 throw new IOException("Assignment requires an imported map or saved instance: " + area.value());
@@ -112,11 +121,13 @@ final class JdbcClusterDirectory implements ClusterAccess {
         var assigned = database.writeTransaction(connection -> {
             database.metadata(connection, true);
             var initialized = new ArrayList<Assignment>();
+            var session = SessionStamp.current(connection);
             for (AreaId area : areas) {
+                JdbcClusterTransfer.requireWritable(database, connection, area);
                 var old = read(connection, area).filter(value -> value.node().equals(node) && value.activation().isEmpty())
                         .orElseThrow(() -> new IOException("Area is already active or assigned to another node: " + area.value()));
                 var current = new Assignment(area, node, Math.incrementExact(old.revision()), Optional.of(process), false);
-                database.writeClusterValue(connection, address(area), encode(current));
+                database.writeClusterValue(connection, address(area), encode(current, session));
                 initialized.add(current);
             }
             return List.copyOf(initialized);
@@ -127,12 +138,13 @@ final class JdbcClusterDirectory implements ClusterAccess {
             var initialized = database.writeTransaction(connection -> {
                 database.metadata(connection, true);
                 var published = new ArrayList<Assignment>();
+                var session = SessionStamp.current(connection);
                 for (Assignment assignment : assigned) {
                     if (read(connection, assignment.area()).filter(assignment::equals).isEmpty()) {
                         throw new IOException("Area initialization was fenced by a newer activation");
                     }
                     var current = new Assignment(assignment.area(), node, assignment.revision(), assignment.activation(), true);
-                    database.writeClusterValue(connection, address(current.area()), encode(current));
+                    database.writeClusterValue(connection, address(current.area()), encode(current, session));
                     published.add(current);
                 }
                 return List.copyOf(published);
@@ -189,7 +201,8 @@ final class JdbcClusterDirectory implements ClusterAccess {
         var changed = new ArrayList<>(snapshots.keySet());
         changed.addAll(retired);
         for (String id : changed) {
-            if (id.startsWith(PREFIX) || id.equals(PROFILE)) {
+            if (id.startsWith(PREFIX) || id.startsWith(ACKNOWLEDGMENTS) || JdbcRunDirectory.controlRoot(id) || JdbcClusterTransfer.controlRoot(id)
+                    || id.equals(JdbcClusterMaintenance.ADDRESS) || id.equals(PROFILE)) {
                 throw new IOException("Cluster registry changes require the operator route");
             }
             if (id.startsWith("accounts/") && expected == null) {
@@ -238,6 +251,7 @@ final class JdbcClusterDirectory implements ClusterAccess {
         }
         String state = journey.require("state", String.class);
         if (state.equals("PENDING")) {
+            JdbcClusterMaintenance.requireBooking(database, connection);
             if (!permit.area().equals(source.areaId()) || !location(player, "location").equals(arrival) || saved.isPresent()
                     || snapshots.get("wallet/" + character) == null) {
                 throw new IOException("Invalid cluster departure booking");
@@ -312,11 +326,129 @@ final class JdbcClusterDirectory implements ClusterAccess {
 
     /** {@inheritDoc} */
     @Override
+    public ControlStatus controlStatus(Optional<AreaId> area) {
+        var scope = active.values().stream().filter(assignment -> area.map(assignment.area()::equals).orElse(true))
+                .sorted(java.util.Comparator.comparing(value -> value.area().value())).limit(STATUS_LIMIT + 1).toList();
+        boolean truncated = scope.size() > STATUS_LIMIT;
+        var selected = scope.stream().limit(STATUS_LIMIT).toList();
+        try {
+            return database.writeTransaction(connection -> {
+                var session = SessionStamp.current(connection);
+                boolean owning = ready && database.ownsClusterRuntime(connection, session.pid(), session.started());
+                var status = new ArrayList<Assignment>();
+                for (Assignment expected : selected) {
+                    boolean current = owning && read(connection, expected.area()).filter(expected::equals).isPresent();
+                    status.add(current ? expected : unavailable(expected));
+                }
+                var window = JdbcClusterMaintenance.read(database, connection, database.decisionTime(connection));
+                return new ControlStatus(node, process, status.stream().anyMatch(Assignment::ready), status, truncated, window);
+            });
+        } catch (IOException failure) {
+            var rows = selected.stream().map(JdbcClusterDirectory::unavailable).toList();
+            return new ControlStatus(node, process, false, rows, truncated, Optional.empty());
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Reservation acknowledge(String peer, ReservationOrder request) throws IOException {
+        Assignment local = active.get(request.destination().area());
+        if (!ready || local == null || !request.destination().matches(local)) {
+            throw new ControlRejection(Refusal.STALE_ASSIGNMENT);
+        }
+        return database.writeTransaction(connection -> {
+            database.metadata(connection, true);
+            requireControlFence(connection, peer, request.source());
+            requireControlFence(connection, node, request.destination());
+            String key = ACKNOWLEDGMENTS + request.order();
+            var existing = database.readClusterValue(connection, key);
+            if (existing.isPresent()) {
+                return originalAcknowledgment(request, existing.orElseThrow());
+            }
+            var journey = database.readClusterValue(connection, "cluster-journey/" + request.order())
+                    .orElseThrow(() -> new ControlRejection(Refusal.RESERVATION_UNAVAILABLE));
+            var source = location(journey, "source");
+            var arrival = location(journey, "arrival");
+            Instant until = Instant.parse(journey.require("departedAt", String.class)).plusSeconds(30);
+            if (!journey.require("state", String.class).equals("PENDING") || !source.areaId().equals(request.source().area())
+                    || !arrival.areaId().equals(request.destination().area())
+                    || journey.require("targetRevision", BigInteger.class).longValueExact() != request.destination().revision()
+                    || !database.decisionTime(connection).isBefore(until)) {
+                throw new ControlRejection(Refusal.RESERVATION_UNAVAILABLE);
+            }
+            UUID receipt = UUID.randomUUID();
+            database.writeClusterValue(connection, key, new AttributeMap(Map.of(
+                    "source", fenceAttributes(request.source()), "destination", fenceAttributes(request.destination()),
+                    "receipt", receipt.toString(), "cell", arrival.cell().attributes(), "until", until.toString())));
+            return new Reservation(request.order(), receipt, request.destination(), arrival.cell(), until);
+        });
+    }
+
+    /**
+     * Check an assignment and its exact original owning database session under the metadata write lock.
+     * @param connection current locked coordination transaction
+     * @param expectedNode trusted peer name or local node name
+     * @param fence requested revision and process
+     * @throws IOException if the stored row or its authority is unavailable
+     * @throws SQLException if the runtime session cannot be checked
+     */
+    private void requireControlFence(Connection connection, String expectedNode, ControlFence fence)
+            throws IOException, SQLException {
+        var attributes = database.readClusterValue(connection, address(fence.area()))
+                .orElseThrow(() -> new ControlRejection(Refusal.STALE_ASSIGNMENT));
+        var assignment = decode(fence.area(), attributes);
+        var session = SessionStamp.read(attributes);
+        if (!assignment.node().equals(expectedNode) || !fence.matches(assignment) || session.isEmpty()
+                || !database.ownsClusterRuntime(connection, session.orElseThrow().pid(), session.orElseThrow().started())) {
+            throw new ControlRejection(Refusal.STALE_ASSIGNMENT);
+        }
+    }
+
+    /**
+     * Recover the first confirmation without changing its identity, position or deadline.
+     * @param request exact original order and expected activations
+     * @param saved durable acknowledgment
+     * @return existing confirmation, including after a lost response
+     * @throws ControlRejection if the original order used different bindings
+     */
+    private static Reservation originalAcknowledgment(ReservationOrder request, AttributeMap saved)
+            throws ControlRejection {
+        if (!saved.require("source", AttributeMap.class).equals(fenceAttributes(request.source()))
+                || !saved.require("destination", AttributeMap.class).equals(fenceAttributes(request.destination()))) {
+            throw new ControlRejection(Refusal.ORDER_CONFLICT);
+        }
+        return new Reservation(request.order(), UUID.fromString(saved.require("receipt", String.class)), request.destination(),
+                de.jadventure.business.world.area.Map.Cell.read(saved.require("cell", AttributeMap.class)),
+                Instant.parse(saved.require("until", String.class)));
+    }
+
+    /**
+     * Persist the expected original scope without using a gameplay snapshot or wire object as the database format.
+     * @param fence original checked authority
+     * @return exact detached attributes
+     */
+    private static AttributeMap fenceAttributes(ControlFence fence) {
+        return new AttributeMap(Map.of("area", fence.area().value(), "revision", fence.revision(),
+                "activation", fence.activation().toString()));
+    }
+
+    /**
+     * Retain the informational address but remove any claim of readiness.
+     * @param assignment last locally initialized identity
+     * @return original identity marked unavailable
+     */
+    private static Assignment unavailable(Assignment assignment) {
+        return new Assignment(assignment.area(), assignment.node(), assignment.revision(), assignment.activation(), false);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public synchronized void stop() throws IOException {
         ready = false;
         start = Optional.empty();
         database.writeTransaction(connection -> {
             database.metadata(connection, true);
+            runs.withdraw(connection);
             for (var expected : active.values()) {
                 if (read(connection, expected.area()).filter(expected::equals).isPresent()) {
                     var next = new Assignment(expected.area(), node, Math.incrementExact(expected.revision()), Optional.empty(), false);
@@ -326,6 +458,71 @@ final class JdbcClusterDirectory implements ClusterAccess {
             return null;
         });
         active.clear();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ClusterRuns privateRuns() {
+        return runs;
+    }
+
+    /**
+     * Validate the calling thread's original active area in the locked booking transaction.
+     * @param connection current PostgreSQL transaction
+     * @param area exact source area
+     * @throws IOException if the current visit has no matching authority
+     * @throws SQLException if the authority cannot be read
+     */
+    void requireSource(Connection connection, AreaId area) throws IOException, SQLException {
+        var expected = fence.get();
+        if (!ready || expected == null || !expected.area().equals(area)
+                || read(connection, area).filter(expected::equals).isEmpty()) {
+            throw new IOException("Run source no longer has current area authority");
+        }
+    }
+
+    /**
+     * Confirm whether the exact persisted assignment is ready and its original backend still holds authority.
+     * @param connection locked decision transaction
+     * @param area exact requested area
+     * @return the live assignment, if any
+     * @throws IOException if the assignment cannot be read
+     * @throws SQLException if its backend cannot be inspected
+     */
+    Optional<Assignment> readyAssignment(Connection connection, AreaId area) throws IOException, SQLException {
+        var raw = database.readClusterValue(connection, address(area));
+        if (raw.isPresent()) {
+            var snapshot = raw.orElseThrow();
+            var assignment = decode(area, snapshot);
+            var session = SessionStamp.read(snapshot);
+            if (assignment.ready() && session.isPresent() && session.orElseThrow().alive(connection, database)) {
+                return Optional.of(assignment);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Save an exact dynamic assignment in the existing registry format.
+     * @param connection current transaction with the metadata lock
+     * @param value new placement, initialization or ready scope
+     * @param session exact owning backend, absent for an initiating assignment
+     * @throws IOException if the assignment cannot be saved
+     * @throws SQLException if PostgreSQL rejects the update
+     */
+    void writeRunAssignment(Connection connection, Assignment value, Optional<SessionStamp> session)
+            throws IOException, SQLException {
+        JdbcClusterTransfer.requireWritable(database, connection, value.area());
+        database.writeClusterValue(connection, address(value.area()),
+                session.map(owner -> encode(value, owner)).orElseGet(() -> encode(value)));
+    }
+
+    /**
+     * Publish a previously checked and initialized private assignment in the current local process.
+     * @param assignment exact committed ready scope
+     */
+    void adoptRun(Assignment assignment) {
+        active.put(assignment.area(), assignment);
     }
 
     /** Recheck this area's exact durable activation before releasing a result. */
@@ -343,12 +540,12 @@ final class JdbcClusterDirectory implements ClusterAccess {
     }
 
     /** Restore one exact area assignment in the caller's transaction. */
-    private Optional<Assignment> read(Connection connection, AreaId area) throws IOException, SQLException {
+    Optional<Assignment> read(Connection connection, AreaId area) throws IOException, SQLException {
         return database.readClusterValue(connection, address(area)).map(value -> decode(area, value));
     }
 
     /** Use an independent namespace for registry values rather than changing the area's GameObject identity. */
-    private static String address(AreaId area) {
+    static String address(AreaId area) {
         String key = area.value().replace(':', '-');
         if (!key.matches("(zone|instance)-[a-z0-9][a-z0-9_-]*")) {
             throw new IllegalArgumentException("Invalid cluster area");
@@ -357,15 +554,76 @@ final class JdbcClusterDirectory implements ClusterAccess {
     }
 
     /** Read one immutable assignment from its ordinary attribute data. */
-    private static Assignment decode(AreaId area, AttributeMap value) {
+    static Assignment decode(AreaId area, AttributeMap value) {
         String activation = value.require("activation", String.class);
         return new Assignment(area, value.require("node", String.class), value.snapshotVersion(),
                 activation.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(activation)), value.require("ready", Boolean.class));
     }
 
+    /**
+     * Serialize the activation and its exact live-session witness.
+     * @param value durable ready or starting assignment
+     * @param session original owner from the locked PostgreSQL transaction
+     * @return detached control row
+     */
+    private static AttributeMap encode(Assignment value, SessionStamp session) {
+        var fields = new java.util.LinkedHashMap<>(encode(value).values());
+        fields.put("backendPid", session.pid());
+        fields.put("backendStarted", session.started().toString());
+        return new AttributeMap(fields);
+    }
+
     /** Serialize the complete assignment and administrative epoch. */
-    private static AttributeMap encode(Assignment value) {
+    static AttributeMap encode(Assignment value) {
         return new AttributeMap(Map.of("node", value.node(), AttributeMap.SNAPSHOT_VERSION, value.revision(),
                 "activation", value.activation().map(UUID::toString).orElse(""), "ready", value.ready()));
+    }
+
+    /**
+     * Internal PostgreSQL session witness excluded from the generated responses.
+     * @param pid backend address
+     * @param started original backend start instant
+     */
+    record SessionStamp(int pid, Instant started) {
+        /**
+         * Capture the actual connected backend, tagging its PID with a nonreusable session start.
+         * @param connection original runtime write transaction
+         * @return owner witness for the newly published activation
+         * @throws SQLException if the current backend cannot be read
+         */
+        static SessionStamp current(Connection connection) throws SQLException {
+            try (var query = connection.createStatement();
+                 var result = query.executeQuery("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")) {
+                if (!result.next()) {
+                    throw new SQLException("Current PostgreSQL backend unavailable");
+                }
+                return new SessionStamp(result.getInt(1), result.getTimestamp(2).toInstant());
+            }
+        }
+
+        /**
+         * Read the witness when present. Legacy inactive assignments contain no backend details.
+         * @param attributes original assignment row
+         * @return exact original backend or empty for a pre-control activation
+         */
+        static Optional<SessionStamp> read(AttributeMap attributes) {
+            if (!attributes.values().containsKey("backendPid")) {
+                return Optional.empty();
+            }
+            return Optional.of(new SessionStamp(attributes.require("backendPid", BigInteger.class).intValueExact(),
+                    Instant.parse(attributes.require("backendStarted", String.class))));
+        }
+
+        /**
+         * Check the same backend against the shared runtime lock.
+         * @param connection current decision transaction
+         * @param database store that holds the lock convention
+         * @return whether the original backend remains live
+         * @throws SQLException if lock visibility cannot be checked
+         */
+        boolean alive(Connection connection, JdbcAttributeStore database) throws SQLException {
+            return database.ownsClusterRuntime(connection, pid, started);
+        }
+
     }
 }

@@ -197,8 +197,20 @@ public final class RunDefinition extends GameObject {
      * @param placement original occupant placement, independent of NPC name or exemplar ID
      * @param boss whether the placement allows isolated attempt reset
      * @param opens optional shared gate opened once with the milestone
+     * @param encounter optional authored access, reset and summon rules for a boss stage
      */
-    public record Stage(String id, String placement, boolean boss, String opens) {
+    public record Stage(String id, String placement, boolean boss, String opens, Optional<BossEncounter> encounter) {
+        /**
+         * Construct the original stage definition with the existing boss attempt behavior.
+         * @param id stable milestone key
+         * @param placement original authored NPC placement
+         * @param boss whether the stage is a boss
+         * @param opens optional gate opened on a confirmed victory
+         */
+        public Stage(String id, String placement, boolean boss, String opens) {
+            this(id, placement, boss, opens, Optional.empty());
+        }
+
         /** Validate the placed target and optional shared gate name. */
         public Stage {
             requireKey(id);
@@ -206,11 +218,17 @@ public final class RunDefinition extends GameObject {
             if (!opens.isEmpty()) {
                 requireKey(opens);
             }
+            if (!boss && encounter.isPresent()) {
+                throw new IllegalArgumentException("A boss encounter requires a boss stage");
+            }
         }
 
         /** @return saved milestone configuration */
         private AttributeMap attributes() {
-            return new AttributeMap(Map.of("id", id, "placement", placement, "boss", boss, "opens", opens));
+            var fields = new java.util.LinkedHashMap<String, Object>(Map.of("id", id, "placement", placement,
+                    "boss", boss, "opens", opens));
+            encounter.ifPresent(value -> fields.put("encounter", value.attributes()));
+            return new AttributeMap(fields);
         }
 
         /**
@@ -220,7 +238,9 @@ public final class RunDefinition extends GameObject {
          */
         private static Stage read(AttributeMap map) {
             return new Stage(map.require("id", String.class), map.require("placement", String.class),
-                    map.require("boss", Boolean.class), map.require("opens", String.class));
+                    map.require("boss", Boolean.class), map.require("opens", String.class),
+                    map.values().containsKey("encounter")
+                            ? Optional.of(BossEncounter.read(map.require("encounter", AttributeMap.class))) : Optional.empty());
         }
     }
 }

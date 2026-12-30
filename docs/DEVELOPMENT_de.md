@@ -15,34 +15,36 @@
 9. [Spieler in einem Bereich aufnehmen](#spieler-in-einem-bereich-aufnehmen)
 10. [Registriertes NPC-Verhalten konfigurieren](#registriertes-npc-verhalten-konfigurieren)
 11. [Spieler serverseitig bewegen](#spieler-serverseitig-bewegen)
-12. [Grenze des Desktop-Clients](#grenze-des-desktop-clients)
-13. [Gelände, Einstiege und Schutzzonen definieren](#gelände-einstiege-und-schutzzonen-definieren)
-14. [Bodenstücke platzieren und erneuern](#bodenstücke-platzieren-und-erneuern)
-15. [Besitz dauerhaft buchen](#besitz-dauerhaft-buchen)
-16. [Offline-Weltordner pflegen](#offline-weltordner-pflegen)
-17. [Lokale Fundwiese anbinden](#lokale-fundwiese-anbinden)
-18. [Kampfschritte simulieren](#kampfschritte-simulieren)
-19. [Lokale Konten und Sitzungen anbinden](#lokale-konten-und-sitzungen-anbinden)
-20. [NPC-Reviere und Wiederkehr einrichten](#npc-reviere-und-wiederkehr-einrichten)
-21. [Persönliche Sicht synchronisieren](#persönliche-sicht-synchronisieren)
-22. [Persönliche Siege bestätigen](#persönliche-siege-bestätigen)
-23. [Öffentliche Übergänge definieren](#öffentliche-übergänge-definieren)
-24. [Handel und Tausch buchen](#handel-und-tausch-buchen)
-25. [Nativen Kontoclient pflegen](#nativen-kontoclient-pflegen)
-26. [Gruppen und privaten Chat anbinden](#gruppen-und-privaten-chat-anbinden)
-27. [Klassen und Ausbildung anbinden](#klassen-und-ausbildung-anbinden)
-28. [Persönliche Quests anbinden](#persönliche-quests-anbinden)
-29. [Verwahrung und Traglast konfigurieren](#verwahrung-und-traglast-konfigurieren)
-30. [Werkstatt und Bewertung anbinden](#werkstatt-und-bewertung-anbinden)
-31. [Private Instanzen einrichten](#private-instanzen-einrichten)
-32. [Weltentwürfe bearbeiten und balancieren](#weltentwürfe-bearbeiten-und-balancieren)
-33. [Waffenphasen und Effekte anbinden](#waffenphasen-und-effekte-anbinden)
-34. [Referenzwelten pflegen](#referenzwelten-pflegen)
-35. [Getrennt zugeordnete Knoten prüfen](#getrennt-zugeordnete-knoten-prüfen)
-36. [Magierbefehle und Weltfreigabe anbinden](#magierbefehle-und-weltfreigabe-anbinden)
-37. [Last persönlicher Sicht messen](#last-persönlicher-sicht-messen)
-38. [Prüfungen](#prüfungen)
-39. [Originalmodelle und Hofbaukasten pflegen](#originalmodelle-und-hofbaukasten-pflegen)
+12. [Portable Desktop-Pakete bauen](#portable-desktop-pakete-bauen)
+13. [Grenze des Desktop-Clients](#grenze-des-desktop-clients)
+14. [Gelände, Einstiege und Schutzzonen definieren](#gelände-einstiege-und-schutzzonen-definieren)
+15. [Bodenstücke platzieren und erneuern](#bodenstücke-platzieren-und-erneuern)
+16. [Besitz dauerhaft buchen](#besitz-dauerhaft-buchen)
+17. [Offline-Weltordner pflegen](#offline-weltordner-pflegen)
+18. [Lokale Fundwiese anbinden](#lokale-fundwiese-anbinden)
+19. [Kampfschritte simulieren](#kampfschritte-simulieren)
+20. [Lokale Konten und Sitzungen anbinden](#lokale-konten-und-sitzungen-anbinden)
+21. [NPC-Reviere und Wiederkehr einrichten](#npc-reviere-und-wiederkehr-einrichten)
+22. [Persönliche Sicht synchronisieren](#persönliche-sicht-synchronisieren)
+23. [Persönliche Siege bestätigen](#persönliche-siege-bestätigen)
+24. [Öffentliche Übergänge definieren](#öffentliche-übergänge-definieren)
+25. [Handel und Tausch buchen](#handel-und-tausch-buchen)
+26. [Nativen Kontoclient pflegen](#nativen-kontoclient-pflegen)
+27. [Gruppen und privaten Chat anbinden](#gruppen-und-privaten-chat-anbinden)
+28. [Klassen und Ausbildung anbinden](#klassen-und-ausbildung-anbinden)
+29. [Persönliche Quests anbinden](#persönliche-quests-anbinden)
+30. [Verwahrung und Traglast konfigurieren](#verwahrung-und-traglast-konfigurieren)
+31. [Werkstatt und Bewertung anbinden](#werkstatt-und-bewertung-anbinden)
+32. [Private Instanzen einrichten](#private-instanzen-einrichten)
+33. [Weltentwürfe bearbeiten und balancieren](#weltentwürfe-bearbeiten-und-balancieren)
+34. [Waffenphasen und Effekte anbinden](#waffenphasen-und-effekte-anbinden)
+35. [Referenzwelten pflegen](#referenzwelten-pflegen)
+36. [Getrennt zugeordnete Knoten prüfen](#getrennt-zugeordnete-knoten-prüfen)
+37. [Privates Knotenprotokoll verwenden](#privates-knotenprotokoll-verwenden)
+38. [Magierbefehle und Weltfreigabe anbinden](#magierbefehle-und-weltfreigabe-anbinden)
+39. [Last persönlicher Sicht messen](#last-persönlicher-sicht-messen)
+40. [Prüfungen](#prüfungen)
+41. [Originalmodelle und Hofbaukasten pflegen](#originalmodelle-und-hofbaukasten-pflegen)
 
 ## Build und Protokollgenerierung
 
@@ -424,6 +426,25 @@ Map-Datei offline wiederherstellen und P224 ausführen, um den
 ursprünglichen Stand zu prüfen.
 [JADV-219](SPECIFICATION_de.md#v2-servergrundlage) · [P224](ACCEPTANCE_de.md#p224-serverseitige-bewegung-prüfen)
 
+## Portable Desktop-Pakete bauen
+
+Erstelle zuerst die regulären Maven-Pakete. `scripts/build-desktop-image`
+verbindet die geprüften Client- und Serverpakete mit den festgelegten
+LWJGL-Archiven der Zielplattform und der unveränderten Temurin-Laufzeit
+des Herstellers. Der Paketbau läuft auf Entwicklungsplattformen mit
+Python ab 3.12. `--cache` verwendet vorhandene geprüfte Eingaben. Das
+Archiv hat eine SHA-256-Begleitdatei und enthält `FILES.sha256`, die
+Herkunftsliste und die Originalhinweise. `--verify IMAGE` prüft die
+benötigten Archive, Originalhinweise und die vollständige geprüfte
+JRE-Dateiliste unabhängig von `FILES.sha256`. Die [Desktop-Herkunft](../legal/desktop/sources.tsv)
+nennt das genaue Temurin-Quellarchiv für jedes Ziel.
+
+[DesktopLaunch](../client/src/main/java/de/jadventure/client/DesktopLaunch.java)
+startet jeden Kindprozess mit der beigefügten Laufzeit. Das macOS-Fenster
+verwendet den Start auf dem ersten Thread. `PreviewClient` prüft unter
+Linux X11 oder Wayland vor dem Start der Ereignisschleife.
+[P268](ACCEPTANCE_de.md#p268-portable-desktop-pakete-prüfen)
+
 ## Grenze des Desktop-Clients
 
 Das [Client-Modul](../client/pom.xml) baut das aus V1 abgeleitete Fenster
@@ -615,7 +636,31 @@ atomar dorthin. Unter POSIX ersetzt das atomare Verschieben die eigene
 leere Zielreservierung. Ein fehlgeschlagener Vorgang räumt sein
 Zwischenverzeichnis und eine unbenutzte eigene Reservierung auf.
 Rechte und Herkunft für eine Übernahme oder Weitergabe separat prüfen.
+Die [Rasteranbindung](../server/src/main/java/de/jadventure/application/world/authoring/MapDraft.java)
+des grafischen Editors bearbeitet die regulären Kartenattribute. Ergänze
+[SceneArtwork](../protocol/src/main/java/de/jadventure/facade/game/client/protocol/SceneArtwork.java)
+für ein Aussehen, das der reguläre Client darstellen kann. Die
+[Prüfung des grafischen Editors](ACCEPTANCE_de.md#p260-den-grafischen-welteditor-prüfen)
+deckt geprüfte Platzierungsänderungen, Chunkkoordinaten, Export und die
+Freigabe an den Client ab.
+
 [P246](ACCEPTANCE_de.md#p246-offline-weltordner-prüfen)
+
+[DefinitionDraft](../server/src/main/java/de/jadventure/application/world/authoring/DefinitionDraft.java)
+zeigt auf Grundlage der geprüften Katalogvererbung die Herkunft jedes
+Felds. Reiter folgen der UUID aus dem Manifest. Zurücksetzen entfernt den
+lokalen Schlüssel auf der ersten Ebene. Umbenennen überlässt die
+Aktualisierung der typisierten Verweise dem Weltkatalog. Vor dem
+Offline-Export prüft der Editor geöffnete und importierte Kataloge erneut.
+[WorldBalance](../server/src/main/java/de/jadventure/application/world/authoring/WorldBalance.java)
+lädt die reguläre Klassenausrüstung und vergleicht die aufgelöste
+Kampfregel mit bestätigten Ausführungen in einem frischen Speicher.
+Mit einer Klasse als optionalem Schlussargument führt `world-folder fight`
+denselben Einzelklassenbericht wie der grafische Editor aus.
+[AnimalAuthorPreview](../client/src/main/java/de/jadventure/client/view/AnimalAuthorPreview.java)
+zeigt beim gewählten Phasenfortschritt dieselben Originalmodelle wie
+der reguläre Client. Der isolierte Server-NPC liefert den Kollisionswert.
+[P262](ACCEPTANCE_de.md#p262-grafische-definitionen-und-balancing-prüfen)
 
 ## Lokale Fundwiese anbinden
 
@@ -675,9 +720,27 @@ Wiederbelebungsangebot gelten für den laufenden Prozess.
 
 [JADV-225](SPECIFICATION_de.md#v2-servergrundlage) · [P236](ACCEPTANCE_de.md#p236-kampfschritte-prüfen)
 
+Der Kampfschritt leitet Waffenübung aus dem tatsächlichen Lebensverlust nach
+Abwehr und Schadenszuordnung ab. Für jede Waffenart zählt im ursprünglichen
+Auftrag die höchste Stufe eines berechtigten Gegners.
+[WeaponPractice](../server/src/main/java/de/jadventure/business/world/combat/WeaponPractice.java)
+verwaltet die Zehntelwerte und die Originalaufträge im Attribut. Beim Verlassen,
+Reisen, Training und Buchen von Gegenständen speichert die Spielfigur dieses
+Attribut mit. Die generierte private Kampfsicht überträgt Ränge und genaue
+Fähigkeitsquellen. Autorisierte Sichtaktualisierungen verwalten die Schnellplätze
+im Desktop. Eine zugeordnete Antwort liefert die Rückmeldung zum Auftrag.
+[P263](ACCEPTANCE_de.md#p263-waffenübung-und-ranggebundene-schnellplätze-prüfen)
+
+
 ## Lokale Konten und Sitzungen anbinden
 
 `AccountWire` vereinbart vor Zugangsdaten das lokale Protokollprofil v3 mit Korrelation und Freigabe. `AccountLink` verfolgt Request-ID, Besuch und Freigabe. Browserformulare und WebSocket rufen dieselbe Kontoverwaltung über den Account-Worker auf. `AccountWorld` übersetzt die gewählte Figuren-UUID in einen echten `PlayerVisits.Visit` und prüft diesen Besuch bei Spielaktionen und Belegabfragen. Antworttexte enthalten Statuscodes und freigegebene Spieldaten.
+
+`Account.account_admin` meldet die aktuelle Kontorolle für die eigene
+spielfähige Figurenliste. Außerhalb der Welt nimmt `admin-roster` den
+Kontonamen entgegen und liefert `Account.admin_roster`. `LocalAccounts`
+prüft die genaue Freigabegeneration und Rolle beim Lesen des Registers.
+Das typisierte Ergebnis enthält nur Name und Rasse.
 
 `delete-preview` und `delete-confirm` verwenden `Roster.selected` für die Figuren-UUID und `Account.replacement` für die bestätigte Auftrags-UUID. Die Browserformulare halten eine eigene Vormerkung. `LocalAccounts` veröffentlicht den neuen Registerstand nach dem atomaren Schreiben. `Store.saveAll` kann exakte Adressen gemeinsam mit den aktualisierten Snapshots sperren. Ein alter Spielstand am gesperrten Namen wird auch nach Neustart nicht geladen. `AccountSocket` wiederholt fehlgeschlagene Bereinigungen pro Figur. `CombatService` bestätigt die Freigabe erst nach der Ruhefrist.
 
@@ -706,6 +769,30 @@ Patrouillenpunkte, Revier und Wiederkehr an.
   }
 }
 ```
+
+Füge bei einem budgetierten Wächter, Beutetier, Rudelmitglied oder Alpha
+optional `behavior.parameters.hunt` hinzu. Das Beispiel verwendet die
+Referenzverteilung und das registrierte Alpha-Verhalten.
+
+```json
+{"helpers":1,"callRadius":3,"returnSteps":15,"restSeconds":4,"regenSeconds":2,"regenPercent":40}
+```
+
+Ein Kampf gewinnt höchstens einmal bis zu `helpers` berechtigte Rudelhelfer.
+Das Verhalten erlaubt null für Wächter und Beutetiere, einen für ein
+Rudelmitglied und zwei für einen Alpha. Die optionale `callRadius` reicht
+von 1 bis 8 Feldern und setzt einen zugelassenen Helfer voraus. Der Vorgabewert
+ist 5. `returnSteps` reicht von 0 bis 100 und wirkt als Mindestabstand
+zusätzlich zum normalen Bewegungstakt des NPCs. `restSeconds` und
+`regenSeconds` reichen von 1 bis 30. Die Vorgaben sind 3 und 1.
+`regenPercent` reicht von 0 bis 50 und ist mit 25 vorbelegt. Null deaktiviert
+die Heimkehrheilung. Erst ein begehbares und freies Heimatfeld ermöglicht
+vollständige Heilung und Ruhe. Beim Speichern des Bereichs trägt nur der
+ursprüngliche NPC sein `huntTiming`. Die Frist trägt keine Zielbindung in
+den nächsten Ladevorgang. Vergleiche das Budget und führe vor der Freigabe
+[Prüfung P274](ACCEPTANCE_de.md#p274-autorisierte-npc-jagdprofile-prüfen) aus.
+Stelle das frühere Profil im Offline-Entwurf wieder her, um es für neu
+angelegte NPCs zurückzunehmen.
 
 Für Jagdfristen `kind` auf `HUNT` setzen sowie `minimumSeconds` und eine
 `huntArea` ergänzen. Gleich benannte Jagdgebiete teilen beobachtete
@@ -769,7 +856,19 @@ Referenzen und sortiert die Einträge für die Darstellung. Eine Auswahl
 Eine Basislücke, ein Entzug oder ein Besuchswechsel löscht die Karte,
 offene Überlagerungsauswahlen und veraltete Ziele.
 
-Der Kontogruß fordert die Merkmale 16 und 32 gemeinsam an. Der Client verweigert den Rückfall auf die schmale Freigabe. Die persönliche Variante ruft den aktuellen Stand einzeln ab. Bei jedem neuen Besuch oder einer Sitzungsübernahme erteilt die Verbindung eine neue Freigabe und beginnt die Sequenz erneut. Die Kontoverbindung bezieht veröffentlichte Figurennamen aus der bestätigten Figurenwahl. Technische Speicherkennungen bleiben auf dem Server. Nach einer unklaren Besitzantwort kann der Besitzer den Beleg über die Auftrags-UUID abfragen.
+Der Kontogruß fordert die Merkmale 16 und 32 gemeinsam an. Der native
+Desktop bietet zusätzlich vor der Anmeldung das optionale Merkmal 8 an.
+Bietet der Server ebenfalls Merkmal 8 an, sendet er jeweils ein
+`Transport.update` für den exakten Aufenthalt und seine Freigabe.
+Die Kontouhr fasst Weltänderungen zusammen, solange die Darstellung die
+Bestätigung schuldet. Der Renderthread übernimmt ein passendes Teilbild,
+der Kontoworker sendet `Transport.applied` mit dessen Sequenz. Eine Lücke
+leert die Szene und sendet `Transport.rebuild` für die verworfene Sequenz.
+Die nächste Beobachtung folgt in beiden Fällen denselben Sichtregeln
+wie eine Abfrage. Die Sichtbestätigung trägt keine Auftragsnummer.
+Die getrennte Antwortwarteschlange liefert Auftragsantworten und
+Originalbelege auch bei ausstehender Sichtbestätigung. Clients mit dem
+bisherigen Profil fragen jeweils einen Sichtstand ab. Bei jedem neuen Besuch oder einer Sitzungsübernahme erteilt die Verbindung eine neue Freigabe und beginnt die Sequenz erneut. Die Kontoverbindung bezieht veröffentlichte Figurennamen aus der bestätigten Figurenwahl. Technische Speicherkennungen bleiben auf dem Server. Nach einer unklaren Besitzantwort kann der Besitzer den Beleg über die Auftrags-UUID abfragen.
 
 Ein persönlicher Aufnahmeauftrag speichert seinen opaken Ausgabe-Alias
 zusammen mit der Buchung. Eine identische Wiederholung liefert den
@@ -812,6 +911,38 @@ jeweils ihren eigenen Anschluss.
 
 [JADV-229](SPECIFICATION_de.md#v2-servergrundlage) · [P237](ACCEPTANCE_de.md#p237-persönliche-beute-prüfen)
 
+### Persönliche Beute konfigurieren
+
+Eine NPC-Vorlage kann `loot` mit `copper`, `openDragon`, `partyRadius`,
+`sources` und optional `required` enthalten. Jede Quelle legt für
+`GREY`, `WHITE`, `GREEN`, `BLUE`, `SILVER`, `GOLD` und `empty`
+genau 1.000.000 Wahrscheinlichkeitsmarken fest. Gib auch Nullwerte an.
+Jede positive Qualität braucht für jede Klasse mindestens eine Variante.
+Eine Variante enthält `grade`, die bewertete Gegenstandsvorlage
+`template`, `professions` und das relative `weight`. Eine leere
+Klassenliste erlaubt alle Klassen. Die Qualitätsstufe der Vorlage muss
+der Variante entsprechen. Ein Pflichtstück nennt `quest` und die
+passende Abgabevorlage `template`. Die ursprünglich aktive Quest und
+die bestätigte Quelle geben dieses unteilbare Original frei.
+`rewardMaterials` enthält weiterhin die garantierten Materialien.
+
+Für normale feindliche Kreise schließt die Aufnahme nach Schritt 19.
+Setze `openDragon` nur bei einem Drachen, um später weitere Kreise
+zuzulassen. Ein positiver `partyRadius` schließt lebende Mitglieder eines
+berechtigten gewöhnlichen Kreises nach direktem Abstand ein. Der
+Verzichtsbonus gilt nur im ursprünglichen ersten Kreis.
+
+Sende `LootExchange.SET_PREFERENCE` über `Play.loot` mit einer
+Mindestqualität von 0 bis 6. Sechs lehnt optionale Ausrüstung ab.
+`CLAIM_BATCH` erhält eine Auftrags-UUID und bis zu zehn ausgewählte
+IDs. Bei leerer Auswahl gelten die ältesten verfügbaren Ansprüche.
+`BATCH_RECEIPT` verwendet dieselbe UUID. Ohne Übertragung entsteht
+kein Sammelbeleg. Die Auftragsidentität gehört zur autorisierten Figur
+und zur Sammelabholung. `LIST` liefert die eigene gebuchte Erfahrung,
+den Kontostand, die Mindestqualität und den Resthinweis.
+
+[P280](ACCEPTANCE_de.md#p280-gewichtete-persönliche-beute-und-abholung-prüfen)
+
 ## Öffentliche Übergänge definieren
 
 Füge dem Map-Snapshot ein Array `transitions` hinzu. Jeder Eintrag enthält `name`, die nullbasierte Zelle `source`, die typisierte `destination` und den Namen `entry` der Zielzelle. Aussagekräftige Ziele stehen unter `entries` in der Ziel-Map. Der Offline-Katalog prüft jede Verbindung und aktualisiert passende Zielzonen bei Map-Umbenennungen. Die Beispielkarten verwenden `zone:fundwiese/zum-uebungsplatz` und `zone:uebungsplatz/zur-fundwiese`.
@@ -819,6 +950,16 @@ Füge dem Map-Snapshot ein Array `transitions` hinzu. Jeder Eintrag enthält `na
 Der generierte Account-Vertrag verwendet `Play.action = travel`, eine UUID in `action_id` und `item = zone:<quelle>/<übergang>`. Eine private Abfrage verwendet `travel-receipt` mit derselben UUID. `TRAVEL_CONFIRMED` enthält Quellübergang, Zielzonen-ID in `notice` und die ganzzahligen Ankunftskoordinaten `x` und `y`. Eine historische Antwort verändert die autoritative aktuelle Freigabe nicht.
 
 [P240](ACCEPTANCE_de.md#p240-öffentliche-übergänge-prüfen)
+
+Setze `passage` im Übergang einer Map, wenn der Einzelserver Preis oder
+Zutritt prüfen soll. `price` enthält den Preis in kleinsten Währungseinheiten,
+`groupRequired` verlangt eine aktuelle Gruppe und `capacity` begrenzt die
+Aufenthalte im Ziel. Bei null gilt die gewöhnliche Zellprüfung.
+`alternatives` enthält geprüfte Einstiege in ihrer Reihenfolge.
+`condition` prüft bei Bedarf bestätigten Ruf, Mitgliedschaft und Rang.
+Am Kontoterminal folgen auf `travel-preview` die Bestätigung `travel-confirm`
+mit derselben Reise-UUID und bei Bedarf `travel-receipt` für den Originalbeleg.
+[P272](ACCEPTANCE_de.md#p272-einen-bestätigten-lokalen-übergang-prüfen)
 
 ## Handel und Tausch buchen
 
@@ -871,6 +1012,23 @@ Positions- und Attributdaten bleiben in normalen Spieler-Snapshots.
 
 [P242](ACCEPTANCE_de.md#p242-handel-und-tausch-prüfen)
 
+Ein Markt kann unter `visitorRules` seine Fraktion und eine geordnete Liste
+von Ausschlüssen oder Preiskategorien angeben. Jede Kategorie enthält eine
+Priorität, ihre Bedingung und bei Bedarf absolute Beträge für bestimmte
+Vorlagen. Die Bedingung prüft Ruf, Mitgliedschaft und Rang. Der Markt prüft
+beim Laden überlappende Kategorien gleicher Priorität sowie die Grenzen
+beider Handelsrichtungen. Für Quests stehen `minimumRank` und `membership`
+in den Bedingungen der Definition.
+
+Eine geschützte NPC-Vorlage legt unter `factionProtection` die Attribute
+`faction`, `standingLoss` und `restitution` fest. Die kopierte Regel gilt
+für den tatsächlich platzierten Zeugen. Die Kampfsimulation meldet nur
+erkannte wirksame Ereignisse. `QuestBook` speichert Vorfall und Originalbeleg.
+Der generierte Marktvertrag gibt der Figur ihre örtlichen Vorfälle aus und
+bereitet einen gesonderten bestätigten Ausgleich vor. Buch und Geldbörse
+werden im selben versionierten Schreibvorgang bestätigt.
+[P265](ACCEPTANCE_de.md#p265-fraktionsbedingungen-preise-und-ausgleich-prüfen)
+
 ## Nativen Kontoclient pflegen
 
 Die Oberfläche verwendet die aus V1 weiterverwendete jME-Anwendung
@@ -878,7 +1036,13 @@ und den SDL-Eingabestrom.
 [DesktopAccount](../client/src/main/java/de/jadventure/client/DesktopAccount.java)
 verarbeitet je eine ausstehende Anmeldung, Figurenwahl oder Wiederaufnahme.
 Er gibt die Verbindung nach Aufnahme an die Spielansicht und erhält sie
-nach Ende der letzten Abfrage zurück.
+nach Ende der letzten Abfrage zurück. Der Desktop erfasst die ursprüngliche
+Frist vor der Bereinigung der Szene. Nach Abschluss von READY durch
+`AccountLink` prüft der Worker dieselbe Frist erneut. Erst dann darf er
+`resume` senden. Der Worker erfasst die Zeit der zugeordneten Antwort.
+Ein verzögerter Render-Schritt kann eine fristgerechte Antwort weiterhin
+übernehmen. Bei einer verspäteten oder verlorenen Antwort sowie bei
+Abbruch übernimmt die Anmeldung wieder die Kontrolle.
 [PersonalViewState](../client/src/main/java/de/jadventure/client/view/PersonalViewState.java)
 verwirft Modelle und Auswahl bei Lücken und beim Entzug der Freigabe.
 
@@ -1020,6 +1184,57 @@ bewertet Übungen in eigenem Zustand am Ausbilder.
 
 [P238](ACCEPTANCE_de.md#p238-klassen-und-ausbildung-prüfen)
 
+Eine Antwort auf die Übung verwendet die private `PracticeCue.id` und die
+ursprüngliche Übung. Der Hinweis enthält ein separates Ziel, die Phase und
+ihre Taktgrenzen. `TrainingCourse` stellt die isolierten Ziele bereit.
+`CareerService` bestätigt Aufenthalt und Fortschritt. Die Schrittkennung
+verhindert, dass eine verzögerte Antwort auf dieselbe Aktion für einen
+späteren Schritt gilt.
+
+`DirectionTechniques` benennt die Freigaben der aktiven Richtung.
+`CombatActions` löst die bestätigte Ausrüstung auf. `CombatService` prüft
+den aktuellen Akteur, Gruppe, Ziele und Bezahlung bei der Freigabe. Die
+Kampfphase verarbeitet Lebens- und Vorratskosten gemeinsam. Laufende
+Bereichseffekte halten genaue Aufenthaltskennungen für Quelle und Ziel.
+
+`DesktopTransactions` besitzt die temporären Vorschauen und bindet
+jeden Auftrag an dieselbe Dialoggeneration. `AccountDesktopView` übergibt
+alle Kontobefehle an denselben Worker. Eine Reise entzieht die alten
+Ansichts- und Werkzeugfreigaben. Der Bildschirm nimmt nur das bestätigte
+Ziel-Envelope als neue Besuchsfreigabe an. Der alte Client liest bis dahin
+keine neuen Push-Frames aus der Mailbox. Eine abgeschlossene Reise ohne
+Besuch stoppt die Belegabfragen und erlaubt die Rückkehr zur angemeldeten
+Figurenwahl. Das Fenster hält die Original-ID
+auch bei einem Verbindungsverlust für eine persönliche Belegabfrage fest.
+
+`TownTrade` löst die Tauschfigur über die persönlich freigegebene
+Referenz auf. `TradeService` bestätigt die gemeinsame Revision und bucht
+beide Seiten atomar. `TravelService` nennt die Ausgänge in der bestätigten
+Zelle. Preis, Zutritt, Ankunft und ursprünglicher Beleg verbleiben in der
+vorhandenen Reiseautorität.
+
+[P275](ACCEPTANCE_de.md#p275-handel-werkstatt-und-reisen-im-desktop-prüfen)
+
+### Native Klasse und persönliche Beute
+
+`DesktopCareer` verarbeitet berechtigte Antworten auf `CareerOrder` und
+exakte `PracticeCue`-Meldungen. Die Ausrüstungsvorschau liest dieselben
+`StarterKits`-Definitionen wie die bestätigte Wahl. Ein versionierter Punkte-
+oder Richtungsauftrag sperrt zuvor verfügbare Kampfkürzel. `AccountDesktopView`
+gibt sie erst nach einer persönlich bestätigten Kampfsicht mit einem Schritt
+nach der Klassenantwort frei. Die Antwortschranke bleibt vom reproduzierbaren
+Klassen- und Punkteergebnis getrennt.
+
+`DesktopLoot` sendet Abholungen mit `LootExchange` und lesende
+`BATCH_RECEIPT`-Anfragen über denselben Konto-Worker. Auftrag und genaue
+Auswahl bleiben für die Wiederaufnahme dem lokalen Profil zugeordnet. Die
+private `LIST` enthält das bestätigte Kupfer, die gebuchte Erfahrung und den
+Resthinweis des Servers. `LootBatchResult` muss zum Originalauftrag passen,
+bevor es die ausstehende Bestätigung ersetzt. Bei einem Aufenthaltswechsel
+ziehen beide Werkzeuge ihre private Sicht zurück.
+[P281](ACCEPTANCE_de.md#p281-desktop-klasse-ausbildung-und-persönliche-beute-prüfen)
+
+
 ## Persönliche Quests anbinden
 
 
@@ -1131,6 +1346,50 @@ Speichere Rezepte mit `CraftRecipe`. Die Station ist ein benannter Einstieg in d
 
 [P243](ACCEPTANCE_de.md#p243-handwerk-und-wertebudget-prüfen)
 
+Lege eine Definition `gathering-site:KEY` mit benanntem Kontakt in
+einer öffentlichen Zone, Werkzeug mit Verschleiß, Materialvorlage und
+Anfangsmenge an. [Das mitgelieferte Beispiel](../server/src/main/resources/gathering-sites/erzader.json)
+enthält sechs Einheiten Roheisen. Der Weltlader prüft Kontakt, Werkzeug
+und Material im Offline-Paket. Zur Laufzeit hält `gathering-stock/KEY`
+den Restbestand. Das persönliche Handwerksbuch enthält den Originalbeleg.
+Für eine getrennt bevorratete Quelle verwende einen neuen Schlüssel.
+
+In `CraftExchange` liefert `SITE` die veröffentlichten Bedingungen am
+Kontakt. `BEGIN` mit `GATHER` verwendet `recipe` für den Quellschlüssel.
+Serielles `FORGE` übermittelt `series`, `series_unit` und
+`series_count` gemeinsam bei Start, Abschluss und Abbruch. Frage bei
+Antwortverlust den Originalauftrag per `RECEIPT` ab. Die optionalen
+Definitionsattribute `minimumExperience` und `trainingLimit` messen
+ganze Zehntel. Bisherige Rezepte verwenden 0 und 300, Sammelstellen
+standardmäßig 0 und 200. [P267](ACCEPTANCE_de.md#p267-sammelstellen-und-schmiedeserien-prüfen)
+
+
+Ein veröffentlichtes `equipment-profile:world` lädt seine Wertetabelle beim
+Serverstart. `pointsPerLevel` und optionale `slotFactors` bestimmen das
+Grundbudget neuer Stücke. `factors` enthält wirksame Einheiten pro Punkt,
+`curves` enthält steigende Paare aus `cost` und `value`, beginnend bei 0/0.
+Jeder Wert hat genau eine Methode. Die Kosten einer Kurve bestimmen die
+lineare Umrechnung zwischen zwei Stützpunkten. Oberhalb der letzten Stütze
+gilt die letzte Steigung. Erforderliche Schlüssel sind die sechs
+Klassenattribute, `PRIMARY`, `SECONDARY` und `BLOCK`. Ohne eigene Tabelle
+gilt der ursprüngliche lineare Standard.
+
+Ein `CraftRecipe` kann `nativeBonuses`, `wearer` und `upgrade` ergänzen.
+Eine `ItemTemplate` kann eine ursprüngliche `initialRating` für Lose,
+Funde oder Beute definieren. Ein Questautor kann `rewardRecipe` für
+privaten Lohn nach erfolgreicher Abgabe setzen. Kampfeffekte, Werkstatt
+und Vergleich greifen auf dieselbe gestartete Wertetabelle zu.
+
+`UPGRADE_PREVIEW` gibt die Projektion und eine 30 Sekunden gültige
+`upgrade_preview` frei. `BEGIN` bindet bei Austausch oder Steinwahl dieselbe
+Vorschau mit identischen Eingaben. `COMPARE` prüft `comparison_source` in
+der zuständigen Quellenautorität. Händler und Rückkauf verwenden
+`identified_contact`, Tausch `source_order` und `source_version`,
+Questlohn die genaue private `source_order`. Der Bodenfund bezieht `piece`
+aus der persönlichen Sicht. Die Rückgabe enthält Grundbudget, feste,
+aktive und mögliche Werte sowie getrennte Platzalternativen.
+[P270](ACCEPTANCE_de.md#p270-aufwertungen-und-ausrüstungsvergleich-prüfen)
+
 ## Private Instanzen einrichten
 
 
@@ -1151,7 +1410,8 @@ Der persönliche Account-Kanal sendet `Play.run` über `operation=play`.
 `ENTER` verwendet den Map-Schlüssel und eine stabile Auftrags-UUID.
 `RETURN` verwendet eine neue UUID. Bei Antwortverlust verwendet die
 Wiederholung dieselbe UUID. `OPEN_DOOR` setzt die genaue nahe Tür.
-`START_ATTEMPT` öffnet den konfigurierten Bossversuch ausdrücklich.
+`START_ATTEMPT` öffnet eine Etappe ohne Begegnungsregeln ausdrücklich.
+Eine Etappe mit `encounter` wartet auf eine bestätigte feindliche Handlung.
 `RESET_ATTEMPT` benötigt die zuvor bestätigte Versuchs-UUID.
 `STATUS` zeigt eigenen Türzustand, bestätigte Etappen und freie Kapazität.
 Der Server fragt vor der nächsten Weltaktion nach Fristablauf den
@@ -1164,6 +1424,44 @@ betroffenen Rückweg. Der Client übernimmt die bestätigte neue Freigabe mit
 der erzeugten Rückreisenachricht.
 
 [P241](ACCEPTANCE_de.md#p241-private-durchläufe-prüfen)
+
+### Eine Bossbegegnung einrichten
+
+Ergänze optional ein Objekt `encounter` in der bestehenden Bossetappe.
+`OPEN` verwendet den regulären Zutritt. `INSTANCE` unterbindet während
+des Versuchs neue Bindungen. Für `LOCAL` wähle eine gemeinsame Kartentür
+und einen Bereich für den Boss und alle Beschwörungsorte. Der Ursprung
+gehört dazu, die äußere Kante liegt außerhalb. Setze nach 1 bis 120
+Sekunden Ruhe mit `RETURN`, `RESET` oder `RECREATE` zurück. `RETURN`
+führt den Originalboss heim. `RESET` hält bereits erschienene zugehörige
+Körper für den neuen Versuch inaktiv. `RECREATE` erzeugt eine neue
+Boss-UUID. Definiere bis zu 12 Plätze und nenne Eltern vor den Nachfolgern.
+Jeder Platz verwendet ein begehbares freies Feld und eine bekannte
+NPC-Vorlage auf Bossstufe. Verwende die gewählte Begegnungstür nicht
+als Beschwörungsort oder Fundplatz. Ein abgelegtes Stück verzögert das
+Schließen, bis das Türfeld wieder frei ist. Ein Nachfolger wartet auf das bestätigte
+Erscheinen seines Vorgängers und danach auf seine eigene Frist.
+Die einzelnen Erfahrungsanteile müssen in das Gesamtbudget `rewardBudget`
+passen. Beim Standardwert null gibt keine Beschwörung Erfahrung.
+
+```json
+{
+  "access": "LOCAL",
+  "gate": "shared",
+  "bounds": {"x": 2, "y": 0, "width": 6, "height": 5},
+  "reset": "RECREATE",
+  "quietSeconds": 2,
+  "rewardBudget": 7,
+  "summons": [
+    {"id": "first", "template": "npc:trail-helper", "home": {"x": 4, "y": 0},
+     "afterSeconds": 0, "experience": 7},
+    {"id": "second", "template": "npc:trail-helper", "home": {"x": 5, "y": 0},
+     "parent": "first", "afterSeconds": 2}
+  ]
+}
+```
+
+[P278](ACCEPTANCE_de.md#p278-bossbegegnungen-prüfen)
 
 ## Weltentwürfe bearbeiten und balancieren
 
@@ -1268,6 +1566,19 @@ Die Map kann Geländehöhen in `elevations` mit `x`, `y` und vorzeichenbehaftete
 
 [P254](ACCEPTANCE_de.md#p254-waffenphasen-und-effekte-prüfen)
 
+Der erste Feldpuls bindet die bestätigte Zelle in der geplanten Kampfphase.
+Das Kampffeld prüft das ursprüngliche Ziel und die aktuellen Linien vom
+Zentrum zu den Empfängern. Der Kampfschritt ordnet tatsächlichen Schaden zu,
+bevor er die Heilung aus Lebensraub zusammen mit Reflexion und weiteren
+gleichzeitigen Änderungen auswertet.
+[CombatEffects](../server/src/main/java/de/jadventure/business/world/combat/CombatEffects.java)
+verwaltet tragbare Figuren- und genaue Ausrüstungsquellen, Auffrischung und
+absolute Pulstermine. Die private Sicht führt pro freigegebenem Empfänger die
+relevanten Quellen als Anzeigereihen. Fremde Kennungen und Originalaufträge
+bleiben privat.
+[P266](ACCEPTANCE_de.md#p266-felder-lebensraub-und-auraquellen-prüfen)
+
+
 ## Referenzwelten pflegen
 Die gebündelten Definitionen liegen unter `server/src/main/resources`.
 Die Karten verwenden die bestehenden Übergänge und NPC-/Fundplatz-Typen.
@@ -1317,6 +1628,53 @@ prüfen Händlerbuchung, Erstattung nach der tatsächlichen PostgreSQL-Frist und
 den Verlust der zuständigen Sitzung, bevor der Knoten seine Aktivierung meldet.
 Jeder Lauf erstellt einen privaten PostgreSQL-Verbund und eine eigene Datenbank
 zur Wiederherstellung.
+
+## Privates Knotenprotokoll verwenden
+
+Das gemeinsame Protobuf-Schema erzeugt getrennte Typen
+`NodeControlRequest` und `NodeControlReply`. Nach gegenseitiger Prüfung von
+Zertifikat und Peer-Name überträgt JSSE pro Verbindung einen
+längenbegrenzten Austausch. Die Kontonachrichten bleiben in ihrem eigenen
+Dienst. Die Statusroute zeigt eine begrenzte aktuelle Knotenansicht.
+
+[ClusterAccess](../server/src/main/java/de/jadventure/application/cluster/ClusterAccess.java)
+ist der Zuständigkeitsport. Der JDBC-Adapter hält an jeder Aktivierung
+einen PostgreSQL-Sitzungsnachweis und prüft beide ursprünglichen
+Laufzeitsperren in der Metadatentransaktion der Bestätigung. Er liest
+Originalzelle und Frist aus der bezahlten Reise. Der Platzbeleg bleibt
+getrennt von Kontoeintritt und ursprünglicher Spielbuchung.
+[P269](ACCEPTANCE_de.md#p269-authentifizierte-knotensteuerung-prüfen)
+
+
+### Private Zuteilung und Gruppeneintritt prüfen
+
+P271 sendet gewöhnliche generierte `RunExchange.ENTER`-Anfragen mit stabiler
+Auftrags-UUID. Die Übergabeantwort enthält Instanz und `target_node`.
+Beide Teile verwenden den vorhandenen Kontoweg. Vor der Buchung prüft die
+Weiterleitung den exakten Quellbereich. Im Metadatenvorgang prüft der
+JDBC-Adapter erneut die Bereitschaft des Ziels. `RunBook` bleibt für Map-ID,
+Etappen, Fristen und den persönlichen Rückkehrpunkt zuständig.
+
+Die Paketprobe prüft gleichzeitige Anfragen, höhere freie Kapazität, eine
+Gruppenreservierung, getrennte verbrauchte und abgelaufene Plätze, wirksamen
+Etappenfortschritt, Verlust der ursprünglichen Datenbanksitzung und Eintritt
+in dieselbe gespeicherte Instanz nach Betreiberzuordnung.
+Ein absichtlich fehlgeschlagener Ladeversuch und eine veraltete lokale
+Zuordnung blockieren weder einen zweiten Start noch den Ablauf eines
+unabhängigen Durchlaufs.
+[P271](ACCEPTANCE_de.md#p271-private-durchläufe-im-verbund-prüfen)
+
+### Wartung, Sicherung und Wiederanlauf prüfen
+
+Starte `scripts/check-cluster-maintenance` mit den PostgreSQL-Werkzeugen in
+`PATH`. Die Probe verwendet die gepackten Konto- und Knotenabläufe mit eigenen
+Datenbankprofilen, Identitäten und synthetischen Figuren. Sie prüft zwei
+Käufer am selben Bestand. Eine bezahlte Abfahrt bleibt über den Prozessstopp
+und Wechsel der Zuständigkeit hinweg offen. Danach verwenden die Clients die
+ursprünglichen Aufträge. Die Rücksicherung nutzt ein separates leeres Profil.
+Beim Gebietstransfer vergleicht die Probe Quelle, Ziel und ein Profil mit
+abweichendem veröffentlichtem Weltstand.
+[P276](ACCEPTANCE_de.md#p276-wartung-und-wiederanlauf-im-verbund-prüfen)
 
 ## Magierbefehle und Weltfreigabe anbinden
 

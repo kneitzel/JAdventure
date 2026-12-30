@@ -10,6 +10,8 @@ import de.jadventure.business.world.area.Map.NpcPlacement;
 import de.jadventure.business.world.area.Terrain;
 import de.jadventure.business.world.area.Terrain.Chunk;
 import de.jadventure.business.world.area.Terrain.ChunkPosition;
+import de.jadventure.business.world.career.Profession;
+import de.jadventure.business.world.item.EquipmentValue;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.ItemTemplate;
 import de.jadventure.business.world.item.ItemTemplate.Kind;
@@ -20,8 +22,15 @@ import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.player.Inventory;
 import de.jadventure.business.world.player.Player;
 import de.jadventure.business.world.player.Possessions;
+import de.jadventure.business.world.quest.QuestBook;
+import de.jadventure.business.world.quest.QuestDefinition;
+import de.jadventure.business.world.quest.QuestRun;
+import de.jadventure.business.world.reward.LootBatch;
+import de.jadventure.business.world.reward.LootClaim;
 import de.jadventure.business.world.reward.NpcDefeat;
+import de.jadventure.business.world.reward.NpcLoot;
 import de.jadventure.business.world.reward.VictoryReceipt.Award;
+import de.jadventure.business.world.trade.Wallet;
 import de.jadventure.data.world.JsonAttributeStore;
 import de.jadventure.model.world.AttributeMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,8 +42,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -275,6 +288,239 @@ class RewardServiceTest {
         assertEquals(List.of(4L, 3L, 2L), eligible.recipients().stream().map(NpcDefeat.Contributor::effective).toList());
     }
 
+    /** Check original circle continuity, authorized proximity and explicitly open late dragon combat. */
+    @Test
+    @Tag("JADV-229/L")
+    void sealsOnlyLawfulOriginalCirclesAndKeepsLateQuestWitnesses() {
+        var eligible = new RewardEligibility();
+        eligible.credit("player:alva", "first", 1, 0, true, 4, Profession.WARRIOR, false);
+        eligible.credit("player:beni", "other", 2, 19, true, 2, Profession.MAGE, false);
+        eligible.credit("player:cato", "late", 3, 20, true, 3, Profession.ROGUE, false);
+        eligible.includeNearby("player:dena", "first", 2, Profession.PRIEST);
+        eligible.includeNearby("player:ella", "late", 2, Profession.PRIEST);
+        eligible.credit("player:fynn", "dragon-open", 1, 21, true, 1, Profession.PALADIN, true);
+        eligible.forfeit("player:alva", true);
+        eligible.includeNearby("player:alva", "first", 4, Profession.WARRIOR);
+        assertEquals(List.of("player:dena"), eligible.firstCircleRecipients());
+        assertEquals(List.of("player:beni", "player:dena", "player:fynn"), eligible.recipients().stream()
+                .map(NpcDefeat.Contributor::character).toList());
+        assertTrue(eligible.recipients().get(1).proximity());
+        assertTrue(eligible.witnesses().contains("player:cato"));
+        assertFalse(eligible.witnesses().contains("player:ella"));
+    }
+
+    /**
+     * Show exact original copper, a persistent quest item, and one bounded batch across two lost acknowledgments.
+     * @throws IOException if a local snapshot or original confirmation cannot be saved and recovered
+     */
+    @Test
+    @Tag("JADV-229/L")
+    @Tag("JADV-229/M")
+    void preservesOriginalWeightedPayoutAndTenClaimBatchAcrossRestart() throws IOException {
+        weightedOrc();
+        var fight = defeatOrc();
+        var areaId = fight.first().location().areaId();
+        Instant occurred = fight.area().pendingVictory(fight.npc()).orElseThrow().occurredAt().orElseThrow();
+        var quest = new QuestDefinition("fetch-proof", 1, new QuestDefinition.Text("Guard proof", "Find the proof.", "Return it."),
+                "npc:ork-soldat", new QuestDefinition.Objective("npc:ork-soldat", areaId, 3, 1, 1),
+                new QuestDefinition.Terms("guard-watch", 0, 0, 0, 300, false), "npc:ork-soldat",
+                "item:required-proof", "", "", "", false);
+        var questRun = UUID.randomUUID();
+        var acceptance = new QuestRun.Receipt(UUID.randomUUID(), UUID.randomUUID(), questRun,
+                QuestRun.Action.ACCEPT, occurred.minusSeconds(1), 0, 0, 0);
+        persistence.commitQuest(new QuestBook(fight.second().playerId()).accept(quest, acceptance), null);
+        rewards.minimumQuality(fight.second(), NpcLoot.DECLINE_ALL);
+        persistence.save(fight.area());
+
+        store.nextFailure = Failure.AFTER;
+        assertThrows(IOException.class, () -> rewards.confirm(fight.first(), fight.npc(), NOW));
+        int bookedRolls = rolls.get();
+        start();
+        var first = restore("player/alva");
+        var second = restore("player/beni");
+        var award = rewards.confirm(first, fight.npc(), NOW.plusSeconds(5)).orElseThrow();
+        assertEquals(bookedRolls, rolls.get());
+        assertEquals(3, award.copper());
+        assertEquals(3, rewards.inbox(first, NOW).copperBalance());
+        assertEquals(2, rewards.inbox(second, NOW).copperBalance());
+        assertEquals(3, award.experience());
+        assertEquals(List.of("item:green-spoil"), award.claims().stream().filter(claim -> claim.quality() == LootClaim.Quality.GREEN)
+                .map(claim -> claim.piece().templateId()).toList());
+        var questOnly = rewards.inbox(second, NOW.plus(Duration.ofDays(8))).openClaims();
+        assertEquals(1, questOnly.size());
+        assertTrue(questOnly.getFirst().permanent());
+        assertEquals("item:required-proof", questOnly.getFirst().piece().templateId());
+
+        UUID order = UUID.randomUUID();
+        var ordered = award.claims().stream().map(claim -> claim.piece().pieceId()).toList();
+        store.nextFailure = Failure.AFTER;
+        assertThrows(IOException.class, () -> rewards.collectBatch(first, order, List.of(), NOW.plusSeconds(5)));
+        start();
+        var resumed = restore("player/alva");
+        var other = restore("player/beni");
+        var original = rewards.batchReceipt(resumed, order);
+        assertEquals(ordered.subList(0, 10), original.claimed());
+        assertTrue(original.more());
+        assertEquals(original, rewards.collectBatch(resumed, order, List.of(), NOW.plusSeconds(6)));
+        assertEquals(LootBatch.Status.UNAVAILABLE, rewards.batchReceipt(other, order).status());
+        assertEquals(Optional.of(true), rewards.inbox(resumed, NOW.plusSeconds(6)).moreClaims());
+        assertEquals(ordered.subList(10, ordered.size()), rewards.collectBatch(resumed, UUID.randomUUID(), List.of(),
+                NOW.plusSeconds(6)).claimed());
+        assertTrue(rewards.inbox(resumed, NOW.plusSeconds(6)).moreClaims().isEmpty());
+        assertEquals(3, rewards.inbox(resumed, NOW.plusSeconds(6)).copperBalance());
+        assertEquals(ordered, resumed.player().ownership().possessions().carried().stream().map(ItemPiece::pieceId).toList());
+        var previousBook = store.load("reward/world");
+        UUID unavailable = UUID.randomUUID();
+        assertEquals(LootBatch.Status.UNAVAILABLE, rewards.collectBatch(resumed, unavailable, List.of(), NOW.plusSeconds(7)).status());
+        assertEquals(previousBook, store.load("reward/world"));
+    }
+
+    /**
+     * Redistribute copper from a full wallet without blocking another eligible fighter's original reward.
+     * @throws IOException if the wallet, fight or original receipt cannot be confirmed
+     */
+    @Test
+    @Tag("JADV-229/M")
+    void fullWalletRetainsOriginalBalanceAndTheOtherRecipientGetsTheRemainingCopper() throws IOException {
+        weightedOrc();
+        var fight = defeatOrc();
+        persistence.save(new Wallet("alva", Long.MAX_VALUE));
+        var first = rewards.confirm(fight.first(), fight.npc(), NOW).orElseThrow();
+        var other = rewards.confirm(fight.second(), fight.npc(), NOW).orElseThrow();
+        assertEquals(0, first.copper());
+        assertEquals(5, other.copper());
+        assertEquals(Long.MAX_VALUE, rewards.inbox(fight.first(), NOW).copperBalance());
+        assertEquals(5, rewards.inbox(fight.second(), NOW).copperBalance());
+        assertTrue(first.experience() > 0 && other.experience() > 0);
+    }
+
+    /**
+     * Exclude a permanently retired account participant before experience, copper and personal claims are divided.
+     * @throws IOException if a real account snapshot or settlement cannot be read or written
+     */
+    @Test
+    @Tag("JADV-229/L")
+    void retiredAccountParticipantIsExcludedBeforeTheFinalSplit() throws IOException {
+        weightedOrc();
+        var retired = "hero-" + UUID.randomUUID();
+        var fight = defeatOrc("Alva", retired);
+        String owner = "player/" + retired;
+        store.delegate.saveAll(java.util.Map.of(), java.util.Set.of(owner, "wallet/" + retired));
+        var first = rewards.confirm(fight.first(), fight.npc(), NOW).orElseThrow();
+        assertEquals(5, first.copper());
+        assertEquals(5, first.experience());
+        assertEquals(0, rewards.inbox(fight.second(), NOW).experience());
+        assertTrue(rewards.inbox(fight.second(), NOW).openClaims().isEmpty());
+        assertThrows(java.nio.file.NoSuchFileException.class, () -> store.load("wallet/" + retired));
+    }
+
+    /**
+     * Turn in the permanent original from a confirmed late witness who earned no ordinary loot.
+     * @throws IOException if a real combat phase, private collection or quest completion cannot be saved
+     */
+    @Test
+    @Tag("JADV-229/L")
+    void lateQuestOnlyWitnessTurnsInAnIndivisibleRequiredPiece() throws IOException {
+        weightedOrc();
+        String source = "npc/ork-soldat";
+        var definition = new java.util.LinkedHashMap<>(store.load(source).values());
+        definition.put("behavior", new AttributeMap(java.util.Map.of("id", "npc-behavior:patrol-guard",
+                "parameters", new AttributeMap(java.util.Map.of("sight", 6)))));
+        store.save(source, new AttributeMap(definition));
+        var enemy = "npc:ork-soldat";
+        var chunk = new Chunk(new ChunkPosition(0, 0), List.of("......", "......", "......", "......"));
+        var map = new Map("late-witness", new Terrain(6, 4, List.of(chunk)), new Cell(1, 1), java.util.Map.of(),
+                List.of(new NpcPlacement("guard", new Cell(3, 1), enemy)),
+                java.util.Map.of("near", new Cell(3, 2)), List.of());
+        persistence.save(map);
+        var area = worlds.createInstance(map.id());
+        var first = equip("Alva", area, "start");
+        var late = equip("Beni", area, "near");
+        var id = late.location().areaId();
+        var quest = new QuestDefinition("fetch-proof", 1, new QuestDefinition.Text("Guard proof", "Find the proof.", "Return it."),
+                enemy, new QuestDefinition.Objective(enemy, id, 3, 1, 1), new QuestDefinition.Terms("guard-watch", 0, 0, 0, 300, false),
+                enemy, "item:required-proof", "", "", "", false);
+        var runId = UUID.randomUUID();
+        var acceptance = new QuestRun.Receipt(UUID.randomUUID(), UUID.randomUUID(), runId, QuestRun.Action.ACCEPT,
+                NOW.minusSeconds(1), 0, 0, 0);
+        persistence.commitQuest(new QuestBook(late.playerId()).accept(quest, acceptance), null);
+
+        var guard = area.npcs().getFirst();
+        var target = new NpcTarget(guard.npcId());
+        areaStep(id, 0, NOW);
+        assertEquals(ACCEPTED, combat.submit(first, new CombatService.Order(UUID.randomUUID(), ATTACK, target)).decision());
+        long step = 1;
+        while (step <= 8 && guard.health() == guard.maxHealth()) {
+            areaStep(id, step, NOW.plusMillis(step * 50));
+            step++;
+        }
+        assertTrue(guard.health() > 0 && guard.health() < guard.maxHealth());
+        long firstHit = step - 1;
+        while (step <= firstHit + 20) {
+            areaStep(id, step, NOW.plusMillis(step * 50));
+            step++;
+        }
+        guard.setHealth(1);
+        assertEquals(ACCEPTED, combat.submit(late, new CombatService.Order(UUID.randomUUID(), ATTACK, target)).decision());
+        long deadline = step + 6;
+        while (guard.health() > 0 && step <= deadline) {
+            areaStep(id, step, NOW.plusMillis(step * 50));
+            step++;
+        }
+        assertEquals(0, guard.health());
+        assertTrue(rewards.confirm(late, guard.npcId(), NOW.plusSeconds(2)).isEmpty());
+        assertEquals(0, rewards.inbox(late, NOW.plusSeconds(2)).experience());
+        var book = persistence.questBook(late.playerId());
+        var run = book.run(runId).orElseThrow();
+        assertTrue(run.ready());
+        var required = rewards.inbox(late, NOW.plusSeconds(2)).openClaims().getFirst();
+        assertTrue(required.permanent());
+        assertEquals(java.math.BigInteger.ONE, required.piece().quantity());
+        assertTrue(required.piece().stackSize().isEmpty());
+        var decision = rewards.collectBatch(late, UUID.randomUUID(), List.of(required.piece().pieceId()), NOW.plusSeconds(2));
+        assertEquals(LootBatch.Status.APPLIED, decision.status());
+        assertEquals(REJECTED, possessions.submit(late,
+                new Order(UUID.randomUUID(), Action.DESTROY, required.piece().pieceId()), NOW.plusSeconds(2)).result());
+        var delivery = rewards.questDelivery(late, run, NOW.plusSeconds(3)).orElseThrow();
+        assertEquals(required.piece().pieceId(), delivery.piece());
+        var completion = new QuestRun.Receipt(runId, UUID.randomUUID(), runId, QuestRun.Action.COMPLETE,
+                NOW.plusSeconds(3), 0, 0, 0);
+        assertTrue(rewards.questItem(late.playerId(), completion.order()).isEmpty());
+        var prize = new ItemPiece(new ItemTemplate("delivery-prize", "Delivery prize", Kind.SWORD, ""));
+        rewards.completeQuestReward(book.close(completion), late, completion.order(), 0, delivery, prize, completion.at());
+        assertEquals(QuestRun.Phase.COMPLETED, persistence.questBook(late.playerId()).run(runId).orElseThrow().phase(completion.at()));
+        assertTrue(late.player().ownership().possessions().carried().isEmpty());
+        assertEquals(prize.pieceId(), rewards.questItem(late.playerId(), completion.order()).orElseThrow());
+    }
+
+    /**
+     * Store one authored payout with a rated original sword, eleven distinct materials and a quest-only proof.
+     * @throws IOException if a supporting fixture definition cannot be written
+     */
+    private void weightedOrc() throws IOException {
+        var grade = EquipmentValue.Quality.GREEN;
+        var rating = new EquipmentValue("item:green-spoil", 1, EquipmentValue.Slot.MAIN_HAND, grade, 3,
+                BigDecimal.valueOf(6), java.util.Map.of("PRIMARY", BigDecimal.valueOf(6)));
+        store.save("item/green-spoil", AttributeMap.of(ItemTemplate.class, java.util.Map.of("key", "green-spoil",
+                "name", "Green spoil", "kind", "SWORD", "initialRating", rating.attributes())));
+        var grades = new EnumMap<EquipmentValue.Quality, Integer>(EquipmentValue.Quality.class);
+        for (var entry : EquipmentValue.Quality.values()) {
+            grades.put(entry, entry == grade ? NpcLoot.MARKS : 0);
+        }
+        var rule = new NpcLoot(5, false, 0, List.of(new NpcLoot.Source("gear", 0, grades,
+                List.of(new NpcLoot.Choice(grade, "item:green-spoil", Set.of(), 1)))),
+                List.of(new NpcLoot.Required("fetch-proof", "item:required-proof")));
+        var materials = new ArrayList<String>();
+        for (int i = 0; i < 11; i++) {
+            var material = new ItemTemplate("weighted-spoil-" + i, "Spoil " + i, Kind.MATERIAL, "1/20");
+            persistence.save(material);
+            materials.add(material.id());
+        }
+        persistence.save(new ItemTemplate("required-proof", "Required proof", Kind.MATERIAL, "3/20"));
+        store.save("npc/ork-soldat", AttributeMap.of(NpcTemplate.class, java.util.Map.of("name", "Trial orc",
+                "key", "ork-soldat", "maxHealth", 20, "rewardMaterials", materials, "loot", rule.attributes())));
+    }
+
     /**
      * Let the normal area clock confirm older pending rewards even after restart with an empty area.
      * @throws IOException if a test area or a reward cannot be stored
@@ -410,14 +656,25 @@ class RewardServiceTest {
      * @throws IOException if the area or equipment cannot be stored
      */
     private Fight defeatOrc() throws IOException {
+        return defeatOrc("Alva", "Beni");
+    }
+
+    /**
+     * Defeat the original fixture orc with two exact named identities.
+     * @param firstName first authorized character
+     * @param secondName second authorized character
+     * @return the defeated area and both current visits
+     * @throws IOException if the fixture or a participant cannot be restored
+     */
+    private Fight defeatOrc(String firstName, String secondName) throws IOException {
         var chunk = new Chunk(new ChunkPosition(0, 0), List.of("......", "......", "......", "......"));
         var map = new Map("siegesprobe", new Terrain(6, 4, List.of(chunk)), new Cell(1, 1), java.util.Map.of(),
                 List.of(new NpcPlacement("guard", new Cell(3, 1), "npc:ork-soldat")),
                 java.util.Map.of("near", new Cell(3, 2), "observer", new Cell(5, 3)), List.of());
         persistence.save(map);
         Instance area = worlds.createInstance(map.id());
-        Visit first = equip("Alva", area, "start");
-        Visit second = equip("Beni", area, "near");
+        Visit first = equip(firstName, area, "start");
+        Visit second = equip(secondName, area, "near");
         var npc = area.npcs().getFirst().npcId();
         combat.advance(first, 0);
         for (Visit participant : List.of(first, second)) {

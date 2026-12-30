@@ -125,7 +125,14 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
         if (attributes.map().values().containsKey("npcs")) {
             for (Npc npc : attributes.objects("npcs", Npc.class)) {
                 npc.placement().ifPresent(saved -> {
-                    npcPlacement(saved.id());
+                    if (npc.summon().isPresent()) {
+                        if (!(this instanceof Instance) || map.npcPlacements().stream().anyMatch(placement -> placement.id().equals(saved.id()))) {
+                            throw new IllegalArgumentException("Invalid owned summon placement: " + saved.id());
+                        }
+                        map.requireCell(npc.summon().orElseThrow().home());
+                    } else {
+                        npcPlacement(saved.id());
+                    }
                     map.requireCell(saved.position());
                 });
                 addNpc(npc);
@@ -145,13 +152,14 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
     }
 
     /**
-     * Find the current map definition of a stable placement.
-     * @param id authored placement ID
-     * @return matching placement from the map
+     * Find the current map definition or an exact attempt-owned dynamic placement.
+     * @param id original placement or its authenticated summon slot ID
+     * @return matching authored or confirmed dynamic placement
      * @throws IllegalArgumentException if it is absent
      */
-    public final NpcPlacement npcPlacement(String id) {
+    public final synchronized NpcPlacement npcPlacement(String id) {
         return map.npcPlacements().stream().filter(placement -> placement.id().equals(id)).findFirst()
+                .or(() -> Optional.ofNullable(occupants.get(id)).flatMap(Npc::summonedPlacement))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown saved NPC placement: " + id));
     }
 
@@ -340,14 +348,59 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
      * @param reset authored boss placement replaced by that successful batch, or null for a gate change
      */
     protected final synchronized void publishPrivateChange(Area committed, String reset) {
+        publishEncounterChange(committed, reset == null ? Set.of() : Set.of(reset));
+    }
+
+    /**
+     * Publish already confirmed gate and exact occupant changes without replacing independent bodies.
+     * @param committed detached snapshot proven by the same private-run transaction
+     * @param changed original placement identities to add, update or withdraw
+     */
+    protected final synchronized void publishEncounterChange(Area committed, Set<String> changed) {
         openGates.clear();
         openGates.addAll(committed.openGates);
-        if (reset != null) {
-            npcs.remove(occupants.remove(reset).npcId());
-            addNpc(committed.occupants.get(reset));
-            npcWaits.remove(reset);
+        for (String placement : changed) {
+            Npc previous = occupants.get(placement);
+            Npc replacement = committed.occupants.get(placement);
+            if (previous != null && replacement != null && previous.npcId().equals(replacement.npcId())) {
+                previous.publishEncounterReset(replacement);
+            } else {
+                if (previous != null) {
+                    removeEncounterOccupant(placement);
+                }
+                if (replacement != null) {
+                    addNpc(replacement);
+                }
+            }
+            npcWaits.remove(placement);
         }
         snapshotVersion = committed.snapshotVersion;
+    }
+
+    /**
+     * Stage a new encounter-owned body in a detached area after the caller validates the exact position.
+     * @param body captured original summon and its checked placement
+     */
+    protected final synchronized void addEncounterSummon(Npc body) {
+        var placement = body.summonedPlacement().orElseThrow();
+        map.requireCell(placement.position());
+        if (map.npcPlacements().stream().anyMatch(authored -> authored.id().equals(placement.id()))) {
+            throw new IllegalArgumentException("Summon collides with an authored placement");
+        }
+        addNpc(body);
+    }
+
+    /**
+     * Stage withdrawal of an owned body and its own pending temporary state.
+     * @param placement exact observed placement belonging to the caller's confirmed attempt
+     */
+    protected final synchronized void removeEncounterOccupant(String placement) {
+        var npc = occupants.remove(placement);
+        if (npc != null) {
+            npcs.remove(npc.npcId());
+            pendingVictories.remove(npc.npcId());
+            npcWaits.remove(placement);
+        }
     }
 
     /**
@@ -359,6 +412,17 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
      * @throws IllegalArgumentException if the authored occupant cannot be reset
      */
     protected final synchronized Npc resetPrivateOccupant(String placement, NpcTemplate template) {
+        return resetPrivateOccupant(placement, template, false);
+    }
+
+    /**
+     * Replace the original boss using either legacy template resolution or already captured encounter stats.
+     * @param placement original boss placement in this instance
+     * @param template current reusable definition for the replacement's defense
+     * @param captured whether to retain the previous body's captured stats and configuration
+     * @return revised exact new occupant
+     */
+    protected final synchronized Npc resetPrivateOccupant(String placement, NpcTemplate template, boolean captured) {
         Npc original = occupants.get(placement);
         if (original == null) {
             throw new IllegalArgumentException("Unknown private boss occupant");
@@ -366,7 +430,8 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
         if (pendingVictories.containsKey(original.npcId()) || original.health() == 0) {
             throw new IllegalStateException("Defeated bosses must settle before resetting");
         }
-        var replacement = Npc.recreate(template, npcPlacement(placement), original);
+        var replacement = captured ? Npc.recreateCaptured(original, template, npcPlacement(placement))
+                : Npc.recreate(template, npcPlacement(placement), original);
         occupants.remove(placement);
         npcs.remove(original.npcId());
         npcWaits.remove(placement);
@@ -457,10 +522,7 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
      */
     public final synchronized void setGateOpen(String gate, boolean open, Instant now) {
         requireGate(gate);
-        var cell = map.gates().get(gate);
-        if (!open && (drops.values().stream().anyMatch(drop -> !drop.expired(now) && drop.cell().equals(cell))
-                || findSites.values().stream().anyMatch(site -> site.placement().position().equals(cell)
-                        && site.state().view(site.placement()).piece().isPresent()))) {
+        if (!open && !gateCanClose(gate, now)) {
             throw new IllegalArgumentException("Door would block a ground piece");
         }
         if (open) {
@@ -468,6 +530,20 @@ public abstract sealed class Area extends GameObject permits Zone, Instance {
         } else {
             openGates.remove(gate);
         }
+    }
+
+    /**
+     * Check whether this gate can close while preserving access to its ground pieces.
+     * @param gate stable gate ID from this area's map
+     * @param now use this time for availability, or {@link Instant#MIN} to require physical removal of expired pieces
+     * @return whether the gate cell is free of a qualifying loose or authored piece
+     */
+    public final synchronized boolean gateCanClose(String gate, Instant now) {
+        requireGate(gate);
+        var cell = map.gates().get(gate);
+        return drops.values().stream().noneMatch(drop -> !drop.expired(now) && drop.cell().equals(cell))
+                && findSites.values().stream().noneMatch(site -> site.placement().position().equals(cell)
+                        && site.state().view(site.placement()).piece().isPresent());
     }
 
     /**

@@ -2,6 +2,7 @@ package de.jadventure.client;
 
 import de.jadventure.client.DesktopCombatState.Event;
 import de.jadventure.client.DesktopCombatState.Kind;
+import de.jadventure.facade.game.client.protocol.CombatAbility;
 import de.jadventure.facade.game.client.protocol.CombatState;
 import de.jadventure.facade.game.client.protocol.VisibleActor;
 import java.util.ArrayList;
@@ -178,6 +179,49 @@ final class DesktopCombatPresentation {
     }
 
     /**
+     * Describe the exact rendered ability and current rank in the status tool.
+     * @param shortcut candidate from the latest authorized private frame
+     * @return source, rank and available shortcut key for the visible row
+     */
+    static Row shortcut(DesktopCombatState.Shortcut shortcut) {
+        CombatAbility ability = shortcut.ability();
+        String source = ability.getSource();
+        if (source.endsWith("/")) {
+            source = source.substring(0, source.length() - 1);
+        }
+        return new Row(shortcut.key() + " · " + technique(ability.getTechnique()) + " · " + weapon(source)
+                + " " + rank(ability.getRankTenths()), false);
+    }
+
+    /**
+     * Identify known weapon families independently of their currently equipped piece.
+     * @param key registered private family or ability source
+     * @return concise label for the family or unmodified class source
+     */
+    static String weapon(String key) {
+        return switch (key) {
+            case "FIST" -> "Faust";
+            case "SWORD" -> "Schwert";
+            case "TWO_HANDED" -> "Zweihänder";
+            case "WAND" -> "Zauberstab";
+            case "STAFF" -> "Stab";
+            case "DAGGER" -> "Dolch";
+            case "MACE" -> "Streitkolben";
+            case "BOW" -> "Bogen";
+            default -> key;
+        };
+    }
+
+    /**
+     * Display an exact rank without floating-point rounding.
+     * @param tenths confirmed available rank in tenths
+     * @return local display with one fractional digit
+     */
+    static String rank(int tenths) {
+        return tenths / 10 + "," + tenths % 10;
+    }
+
+    /**
      * Translate the known combat registrations to short player labels.
      * @param action typed action key received from the server
      * @return action label, with a generic fallback for a newer protocol
@@ -192,8 +236,12 @@ final class DesktopCombatPresentation {
             case "combat-action:reckless-strike" -> "Waghalsiger Schlag";
             case "combat-action:warrior-strike" -> "Kriegsschlag";
             case "combat-action:fireball" -> "Feuerball";
+            case "combat-action:life-drain" -> "Lebensraub";
+            case "combat-action:frost-field" -> "Frostfeld";
             case "combat-action:renewal" -> "Erneuerung";
             case "combat-action:restoring-aura" -> "Heil-Aura";
+            case "combat-action:healing-field" -> "Heilfeld";
+            case "combat-action:staff-restoration" -> "Stabregeneration";
             case "combat-action:quick-strike" -> "Schnellschlag";
             case "combat-action:lay-hands" -> "Handauflegen";
             default -> "Aktion";
@@ -212,6 +260,7 @@ final class DesktopCombatPresentation {
             case "REPLACED" -> "Folgeaktion ersetzt";
             case "TRAINING" -> "Technik fehlt";
             case "EQUIPMENT" -> "Ausrüstung fehlt";
+            case "ABILITY_CHANGED" -> "Schnellplatz neu belegen";
             case "TARGET" -> "Ziel nicht verfügbar";
             case "RANGE" -> "Außer Reichweite";
             case "HEIGHT" -> "Höhenunterschied";

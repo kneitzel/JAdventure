@@ -10,12 +10,15 @@ import de.jadventure.application.account.LocalAccounts;
 import de.jadventure.application.world.PlayerVisits.Visit;
 import de.jadventure.application.world.TravelService;
 import de.jadventure.facade.game.client.protocol.Account;
+import de.jadventure.facade.game.client.protocol.AdminHero;
+import de.jadventure.facade.game.client.protocol.AdminRoster;
 import de.jadventure.facade.game.client.protocol.Hero;
 import de.jadventure.facade.game.client.protocol.AccountWire;
 import de.jadventure.facade.game.client.protocol.SocialWire;
 import de.jadventure.facade.game.client.protocol.Race;
 import de.jadventure.facade.game.client.protocol.Roster;
 import de.jadventure.facade.game.client.protocol.Transport;
+import de.jadventure.facade.game.client.protocol.ViewWire;
 import de.jadventure.facade.game.client.protocol.WizardGround;
 import io.quarkus.runtime.ShutdownEvent;
 import io.vertx.core.Context;
@@ -65,6 +68,11 @@ import java.util.function.Supplier;
 final class AccountSocket {
     /** One offer and reconnect lifetime. */
     private static final Duration WINDOW = Duration.ofSeconds(30);
+    /** Maximum simultaneous unexpired challenges against one exact active lease generation. */
+    private static final int TAKEOVER_LIMIT = 11;
+    /** Only an account login may accompany the administrative roster operation. */
+    private static final Set<Integer> ADMIN_ROSTER_FIELDS = Set.of(Account.REQUEST_FIELD_NUMBER,
+            Account.VERSION_FIELD_NUMBER, Account.OPERATION_FIELD_NUMBER, Account.LOGIN_FIELD_NUMBER);
     /** Account envelope fields accepted by the independent ground operation. */
     private static final Set<Integer> GROUND_REQUEST_FIELDS = Set.of(Account.REQUEST_FIELD_NUMBER, Account.VERSION_FIELD_NUMBER,
             Account.OPERATION_FIELD_NUMBER, Account.WIZARD_GROUND_FIELD_NUMBER);
@@ -198,14 +206,15 @@ final class AccountSocket {
     }
 
     /**
-     * Screen both adapters for direct IPv4 loopback access and a canonical Host header.
+     * Screen both adapters for direct IPv4 loopback access and a canonical local Host header.
      * @param request browser or desktop request
      * @return whether the request targets the enabled private profile
      */
     static boolean loopback(HttpServerRequest request) {
         String host = request.getHeader("Host");
         return "127.0.0.1".equals(request.remoteAddress().hostAddress()) && host != null
-                && host.matches("127\\.0\\.0\\.1(?::[0-9]{1,5})?");
+                && (host.matches("127\\.0\\.0\\.1(?::[0-9]{1,5})?")
+                        || request.isSSL() && host.matches("localhost(?::[0-9]{1,5})?"));
     }
 
     /**
@@ -296,11 +305,25 @@ final class AccountSocket {
                         && AccountWire.matches(frame.getHello()) && !frame.getHello().getRegistrations()) {
                     peer.ready = true;
                     peer.personal = AccountWire.personal(frame.getHello());
-                    peer.send(Transport.newBuilder().setReady(peer.personal ? AccountWire.personalGreeting(accounts.registrations())
-                            : AccountWire.greeting(accounts.registrations())).build());
+                    peer.pushed = AccountWire.pushed(frame.getHello());
+                    var greeting = peer.pushed ? AccountWire.pushedGreeting(accounts.registrations())
+                            : peer.personal ? AccountWire.personalGreeting(accounts.registrations())
+                            : AccountWire.greeting(accounts.registrations());
+                    if (peer.pushed) {
+                        peer.context.runOnContext(ignored -> {
+                            if (!peer.closed) {
+                                peer.socket.setWriteQueueMaxSize(2 * AccountWire.MAX_FRAME_BYTES);
+                            }
+                        });
+                    }
+                    peer.send(Transport.newBuilder().setReady(greeting).build());
                 } else {
                     peer.answer(0, "hello", "INCOMPATIBLE_GREETING");
                 }
+                return;
+            }
+            if (frame.hasApplied() || frame.hasRebuild()) {
+                viewFeedback(peer, frame);
                 return;
             }
             Account request = frame.getRequest();
@@ -327,6 +350,32 @@ final class AccountSocket {
     }
 
     /**
+     * Receive push credit under the exact live visit without advancing account request numbers.
+     * A stale acknowledgement can arrive while a different visit is being admitted.
+     * @param peer authenticated connection
+     * @param frame scoped feedback transport
+     */
+    private void viewFeedback(Peer peer, Transport frame) {
+        if (!peer.pushed || peer.number == 0 || frame.getVisit() != peer.number || frame.getRelease() != peer.number) {
+            return;
+        }
+        try {
+            Lease lease = requireLease(peer, true);
+            Visit visit = currentVisit(lease);
+            if (!world.current(visit)) {
+                withdrawFencedVisit(peer, lease);
+                return;
+            }
+            long sequence = frame.hasApplied() ? frame.getApplied() : frame.getRebuild();
+            if (peer.delivery.feedback(peer.number, sequence, frame.hasRebuild()) && frame.hasApplied()) {
+                world.confirmTravelView(visit);
+            }
+        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+            peer.close();
+        }
+    }
+
+    /**
      * Select only explicitly enumerated public rejection codes.
      * @param failure rejected request
      * @return safe code
@@ -337,7 +386,9 @@ final class AccountSocket {
                     "PASSWORD_CHANGE_REQUIRED", "CHARACTER_REJECTED", "CHARACTER_UNAVAILABLE",
                     "ADMIN_REQUIRED", "ACCOUNT_UNAVAILABLE", "LAST_ADMIN", "ACCOUNT_REQUIRED",
                     "INVALID_ORDER", "VISIT_REQUIRED", "OFFER_UNAVAILABLE", "RESUME_UNAVAILABLE",
-                    "SOCIAL_DENIED", "CHAT_RATE_LIMIT", "DELETION_UNAVAILABLE", "DELETION_CLUSTER_UNAVAILABLE", "CHARACTER_BUSY", "TRAVEL_ORDER_CONFLICT" -> failure.getMessage();
+                    "SOCIAL_DENIED", "CHAT_RATE_LIMIT", "DELETION_UNAVAILABLE", "DELETION_CLUSTER_UNAVAILABLE", "CHARACTER_BUSY",
+                    "TRAVEL_ORDER_CONFLICT", "TRAVEL_UNAVAILABLE", "TRAVEL_QUOTE_REQUIRED", "TRAVEL_ACCESS_REQUIRED",
+                    "TRAVEL_FUNDS_REQUIRED", "CLUSTER_MAINTENANCE" -> failure.getMessage();
             default -> "INVALID_REQUEST";
         };
     }
@@ -461,7 +512,7 @@ final class AccountSocket {
             long offers = peers.stream().filter(candidate -> candidate != peer && !candidate.closed && candidate.offer != null
                     && candidate.offer.lease() == predecessor && candidate.offer.generation() == predecessor.generation
                     && valid(candidate.offer.deadline(), now)).count();
-            if (offers >= 11) {
+            if (offers >= TAKEOVER_LIMIT) {
                 peer.answer(request.getRequest(), "login", "ACCOUNT_BUSY");
                 return;
             }
@@ -778,6 +829,7 @@ final class AccountSocket {
         }
         switch (request.getOperation()) {
             case "roster" -> peer.reply(state(request, lease, "ROSTER"));
+            case "admin-roster" -> inspectRoster(peer, request, lease);
             case "create" -> {
                 requireOutOfWorld(lease);
                 var fields = request.getRoster();
@@ -860,6 +912,8 @@ final class AccountSocket {
                 Visit visit = currentVisit(lease);
                 if (request.getPlay().hasReceiptQuery()) {
                     peer.reply(world.play(visit, request.getPlay(), request.getRequest()).toBuilder().setOperation("frame").build());
+                } else if (peer.pushed) {
+                    peer.answer(request.getRequest(), request.getOperation(), "VIEW_PUSH_ACTIVE");
                 } else {
                     world.confirmTravelView(visit);
                     var frame = peer.view == null ? world.frame(visit)
@@ -1191,6 +1245,25 @@ final class AccountSocket {
     }
 
     /**
+     * Project a foreign account for inspection without admitting or selecting any character.
+     * @param peer authenticated requesting connection
+     * @param request exact account name to inspect
+     * @param lease active administrator candidate
+     * @throws IllegalArgumentException if the current lease or request cannot authorize inspection
+     */
+    private void inspectRoster(Peer peer, Account request, Lease lease) {
+        requireOutOfWorld(lease);
+        if (!request.getUnknownFields().asMap().isEmpty()
+                || request.getAllFields().keySet().stream().anyMatch(field -> !ADMIN_ROSTER_FIELDS.contains(field.getNumber()))) {
+            throw new IllegalArgumentException("INVALID_ORDER");
+        }
+        var roster = AdminRoster.newBuilder();
+        accounts.inspectRoster(lease.account, lease.authorization, request.getLogin()).forEach(hero ->
+                roster.addHeroes(AdminHero.newBuilder().setName(hero.name()).setRace(hero.race())));
+        peer.reply(base(request).setMessage("ADMIN_ROSTER").setAdminRoster(roster).build());
+    }
+
+    /**
      * Construct only the account's own roster and public playable race definitions.
      * @param request matched request
      * @param lease authenticated owner
@@ -1199,7 +1272,8 @@ final class AccountSocket {
      */
     private Account state(Account request, Lease lease, String status) {
         var user = accounts.active(lease.account);
-        var answer = base(request).setMessage(status).setToken(lease.ticket).setChange(user.change()).setWizard(user.wizard());
+        var answer = base(request).setMessage(status).setToken(lease.ticket).setChange(user.change()).setWizard(user.wizard())
+                .setAccountAdmin(!user.change() && user.admin());
         if (!user.change()) {
             var roster = Roster.newBuilder().setLimit(LocalAccounts.HERO_LIMIT)
                     .addRaces(race("human", "Mensch")).addRaces(race("orc", "Ork"));
@@ -1243,6 +1317,8 @@ final class AccountSocket {
             }
             if (!world.current(lease.visit)) {
                 withdrawFencedVisit(peer, lease);
+            } else if (peer.pushed) {
+                peer.delivery.changed();
             } else if (!peer.personal && peer.number > 0) {
                 try {
                     sessionUser(lease);
@@ -1253,6 +1329,44 @@ final class AccountSocket {
                 } catch (IllegalArgumentException | IllegalStateException unavailable) {
                     withdrawFencedVisit(peer, lease);
                 }
+            }
+        }
+    }
+
+    /**
+     * Use the account pulse to deliver coalesced observations with action traffic taking priority.
+     * An unapplied observation or queued command prevents another observation from passing that command.
+     * Projection and exploration persistence use the same authorized path as a legacy poll.
+     */
+    private void publishPersonalViews() {
+        for (Peer peer : peers) {
+            Lease lease = peer.lease;
+            if (!peer.pushed || peer.closed || peer.number == 0 || lease == null || lease.peer != peer
+                    || lease.visit == null || peer.view == null || peer.queued.get() != 0
+                    || peer.outgoing.get() != 0 || !peer.delivery.ready(peer.number)) {
+                continue;
+            }
+            try {
+                try {
+                    sessionUser(lease);
+                } catch (IllegalArgumentException revoked) {
+                    revokeGameLease(lease.account);
+                    continue;
+                }
+                if (!world.current(lease.visit)) {
+                    withdrawFencedVisit(peer, lease);
+                    continue;
+                }
+                var frame = world.personalFrame(lease.visit, peer.view, peer.delivery.base());
+                long visit = peer.number;
+                peer.delivery.issued(frame.getSequence());
+                peer.sendPersonal(Transport.newBuilder().setVisit(visit).setRelease(visit)
+                        .setUpdate(Account.newBuilder().setVersion(AccountWire.VERSION)
+                                .setOperation(ViewWire.OPERATION).setPlay(frame)).build(), frame.getSequence());
+            } catch (IOException | java.io.UncheckedIOException unavailable) {
+                // Retry a failed private observation without consuming the recipient's delivery credit.
+            } catch (IllegalArgumentException | IllegalStateException stale) {
+                withdrawFencedVisit(peer, lease);
             }
         }
     }
@@ -1355,6 +1469,7 @@ final class AccountSocket {
             if (world.advance(now) || released) {
                 publish();
             }
+            publishPersonalViews();
         } catch (RuntimeException failure) {
             for (Peer peer : peers) {
                 peer.close();
@@ -1492,6 +1607,10 @@ final class AccountSocket {
         private boolean ready;
         /** Whether the client requested the complete personal-view capability pair. */
         private boolean personal;
+        /** Whether the client and server negotiated bounded unsolicited personal views. */
+        private boolean pushed;
+        /** Credit for one unapplied personal observation on the exact current visit. */
+        private final PersonalViewDelivery delivery = new PersonalViewDelivery();
         /** Private view scope bound to this peer's exact current visit. */
         private PersonalViews.Session view;
         /** Unconfirmed wizard change confined to this peer and its exact active visit. */
@@ -1509,7 +1628,7 @@ final class AccountSocket {
         /** Last processed positive request. */
         private long lastRequest;
         /** Active visit and release wire number, zero outside the world. */
-        private long number;
+        private volatile long number;
         /** Confirmed authority bound to this peer. */
         private Lease lease;
         /** Explicit takeover challenge waiting for confirmation. */
@@ -1570,6 +1689,28 @@ final class AccountSocket {
                     }
                 } finally {
                     outgoing.decrementAndGet();
+                }
+            });
+        }
+
+        /**
+         * Send one personal observation without forcing a stalled view onto the account output.
+         * The exact admission and output generation are checked on the socket's owning context.
+         * @param message already filtered observation for this peer
+         * @param sequence issued view event to release if it could not be written
+         */
+        private void sendPersonal(Transport message, long sequence) {
+            if (message.getSerializedSize() > AccountWire.MAX_FRAME_BYTES) {
+                close();
+                return;
+            }
+            long stamp = generation;
+            long visit = message.getVisit();
+            context.runOnContext(ignored -> {
+                if (closed || stamp != generation || visit != number || socket.writeQueueFull()) {
+                    delivery.unsent(visit, sequence);
+                } else {
+                    socket.writeBinaryMessage(Buffer.buffer(message.toByteArray())).onFailure(failure -> close());
                 }
             });
         }

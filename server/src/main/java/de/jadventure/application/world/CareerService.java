@@ -8,12 +8,14 @@ import de.jadventure.business.world.career.Career.Attribute;
 import de.jadventure.business.world.career.Profession;
 import de.jadventure.business.world.combat.CombatVitals;
 import de.jadventure.business.world.player.Player;
+import de.jadventure.business.world.player.Possessions;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -91,7 +93,7 @@ public final class CareerService {
             requireOutsideCombat(visit);
             var career = new Career(profession).advance(rewards.inbox(visit, now).experience());
             var old = saved.ownership();
-            var stocked = StarterKits.grant(persistence, old.possessions(), profession, visit.playerId());
+            var stocked = stageStarterKit(persistence, old.possessions(), profession, visit.playerId());
             if (!player.acceptsCarriedSlots(old.possessions(), stocked, career.carryingCapacityGrams())) {
                 throw new Rejected(Refusal.CAPACITY);
             }
@@ -99,6 +101,24 @@ public final class CareerService {
             var adjusted = player.combatVitals().scaleTo(career.fullVitals());
             return commit(visit, player, saved.name(), ownership, career, adjusted);
         });
+    }
+
+    /**
+     * Assemble the same starter holdings used by class confirmation in detached possessions.
+     *
+     * <p>Local author trials use an isolated persistence store and a synthetic
+     * owner. Account confirmation still validates capacity and commits through
+     * {@link #choose}; assembling the holdings performs no save.</p>
+     * @param persistence item template loader
+     * @param possessions prior ownership state
+     * @param profession selected class
+     * @param owner binding of starter items
+     * @return staged possessions with the class kit
+     * @throws IOException if a starter template is unavailable
+     */
+    public static Possessions stageStarterKit(Persistence persistence, Possessions possessions,
+                                              Profession profession, String owner) throws IOException {
+        return StarterKits.grant(persistence, possessions, profession, owner);
     }
 
     /**
@@ -126,6 +146,44 @@ public final class CareerService {
             next = combat.trainingAvailable(visit) ? next.scaleTo(limits) : limits.withValues(
                     Math.min(next.health(), limits.healthLimit()), Math.min(next.energy(), limits.resourceLimit()));
             return Optional.of(commit(visit, player, saved.name(), nextVersion(saved), adjusted, next));
+        });
+    }
+
+    /**
+     * List starter equipment before a permanent class choice has been made.
+     * @param visit current authorized character
+     * @param profession proposed class whose starter equipment is requested
+     * @return labels from the same equipment templates read by {@link #choose}
+     * @throws Rejected if the character already has a permanent class
+     * @throws IOException if confirmed ownership or an equipment template cannot be read
+     */
+    public List<String> previewEquipment(Visit visit, Profession profession) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> {
+            if (possessions.committedPlayer(player).career().isPresent()) {
+                throw new Rejected(Refusal.ALREADY_CONFIRMED);
+            }
+            return StarterKits.equipment(persistence, profession);
+        });
+    }
+
+    /**
+     * Read current progress and any still live private objective at the reachable trainer.
+     * The exercise is attached to the exact visit and remains server-owned across the desktop's tool closures.
+     * @param visit current authorized character
+     * @param step current server simulation step
+     * @param now authoritative reading used for the reward projection and exercise expiry
+     * @return confirmed progression and the still usable issued objective, when present
+     * @throws IOException if personal progression cannot be read or refreshed
+     */
+    public Practice trainingStatus(Visit visit, long step, Instant now) throws IOException {
+        return visits.duringVisit(visit, (player, area, location) -> {
+            Career current = view(visit, now).orElse(null);
+            Trial trial = trials.get(visit.playerId());
+            if (trial == null || !trial.visit().equals(visit.token()) || !now.isBefore(trial.expiresAt())
+                    || step >= trial.cue().until() || !combat.trainingAvailable(visit) || !trainerReachable(area, location.cell())) {
+                return new Practice(current, Optional.empty());
+            }
+            return new Practice(current, Optional.of(trial));
         });
     }
 
@@ -160,8 +218,10 @@ public final class CareerService {
             }
             trials.values().removeIf(trial -> !now.isBefore(trial.expiresAt()));
             var course = TrainingCourse.steps(direction);
-            var trial = new Trial(UUID.randomUUID(), visit.token(), direction, 0, step, now.plus(EXERCISE_LIFETIME),
-                    course.getFirst().action().name());
+            UUID challenge = UUID.randomUUID();
+            var cue = TrainingCourse.cue(challenge, direction, 0, step);
+            var trial = new Trial(challenge, visit.token(), direction, 0, cue.due(), now.plus(EXERCISE_LIFETIME),
+                    course.getFirst().action().name(), cue);
             trials.put(visit.playerId(), trial);
             return trial;
         });
@@ -179,7 +239,23 @@ public final class CareerService {
      * @throws Rejected if the exercise is unavailable, the action is out of order or it is too early
      * @throws IOException if the class snapshot cannot be read or written
      */
-    public Practice practice(Visit visit, UUID challenge, String action, long step, Instant now) throws IOException {
+    Practice practice(Visit visit, UUID challenge, String action, long step, Instant now) throws IOException {
+        return practice(visit, challenge, null, action, step, now);
+    }
+
+    /**
+     * Act on the exact current trainer objective. A previous cue cannot satisfy a later repeated action.
+     * @param visit current authorized trainee
+     * @param challenge exact issued exercise UUID
+     * @param objective exact current response identity, or null for a server-local check
+     * @param action chosen action on the current target
+     * @param step current simulation step
+     * @param now authoritative time
+     * @return confirmed career and new isolated objective, if any
+     * @throws Rejected if the exercise, target, phase or action cannot be confirmed
+     * @throws IOException if a confirmed career or response cannot be saved
+     */
+    public Practice practice(Visit visit, UUID challenge, UUID objective, String action, long step, Instant now) throws IOException {
         return visits.duringVisit(visit, (player, area, location) -> {
             requireTrainer(visit, area, location.cell());
             Trial trial = trials.get(visit.playerId());
@@ -192,6 +268,13 @@ public final class CareerService {
             if (step < trial.nextStep()) {
                 throw new Rejected(Refusal.PRACTICE_EARLY);
             }
+            if (objective != null && !trial.cue().id().equals(objective)) {
+                throw new Rejected(Refusal.PRACTICE_TARGET);
+            }
+            if (step >= trial.cue().until()) {
+                trials.remove(visit.playerId(), trial);
+                throw new Rejected(Refusal.PRACTICE_PHASE_ENDED);
+            }
             if (!trial.nextAction().equals(action)) {
                 throw new Rejected(Refusal.PRACTICE_ACTION);
             }
@@ -199,8 +282,9 @@ public final class CareerService {
             int reached = trial.completed() + 1;
             if (reached < course.size()) {
                 var next = course.get(reached);
-                var continuation = new Trial(challenge, visit.token(), trial.direction(), reached, Math.addExact(step, next.delay()),
-                        trial.expiresAt(), next.action().name());
+                var cue = TrainingCourse.cue(challenge, trial.direction(), reached, step);
+                var continuation = new Trial(challenge, visit.token(), trial.direction(), reached, cue.due(),
+                        trial.expiresAt(), next.action().name(), cue);
                 trials.put(visit.playerId(), continuation);
                 return new Practice(career, Optional.of(continuation));
             }
@@ -311,14 +395,24 @@ public final class CareerService {
      */
     private void requireTrainer(Visit visit, Area area, Cell position) {
         requireOutsideCombat(visit);
+        if (!trainerReachable(area, position)) {
+            throw new Rejected(Refusal.TRAINER_REQUIRED);
+        }
+    }
+
+    /**
+     * Test the shared trainer-cell boundary for an action or a read-only private practice projection.
+     * @param area current loaded area
+     * @param position confirmed source cell
+     * @return whether the registered trainer is currently reachable
+     */
+    private static boolean trainerReachable(Area area, Cell position) {
         var entry = area.map().entry("trainer");
         if (entry.isEmpty()) {
-            throw new Rejected(Refusal.TRAINER_REQUIRED);
+            return false;
         }
         Cell cell = entry.orElseThrow();
-        if (!area.isCellOpen(cell) || Math.abs((long) cell.x() - position.x()) + Math.abs((long) cell.y() - position.y()) > 1) {
-            throw new Rejected(Refusal.TRAINER_REQUIRED);
-        }
+        return area.isCellOpen(cell) && Math.abs((long) cell.x() - position.x()) + Math.abs((long) cell.y() - position.y()) <= 1;
     }
 
     /**
@@ -401,6 +495,10 @@ public final class CareerService {
         PRACTICE_ACTION,
         /** The next practice step is too early. */
         PRACTICE_EARLY,
+        /** The originally displayed target interaction no longer belongs to the course step. */
+        PRACTICE_TARGET,
+        /** The announced cast completed before the confirmed response. */
+        PRACTICE_PHASE_ENDED,
         /** The current trainer is out of reach or unavailable. */
         TRAINER_REQUIRED,
         /** The confirmation was based on an outdated preview. */
@@ -443,9 +541,22 @@ public final class CareerService {
      * @param nextStep earliest simulation step for the upcoming objective
      * @param expiresAt exclusive wall-clock deadline
      * @param nextAction training apparatus action expected next
+     * @param cue exact private interaction and its current target and timing
      */
     public record Trial(UUID id, UUID visit, String direction, int completed, long nextStep, Instant expiresAt,
-                        String nextAction) { }
+                        String nextAction, Cue cue) { }
+
+    /**
+     * Private target state of one original objective. Course targets exist only on the owning trainee's apparatus.
+     * @param id exact response identity, unique within the course even when targets repeat
+     * @param target original target identity within this exact course
+     * @param label authored course and target role
+     * @param phase current training target phase
+     * @param opened first step of the presented phase
+     * @param due earliest accepted response step
+     * @param until exclusive response deadline, or maximum long for an untimed objective
+     */
+    public record Cue(UUID id, UUID target, String label, String phase, long opened, long due, long until) { }
 
     /**
      * Result of an exercise action on the server-owned apparatus.

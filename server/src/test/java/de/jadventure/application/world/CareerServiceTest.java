@@ -281,6 +281,101 @@ class CareerServiceTest {
     }
 
     /**
+     * Exercise every course through the trainer and prove that earlier interactions grant no progression.
+     * @throws IOException if a confirmed career or staged ordinary reward cannot be stored
+     */
+    @Test
+    @Tag("JADV-233/F")
+    void allFifteenCoursesRequireTheirOwnTargetsAndGrantOnlyTheLearnedDirection() throws IOException {
+        int completed = 0;
+        for (Profession profession : Profession.values()) {
+            var runtime = new Runtime(java.nio.file.Files.createDirectory(directory.resolve(profession.name())));
+            var area = runtime.fixture();
+            var visit = runtime.enter(area);
+            runtime.careers.choose(visit, profession, NOW);
+            UUID victory = UUID.randomUUID();
+            runtime.worlds.openZone("map:practice").recordDefeat(new NpcDefeat(victory, "npc:reference", 600,
+                    List.of(new NpcDefeat.Contributor(visit.playerId(), 1, 1, 1))));
+            runtime.rewards.confirm(visit, victory, NOW).orElseThrow();
+            var original = runtime.careers.view(visit, NOW).orElseThrow();
+            var vitals = visit.player().combatVitals();
+            var ownership = runtime.persistence.snapshot(visit.player().ownership().possessions());
+            long step = 100;
+            for (String direction : profession.paths()) {
+                var trial = runtime.careers.beginTrial(visit, direction, step, NOW);
+                var targets = new java.util.HashSet<UUID>();
+                int paced = 0;
+                while (true) {
+                    var displayed = trial;
+                    var cue = displayed.cue();
+                    targets.add(cue.target());
+                    assertEquals(CareerService.Refusal.PRACTICE_TARGET, assertThrows(CareerService.Rejected.class,
+                            () -> runtime.careers.practice(visit, displayed.id(), UUID.randomUUID(),
+                                    displayed.nextAction(), cue.due(), NOW)).reason());
+                    assertEquals(CareerService.Refusal.PRACTICE_ACTION, assertThrows(CareerService.Rejected.class,
+                            () -> runtime.careers.practice(visit, displayed.id(), cue.id(),
+                                    "UNREGISTERED", cue.due(), NOW)).reason());
+                    assertEquals(CareerService.Refusal.PRACTICE_EARLY, assertThrows(CareerService.Rejected.class,
+                            () -> runtime.careers.practice(visit, displayed.id(), cue.id(),
+                                    displayed.nextAction(), cue.due() - 1, NOW)).reason());
+                    if ("CASTING".equals(cue.phase())) {
+                        assertEquals(cue.opened() + 20, cue.due());
+                    }
+                    if (direction.equals("defender") && "INCOMING_STRIKE".equals(cue.phase())) {
+                        assertEquals(step + 19, cue.due());
+                        paced++;
+                    }
+                    step = cue.due() + 1;
+                    var answer = runtime.careers.practice(visit, displayed.id(), cue.id(), displayed.nextAction(), cue.due(), NOW);
+                    if (answer.exercise().isEmpty()) {
+                        var learned = answer.career();
+                        assertTrue(learned.learned().contains(direction));
+                        assertEquals(original.freePoints(), learned.freePoints());
+                        assertEquals(ownership, runtime.persistence.snapshot(visit.player().ownership().possessions()));
+                        assertEquals(vitals, visit.player().combatVitals());
+                        var active = runtime.careers.specialize(visit, direction, learned.version(), NOW);
+                        assertFalse(de.jadventure.business.world.combat.DirectionTechniques.active(active).isEmpty());
+                        completed++;
+                        break;
+                    }
+                    trial = answer.exercise().orElseThrow();
+                }
+                if (direction.equals("defender")) {
+                    assertEquals(2, targets.size());
+                    assertEquals(10, paced);
+                }
+            }
+            assertEquals(4_500, runtime.rewards.inbox(visit, NOW).experience());
+            assertEquals(profession.paths().size(), runtime.careers.view(visit, NOW).orElseThrow().learned().size());
+        }
+        assertEquals(15, completed);
+    }
+
+    /**
+     * Stop an expired cast and discard its challenge before it can train the arcane direction.
+     * @throws IOException if the course's intended progression cannot be staged
+     */
+    @Test
+    @Tag("JADV-233/F")
+    void rejectsAnInterruptAfterTheAnnouncedTrainerCastFinishes() throws IOException {
+        var runtime = new Runtime(directory);
+        var visit = runtime.enter(runtime.fixture());
+        runtime.careers.choose(visit, Profession.MAGE, NOW);
+        UUID victory = UUID.randomUUID();
+        runtime.worlds.openZone("map:practice").recordDefeat(new NpcDefeat(victory, "npc:reference", 600,
+                List.of(new NpcDefeat.Contributor(visit.playerId(), 1, 1, 1))));
+        runtime.rewards.confirm(visit, victory, NOW).orElseThrow();
+        var ready = runtime.careers.beginTrial(visit, "arcane", 100, NOW);
+        var timed = runtime.careers.practice(visit, ready.id(), ready.cue().id(), "WAIT", 101, NOW)
+                .exercise().orElseThrow();
+        assertEquals(ready.cue().target(), timed.cue().target());
+        assertEquals("CASTING", timed.cue().phase());
+        assertEquals(CareerService.Refusal.PRACTICE_PHASE_ENDED, assertThrows(CareerService.Rejected.class,
+                () -> runtime.careers.practice(visit, timed.id(), timed.cue().id(), "INTERRUPT", timed.cue().until(), NOW)).reason());
+        assertFalse(runtime.careers.view(visit, NOW).orElseThrow().learned().contains("arcane"));
+    }
+
+    /**
      * Verify the authorized owner receives their own class, effective values, effects, and exact item data.
      * @throws IOException if account world admission or a confirmed class cannot be stored
      */
@@ -312,9 +407,12 @@ class CareerServiceTest {
         assertEquals(172, answer.getResourceLimit());
         assertFalse(answer.getTechnique().isEmpty());
         var started = Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MILLIS);
+        var focus = robin.player().ownership().possessions().equipped().getFirst().pieceId();
         var effects = CombatEffects.empty()
                 .install(new Aura(UUID.randomUUID(), Kind.RESTORATION, robin.playerId(), UUID.randomUUID(),
                         1, started, 10_000, 60))
+                .install(Aura.fromEquipment(UUID.randomUUID(), Kind.RESTORATION, robin.playerId(), UUID.randomUUID(),
+                        focus, 2, started.plusMillis(1), 10_000, 10))
                 .install(new Aura(UUID.randomUUID(), Kind.RESOURCE, mira.playerId(), UUID.randomUUID(),
                         1, started, 10_000, 30));
         runtime.visits.publishCombat(robin, robin.player().combatVitals(), effects);
@@ -328,7 +426,10 @@ class CareerServiceTest {
                 personal.getRatingsMap());
         assertEquals(List.of(
                 PersonalEffect.newBuilder().setKind("RESTORATION").setSource("SELF")
-                        .setExpiresAtMs(started.plusSeconds(600).toEpochMilli()).build(),
+                        .setExpiresAtMs(started.plusSeconds(600).toEpochMilli()).setSourceSlot(1).setSuppressed(true).build(),
+                PersonalEffect.newBuilder().setKind("RESTORATION").setSource("SELF")
+                        .setExpiresAtMs(started.plusSeconds(100).plusMillis(1).toEpochMilli()).setSourceSlot(2)
+                        .setSourceKind(PersonalEffect.SourceKind.EQUIPMENT).build(),
                 PersonalEffect.newBuilder().setKind("RESOURCE")
                         .setExpiresAtMs(started.plusSeconds(300).toEpochMilli()).build()),
                 personal.getEffectsList());

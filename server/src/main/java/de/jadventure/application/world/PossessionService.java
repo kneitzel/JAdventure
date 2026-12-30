@@ -3,6 +3,7 @@ package de.jadventure.application.world;
 import de.jadventure.application.world.PlayerVisits.TradeHold;
 import de.jadventure.business.world.area.Area;
 import de.jadventure.business.world.area.Map.Cell;
+import de.jadventure.business.world.item.EquipmentValuation;
 import de.jadventure.business.world.item.ItemPiece;
 import de.jadventure.business.world.item.PossessionReceipt;
 import de.jadventure.business.world.item.PossessionReceipt.Order;
@@ -19,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -149,17 +151,17 @@ public final class PossessionService {
      * @param hold current trade reservation, if any
      * @return exact IDs eligible at the time of this read for hands or clothing
      */
-    private static EquipmentEligibility availableEquipment(Player player, Possessions owned, TradeHold hold) {
+    private EquipmentEligibility availableEquipment(Player player, Possessions owned, TradeHold hold) {
         var hands = new HashSet<UUID>();
         var clothing = new HashSet<UUID>();
         for (var item : owned.carried()) {
             UUID id = item.pieceId();
             boolean hand = item.kind().held();
-            if ((!hand && Possessions.wearSlot(item).isEmpty()) || reserved(hold, id)) {
+            if (owned.equipmentChoices(item).isEmpty() || reserved(hold, id)) {
                 continue;
             }
             try {
-                if (ownershipAllowed(player, hold, owned, owned.equip(id))) {
+                if (ownershipAllowed(player, hold, owned, equip(player, owned, id))) {
                     (hand ? hands : clothing).add(id);
                 }
             } catch (IllegalArgumentException invalidSwap) {
@@ -301,7 +303,7 @@ public final class PossessionService {
 
         var hold = visits.tradeHold(visit, now);
         Change change = player.combatVitals().alive() && !reserved(hold, order.pieceId()) && !reserved(hold, order.target())
-                ? prepare(visit, area, position, order, now, owned)
+                ? prepare(visit, player, area, position, order, now, owned)
                 : Change.rejected(owned);
         if (!ownershipAllowed(player, hold, owned, change.owned())) {
             change = Change.rejected(owned);
@@ -377,16 +379,63 @@ public final class PossessionService {
     }
 
     /**
+     * Select and stage the same legal swap used by the private equipment comparison.
+     * @param player exact wearer with confirmed attributes
+     * @param owned original ownership state
+     * @param piece exact carried target
+     * @return staged equipment according to the current authored rules
+     * @throws IllegalArgumentException if the base piece cannot currently be worn
+     */
+    private Possessions equip(Player player, Possessions owned, UUID piece) {
+        ItemPiece target = owned.carriedPiece(piece);
+        if (equipmentFailure(player, target).isPresent()) {
+            throw new IllegalArgumentException("Equipment requirements are not met");
+        }
+        return owned.equip(piece, item -> equipmentLevel(player, item));
+    }
+
+    /**
+     * Find the shared reason ordinary equipment would be unavailable to this wearer.
+     * @param player exact confirmed wearer
+     * @param item private viewed piece
+     * @return first base piece eligibility failure
+     */
+    Optional<String> equipmentFailure(Player player, ItemPiece item) {
+        if (!player.combatVitals().alive()) {
+            return Optional.of("Wearer is incapacitated");
+        }
+        if (item.wear() != null && item.wear().remaining() == 0) {
+            return Optional.of("No durability remaining");
+        }
+        return item.value() == null ? Optional.empty()
+                : EquipmentValuation.effective(item.value(), player.career(), visits.equipmentProfile()).unavailable();
+    }
+
+    /**
+     * Rate an existing competitor under the same runtime profile as the comparison and combat.
+     * @param player confirmed wearer
+     * @param item authenticated piece under consideration
+     * @return independently usable equipment level
+     */
+    int equipmentLevel(Player player, ItemPiece item) {
+        return item.value() == null || equipmentFailure(player, item).isPresent() ? 0
+                : EquipmentValuation.effective(item.value(), player.career(), visits.equipmentProfile()).usableLevel();
+    }
+
+    /**
      * Stage an order independently of live objects and convert an invalid operation to a durable rejection.
      * @param visit exact current player authority
+     * @param player currently admitted wearer
      * @param area visit's live area
      * @param position confirmed player cell
      * @param order submitted order
      * @param now authoritative decision time
      * @param owned original committed possession state
      * @return staged result and any changed objects
+     * @throws IOException if a confirmed personal delivery affecting this action cannot be read
      */
-    private Change prepare(PlayerVisits.Visit visit, Area area, Cell position, Order order, Instant now, Possessions owned) {
+    private Change prepare(PlayerVisits.Visit visit, Player player, Area area, Cell position, Order order, Instant now, Possessions owned)
+            throws IOException {
         UUID id = order.pieceId();
         if (order.expectedRevision() != null && order.expectedRevision() != owned.revision()) {
             return new Change(Result.STALE, owned, null, null);
@@ -395,12 +444,21 @@ public final class PossessionService {
                 || (order.action().requiresConfirmation() && !order.confirmed())) {
             return Change.rejected(owned);
         }
+        if (switch (order.action()) {
+            case DROP, DESTROY, SPLIT, MERGE -> true;
+            default -> false;
+        }) {
+            var protectedItems = QuestCustody.protectedPieces(persistence, visit.playerId(), now);
+            if (protectedItems.contains(id) || order.target() != null && protectedItems.contains(order.target())) {
+                return Change.rejected(owned);
+            }
+        }
         try {
             return switch (order.action()) {
                 case PICKUP -> pickup(area, position, id, visit.playerId(), now, owned);
                 case DROP -> drop(area, position, id, visit.playerId(), now, owned);
                 case DESTROY -> Change.applied(owned.drop(id), id);
-                case EQUIP -> Change.applied(owned.equip(id), id);
+                case EQUIP -> Change.applied(equip(player, owned, id), id);
                 case UNEQUIP -> Change.applied(owned.unequip(id), id);
                 case STORE -> atStorage(area, position) && combat.get().trainingAvailable(visit)
                         ? Change.applied(owned.store(id), id) : Change.rejected(owned);

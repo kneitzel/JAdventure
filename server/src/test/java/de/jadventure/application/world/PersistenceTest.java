@@ -45,6 +45,23 @@ class PersistenceTest {
     Path directory;
 
     /**
+     * Read valuation under a visit without acquiring the batch coordination monitor.
+     * @throws Exception if a primary profile or its shared concurrent read cannot complete
+     */
+    @Test
+    @Tag("JADV-237/H")
+    void readsThePublishedEquipmentProfileWhileAnotherCallerOwnsTheBatchMonitor() throws Exception {
+        var runtime = new Persistence(new JsonAttributeStore(directory));
+        var published = runtime.equipmentProfile();
+        try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            synchronized (runtime) {
+                var read = workers.submit(runtime::equipmentProfile);
+                assertEquals(published, read.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    /**
      * Derive a player's address and restore the player and its embedded objects.
      * @throws IOException if a fixture cannot be read or written
      */

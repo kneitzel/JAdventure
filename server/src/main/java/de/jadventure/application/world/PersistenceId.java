@@ -2,6 +2,8 @@ package de.jadventure.application.world;
 
 import de.jadventure.business.world.craft.CraftBook;
 import de.jadventure.business.world.craft.CraftRecipe;
+import de.jadventure.business.world.craft.GatheringSite;
+import de.jadventure.business.world.craft.GatheringStock;
 import de.jadventure.business.world.GameObject;
 import de.jadventure.business.world.exploration.Exploration;
 import de.jadventure.business.world.dungeon.RunBook;
@@ -10,6 +12,7 @@ import de.jadventure.business.world.area.Instance;
 import de.jadventure.business.world.area.Map;
 import de.jadventure.business.world.area.Zone;
 import de.jadventure.business.world.item.ItemTemplate;
+import de.jadventure.business.world.item.EquipmentProfile;
 import de.jadventure.business.world.npc.NpcTemplate;
 import de.jadventure.business.world.player.CharacterDeletion;
 import de.jadventure.business.world.player.Player;
@@ -68,6 +71,8 @@ enum PersistenceId {
     TRADE_RECEIPT(TradeReceipt.class, TradeReceipt::id, true),
     /** A reusable NPC template is addressed by its key. */
     NPC(NpcTemplate.class, template -> "npc/" + template.key(), true),
+    /** Single published equipment valuation definition. */
+    EQUIPMENT_PROFILE(EquipmentProfile.class, profile -> EquipmentProfile.ADDRESS, true),
     /** A reusable item template is addressed by its key. */
     ITEM_TEMPLATE(ItemTemplate.class, template -> "item/" + template.key(), true),
     /** Ordinary encounters share an atomically committed personal reward book. */
@@ -84,6 +89,10 @@ enum PersistenceId {
     IGNORE(IgnoredCharacters.class, list -> "ignore/" + list.name(), true),
     /** Authored recipe used by a nearby crafting station. */
     RECIPE(CraftRecipe.class, CraftRecipe::address, true),
+    /** Offline definition for one finite shared resource. */
+    GATHERING_SITE(GatheringSite.class, GatheringSite::address, true),
+    /** Versioned shared remainder independent of the offline source. */
+    GATHERING_STOCK(GatheringStock.class, GatheringStock::address, true),
     /** Private occupation and work history. */
     CRAFT_BOOK(CraftBook.class, CraftBook::address, true),
     /** Private run admission and terminal markers share one world directory. */

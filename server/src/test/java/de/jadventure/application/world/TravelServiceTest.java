@@ -1,5 +1,10 @@
 package de.jadventure.application.world;
 
+import de.jadventure.business.world.quest.VisitorCondition;
+import de.jadventure.business.world.quest.VisitorCondition.Membership;
+import de.jadventure.business.world.trade.Wallet;
+import de.jadventure.business.world.travel.Passage;
+
 import de.jadventure.business.world.area.AreaId;
 import de.jadventure.business.world.area.Terrain.Chunk;
 import de.jadventure.business.world.area.Terrain.ChunkPosition;
@@ -30,6 +35,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -98,6 +104,99 @@ class TravelServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
                 restart.travel.submit(returned, new Order(outbound.id(), EAST, "cross"), 12, NOW));
         assertEquals(returned.location(), restart.persistence.<Player>load("player/robin").location().orElseThrow());
+    }
+
+    /**
+     * Keep an explicitly quoted alternate arrival, then recover the exact debit and result when the reply is lost.
+     * @throws IOException if a real travel or wallet snapshot cannot be read or written
+     */
+    @Test
+    @Tag("JADV-230/E")
+    void booksTheQuotedAlternateAndOneFareForTheSameAuthorizedCharacter() throws IOException {
+        var store = new ControlledStore(directory);
+        var runtime = new Runtime(store);
+        var access = new VisitorCondition("ferrymen", 0, 1, Membership.MEMBER, false);
+        runtime.paidMaps(new Passage(4, Optional.of(access), true, 2, List.of("spare")));
+        var robin = player("Robin");
+        var origin = runtime.visits.enter(robin, WEST, "start");
+        var party = java.util.Map.of(origin.playerId(), "ferry-party");
+        var request = order(WEST);
+        runtime.persistence.save(new Wallet("robin", 2));
+        assertEquals("TRAVEL_ACCESS_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.travel.preview(origin, request, NOW, party)).getMessage());
+        var book = runtime.persistence.questBook(origin.playerId());
+        runtime.persistence.commitQuest(book.withMembership("ferrymen", 1), null);
+        assertEquals("TRAVEL_ACCESS_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.travel.preview(origin, request, NOW, java.util.Map.of())).getMessage());
+        assertEquals("TRAVEL_FUNDS_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.travel.preview(origin, request, NOW, party)).getMessage());
+        runtime.persistence.save(new Wallet("robin", 10));
+        var firstBlocker = runtime.visits.enter(player("Mira"), EAST, "gate");
+        var quote = runtime.travel.preview(origin, request, NOW, party);
+        assertEquals("spare", quote.passage().entry());
+        assertTrue(quote.passage().alternative());
+        assertEquals(4, quote.passage().fare());
+        assertEquals(origin.token(), quote.passage().sourceVisit());
+        runtime.visits.leave(firstBlocker);
+        var superseding = runtime.travel.preview(origin, request, NOW, party);
+        assertEquals("gate", superseding.passage().entry());
+        assertEquals("TRAVEL_QUOTE_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.travel.submit(origin, request, quote.id(), 0, NOW, party)).getMessage());
+        firstBlocker = runtime.visits.enter(player("Mira"), EAST, "gate");
+        var blockedQuote = runtime.travel.preview(origin, request, NOW, party);
+        var secondBlocker = runtime.visits.enter(player("Tarin"), EAST, "spare");
+        assertTrue(runtime.travel.submit(origin, request, blockedQuote.id(), 0, NOW, party).receipt().isEmpty());
+        assertEquals(WEST, runtime.visits.requireCurrent(origin).areaId());
+        assertEquals(10, runtime.persistence.<Wallet>load("wallet/robin").balance());
+        runtime.visits.leave(secondBlocker);
+        var expiredOrder = order(WEST);
+        var expired = runtime.travel.preview(origin, expiredOrder, NOW, party);
+        assertEquals("TRAVEL_QUOTE_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.travel.submit(origin, expiredOrder, expired.id(), 0, expired.until(), party)).getMessage());
+        var rejected = runtime.travel.preview(origin, request, NOW, party);
+        assertEquals("TRAVEL_ACCESS_REQUIRED", assertThrows(IllegalArgumentException.class,
+                () -> runtime.travel.submit(origin, request, rejected.id(), 0, NOW, java.util.Map.of())).getMessage());
+        var replacement = runtime.travel.preview(origin, request, NOW, party);
+        store.loseAcknowledgment = true;
+        var booked = runtime.travel.submit(origin, request, replacement.id(), 0, NOW, party);
+        var receipt = booked.receipt().orElseThrow();
+        assertEquals(replacement.arrival(), booked.visit().location());
+        assertEquals(replacement.passage(), receipt.passage().orElseThrow());
+        assertEquals(6, runtime.persistence.<Wallet>load("wallet/robin").balance());
+        assertThrows(IllegalStateException.class, () -> runtime.visits.requireCurrent(origin));
+        assertEquals(EAST, runtime.visits.requireCurrent(firstBlocker).areaId());
+        var replay = runtime.travel.submit(booked.visit(), request, 0, NOW, java.util.Map.of());
+        assertEquals(booked.receipt(), replay.receipt());
+        assertSame(booked.visit(), replay.visit());
+        var restarted = new Runtime(store);
+        var saved = restarted.persistence.<Player>load("player/robin");
+        var restored = restarted.visits.restoreArrival(saved);
+        assertEquals(replacement.arrival(), restored.location());
+        assertEquals(receipt, restarted.travel.receipt(restored, request.id()).orElseThrow());
+        assertEquals(6, restarted.persistence.<Wallet>load("wallet/robin").balance());
+    }
+
+    /**
+     * Ignore occupants from an unloaded destination when enforcing the new load's capacity.
+     * @throws IOException if a real map cannot be opened and withdrawn
+     */
+    @Test
+    @Tag("JADV-230/E")
+    void doesNotCountVisitsFromAnEarlierZoneLoad() throws IOException {
+        var runtime = new Runtime(new JsonAttributeStore(directory));
+        runtime.paidMaps(new Passage(1, Optional.empty(), false, 1, List.of("spare")));
+        runtime.persistence.save(new Wallet("robin", 10));
+        var origin = runtime.visits.enter(player("Robin"), WEST, "start");
+        var oldDestination = runtime.worlds.openZone("map:east");
+        runtime.visits.enter(player("Mira"), EAST, "gate");
+        var request = order(WEST);
+        assertThrows(IllegalArgumentException.class, () -> runtime.travel.preview(origin, request, NOW, java.util.Map.of()));
+        runtime.worlds.withdrawWizardLoad(oldDestination);
+        var newDestination = runtime.worlds.openZone("map:east");
+        assertNotSame(oldDestination, newDestination);
+        var permitted = runtime.travel.preview(origin, request, NOW, java.util.Map.of());
+        assertEquals("gate", permitted.passage().entry());
+        assertEquals(EAST, runtime.travel.submit(origin, request, permitted.id(), 0, NOW, java.util.Map.of()).visit().location().areaId());
     }
 
     /**
@@ -428,6 +527,19 @@ class TravelServiceTest {
                     gate ? java.util.Map.of("arrival", east) : java.util.Map.of(), List.of(),
                     java.util.Map.of("gate", east), List.of(), List.of(),
                     List.of(new Transition("cross", east, WEST, "gate"))));
+        }
+
+        /**
+         * Author a paid exit with a separate primary and alternate arrival in the same destination.
+         * @param passage chosen conditions and payment terms
+         * @throws IOException if the two test maps cannot be saved
+         */
+        private void paidMaps(Passage passage) throws IOException {
+            var terrain = new Terrain(4, 3, List.of(new Chunk(new ChunkPosition(0, 0), Collections.nCopies(3, "...."))));
+            persistence.save(new Map("west", terrain, EXIT, java.util.Map.of(), List.of(), java.util.Map.of("gate", EXIT),
+                    List.of(), List.of(), List.of(new Transition("cross", EXIT, EAST, "gate", Optional.of(passage)))));
+            persistence.save(new Map("east", terrain, EXIT, java.util.Map.of(), List.of(),
+                    java.util.Map.of("gate", EXIT, "spare", new Cell(2, 1)), List.of(), List.of(), List.of()));
         }
     }
 

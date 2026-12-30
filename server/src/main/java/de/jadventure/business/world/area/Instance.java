@@ -115,6 +115,42 @@ public final class Instance extends Area {
     }
 
     /**
+     * Stage the exact set of attacker-owned body changes before the server commits the whole attempt.
+     * @param additions new confirmed bodies in authored order
+     * @param removed placement IDs of the original attempt's bodies being withdrawn
+     */
+    public synchronized void stageSummons(java.util.List<Npc> additions, Set<String> removed) {
+        removed.forEach(this::removeEncounterOccupant);
+        additions.forEach(this::addEncounterSummon);
+    }
+
+    /** Mark one checked detached encounter transaction as a single area version. */
+    public synchronized void stageEncounter() {
+        stagePrivateChange();
+    }
+
+    /**
+     * Stage a full recreation with the ordinary original placement and captured level.
+     * @param placement original authored boss placement
+     * @param template reusable authorized definition
+     * @return new exact identity with original placement and level
+     */
+    public synchronized Npc recreateEncounterBoss(String placement, NpcTemplate template) {
+        return resetPrivateOccupant(placement, template, true);
+    }
+
+    /**
+     * Publish the exact set of confirmed stage occupants and the current gate state.
+     * @param committed already stored detached instance
+     * @param changed only the modified stage and summon placement keys
+     */
+    public synchronized void publishEncounter(Instance committed, Set<String> changed) {
+        publishEncounterChange(committed, changed);
+        personalGates.clear();
+        committed.personalGates.forEach((character, gates) -> personalGates.put(character, new LinkedHashSet<>(gates)));
+    }
+
+    /**
      * Publish already confirmed gate changes or one exact boss replacement.
      * @param committed detached confirmed instance
      * @param reset boss placement replaced in this booking, or null for a door change

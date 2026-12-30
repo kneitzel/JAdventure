@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "key": "custom-blade",
+  "name": "Custom Blade",
+  "extends": "item:practice-blade"
+}

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "uuid": "00000000-0000-0000-0000-000000000274",
+  "definitions": [
+    {
+      "id": "map:hunt-yard",
+      "uuid": "00000000-0000-0000-0000-000000000275",
+      "origin": "Original JAdventure V2 synthetic hunt fixture",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "npc:rated-wolf",
+      "uuid": "00000000-0000-0000-0000-000000000276",
+      "origin": "Original JAdventure V2 synthetic hunt fixture",
+      "license": "MIT",
+      "media": []
+    }
+  ],
+  "media": []
+}

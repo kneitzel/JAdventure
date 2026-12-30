@@ -428,6 +428,205 @@ getrennte API- und Testreferenzen. Alternativ wäre ein separater
 HTML-Build möglich. Die Berichte können ohne Änderungen an Java-Quellen
 oder Anwendungsartefakten ersetzt werden. P258 prüft die Ausgabe.
 
+**A-213 · Umsetzungsentscheidung.** Der Desktop bietet das optionale
+Drahtmerkmal 8 auf derselben Verbindung wie die Kontoaufträge an. Mit
+einer ausstehenden Beobachtung pro freigegebener Sicht kann der Worker
+Änderungen zusammenfassen und Platz für Auftragsantworten lassen.
+Ohne beidseitiges Angebot gilt das bisherige Abfrageprofil.
+[P259](ACCEPTANCE_de.md#p259-serverseitig-zugestellte-persönliche-sichten-prüfen)
+
+**A-218 · Implementierungsentscheidung.** Bewegungsszenarien liegen
+im lokalen Weltordner-Werkzeug. Beide Fälle nutzen den generierten
+Bewegungsauftrag, einen eigenen Speicher im Arbeitsspeicher, einen
+festen Zeitursprung und den angegebenen Seed für Laufzeitidentitäten.
+So sind bestätigte Zellen wiederholbar und der reguläre Kontodienst
+bleibt unabhängig. Eine weitere lokale Bedienung kann die
+Ausgabe verwenden, ohne den Bewegungsdienst zu ändern. P264 prüft
+beide Fälle.
+
+**A-217 · Festlegung der Umsetzung.** Die Waffenkönnen-Attribute der Spielfigur
+speichern gesteigerte Werte und die Kennungen ihrer ursprünglichen Aufträge.
+Eine aktive Sitzungsübernahme behält den letzten Stand im Speicher. Beim
+Verlassen, Reisen oder bei einer Buchung erfasst der nächste erfolgreich
+gespeicherte Spielersnapshot diesen Stand. Nach einem Neustart stellt der
+Server das Waffenkönnen aus diesem Snapshot wieder her.
+Die private Sicht leitet die verfügbaren Bindungen aus bestätigten Quellen und
+Rängen ab. Zwei Schnellplätze gelten für den jeweiligen Aufenthalt. F1 bis
+F12 bedienen weiterhin die Ausrüstungsbefehle.
+[P263](ACCEPTANCE_de.md#p263-waffenübung-und-ranggebundene-schnellplätze-prüfen)
+
+**A-215 · Umsetzungsentscheidung.** Die 30-Sekunden-Frist des Desktops beginnt
+beim ersten lokal erkannten Verbindungsverlust. Nach jedem ausgehandelten
+READY gilt dieselbe monotone Frist. Der Server entscheidet unabhängig,
+ob die ursprüngliche Freigabe noch wiederaufgenommen werden kann. Der
+Desktop wiederholt fehlgeschlagene Verbindungsversuche vor dem Senden des
+Tickets sowie eine vom Server ausdrücklich als vorübergehend gemeldete
+Störung innerhalb derselben Frist. Nach der ersten ausdrücklichen Ablehnung
+folgt ein weiterer Versuch, falls die vorherige Trennung am Server noch
+nicht verarbeitet ist. Der Account-Worker erfasst die Zeit der zugeordneten
+Antwort. Nach verzögerter Darstellung übernimmt der Desktop auch später
+eine fristgerecht eingegangene Antwort. Eine Antwort ab Fristende oder
+Antwortverlust führt zurück zur Anmeldung.
+[P261](ACCEPTANCE_de.md#p261-konto-und-sitzungswiederaufnahme-am-desktop-prüfen)
+
+**A-216 · Umsetzungsentscheidung.** Definitionsreiter verwenden denselben
+geprüften Projektentwurf. Die Budgetverteilung verteilt ganze Punkte in
+stabiler Reihenfolge auf entsperrte Achsen. Durch weitere Sperren bestimmt
+der Autor, welche Achsen die übrigen Punkte übernehmen. Ein anderer
+Verteilalgorithmus könnte Vorschläge austauschen und das geprüfte
+Budgetformat und den Export beibehalten. Die Tierprobe startet in einem
+eigenen nativen Prozess mit dem gewöhnlichen Clientpaket.
+[P262](ACCEPTANCE_de.md#p262-grafische-definitionen-und-balancing-prüfen)
+
+**A-220 · Festlegung der Umsetzung.** Feldkanäle verwenden die beim ersten
+Puls bestätigte Zielzelle während des gesamten ursprünglichen Kanals. Die
+aktuelle Figuren- und Gebietsfreigabe gilt pro Puls. Figurenauren bleiben
+tragbar. Eine persönliche Stabaura bleibt am genauen nutzbaren Stück
+gebunden. Bestehende Aurasnapshots sind weiterhin Figurenquellen.
+[P266](ACCEPTANCE_de.md#p266-felder-lebensraub-und-auraquellen-prüfen)
+
+**A-221 · Umsetzungsentscheidung.** Eine Sammlung bucht nach zwei
+Sekunden an einem geprüften benannten Kontakt eine Einheit. Der Schlüssel
+der Sammelstelle bindet ihren Restbestand über Neustarts. Erneuerbare
+Quellen würden einen gespeicherten Nachschubtermin brauchen. Eine Serie
+bindet höchstens 100 Schmiedeeinheiten an Rezept und Werkzeug der ersten
+gültigen Vorbereitung. Jede Zahlung lehrt bis zur eingestellten Grenze
+ein Zehntel. Ein älterer Stand oberhalb der Grenze bleibt erhalten.
+[P267](ACCEPTANCE_de.md#p267-sammelstellen-und-schmiedeserien-prüfen)
+
+**A-219 · Festlegung der Umsetzung.** Eine Fraktionsbedingung liest den
+bestätigten Ruf und den unabhängigen Mitgliedsrang aus Sicht des Kontakts.
+Preiskategorien liefern geprüfte absolute Beträge. Ein Wechsel der Kategorie
+am selben Markt darf für dieselbe Vorlage keinen Gewinn erzeugen. Ein
+geschützter NPC meldet einen erkannten wirksamen Anlass je Begegnung einmal.
+Bei einem statischen NPC trennt eine zehnsekündige Ruhezeit zwei Begegnungen. Der bestätigte
+Vorfall bleibt auch nach Ablauf oder Ausgleich im Buch des Eigentümers.
+[P265](ACCEPTANCE_de.md#p265-fraktionsbedingungen-preise-und-ausgleich-prüfen)
+
+**A-223 · Festlegung der Umsetzung.** Der private Listener bestätigt am
+Ziel den bereits durch die bezahlte Abreise gebuchten Platz. Zelle und
+Frist gehören zur ursprünglichen Reise. Der wiederholbare Beleg speichert
+beide exakten Zuordnungen. Lokale Zertifikate und der PostgreSQL-Nachweis
+der ursprünglichen Sitzung prüfen Peer-Identität und Schreibzuständigkeit
+getrennt.
+[P269](ACCEPTANCE_de.md#p269-authentifizierte-knotensteuerung-prüfen)
+
+**A-222 · Umsetzungsentscheidung.** Drei portable Archive enthalten die
+vollständige Temurin-Laufzeit des Herstellers. Die Archive für macOS und
+Linux erhalten Ausführungsrechte. Windows verwendet ein ZIP-Archiv mit
+Kommando-Starter. Der Bau prüft die festgelegten Originalarchive. Die
+Starter finden Java relativ zum entpackten Paket. Der lokale Doppelstart
+verwaltet seinen Server, seine Kindfenster und die temporären Profile.
+Der Linux-Client verwendet unter SDL ein X11- oder Wayland-Backend.
+[P268](ACCEPTANCE_de.md#p268-portable-desktop-pakete-prüfen)
+
+**A-226 · Festlegung der Umsetzung.** Die Quellmap enthält die lokalen
+Reisebedingungen. Die Vorschau bindet den bei der Belegungsprüfung gewählten
+benannten Einstieg. Fällt dieser aus, fordert die Figur eine neue Vorschau an.
+Preis und vorheriger Aufenthalt gehören zum Originalbeleg, den der Server
+mit Ziel und Geldbörse speichert. [P272](ACCEPTANCE_de.md#p272-einen-bestätigten-lokalen-übergang-prüfen)
+
+**A-224 · Umsetzungsentscheidung.** Veröffentlichte Kurven interpolieren
+zwischen kumulierten Kosten und Wirkung. Die letzte Steigung gilt über die
+letzte Stütze hinaus. Für native Verzauberungen gelten je Qualität die
+Anzahlen 0, 0, 1, 2, 3 und 4. Native Verzauberungen zusammen und der
+nachträgliche Zusatz haben je ein Viertel des ursprünglichen Budgets.
+Ein Sockel fasst höchstens ein Fünftel. Das nachträgliche Ergebnis verwendet
+die vorhandene Material- und Werkzeugbuchung. Bei einem normalen
+Ringwechsel folgt auf den ersten freien Platz der schwächere belegte Platz.
+Bestätigter Questlohn bleibt 24 Stunden im persönlichen Beutefach abholbar.
+[P270](ACCEPTANCE_de.md#p270-aufwertungen-und-ausrüstungsvergleich-prüfen)
+
+**A-225 · Festlegung der Umsetzung.** Eine passende vorhandene private
+Zuordnung hat Vorrang. Sonst entscheiden die bestätigte freie Kapazität
+und danach der stabile Knotenname. Start und Gruppenreservierung verwenden
+getrennte Fristen. Bei einem Ausfall bleiben PostgreSQL und die bestätigte
+Zuständigkeit maßgeblich. Laufende Gruppen- und Verbindungsdaten bleiben
+bei ihrem jeweiligen Dienst. Gespeicherte private Bindungen erlauben den
+ursprünglichen Mitgliedern den Eintritt in dieselbe neu zugeordnete Instanz.
+[P271](ACCEPTANCE_de.md#p271-private-durchläufe-im-verbund-prüfen)
+
+**A-228 · Festlegung der Umsetzung.** Ein ausdrücklich definiertes
+`hunt`-Profil verwendet dasselbe Budget wie das registrierte Revierverhalten.
+Die Rolle begrenzt die Zahl der Rufhelfer. Größere Rufreichweite, kürzere
+Ruhe und stärkere Heilung pro verstrichener Sekunde kosten zusätzliche
+Verhaltenspunkte. Der Heimkehrtakt darf das gezogene Tempo nur verlangsamen.
+Der gespeicherte NPC besitzt in Ruhe oder während der Heimkehrheilung eine
+absolute Frist. Bedrohung und Zielbindung gehören zum aktiven Bereich. Beim
+Öffnen wird höchstens eine fällige Heimkehrheilung ausgeführt. Der nächste
+Takt beginnt mit der aktuellen Zeit. Frühere Verhaltensreferenzen behalten
+ihren bisherigen Takt. Eine neue Regel braucht geänderte Autordaten und eine
+neue Platzierung. [P274](ACCEPTANCE_de.md#p274-autorisierte-npc-jagdprofile-prüfen)
+
+**A-227 · Umsetzungsentscheidung.** Private Übungsziele gehören zum
+ursprünglichen Aufenthalt. Richtungsfreigaben verwenden die vorhandenen
+Konto-, Kampf- und Klassenpfade. Schulsperren, Kombo, Schutz, Abfangen,
+Tarnung, Geistimpulse und Rückrufangebote gehören zum laufenden Aufenthalt
+und Bereich. Reguläre Speicherungen erhalten die erlernten Richtungen,
+aktuelle Vorräte und die vorhandenen dauerhaften Effekte.
+[P273](ACCEPTANCE_de.md#p273-richtungsfähigkeiten-und-übungsziele-prüfen)
+
+**A-229 · Umsetzungsentscheidung.** Der Desktop merkt sich die letzte
+angeforderte Beleg-ID je lokalem Profil und Vorgang für dieselbe Anwendungssitzung.
+Der Server bleibt Eigentümer aller Originalbelege. Der Händler-Dialog
+bereitet eine genaue Position pro Bestätigung vor. Der Tausch zeigt beide
+Seiten derselben freigegebenen Revision.
+[P275](ACCEPTANCE_de.md#p275-handel-werkstatt-und-reisen-im-desktop-prüfen)
+
+**A-231 · Festlegung der Umsetzung.** Das private Profil verwendet den
+vorhandenen PostgreSQL-Dienst in Compose und den gepackten Quarkus-Server
+auf dem Host. WSS und HTTPS werden geöffnet, sobald die Anwendungsrolle die
+geprüfte Weltfassung bestätigt. Der Desktop wählt für die lokale Adresse
+ausdrücklich das Server-Endzertifikat. Die automatische Wiederaufnahme
+verwendet dieselbe Auswahl.
+[P277](ACCEPTANCE_de.md#p277-geschütztes-lokales-postgresql-profil-prüfen)
+
+**A-230 · Festlegung der Umsetzung.** PostgreSQL bestimmt die Wartungszeit.
+Der Betreiber öffnet neue Buchungen mit der ursprünglichen Wartungs-ID wieder.
+Für den Gebietstransfer muss der gespeicherte Zustand von Figuren und
+laufenden Reisen getrennt sein. Konten, Geldbörsen und Auftragsbelege bleiben
+in ihrem Datenbankprofil. Eine Verbundsicherung bewahrt diese Daten zusammen.
+Der Export versiegelt die gestoppte Quelle vor dem Schreiben der Übergabedatei.
+Schlägt das Schreiben fehl, liefert eine exakte Wiederholung die gespeicherte
+Übergabe. Ein unabhängiges Zielprofil prüft vor dem Import seine ID und den
+identischen veröffentlichten Weltstand.
+[P276](ACCEPTANCE_de.md#p276-wartung-und-wiederanlauf-im-verbund-prüfen)
+
+**A-232 · Umsetzungsentscheidung.** Ein konfigurierter Versuch übernimmt
+einen Kampfbereich, eine Zutrittsregel und eine Rücksetzung. Die Ruhefrist
+verwendet Echtzeit. Sie beginnt, sobald kein lebender Teilnehmer den
+Kampf erreicht und keine nutzbare Wiederbelebung besteht. Zugehörige
+Beschwörungen tragen nur innerhalb des angegebenen Budgets zur Erfahrung
+des ursprünglichen Bosses bei. Die ursprünglichen berechtigten Figuren
+teilen sich den Anteil. Alle drei Varianten erhalten unabhängige platzierte
+Körper. [P278](ACCEPTANCE_de.md#p278-bossbegegnungen-prüfen)
+
+**A-233 · Festlegung der Umsetzung.** Der angenommene gestufte Durchlauf
+enthält seinen unveränderlichen Stand, den genauen Brief und die
+Kennungen der Pflichtstücke. Sieg, Materialansprüche und Questfortschritt
+werden gemeinsam gebucht. Nur mitgeführte Stücke sind abgabefähig.
+Eingelagerte Stücke belegen weiterhin ihre Plätze in der Quote. Ältere
+angenommene Fassungen nutzen die bisherige Beutezuordnung.
+[P279](ACCEPTANCE_de.md#p279-teilabgaben-und-beide-wiesenkontakte-prüfen)
+
+**A-234 · Umsetzungsentscheidung.** Eine konfigurierte Ausrüstungsquelle
+verwendet eine Million gleich wahrscheinliche Marken. Der begrenzte
+Verzichtsbonus nutzt nur die privaten Mindestqualitäten im ersten Kreis.
+Die Kupferverteilung folgt der ursprünglichen Beitragsreihenfolge. Eine
+volle Geldbörse gibt ihren nicht nutzbaren Anteil an andere berechtigte
+Geldbörsen weiter. Der Beleg hält die tatsächliche Auszahlung und einen
+nicht einbuchbaren Rest fest. Pflichtstücke behalten ihre genaue Identität
+als Einzelstücke. Sammelbelege gehören zur Figur und ihrem Auftrag.
+
+[P280](ACCEPTANCE_de.md#p280-gewichtete-persönliche-beute-und-abholung-prüfen)
+
+**A-235 · Umsetzungsentscheidung.** Der Desktop sperrt frühere Aktionsfreigaben
+bei einer Klassenänderung, bis ein lesbarer neuer Stand und eine zeitlich
+spätere Kampfsicht desselben Aufenthalts vorliegen. Er merkt sich den letzten
+Beuteauftrag für die genaue lokale Adresse und Figur dieser Desktopsitzung.
+Beim erneuten Öffnen lässt sich derselbe Originalauftrag wieder aufrufen.
+[P281](ACCEPTANCE_de.md#p281-desktop-klasse-ausbildung-und-persönliche-beute-prüfen)
+
 ---
 
 [English](ASSUMPTIONS.md) · [Deutsch](ASSUMPTIONS_de.md) · [Dokumentation](README_de.md)
