@@ -1,0 +1,32 @@
+{
+  "class": "de.jadventure.business.world.quest.QuestCatalog",
+  "name": "world",
+  "definitions": [
+    {
+      "class": "de.jadventure.business.world.quest.QuestDefinition",
+      "name": "watch-the-bank",
+      "version": 1,
+      "speaker": "npc:keeper",
+      "text": {
+        "title": "Watch the Bank",
+        "offer": "Look for traces near the water.",
+        "goal": "Check the meadow near the fox."
+      },
+      "objective": {
+        "supplier": "npc:fox",
+        "area": "zone:river-yard",
+        "east": 5,
+        "north": 2,
+        "required": 1
+      },
+      "terms": {
+        "faction": "wardens",
+        "minimumReputation": 0,
+        "reputation": 2,
+        "experience": 25,
+        "timeLimit": 300,
+        "repeatable": false
+      }
+    }
+  ]
+}

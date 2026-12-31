@@ -1,0 +1,134 @@
+{
+  "class": "de.jadventure.business.world.quest.QuestCatalog",
+  "name": "world",
+  "definitions": [
+    {
+      "class": "de.jadventure.business.world.quest.QuestDefinition",
+      "name": "erlenbrunn-hasenohren",
+      "version": 2,
+      "text": {
+        "title": "Ohren für den Steinofen",
+        "offer": "Jage einen Feldhasen und beanspruche deine eigenen Ohren für die Köchin am Steinofen.",
+        "goal": "Jage auf dem östlichen Feld und gib die belegten Ohren ab."
+      },
+      "speaker": "npc:erlenbrunn-koch",
+      "recipient": "npc:erlenbrunn-ofenkoch",
+      "objective": {
+        "supplier": "npc:referenz-hase",
+        "area": "zone:erlenbrunn",
+        "east": 6,
+        "north": 3,
+        "required": 1
+      },
+      "terms": {
+        "faction": "erlenbrunn",
+        "minimumReputation": 0,
+        "reputation": 12,
+        "awardedRank": 1,
+        "experience": 25,
+        "timeLimit": 900,
+        "repeatable": false
+      },
+      "delivery": "item:hasenohren"
+    },
+    {
+      "class": "de.jadventure.business.world.quest.QuestDefinition",
+      "name": "lehmspeer-hasenohren",
+      "version": 1,
+      "text": {
+        "title": "Ein Auftrag aus der Hofküche",
+        "offer": "Jage einen Feldhasen und bringe die Ohren aus deiner persönlichen Beute zum Steinofen.",
+        "goal": "Jage einen Hasen am Feldweg und suche die Köchin auf."
+      },
+      "speaker": "npc:lehmspeer-koch",
+      "recipient": "npc:lehmspeer-ofenkoch",
+      "objective": {
+        "supplier": "npc:referenz-hase",
+        "area": "zone:lehmspeer",
+        "east": 8,
+        "north": 4,
+        "required": 1
+      },
+      "terms": {
+        "faction": "lehmspeer",
+        "minimumReputation": 0,
+        "reputation": 12,
+        "experience": 25,
+        "timeLimit": 900,
+        "repeatable": false
+      },
+      "delivery": "item:hasenohren"
+    },
+    {
+      "class": "de.jadventure.business.world.quest.QuestDefinition",
+      "name": "muehlenauftrag",
+      "version": 2,
+      "text": {
+        "title": "Eine Nachricht für die Schmiede",
+        "offer": "Bring zuerst meinen Brief zur Schmiede. Sichere danach den Kornbeutel an der Mühle und gib ihn beim Schmied oder bei mir ab.",
+        "goal": "Erfasse den Brief in der Schmiede. Liefere den persönlich geborgenen Kornbeutel und hole danach den Dorflohn ab."
+      },
+      "speaker": "npc:wiesenbauer",
+      "recipient": "npc:wiesenschmied",
+      "objective": {
+        "supplier": "npc:muehlenratte",
+        "area": "zone:drachenwiese",
+        "east": 4,
+        "north": 5,
+        "required": 1
+      },
+      "terms": {
+        "faction": "drachenwiese",
+        "minimumReputation": 0,
+        "reputation": 12,
+        "experience": 25,
+        "timeLimit": 900,
+        "repeatable": false
+      },
+      "delivery": "item:muehlenkorn",
+      "deliveryPlan": {
+        "required": 1,
+        "recipients": ["npc:wiesenbauer"],
+        "letter": "item:wiesenbrief",
+        "letterGuide": {
+          "supplier": "npc:wiesenschmied",
+          "area": "zone:drachenwiese",
+          "east": 8,
+          "north": 2,
+          "required": 1
+        }
+      }
+    },
+    {
+      "class": "de.jadventure.business.world.quest.QuestDefinition",
+      "name": "drachenwacht",
+      "version": 1,
+      "text": {
+        "title": "Wacht am Birkenhang",
+        "offer": "Mit der Klinge der Wiese kannst du zum Birkenhang. Melde den Sieg beim Schmied.",
+        "goal": "Besiege den Drachen und melde den Sieg beim Schmied."
+      },
+      "speaker": "npc:wiesenbauer",
+      "recipient": "npc:wiesenschmied",
+      "objective": {
+        "supplier": "npc:wiesendrache",
+        "area": "zone:drachenwiese",
+        "east": 13,
+        "north": 4,
+        "required": 1
+      },
+      "terms": {
+        "faction": "drachenwiese",
+        "minimumReputation": 0,
+        "reputation": 12,
+        "experience": 25,
+        "timeLimit": 900,
+        "repeatable": false
+      },
+      "requiredQuest": "muehlenauftrag",
+      "requiredItem": "item:wiesenklinge",
+      "requiredRecipe": "wiesenklinge",
+      "requiredProfession": true
+    }
+  ]
+}

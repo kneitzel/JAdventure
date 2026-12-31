@@ -2,41 +2,75 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>org.jadv</groupId>
-        <artifactId>jadventure</artifactId>
-        <version>0.1-SNAPSHOT</version>
+        <groupId>de.jadventure</groupId>
+        <artifactId>jadventure-v2</artifactId>
+        <version>2.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>client</artifactId>
-    <!-- Private development build. Resolve only the three native libraries of this host. -->
+    <name>JAdventure V2 Client</name>
+    <description>Desktop account client, input and rendering.</description>
+    <reporting>
+        <outputDirectory>${maven.multiModuleProjectDirectory}/target/site/client</outputDirectory>
+    </reporting>
+    <properties>
+        <site.home.href>../index.html</site.home.href>
+        <jme.version>3.10.0-stable</jme.version>
+        <lwjgl.version>3.4.3</lwjgl.version>
+        <dependency.plugin.version>3.11.0</dependency.plugin.version>
+        <jar.plugin.version>3.4.1</jar.plugin.version>
+    </properties>
     <profiles>
         <profile>
-            <id>macos-arm64</id>
+            <id>documentation</id>
+            <reporting>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <configuration>
+                            <offlineLinks>
+                                <offlineLink>
+                                    <url>../../protocol/apidocs/</url>
+                                    <location>${maven.multiModuleProjectDirectory}/target/site/protocol/apidocs</location>
+                                </offlineLink>
+                            </offlineLinks>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </reporting>
+        </profile>
+        <profile>
+            <id>macos-arm64-desktop</id>
             <activation><os><family>mac</family><arch>aarch64</arch></os></activation>
-            <properties><target.native>natives-macos-arm64</target.native></properties>
-        </profile>
-        <profile>
-            <id>linux</id>
-            <activation><os><name>Linux</name><arch>amd64</arch></os></activation>
-            <properties><target.native>natives-linux</target.native></properties>
-        </profile>
-        <profile>
-            <id>windows</id>
-            <activation><os><family>windows</family><arch>amd64</arch></os></activation>
-            <properties><target.native>natives-windows</target.native></properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.lwjgl</groupId>
+                    <artifactId>lwjgl</artifactId>
+                    <version>${lwjgl.version}</version>
+                    <classifier>natives-macos-arm64</classifier>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.lwjgl</groupId>
+                    <artifactId>lwjgl-sdl</artifactId>
+                    <version>${lwjgl.version}</version>
+                    <classifier>natives-macos-arm64</classifier>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.lwjgl</groupId>
+                    <artifactId>lwjgl-opengl</artifactId>
+                    <version>${lwjgl.version}</version>
+                    <classifier>natives-macos-arm64</classifier>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
         </profile>
     </profiles>
     <dependencies>
         <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.jadv</groupId>
+            <groupId>de.jadventure</groupId>
             <artifactId>protocol</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.jadv</groupId>
-            <artifactId>world</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -52,11 +86,6 @@
             </exclusions>
         </dependency>
         <dependency>
-            <groupId>org.jmonkeyengine</groupId>
-            <artifactId>jme3-core</artifactId>
-            <version>${jme.version}</version>
-        </dependency>
-        <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl-sdl</artifactId>
             <version>${lwjgl.version}</version>
@@ -67,150 +96,70 @@
             <version>${lwjgl.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.lwjgl</groupId>
-            <artifactId>lwjgl</artifactId>
-            <version>${lwjgl.version}</version>
-            <classifier>${target.native}</classifier>
-            <scope>runtime</scope>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.lwjgl</groupId>
-            <artifactId>lwjgl-sdl</artifactId>
-            <version>${lwjgl.version}</version>
-            <classifier>${target.native}</classifier>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.lwjgl</groupId>
-            <artifactId>lwjgl-opengl</artifactId>
-            <version>${lwjgl.version}</version>
-            <classifier>${target.native}</classifier>
-            <scope>runtime</scope>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
         </dependency>
     </dependencies>
     <build>
         <resources>
             <resource>
-                <directory>${project.basedir}/..</directory>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../legal/shared</directory>
+                <targetPath>META-INF/jadventure/shared</targetPath>
                 <includes>
-                    <include>models/human/wardrobe.glb</include>
-                    <include>models/human/wardrobe.json</include>
-                    <include>models/human/wardrobe-simple.glb</include>
-                    <include>models/human/wardrobe-simple.json</include>
-                    <include>models/human/human-female.glb</include>
-                    <include>models/human/human-female.json</include>
-                    <include>models/human/human-female-simple.glb</include>
-                    <include>models/human/human-female-simple.json</include>
-                    <include>models/human/orc-male.glb</include>
-                    <include>models/human/orc-male.json</include>
-                    <include>models/human/orc-male-simple.glb</include>
-                    <include>models/human/orc-male-simple.json</include>
-                    <include>models/human/orc-female.glb</include>
-                    <include>models/human/orc-female.json</include>
-                    <include>models/human/orc-female-simple.glb</include>
-                    <include>models/human/orc-female-simple.json</include>
-                    <include>models/human/class-marks.glb</include>
-                    <include>models/human/class-marks.json</include>
-                    <include>models/human/gear-expansion.glb</include>
-                    <include>models/human/gear-expansion.json</include>
-                    <include>models/human/wearables.glb</include>
-                    <include>models/human/wearables.json</include>
-                    <include>models/human/quality-details.glb</include>
-                    <include>models/human/quality-details.json</include>
-                    <include>models/human/gear.glb</include>
-                    <include>models/human/gear.json</include>
-                    <include>models/dragon/hatchling.glb</include>
-                    <include>models/dragon/hatchling.json</include>
-                    <include>models/dragon/hatchling-simple.glb</include>
-                    <include>models/dragon/hatchling-simple.json</include>
-                    <include>models/animals/hare.json</include>
-                    <include>models/animals/rat.json</include>
-                    <include>models/animals/wolf.json</include>
-                    <include>models/animals/alpha.json</include>
+                    <include>JAdventure-MIT.txt</include>
+                    <include>Apache-2.0.txt</include>
+                    <include>Protobuf-LICENSE.txt</include>
                 </includes>
             </resource>
             <resource>
-                <directory>${project.basedir}/../content/JAdventure/Assets/Animals</directory>
-                <targetPath>models/animals</targetPath>
-                <includes>
-                    <include>hare.glb</include>
-                    <include>rat.glb</include>
-                    <include>wolf.glb</include>
-                    <include>alpha.glb</include>
-                </includes>
+                <directory>${project.basedir}/../legal/client</directory>
+                <targetPath>META-INF/jadventure/client</targetPath>
             </resource>
         </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration><argLine>--enable-native-access=ALL-UNNAMED</argLine></configuration>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-antrun-plugin</artifactId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>${dependency.plugin.version}</version>
                 <executions>
                     <execution>
-                        <id>approved-animal-models</id>
-                        <phase>prepare-package</phase>
-                        <goals><goal>run</goal></goals>
-                        <configuration>
-                            <target>
-                                <loadproperties srcFile="${project.basedir}/../legal/animals/approved-animal-models.properties"/>
-                                <macrodef name="verify-animal-resource">
-                                    <attribute name="name"/>
-                                    <attribute name="directory"/>
-                                    <attribute name="expected"/>
-                                    <sequential>
-                                        <local name="animal.source.digest"/>
-                                        <local name="animal.packaged.digest"/>
-                                        <checksum algorithm="SHA-256" file="@{directory}/@{name}" property="animal.source.digest"/>
-                                        <checksum algorithm="SHA-256" file="${project.build.outputDirectory}/models/animals/@{name}"
-                                                  property="animal.packaged.digest"/>
-                                        <fail message="Missing or unapproved animal resource: @{name}">
-                                            <condition>
-                                                <not>
-                                                    <and>
-                                                        <equals arg1="@{expected}" arg2="${animal.source.digest}"/>
-                                                        <equals arg1="@{expected}" arg2="${animal.packaged.digest}"/>
-                                                    </and>
-                                                </not>
-                                            </condition>
-                                        </fail>
-                                    </sequential>
-                                </macrodef>
-                                <verify-animal-resource name="hare.glb" expected="${hare.glb}"
-                                                        directory="${project.basedir}/../content/JAdventure/Assets/Animals"/>
-                                <verify-animal-resource name="rat.glb" expected="${rat.glb}"
-                                                        directory="${project.basedir}/../content/JAdventure/Assets/Animals"/>
-                                <verify-animal-resource name="wolf.glb" expected="${wolf.glb}"
-                                                        directory="${project.basedir}/../content/JAdventure/Assets/Animals"/>
-                                <verify-animal-resource name="alpha.glb" expected="${alpha.glb}"
-                                                        directory="${project.basedir}/../content/JAdventure/Assets/Animals"/>
-                                <verify-animal-resource name="hare.json" expected="${hare.json}" directory="${project.basedir}/../models/animals"/>
-                                <verify-animal-resource name="rat.json" expected="${rat.json}" directory="${project.basedir}/../models/animals"/>
-                                <verify-animal-resource name="wolf.json" expected="${wolf.json}" directory="${project.basedir}/../models/animals"/>
-                                <verify-animal-resource name="alpha.json" expected="${alpha.json}" directory="${project.basedir}/../models/animals"/>
-                            </target>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>private-game-runtime</id>
+                        <id>client-runtime</id>
                         <phase>package</phase>
-                        <goals><goal>run</goal></goals>
+                        <goals><goal>copy-dependencies</goal></goals>
                         <configuration>
-                            <target>
-                                <delete dir="${project.build.directory}/lib"/>
-                                <copy todir="${project.build.directory}/lib" flatten="true">
-                                    <restrict>
-                                        <path refid="maven.runtime.classpath"/>
-                                        <type type="file"/>
-                                    </restrict>
-                                </copy>
-                            </target>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/app/lib</outputDirectory>
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>${jar.plugin.version}</version>
+                <configuration>
+                    <outputDirectory>${project.build.directory}/app</outputDirectory>
+                </configuration>
             </plugin>
         </plugins>
     </build>

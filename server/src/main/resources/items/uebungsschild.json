@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Übungsschild",
+  "key": "uebungsschild",
+  "kind": "SHIELD"
+}

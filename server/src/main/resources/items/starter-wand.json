@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Zauberstab",
+  "key": "starter-wand",
+  "kind": "SWORD",
+  "unitGrams": 240
+}

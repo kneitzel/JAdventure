@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "key": "wache",
+  "name": "Stegwache",
+  "maxHealth": 24,
+  "behavior": {"id": "npc-behavior:gate-watch", "parameters": {"checksBeforeAlert": 3}}
+}

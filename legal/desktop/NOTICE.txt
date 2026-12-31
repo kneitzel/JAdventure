@@ -1,0 +1,24 @@
+JAdventure V2 portable desktop image
+
+The image contains an unmodified Eclipse Temurin 25.0.5.1+2 JRE from the
+Eclipse Adoptium release. Its module notices, supplied licences and release
+properties are in runtime/legal and runtime/release. OpenJDK is licensed
+under GPL version 2 with the Classpath Exception where specified in the
+original terms. The platform-specific archive and exact corresponding
+source are recorded in notices/desktop/sources.tsv.
+
+The platform-specific LWJGL 3.4.3 binaries are from Maven Central. LWJGL
+uses BSD-3-Clause. The SDL 3.4.14 library in each target archive identifies
+commit 147a8ee32dbf9ac02f3794964490687b6bbda1bc under the zlib licence.
+Their original notices and project origins are in notices/client.
+The server, shared protocol and project notices are under notices/server
+and notices/shared. Every jar retains its embedded notices.
+
+Source and upstream build references:
+https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2
+https://github.com/adoptium/temurin-build
+https://github.com/LWJGL/lwjgl3/releases/tag/3.4.3
+https://github.com/libsdl-org/SDL/tree/147a8ee32dbf9ac02f3794964490687b6bbda1bc
+
+These images support local and authorized private checks. Any delivery
+requires the separate V2 review of the exact package and source obligations.

@@ -1,0 +1,39 @@
+{
+  "changes": [
+    {
+      "id": "map:river-yard",
+      "path": "/terrain/0/rows/3",
+      "value": "..#.#.."
+    },
+    {
+      "id": "map:river-yard",
+      "path": "/gates/garden/x",
+      "value": 1
+    },
+    {
+      "id": "map:river-yard",
+      "path": "/npcPlacements/1/position/x",
+      "value": 6
+    },
+    {
+      "id": "npc:fox",
+      "path": "/balance/health",
+      "value": 22
+    },
+    {
+      "id": "npc:fox",
+      "path": "/balance/damage",
+      "value": 16
+    },
+    {
+      "id": "quest-catalog:world",
+      "path": "/definitions/0/text/offer",
+      "value": "Follow the fresh trail along the south bank."
+    },
+    {
+      "id": "quest-catalog:world",
+      "path": "/definitions/0/version",
+      "value": 2
+    }
+  ]
+}

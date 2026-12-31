@@ -1,0 +1,450 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+python3 scripts/check-rights.py packages
+exec python3 - "$root" "$@" <<'PY'
+from contextlib import contextmanager, ExitStack
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+root = Path(sys.argv[1])
+if sys.argv[2:] not in ([], ['--node-control'], ['--private-runs'], ['--private-run-isolation'], ['--maintenance']):
+    raise SystemExit('Usage: scripts/check-cluster-account [--node-control | --private-runs | --private-run-isolation | --maintenance]')
+check_control = sys.argv[2:] == ['--node-control']
+check_isolation = sys.argv[2:] == ['--private-run-isolation']
+check_runs = check_isolation or sys.argv[2:] == ['--private-runs']
+check_maintenance = sys.argv[2:] == ['--maintenance']
+private_test = check_control or check_runs or check_maintenance
+package = root / 'server/target/quarkus-app'
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = os.pathsep.join(map(str, (client, client.parent / 'lib/*', package / 'app/*', package / 'lib/main/*')))
+jdk = Path(os.environ['JAVA_HOME']) / 'bin' if os.environ.get('JAVA_HOME') else Path()
+
+
+def port():
+    """Choose one unused loopback port for this temporary run."""
+    with socket.socket() as reserve:
+        reserve.bind(('127.0.0.1', 0))
+        return reserve.getsockname()[1]
+
+
+def write_world(folder):
+    """Write original small cooperating zones without any reused media or private state."""
+    folder.mkdir()
+    definitions = folder / 'definitions'
+    definitions.mkdir()
+    entries = []
+    for name, next_zone, entrance in [('west-bank', 'east-bank', 1), ('east-bank', 'west-bank', 2)]:
+        fields = {'class': 'de.jadventure.business.world.area.Map', 'name': name, 'width': 6, 'height': 4,
+                  'start': {'x': 1, 'y': 1}, 'gates': {'checkpoint': {'x': 2, 'y': 3}}, 'entries': {'arrival': {'x': entrance, 'y': 1}},
+                  'transitions': [{'name': 'bridge', 'source': {'x': 1, 'y': 1},
+                                   'destination': f'zone:{next_zone}', 'entry': 'arrival'}],
+                  'itemPlacements': [{'id': 'shield', 'position': {'x': 1, 'y': 2},
+                                      'template': 'item:practice-shield', 'refillSeconds': 30}]}
+        if name == 'west-bank':
+            fields['npcPlacements'] = [{'id': 'merchant', 'position': {'x': 2, 'y': 1}, 'template': 'npc:keeper'}]
+        (definitions / f'map~{name}.json').write_text(json.dumps(fields))
+        entries.append({'id': f'map:{name}', 'uuid': str(uuid.uuid4()), 'origin': 'V2 synthetic P251 fixture',
+                        'license': 'MIT', 'media': []})
+    (definitions / 'item~practice-shield.json').write_text(json.dumps({
+        'class': 'de.jadventure.business.world.item.ItemTemplate', 'key': 'practice-shield',
+        'name': 'River Shield', 'kind': 'SHIELD', 'unitGrams': 2000}))
+    entries.append({'id': 'item:practice-shield', 'uuid': str(uuid.uuid4()), 'origin': 'V2 synthetic P251 fixture',
+                    'license': 'MIT', 'media': []})
+    (definitions / 'npc~keeper.json').write_text(json.dumps({
+        'class': 'de.jadventure.business.world.npc.NpcTemplate', 'key': 'keeper',
+        'name': 'River Merchant', 'maxHealth': 30}))
+    entries.append({'id': 'npc:keeper', 'uuid': str(uuid.uuid4()), 'origin': 'V2 synthetic P251 fixture',
+                    'license': 'MIT', 'media': []})
+    if check_runs:
+        private_map = 'bank-trial'
+        authored = {
+            f'map:{private_map}': {'class': 'de.jadventure.business.world.area.Map', 'name': private_map,
+                                   'width': 6, 'height': 4, 'start': {'x': 1, 'y': 1},
+                                   'entries': {'arrive': {'x': 1, 'y': 1}},
+                                   'gates': {'trial-gate': {'x': 2, 'y': 1}},
+                                   'npcPlacements': [{'id': 'warden', 'position': {'x': 1, 'y': 0},
+                                                      'template': 'npc:bank-warden'}]},
+            'npc:bank-warden': {'class': 'de.jadventure.business.world.npc.NpcTemplate',
+                                'key': 'bank-warden', 'name': 'Bank Warden', 'maxHealth': 1},
+            'run-catalog:world': {'class': 'de.jadventure.business.world.dungeon.RunCatalog', 'name': 'world',
+                                  'definitions': [{'class': 'de.jadventure.business.world.dungeon.RunDefinition',
+                                                   'name': private_map, 'source': 'zone:west-bank',
+                                                   'entrance': {'x': 1, 'y': 1}, 'entry': 'arrive',
+                                                   'limits': {'capacity': 3, 'lifetime': 12 if check_isolation else 240, 'idle': 12 if check_isolation else 120,
+                                                              'exit': 12 if check_isolation else 120},
+                                                   'doors': [{'gate': 'trial-gate', 'personal': False,
+                                                              'key': '', 'consumes': False}],
+                                                   'stages': [{'id': 'warden-cleared', 'placement': 'warden',
+                                                               'opens': 'trial-gate', 'boss': False}]}]},
+        }
+        for identity, fields in authored.items():
+            (definitions / (identity.replace(':', '~') + '.json')).write_text(json.dumps(fields))
+            entries.append({'id': identity, 'uuid': str(uuid.uuid4()), 'origin': 'V2 synthetic P271 fixture',
+                            'license': 'MIT', 'media': []})
+    if check_maintenance:
+        fields = {'class': 'de.jadventure.business.world.area.Map', 'name': 'vault-bank', 'width': 6, 'height': 4,
+                  'start': {'x': 1, 'y': 1}, 'gates': {'sealed-gate': {'x': 2, 'y': 2}}}
+        (definitions / 'map~vault-bank.json').write_text(json.dumps(fields))
+        entries.append({'id': 'map:vault-bank', 'uuid': str(uuid.uuid4()), 'origin': 'V2 synthetic P276 fixture',
+                        'license': 'MIT', 'media': []})
+    (folder / 'World.json').write_text(json.dumps({'format': 1, 'uuid': str(uuid.uuid4()), 'definitions': entries, 'media': []}))
+
+
+def database(env, *args, succeeds=True):
+    """Invoke the packaged operational command with the fixture's isolated profile."""
+    result = subprocess.run([str(root / 'scripts/world-database'), *map(str, args)], check=False, env=env,
+                            capture_output=True, text=True, timeout=20)
+    if (result.returncode == 0) != succeeds:
+        raise RuntimeError(f'{args}: {result.stdout} {result.stderr}')
+    return result.stdout.strip()
+
+
+def node_identities(home, occupied):
+    """Create disposable known peers and a trusted but unlisted identity using JDK keytool."""
+    folder = home / 'node-identities'
+    folder.mkdir(mode=0o700)
+    password = folder / 'store-pass'
+    password.touch(mode=0o600)
+    password.write_text(uuid.uuid4().hex)
+    nodes = ('west', 'east', 'stranger')
+    for node_name in nodes:
+        keystore = folder / f'{node_name}.p12'
+        subprocess.run([str(jdk / 'keytool'), '-genkeypair', '-alias', node_name, '-keyalg', 'EC',
+                        '-groupname', 'secp256r1', '-validity', '3', '-dname', f'CN=Probe {node_name}',
+                        '-ext', f'SAN=uri:urn:jadventure:node:{node_name},ip:127.0.0.1',
+                        '-ext', 'EKU=serverAuth,clientAuth', '-storetype', 'PKCS12',
+                        '-keystore', str(keystore), '-storepass:file', str(password)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+        subprocess.run([str(jdk / 'keytool'), '-exportcert', '-alias', node_name, '-keystore', str(keystore),
+                        '-storepass:file', str(password), '-file', str(folder / f'{node_name}.cer')],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    trust = folder / 'fixture-trust.p12'
+    for node_name in nodes:
+        subprocess.run([str(jdk / 'keytool'), '-importcert', '-noprompt', '-alias', node_name,
+                        '-file', str(folder / f'{node_name}.cer'), '-storetype', 'PKCS12',
+                        '-keystore', str(trust), '-storepass:file', str(password)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    selected_ports = set(occupied)
+    for node_name in nodes:
+        listen = port()
+        while listen in selected_ports:
+            listen = port()
+        selected_ports.add(listen)
+        peers = {'west': 'east', 'east': 'west', 'stranger': 'east'}[node_name]
+        (folder / f'{node_name}.properties').write_text(
+            f'bind=127.0.0.1\nport={listen}\npeers={peers}\nkeyStore={node_name}.p12\n'
+            'keyPasswordFile=store-pass\ntrustStore=fixture-trust.p12\ntrustPasswordFile=store-pass\n')
+    return folder
+
+
+def node(home, env, name, areas, listen, control=None, capacity=0):
+    """Launch a real account node with its configured fixed assignments."""
+    base = 'JADVENTURE_V2_PERSISTENCE_'
+    config = os.environ | {base + 'BACKEND': 'postgresql', base + 'DATABASE_LOCATION': env['JADV_DB_LOCATION'],
+                           base + 'DATABASE_USER': env['JADV_DB_USER'], base + 'DATABASE_PASSWORD_FILE': env['JADV_DB_PASSWORD_FILE'],
+                           base + 'DATABASE_TEMPORARY': 'true', 'JADVENTURE_V2_ACCOUNTS_ENABLED': 'true',
+                           'JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE': str(home / 'bootstrap'),
+                           'JADVENTURE_V2_SERVER_MODE': 'cluster', 'JADVENTURE_V2_CLUSTER_NODE': name,
+                           'JADVENTURE_V2_CLUSTER_AREAS': areas}
+    if control is not None:
+        config['JADVENTURE_V2_CLUSTER_CONTROL_CONFIG'] = str(control)
+    if capacity:
+        config['JADVENTURE_V2_CLUSTER_RUN_CAPACITY'] = str(capacity)
+        config['JADVENTURE_V2_CLUSTER_RUN_GROUPS'] = '3' if check_isolation else '1'
+        if check_isolation and name == 'east':
+            config['JADVENTURE_V2_CLUSTER_RUN_STARTS'] = '2'
+    log = home / f'{name}-{listen}.log'
+    with log.open('wb') as output:
+        process = subprocess.Popen([str(jdk / 'java'), '-Dquarkus.http.host=127.0.0.1', f'-Dquarkus.http.port={listen}',
+                                    '-jar', str(package / 'quarkus-run.jar')], cwd=home, stdout=output,
+                                   stderr=subprocess.STDOUT, env=config)
+    return process, log
+
+
+def ready(process, log, listen):
+    """Wait for the real local HTTP account listener, retaining a diagnostic on failure."""
+    deadline = time.monotonic() + 16
+    while process.poll() is None and time.monotonic() < deadline:
+        connection = HTTPConnection('127.0.0.1', listen, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError(log.read_text())
+
+
+def stop(process):
+    """Stop only a process started in the disposable fixture."""
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def maintenance(home, env, location, world, west, east, identities, classes, travel):
+    """Restart both runtimes in mid-booking, then check restore and sealed area transfer."""
+    subprocess.run([str(jdk / 'javac'), '-cp', f'{classes}{os.pathsep}{classpath}', '-d', str(classes),
+                    str(root / 'scripts/probes/ClusterMaintenanceProbe.java')], cwd=home, check=True, timeout=20)
+    probe = [str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}', 'de.jadventure.client.ClusterMaintenanceProbe']
+
+    def run(command, *args, profile=env):
+        subprocess.run(command + list(map(str, args)), cwd=home, env=profile, check=True, timeout=48)
+
+    def launch(stack, profile, name, areas, endpoint):
+        process, server_log = node(home, profile, name, areas, endpoint, identities / f'{name}.properties')
+        stack.callback(stop, process)
+        ready(process, server_log, endpoint)
+
+    def assign(profile, area, name):
+        revision = database(profile, 'cluster-status', area).split()[-2]
+        return database(profile, 'cluster-assign', area, name, revision)
+
+    def prepare(profile, location):
+        database(profile, 'migrate')
+        database(profile, 'import', location)
+        database(profile, 'cluster-prepare')
+
+    def destination(name):
+        return env | {'JADV_DB_LOCATION': f'127.0.0.1:{location}/{name}'}
+
+    backup = home / 'maintenance-backup.json'
+    run(probe, 'seed')
+    database(env, 'cluster-assign', 'zone:vault-bank', 'west', 0)
+    with ExitStack() as original:
+        launch(original, env, 'west', 'zone:west-bank,zone:vault-bank', west)
+        launch(original, env, 'east', 'zone:east-bank', east)
+        run(probe, 'buy', west)
+        run(travel, 'depart-booking', west, east)
+        run(probe, 'announce', west, root)
+        status = database(env, 'cluster-maintenance-status')
+        assert ' CLOSED' in status and 'STOP_INCOMPLETE sessions=2' in status and 'unsettled=1' in status, status
+        database(env, 'cluster-backup', backup, succeeds=False)
+        settings = (identities / 'west.properties').read_text().splitlines()
+        control = next(option.split('=', 1)[1] for option in settings if option.startswith('port='))
+        report = subprocess.run([root / 'scripts/node-control', identities / 'east.properties', '127.0.0.1', control,
+                                 'west', 'status'], check=True, capture_output=True, text=True, timeout=15).stdout
+        assert 'maintenance_id:' in report and 'bookings_closed: true' in report
+    stopped = database(env, 'cluster-maintenance-status')
+    assert 'STOP_INCOMPLETE sessions=0 active=0 obsolete=0 unsettled=1' in stopped, stopped
+    database(env, 'cluster-backup', backup, succeeds=False)
+    assign(env, 'zone:west-bank', 'east')
+    with ExitStack() as restarted:
+        launch(restarted, env, 'west', 'zone:vault-bank', west)
+        launch(restarted, env, 'east', 'zone:east-bank,zone:west-bank', east)
+        run(travel, 'arrive', east)
+        run(probe, 'resume-market', east)
+        identity = (home / 'maintenance-identity').read_text().strip()
+        database(env, 'cluster-maintenance-clear', identity)
+        run(probe, 'follow-up', east)
+        database(env, 'cluster-maintenance-announce', 'now')
+    stopped = database(env, 'cluster-maintenance-status')
+    assert 'STOPPED sessions=0 active=0 obsolete=0 unsettled=0' in stopped, stopped
+    database(env, 'cluster-backup', backup)
+    restored = destination('restored')
+    database(restored, 'migrate')
+    database(restored, 'cluster-restore', backup)
+    assert database(restored, 'diagnose') == database(env, 'diagnose')
+    assert ' CLOSED' in database(restored, 'cluster-maintenance-status')
+    database(restored, 'cluster-restore', backup, succeeds=False)
+    with ExitStack() as readback:
+        launch(readback, restored, 'east', 'zone:east-bank,zone:west-bank', east)
+        run(travel, 'restore', east, profile=restored)
+        run(probe, 'restore-market', east, profile=restored)
+
+    target = destination('move_target')
+    wrong = destination('wrong_world')
+    alternative = home / 'other-world'
+    shutil.copytree(world, alternative)
+    vault = alternative / 'definitions/map~vault-bank.json'
+    different = json.loads(vault.read_text())
+    different['width'] += 1
+    vault.write_text(json.dumps(different))
+    prepare(target, world)
+    prepare(wrong, alternative)
+    target_id, fingerprint = database(target, 'cluster-transfer-profile').split()[1:]
+    wrong_id, wrong_fingerprint = database(wrong, 'cluster-transfer-profile').split()[1:]
+    restored_id = database(restored, 'cluster-transfer-profile').split()[1]
+    source_id = database(env, 'cluster-transfer-profile').split()[1]
+    assert len({target_id, wrong_id, restored_id, source_id}) == 4
+    area = 'zone:vault-bank'
+    source_status = database(env, 'cluster-status', area)
+    revision = int(source_status.split()[-2])
+    sealed = home / 'vault-transfer.json'
+    database(env, 'cluster-area-export', area, revision, wrong_id, wrong_fingerprint, sealed, succeeds=False)
+    assert not sealed.exists() and database(env, 'cluster-status', area) == source_status
+    original = database(env, 'cluster-area-export', area, revision, target_id, fingerprint, sealed)
+    duplicate = home / 'vault-transfer-retry.json'
+    assert database(env, 'cluster-area-export', area, revision, target_id, fingerprint, duplicate) == original
+    assert json.loads(duplicate.read_text()) == json.loads(sealed.read_text())
+    database(wrong, 'cluster-area-import', sealed, 'west', succeeds=False)
+    assert database(wrong, 'cluster-status', area) == 'UNASSIGNED'
+    copied = database(target, 'cluster-area-import', sealed, 'west')
+    assert int(copied.split()[-1]) > revision
+    assert database(target, 'cluster-area-import', sealed, 'west') == copied
+    source_revision = database(env, 'cluster-status', area).split()[-2]
+    database(env, 'cluster-assign', area, 'west', source_revision, succeeds=False)
+    refused, refused_log = node(home, env, 'west', area, west)
+    try:
+        assert refused.wait(timeout=20) != 0 and 'sealed for transfer' in refused_log.read_text()
+    finally:
+        stop(refused)
+    with ExitStack() as moved:
+        launch(moved, target, 'west', area, west)
+        run(probe, 'transferred-area', west, profile=target)
+        current = database(target, 'cluster-status', area)
+        assert current.endswith('ACTIVE') and int(current.split()[-2]) > revision
+        assert database(target, 'cluster-area-import', sealed, 'west') == copied
+        assert database(target, 'cluster-status', area) == current
+    print('CLUSTER_MAINTENANCE_P276_OK both-restarted pending-settled market-replayed maintenance-restored area-sealed', flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-p251-') as name:
+    home = Path(name)
+    password = home / 'database-password'
+    password.touch(mode=0o600)
+    password.write_text('Disposable-P251-local-profile\n')
+    bootstrap = home / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P251\n')
+    world = home / 'world'
+    write_world(world)
+    listen = port()
+    env = os.environ | {'JADV_DB_ENGINE': 'postgresql', 'JADV_DB_LOCATION': f'127.0.0.1:{listen}/jadventure',
+                        'JADV_DB_USER': 'jadventure', 'JADV_DB_PASSWORD_FILE': str(password),
+                        'JADV_DB_TEMPORARY': 'true'}
+    owner = 'fixture-admin' if private_test else 'jadventure'
+    subprocess.run(['initdb', '-D', str(home / 'data'), '-U', owner, '--auth=scram-sha-256',
+                    '--pwfile', str(password)], check=True, stdout=subprocess.DEVNULL, timeout=40)
+    pg = ['pg_ctl', '-D', str(home / 'data')]
+    subprocess.run(pg + ['-l', str(home / 'postgres.log'), '-o', f'-h 127.0.0.1 -p {listen} -k {home}', '-w', 'start'],
+                   check=True, stdout=subprocess.DEVNULL, timeout=25)
+    try:
+        login = env | {'PGPASSWORD': password.read_text().strip()}
+        if private_test:
+            commands = (r'\getenv fixture_password PGPASSWORD' '\n'
+                        "CREATE ROLE jadventure LOGIN PASSWORD :'fixture_password';\n"
+                        'CREATE DATABASE jadventure OWNER jadventure;\n')
+            if check_maintenance:
+                for name in ('restored', 'move_target', 'wrong_world'):
+                    commands += f'CREATE DATABASE {name} OWNER jadventure;\n'
+            subprocess.run(['psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', owner, '-h', '127.0.0.1',
+                            '-p', str(listen), '-d', 'postgres'], input=commands, text=True, check=True,
+                           env=login, stdout=subprocess.DEVNULL, timeout=15)
+        else:
+            for database_name in ('jadventure', 'restored'):
+                subprocess.run(['createdb', '-U', owner, '-h', '127.0.0.1', '-p', str(listen), database_name],
+                               check=True, env=login, timeout=15)
+        database(env, 'migrate')
+        database(env, 'import', world)
+        database(env, 'cluster-prepare')
+        database(env, 'cluster-assign', 'zone:west-bank', 'west', 0)
+        database(env, 'cluster-assign', 'zone:east-bank', 'east', 0)
+        classes = home / 'classes'
+        subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), str(root / 'scripts/probes/ClusterAccountProbe.java')],
+                       cwd=home, check=True, timeout=20)
+        command = [str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}', 'de.jadventure.client.ClusterAccountProbe']
+        west, east = port(), port()
+        identities = node_identities(home, (listen, west, east)) if private_test else None
+        if check_control:
+            subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
+                            str(root / 'scripts/probes/NodeControlProbe.java')], cwd=home, check=True, timeout=20)
+        if check_maintenance:
+            maintenance(home, env, listen, world, west, east, identities, classes, command)
+            sys.exit(0)
+        with ExitStack() as processes:
+            for node_name, area, endpoint in [('west', 'zone:west-bank', west), ('east', 'zone:east-bank', east)]:
+                control = identities / f'{node_name}.properties' if identities is not None else None
+                capacity = {'west': 1, 'east': 4}[node_name] if check_runs else 0
+                process, log = node(home, env, node_name, area, endpoint, control, capacity)
+                processes.callback(stop, process)
+                ready(process, log, endpoint)
+                if node_name == 'west':
+                    source = process
+                else:
+                    destination = process
+            if check_runs:
+                subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
+                                str(root / 'scripts/probes/ClusterRunProbe.java')], cwd=home, check=True, timeout=20)
+                run = [str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}', 'de.jadventure.client.ClusterRunProbe']
+                try:
+                    if check_isolation:
+                        subprocess.run(run + ['isolation', str(west), str(east), str(destination.pid), str(root)],
+                                       cwd=home, env=env, check=True, timeout=75)
+                        sys.exit(0)
+                    subprocess.run(run + ['first', str(west), str(east), str(root)], cwd=home, env=env, check=True, timeout=90)
+                    area = (home / 'private-area').read_text().strip()
+                    revision = database(env, 'cluster-status', area).split()[-2]
+                    database(env, 'cluster-assign', area, 'west', revision)
+                    subprocess.run(run + ['resume', str(west), str(east)], cwd=home, env=env, check=True, timeout=45)
+                except subprocess.SubprocessError:
+                    for profile, endpoint in [('west', west), ('east', east)]:
+                        print((home / f'{profile}-{endpoint}.log').read_text(), file=sys.stderr)
+                    raise
+                print('CLUSTER_RUN_P271_OK one-activation one-group-reservation restored-area', flush=True)
+                sys.exit(0)
+            contender, log = node(home, env, 'west', 'zone:west-bank', port())
+            processes.callback(stop, contender)
+            assert contender.wait(timeout=15) != 0 and 'already active' in log.read_text()
+            try:
+                subprocess.run(command + ['depart', str(west), str(east)], cwd=home, env=env, check=True, timeout=45)
+            except subprocess.SubprocessError:
+                for profile, endpoint in [('west', west), ('east', east)]:
+                    print((home / f'{profile}-{endpoint}.log').read_text(), file=sys.stderr)
+                raise
+            if check_control:
+                subprocess.run([str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}',
+                                'de.jadventure.facade.cluster.NodeControlProbe', str(identities), str(west), str(east)],
+                               cwd=home, env=env, check=True, timeout=30)
+                for profile, endpoint in [('west', west), ('east', east)]:
+                    log_contents = (home / f'{profile}-{endpoint}.log').read_text()
+                    assert all(value not in log_contents for value in (password.read_text().strip(),
+                               bootstrap.read_text().strip(), (identities / 'store-pass').read_text().strip()))
+            source.kill()
+            source.wait(timeout=10)
+            assert database(env, 'cluster-status', 'zone:west-bank').endswith('2 ACTIVE')
+            subprocess.run(command + ['arrive', str(east)], cwd=home, env=env, check=True, timeout=30)
+            if check_control:
+                print('NODE_CONTROL_P269_OK mutual-tls original-reservation fenced-source independent-play', flush=True)
+                sys.exit(0)
+            database(env, 'cluster-assign', 'zone:west-bank', 'west', 2)
+            database(env, 'cluster-backup', home / 'must-not-write.json', succeeds=False)
+            subprocess.run(command + ['fence'], cwd=home, env=env, check=True, timeout=30)
+            subprocess.run(command + ['lost-session'], cwd=home, env=env, check=True, timeout=30)
+            subprocess.run(command + ['refund'], cwd=home, env=env, check=True, timeout=78)
+        backup = home / 'backup.json'
+        database(env, 'cluster-backup', backup)
+        restore = env | {'JADV_DB_LOCATION': f'127.0.0.1:{listen}/restored'}
+        database(restore, 'migrate')
+        database(restore, 'cluster-restore', backup)
+        assert database(restore, 'cluster-status', 'zone:east-bank').endswith('INACTIVE')
+        process, log = node(home, restore, 'east', 'zone:east-bank', east)
+        try:
+            ready(process, log, east)
+            subprocess.run(command + ['restore', str(east)], cwd=home, env=restore, check=True, timeout=30)
+        finally:
+            stop(process)
+        print('CLUSTER_ACCOUNT_P251_OK two-process fenced-commit original-journey restored', flush=True)
+    finally:
+        subprocess.run(pg + ['-m', 'fast', 'stop'], check=True, stdout=subprocess.DEVNULL, timeout=25)
+PY

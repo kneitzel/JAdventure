@@ -2,24 +2,77 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>org.jadv</groupId>
-        <artifactId>jadventure</artifactId>
-        <version>0.1-SNAPSHOT</version>
+        <groupId>de.jadventure</groupId>
+        <artifactId>jadventure-v2</artifactId>
+        <version>2.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>protocol</artifactId>
+    <name>JAdventure V2 Protocol</name>
+    <description>Shared account protocol schema and Java transport types.</description>
+    <reporting>
+        <outputDirectory>${maven.multiModuleProjectDirectory}/target/site/protocol</outputDirectory>
+    </reporting>
+    <profiles>
+        <profile>
+            <id>documentation</id>
+            <properties>
+                <javadoc.main.source>${project.build.sourceDirectory}${path.separator}${project.build.directory}/generated-sources/protobuf</javadoc.main.source>
+            </properties>
+        </profile>
+    </profiles>
+    <properties>
+        <site.home.href>../index.html</site.home.href>
+        <protobuf.plugin.version>5.1.11</protobuf.plugin.version>
+    </properties>
     <dependencies>
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-        </dependency>
         <dependency>
             <groupId>com.google.protobuf</groupId>
             <artifactId>protobuf-java</artifactId>
             <version>${protobuf.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-        </dependency>
     </dependencies>
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../legal/shared</directory>
+                <targetPath>META-INF/jadventure/shared</targetPath>
+                <includes>
+                    <include>JAdventure-MIT.txt</include>
+                    <include>Protobuf-LICENSE.txt</include>
+                </includes>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Let a selected downstream test run through the reactor. -->
+                    <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>io.github.ascopes</groupId>
+                <artifactId>protobuf-maven-plugin</artifactId>
+                <version>${protobuf.plugin.version}</version>
+                <configuration>
+                    <protoc>${protobuf.version}</protoc>
+                    <sourceDirectories>
+                        <sourceDirectory>${project.basedir}/src/main/resources</sourceDirectory>
+                    </sourceDirectories>
+                    <includes>
+                        <include>account.proto</include>
+                    </includes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>generate</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

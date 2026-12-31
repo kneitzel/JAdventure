@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Start the loopback WSS and HTTPS account service after checking the selected PostgreSQL world."""
+import ipaddress
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = ROOT / "server" / "target" / "quarkus-app"
+
+
+def saved_path(variable, protected=False, world=None):
+    """Resolve environment paths and keep secrets outside authored input and server output."""
+    value = os.environ.get(variable)
+    if not value:
+        raise ValueError(f"Set {variable} to the selected local path")
+    path = Path(value).expanduser().resolve()
+    if protected and (path.is_relative_to(world) or path.is_relative_to(ROOT)):
+        raise ValueError(f"{variable} must be outside the world folder and project package")
+    return path
+
+
+def local_port(variable, default):
+    """Validate the bounded explicit TCP port before selecting a service."""
+    value = os.environ.get(variable, str(default))
+    if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 65535:
+        raise ValueError(f"{variable} must be a valid TCP port")
+    return int(value)
+
+
+def start(external_db, original_backup=None):
+    """Start an explicit PostgreSQL profile and replace this process only after confirmation."""
+    world = saved_path("JADV_LOCAL_WORLD")
+    world_tree = world if world.is_dir() else world.parent
+    password = saved_path("JADV_DB_PASSWORD_FILE", True, world_tree)
+    certificate = saved_path("JADV_LOCAL_CERTIFICATE")
+    key = saved_path("JADV_LOCAL_KEY", True, world_tree)
+    port = local_port("JADV_LOCAL_TLS_PORT", 8791)
+    bootstrap = os.environ.get("JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE")
+    runtime = {name: os.environ[name] for name in
+               ("PATH", "HOME", "JAVA_HOME", "JADV_JAVA_HOME", "TMPDIR", "LANG", "LC_ALL", "TZ")
+               if name in os.environ}
+    if bootstrap:
+        bootstrap = str(saved_path("JADVENTURE_V2_ACCOUNTS_BOOTSTRAP_FILE", True, world_tree))
+    for path in (password, certificate, key, PACKAGE / "quarkus-run.jar"):
+        if not path.is_file():
+            raise ValueError(f"Required file is unavailable: {path.name}")
+    if not world.exists():
+        raise ValueError("The selected offline world is unavailable")
+    db_port = local_port("JADV_COMPOSE_DB_PORT", 55432)
+    location = f"127.0.0.1:{db_port}/jadventure"
+    if external_db:
+        location = os.environ.get("JADV_DB_LOCATION", location)
+        match = re.fullmatch(r"([^:]+):([0-9]+)/([a-zA-Z0-9_-]+)", location)
+        if not match or ipaddress.ip_address(match[1]) != ipaddress.IPv4Address("127.0.0.1"):
+            raise ValueError("Use a local PostgreSQL address such as 127.0.0.1:55432/jadventure")
+    if not external_db:
+        compose_env = os.environ | {"JADV_COMPOSE_OWNER_FILE": str(saved_path("JADV_COMPOSE_OWNER_FILE", True, world_tree)),
+                                    "JADV_COMPOSE_DB_PORT": str(db_port)}
+        subprocess.run(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "up", "-d", "--wait", "postgres"],
+                       env=compose_env, cwd=ROOT, timeout=120, check=True)
+    temporary = os.environ.get("JADV_DB_TEMPORARY", "false")
+    database_env = runtime | {"JADV_DB_ENGINE": "postgresql", "JADV_DB_USER": "jadventure",
+                              "JADV_DB_LOCATION": location, "JADV_DB_PASSWORD_FILE": str(password),
+                              "JADV_DB_TEMPORARY": temporary}
+    original_backup = original_backup.resolve() if original_backup is not None else None
+    os.chdir(PACKAGE)
+    database = [str(ROOT / "scripts" / "world-database")]
+    if original_backup is None:
+        subprocess.run(database + ["migrate"], env=database_env, timeout=30, check=True)
+    operation = "import" if original_backup is None else "verify-world"
+    expected = subprocess.check_output(database + [operation, str(world)], env=database_env, timeout=30, text=True).strip()
+    actual = subprocess.check_output(database + ["diagnose"], env=database_env, timeout=30, text=True).strip()
+    if not re.fullmatch(r"WORLD_READY [0-9a-f]{64}", actual) or expected != actual:
+        raise ValueError("The application role did not confirm the selected installed world")
+    print(actual, flush=True)
+    if original_backup is not None:
+        subprocess.run(database + ["verify-restore", str(original_backup)], env=database_env, timeout=45, check=True)
+    settings = {
+        "jadventure.v2.persistence.backend": "postgresql",
+        "jadventure.v2.persistence.database.location": location,
+        "jadventure.v2.persistence.database.user": "jadventure",
+        "jadventure.v2.persistence.database.password-file": str(password),
+        "jadventure.v2.persistence.database.temporary": temporary,
+        "jadventure.v2.server.mode": "standalone",
+        "jadventure.v2.accounts.enabled": "true",
+        "jadventure.v2.meadow.enabled": "false",
+        "quarkus.http.host": "127.0.0.1",
+        "quarkus.http.ssl-port": str(port),
+        "quarkus.http.insecure-requests": "disabled",
+        "quarkus.http.ssl.certificate.files": str(certificate),
+        "quarkus.http.ssl.certificate.key-files": str(key),
+    }
+    if bootstrap:
+        settings["jadventure.v2.accounts.bootstrap-file"] = bootstrap
+    arguments = [f"-D{name}={value}" for name, value in settings.items()]
+    arguments += ["-jar", str(PACKAGE / "quarkus-run.jar")]
+    if sys.platform == "darwin" and os.uname().machine == "arm64":
+        os.execvpe("sh", ["sh", "-c", '. "$1"; shift; exec "$JAVA_HOME/bin/java" "$@"',
+                          "local-play", str(ROOT / ".mvn" / "temurin.sh"), *arguments], runtime)
+    java = str(Path(runtime["JAVA_HOME"]) / "bin" / "java") if "JAVA_HOME" in runtime else "java"
+    os.execvpe(java, [java, *arguments], runtime)
+
+
+if __name__ == "__main__":
+    try:
+        args = sys.argv[1:]
+        if args == ["--existing-database"]:
+            start(True)
+        elif len(args) == 2 and args[0] == "--restored-from":
+            start(True, Path(args[1]))
+        elif not args:
+            start(False)
+        else:
+            raise ValueError("Usage: scripts/local-play [--existing-database | --restored-from ORIGINAL_BACKUP]")
+    except (OSError, ValueError, subprocess.SubprocessError) as failure:
+        print(f"Local profile unavailable: {failure}", file=sys.stderr)
+        sys.exit(1)

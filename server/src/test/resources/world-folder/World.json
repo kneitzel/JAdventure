@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "uuid": "00000000-0000-0000-0000-000000000010",
+  "definitions": [
+    {
+      "id": "map:uferprobe",
+      "uuid": "00000000-0000-0000-0000-000000000011",
+      "origin": "JAdventure V2 synthetic authoring fixture",
+      "license": "MIT",
+      "media": [
+        "ufer-skizze.svg"
+      ]
+    },
+    {
+      "id": "npc:wache",
+      "uuid": "00000000-0000-0000-0000-000000000012",
+      "origin": "JAdventure V2 synthetic authoring fixture",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "npc:torwache",
+      "uuid": "00000000-0000-0000-0000-000000000013",
+      "origin": "JAdventure V2 synthetic authoring fixture",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "item:kiesel",
+      "uuid": "00000000-0000-0000-0000-000000000014",
+      "origin": "JAdventure V2 synthetic authoring fixture",
+      "license": "MIT",
+      "media": []
+    }
+  ],
+  "media": [
+    {
+      "name": "ufer-skizze.svg",
+      "sha256": "0f7d641d71f15b639b15e00bb22385776ae6534582d5f30260ceb1b33a7d5665",
+      "origin": "JAdventure V2 synthetic authoring fixture",
+      "license": "MIT",
+      "scope": "offline"
+    }
+  ]
+}

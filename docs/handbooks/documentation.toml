@@ -1,10 +1,4 @@
 [documentation]
-continuous = true
+index = "docs/README.md"
 specification = "docs/SPECIFICATION.md"
 assessments = "docs/VERIFICATION.md"
-language = "en"
-handbooks = "docs/handbooks/editions.toml"
-index = "docs/README.md"
-
-[build]
-editions = ["user", "operator", "developer", "specification", "coverage"]

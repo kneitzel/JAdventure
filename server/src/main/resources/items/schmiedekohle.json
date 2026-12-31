@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Schmiedekohle",
+  "key": "schmiedekohle",
+  "kind": "MATERIAL",
+  "stackSize": "1/100",
+  "unitGrams": 50
+}

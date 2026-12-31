@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Wiesenhammer",
+  "key": "wiesenhammer",
+  "kind": "MATERIAL",
+  "unitGrams": 950,
+  "toolUses": 10
+}

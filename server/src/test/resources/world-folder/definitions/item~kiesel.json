@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "key": "kiesel",
+  "name": "Stegkiesel",
+  "kind": "MATERIAL",
+  "stackSize": "3/20"
+}

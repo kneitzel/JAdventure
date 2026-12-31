@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erste Brustkleidung",
+  "key": "starter-chest",
+  "kind": "MATERIAL",
+  "unitGrams": 360
+}

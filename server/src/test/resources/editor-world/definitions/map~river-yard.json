@@ -1,0 +1,67 @@
+{
+  "class": "de.jadventure.business.world.area.Map",
+  "name": "river-yard",
+  "width": 7,
+  "height": 4,
+  "start": {
+    "x": 0,
+    "y": 0
+  },
+  "entries": {
+    "lookout": {
+      "x": 3,
+      "y": 1
+    }
+  },
+  "gates": {
+    "garden": {
+      "x": 2,
+      "y": 2
+    }
+  },
+  "terrain": [
+    {
+      "x": 0,
+      "y": 0,
+      "rows": [
+        ".......",
+        ".......",
+        ".......",
+        "....#.."
+      ]
+    }
+  ],
+  "npcPlacements": [
+    {
+      "id": "keeper",
+      "position": {
+        "x": 4,
+        "y": 1
+      },
+      "template": "npc:keeper"
+    },
+    {
+      "id": "fox",
+      "position": {
+        "x": 5,
+        "y": 2
+      },
+      "template": "npc:fox",
+      "habitat": {
+        "minimumLevel": 2,
+        "maximumLevel": 3
+      }
+    }
+  ],
+  "itemPlacements": [
+    {
+      "id": "practice-blade",
+      "position": {
+        "x": 2,
+        "y": 1
+      },
+      "template": "item:practice-blade",
+      "refillSeconds": 10
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+. ./.mvn/temurin.sh
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+exec python3 - "$JAVA_HOME/bin" "$root" "${1:-standard}" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:3])
+suite = sys.argv[3]
+if suite not in ('standard', 'boss'):
+    raise SystemExit("Usage: scripts/check-private-run-account [boss]")
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+
+
+def author(snapshots, short=False):
+    """Install original private-run instructions in the disposable snapshot directory."""
+    def save(filename, fields):
+        (snapshots / f'{filename}.json').write_text(json.dumps(fields), encoding='utf-8')
+
+    if short:
+        save('map~fundwiese', {'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese',
+                               'width': 1, 'height': 1, 'start': {'x': 0, 'y': 0}, 'gates': {}})
+
+    save('map~trial-map', {'class': 'de.jadventure.business.world.area.Map', 'name': 'trial-map',
+                          'width': 6, 'height': 4, 'start': {'x': 1, 'y': 1},
+                          'entries': {'arrive': {'x': 1, 'y': 1}},
+                          'gates': {'private-gate': {'x': 2, 'y': 1}},
+                          'npcPlacements': [{'id': 'warden', 'position': {'x': 3, 'y': 1},
+                                             'template': 'npc:run-warden'}]})
+    save('npc~run-warden', {'class': 'de.jadventure.business.world.npc.NpcTemplate',
+                           'name': 'Trial Warden', 'key': 'run-warden', 'maxHealth': 25})
+    save('run-catalog~world', {'class': 'de.jadventure.business.world.dungeon.RunCatalog', 'name': 'world',
+                              'definitions': [{'class': 'de.jadventure.business.world.dungeon.RunDefinition',
+                                               'name': 'trial-map', 'source': 'zone:fundwiese',
+                                               'entrance': {'x': 0 if short else 1, 'y': 0 if short else 1}, 'entry': 'arrive',
+                                               'limits': {'capacity': 2, 'lifetime': 4 if short else 120,
+                                                          'idle': 3 if short else 45, 'exit': 2 if short else 15},
+                                               'doors': [{'gate': 'private-gate', 'personal': True, 'key': '', 'consumes': False}],
+                                               'stages': [{'id': 'warden-cleared', 'placement': 'warden',
+                                                           'boss': True, 'opens': ''}]}]})
+
+
+def author_boss(snapshots):
+    """Add a local boss encounter to its own disposable copy of the original map."""
+    def edit(name, update):
+        path = snapshots / f'{name}.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        update(data)
+        path.write_text(json.dumps(data), encoding='utf-8')
+    def rewrite_map(map_data):
+        map_data['gates']['private-gate'] = {'x': 1, 'y': 2}
+        map_data['npcPlacements'][0]['position'] = {'x': 2, 'y': 1}
+    def rewrite_catalog(catalog):
+        run = catalog['definitions'][0]
+        run['doors'][0]['personal'] = False
+        run['stages'][0]['encounter'] = {
+            'access': 'LOCAL', 'gate': 'private-gate', 'reset': 'RECREATE', 'quietSeconds': 8,
+            'bounds': {'x': 1, 'y': 0, 'width': 4, 'height': 4},
+            'summons': [
+                {'id': 'first', 'template': 'npc:encounter-attendant', 'home': {'x': 2, 'y': 0}, 'afterSeconds': 0},
+                {'id': 'second', 'template': 'npc:encounter-attendant', 'home': {'x': 3, 'y': 0},
+                 'parent': 'first', 'afterSeconds': 1}
+            ]
+        }
+    edit('map~trial-map', rewrite_map)
+    edit('run-catalog~world', rewrite_catalog)
+    data = {'class': 'de.jadventure.business.world.npc.NpcTemplate',
+            'name': 'Trial Attendant', 'key': 'encounter-attendant', 'maxHealth': 8}
+    (snapshots / 'npc~encounter-attendant.json').write_text(json.dumps(data), encoding='utf-8')
+
+
+def owned_ids(snapshots):
+    """Read only the two confirmed authored summons from the packaged server's saved attributes."""
+    committed = json.loads((snapshots / '.possessions.json').read_text(encoding='utf-8'))
+    instances = [saved for address, saved in committed.items() if address.startswith('instance/')]
+    if len(instances) != 1:
+        raise AssertionError('Expected exactly one packaged private instance')
+    ids = {npc['summon']['slot']: npc['npcId'] for npc in instances[0]['npcs'] if 'summon' in npc}
+    if set(ids) != {'first', 'second'} or len(set(ids.values())) != 2:
+        raise AssertionError('Expected two independently confirmed summon identities')
+    return ids
+
+
+def expect_listener(process, port):
+    """Wait for the packaged account listener within its test budget."""
+    end = time.monotonic() + 12
+    while process.poll() is None and time.monotonic() < end:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('Isolated private run account server did not start')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-private-runs-') as folder:
+    work = Path(folder)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    author(snapshots)
+    if suite == 'boss':
+        author_boss(snapshots)
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P241\n', encoding='utf-8')
+    classes = work / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
+                    str(root / 'scripts/probes/PrivateRunProbe.java')], cwd=work, check=True, timeout=15)
+    modes = ('first', 'restart', 'expiry') if suite == 'standard' else ('boss', 'boss-restart')
+    original_bodies = None
+    for mode in modes:
+        if mode == 'expiry':
+            snapshots = work / 'expiry-snapshots'
+            snapshots.mkdir()
+            author(snapshots, short=True)
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        log = work / f'{mode}.log'
+        with log.open('wb') as output:
+            server = subprocess.Popen([str(jdk / 'java'), f'-Dquarkus.http.port={port}',
+                                       '-Djadventure.v2.accounts.enabled=true',
+                                       f'-Djadventure.v2.persistence.directory={snapshots}',
+                                       f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}', '-jar',
+                                       str(root / 'server/target/quarkus-app/quarkus-run.jar')],
+                                      cwd=work, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            expect_listener(server, port)
+            subprocess.run([str(jdk / 'java'), '-cp', f'{classes}:{classpath}', 'de.jadventure.client.PrivateRunProbe',
+                            str(port), str(work / 'original.bin'), mode], cwd=work, check=True, timeout=45)
+            if mode == 'boss':
+                original_bodies = owned_ids(snapshots)
+            elif mode == 'boss-restart':
+                if owned_ids(snapshots) != original_bodies:
+                    raise AssertionError('Restart changed confirmed summon identities')
+                print('BOSS_ACCOUNT_P278_OK two-original-bodies=retained', flush=True)
+        except (RuntimeError, subprocess.SubprocessError):
+            print(log.read_text(encoding='utf-8'), file=sys.stderr)
+            raise
+        finally:
+            server.terminate()
+            try:
+                server.wait(5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+PY

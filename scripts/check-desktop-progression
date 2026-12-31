@@ -1,0 +1,121 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+case "${1:-}:$#" in
+    :0|--push:1) ;;
+    *) echo 'Usage: scripts/check-desktop-progression [--push]' >&2; exit 2 ;;
+esac
+. ./.mvn/temurin.sh
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+exec python3 - "$JAVA_HOME/bin" "$root" "${1:---poll}" <<'PY'
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:3])
+mode = sys.argv[3]
+client, = (root / 'client/target/app').glob('client-*.jar')
+server = root / 'server/target/quarkus-app/quarkus-run.jar'
+classpath = f'{client}{os.pathsep}{client.parent}/lib/*'
+
+
+@contextmanager
+def running(work, snapshots, credentials, environment):
+    """Start the isolated packaged account service, then shut it down fully before offline edits."""
+    with socket.socket() as available:
+        available.bind(('127.0.0.1', 0))
+        port = available.getsockname()[1]
+    log = work / 'server.log'
+    with log.open('wb') as output:
+        process = subprocess.Popen([str(jdk / 'java'), '-Dquarkus.http.host=127.0.0.1', f'-Dquarkus.http.port={port}',
+                                    '-Djadventure.v2.accounts.enabled=true', f'-Djadventure.v2.persistence.directory={snapshots}',
+                                    f'-Djadventure.v2.accounts.bootstrap-file={credentials}', '-jar', str(server)],
+                                   cwd=work, env=environment, stdout=output, stderr=subprocess.STDOUT)
+    try:
+        deadline = time.monotonic() + 15
+        while process.poll() is None and time.monotonic() < deadline:
+            connection = HTTPConnection('127.0.0.1', port, timeout=1)
+            try:
+                connection.request('GET', '/account')
+                if connection.getresponse().status == 200:
+                    break
+            except OSError:
+                time.sleep(.025)
+            finally:
+                connection.close()
+        else:
+            raise RuntimeError('Isolated progression account server did not start')
+        yield port
+    except (RuntimeError, subprocess.SubprocessError):
+        print(log.read_text(encoding='utf-8'), file=sys.stderr)
+        raise
+    finally:
+        process.terminate()
+        try:
+            process.wait(6)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def author(snapshots):
+    """Put an original training contact at the local starting cell."""
+    world = {'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese', 'width': 7, 'height': 7,
+             'start': {'x': 1, 'y': 1}, 'gates': {}, 'entries': {'trainer': {'x': 1, 'y': 1}}}
+    (snapshots / 'map~fundwiese.json').write_text(json.dumps(world), encoding='utf-8')
+
+
+def prepare_experience(snapshots, player):
+    """Give the classless synthetic character its level-ten experience, confirmed wallet and eleven private claims."""
+    owner = f'player:hero-{player}'
+    now = datetime.now(timezone.utc)
+    expiry = (now + timedelta(days=1)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    claims = []
+    for number in range(1, 12):
+        piece_id = f'00000000-0000-0000-0000-0000000881{number:02d}'
+        piece = {'class': 'de.jadventure.business.world.item.ItemPiece', 'name': f'Übungszeichen {number}',
+                 'pieceId': piece_id, 'template': 'item:starter-bread', 'kind': 'MATERIAL'}
+        claims.append({'owner': owner, 'order': f'00000000-0000-0000-0000-0000000882{number:02d}',
+                       'claim': {'class': 'de.jadventure.business.world.reward.LootClaim', 'name': piece_id,
+                                 'piece': piece, 'quality': 'MATERIAL', 'expiresAt': expiry}})
+    ledger = {'class': 'de.jadventure.business.world.reward.RewardBook', 'name': 'world', 'victories': [], 'collected': [],
+              'questExperience': {owner: 4_500}, 'questItems': claims, 'snapshotVersion': 0}
+    (snapshots / 'reward~world.json').write_text(json.dumps(ledger), encoding='utf-8')
+    wallet = {'class': 'de.jadventure.business.world.trade.Wallet', 'name': f'hero-{player}', 'balance': 37}
+    (snapshots / f'wallet~hero-{player}.json').write_text(json.dumps(wallet), encoding='utf-8')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-desktop-progression-') as name:
+    work = Path(name)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    author(snapshots)
+    credentials = work / 'bootstrap'
+    credentials.touch(mode=0o600)
+    credentials.write_text('Bootstrap-only-P281\n', encoding='utf-8')
+    classes = work / 'classes'
+    probes = root / 'scripts/probes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes), str(probes / 'CarryingAccountProbe.java'),
+                    str(probes / 'DesktopProgressionProbe.java')], cwd=work, check=True, timeout=25)
+    environment = {key: value for key, value in os.environ.items()
+                   if not key.upper().startswith(('JADVENTURE_', 'QUARKUS_', 'SMALLRYE_', 'MP_CONFIG_'))
+                   and key.upper() not in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS')}
+    command = [str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}', 'de.jadventure.client.DesktopProgressionProbe']
+    with running(work, snapshots, credentials, environment) as port:
+        seeded = subprocess.check_output(command + [str(port), 'seed'], cwd=work, env=environment, text=True, timeout=25)
+        prefix = 'DESKTOP_PROGRESSION_SEED '
+        player = next(line.removeprefix(prefix) for line in seeded.splitlines() if line.startswith(prefix))
+    prepare_experience(snapshots, player)
+    with running(work, snapshots, credentials, environment) as port:
+        subprocess.run(command + [str(port), mode], cwd=work, env=environment, check=True, timeout=90)
+PY

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+folder=${0%/*}
+if [ "$folder" = "$0" ]; then
+    folder=.
+fi
+root=$(CDPATH= cd -- "$folder" && pwd)
+exec "$root/runtime/bin/java" -cp "$root/app/*" de.jadventure.client.DesktopLaunch "$root" "$@"

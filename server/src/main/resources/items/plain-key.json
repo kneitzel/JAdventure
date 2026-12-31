@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Schlichter Schlüssel",
+  "key": "plain-key",
+  "kind": "MATERIAL",
+  "unitGrams": 42
+}

@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Wiesenkohle",
+  "key": "wiesenkohle",
+  "kind": "MATERIAL",
+  "unitGrams": 110,
+  "stackSize": "2/20"
+}

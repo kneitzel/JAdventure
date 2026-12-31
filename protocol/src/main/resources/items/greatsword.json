@@ -1,9 +1,0 @@
-{
-  "id": "greatsword",
-  "name": "Zweihandschwert",
-  "slots": [
-    "main",
-    "off"
-  ],
-  "modelId": "greatsword"
-}

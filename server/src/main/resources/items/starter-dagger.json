@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Dolch",
+  "key": "starter-dagger",
+  "kind": "SWORD",
+  "unitGrams": 380
+}

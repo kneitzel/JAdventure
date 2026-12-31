@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Zierschlüssel",
+  "key": "ornate-key",
+  "kind": "MATERIAL",
+  "unitGrams": 68
+}

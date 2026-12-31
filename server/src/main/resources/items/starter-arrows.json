@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Pfeile der Ausbildung",
+  "key": "starter-arrows",
+  "kind": "AMMUNITION",
+  "unitGrams": 18,
+  "stackSize": "1/100"
+}

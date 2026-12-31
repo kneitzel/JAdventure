@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Hasenohren",
+  "key": "hasenohren",
+  "kind": "MATERIAL",
+  "unitGrams": 40
+}

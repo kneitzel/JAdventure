@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "uuid": "00000000-0000-0000-0000-000000000240",
+  "definitions": [
+    {
+      "id": "map:river-yard",
+      "uuid": "00000000-0000-0000-0000-000000000241",
+      "origin": "JAdventure V2 synthetic editor exercise",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "npc:keeper",
+      "uuid": "00000000-0000-0000-0000-000000000242",
+      "origin": "JAdventure V2 synthetic editor exercise",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "npc:fox",
+      "uuid": "00000000-0000-0000-0000-000000000243",
+      "origin": "JAdventure V2 synthetic editor exercise",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "item:practice-blade",
+      "uuid": "00000000-0000-0000-0000-000000000244",
+      "origin": "JAdventure V2 synthetic editor exercise",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "item:custom-blade",
+      "uuid": "00000000-0000-0000-0000-000000000246",
+      "origin": "Local V2 test exercise",
+      "license": "MIT",
+      "media": []
+    },
+    {
+      "id": "quest-catalog:world",
+      "uuid": "00000000-0000-0000-0000-000000000245",
+      "origin": "JAdventure V2 synthetic editor exercise",
+      "license": "MIT",
+      "media": []
+    }
+  ],
+  "media": []
+}

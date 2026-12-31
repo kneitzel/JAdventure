@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Heiltrank",
+  "key": "starter-remedy",
+  "kind": "MATERIAL",
+  "unitGrams": 80,
+  "stackSize": "1/20"
+}

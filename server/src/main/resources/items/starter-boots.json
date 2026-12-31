@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erste Stiefel",
+  "key": "starter-boots",
+  "kind": "MATERIAL",
+  "unitGrams": 330
+}

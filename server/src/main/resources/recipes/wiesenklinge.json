@@ -1,0 +1,24 @@
+{
+  "class": "de.jadventure.business.world.craft.CraftRecipe",
+  "name": "wiesenklinge",
+  "revision": 1,
+  "craft": "schmieden",
+  "area": "zone:drachenwiese",
+  "entry": "schmiede",
+  "tool": "item:wiesenhammer",
+  "output": "item:wiesenklinge",
+  "materials": {
+    "item:wiesenerz": 3,
+    "item:wiesenkohle": 2
+  },
+  "salvage": {
+    "item:wiesenerz": 1
+  },
+  "level": 2,
+  "slot": "MAIN_HAND",
+  "quality": "WHITE",
+  "weights": {
+    "PRIMARY": 70,
+    "CONSTITUTION": 30
+  }
+}

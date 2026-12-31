@@ -1,0 +1,14 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Drache am Birkenhang",
+  "key": "wiesendrache",
+  "species": "dragon",
+  "maxHealth": 18,
+  "behavior": {
+    "id": "npc-behavior:dragon",
+    "parameters": {
+      "sight": 4,
+      "interval": 8
+    }
+  }
+}

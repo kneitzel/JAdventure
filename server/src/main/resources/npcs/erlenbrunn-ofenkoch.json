@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Köchin am Steinofen · Erlenbrunn",
+  "key": "erlenbrunn-ofenkoch",
+  "maxHealth": 28
+}

@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erste Robe",
+  "key": "starter-robe",
+  "kind": "MATERIAL",
+  "unitGrams": 260
+}

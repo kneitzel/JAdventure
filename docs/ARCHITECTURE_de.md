@@ -1,667 +1,652 @@
-[![UK](images/uk.png) English](ARCHITECTURE.md) · [![DE](images/de.png) Deutsch](ARCHITECTURE_de.md) · [Übersicht](README_de.md)
-
-# Architektur und Protokoll
-
-Diese Referenz verfolgt einen Klick und beschreibt den Vertrag für einen kompatiblen Client. Die [Regeln](SPECIFICATION_de.md) legen das Spielverhalten fest. [Annahmen](ASSUMPTIONS_de.md) erklären die lokalen Grenzen.
-
-## Inhalt
-
-1. [Prozesse und Zuständigkeit](#prozesse-und-zuständigkeit)
-2. [Verbindungsablauf](#verbindungsablauf)
-3. [Clientbefehle](#clientbefehle)
-4. [Servernachrichten](#servernachrichten)
-5. [Vom Klick zum Besitz](#vom-klick-zum-besitz)
-6. [Speicherformat](#speicherformat)
-7. [Ausbau](#ausbau)
-8. [Datenbankspeicher](#datenbankspeicher)
-9. [Kontoprotokoll](#kontoprotokoll)
-
-## Prozesse und Zuständigkeit
-
-**Fachpakete · A-166.** Ein Kontobefehl läuft von [Peer](../server/src/main/java/org/jadv/server/adapter/socket/Peer.java) über [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java) zur zuständigen Welt. [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java) steuert die gemeinsame Simulation. Fähigkeiten und Begegnungen arbeiten mit denselben Körpern. [Transactions](../server/src/main/java/org/jadv/server/port/Transactions.java) beschränkt den Zugriff vieler Serverdienste auf eine Transaktion. Der JDBC-Adapter stellt die Verbindung bereit. [WorldSetup](../server/src/main/java/org/jadv/server/adapter/jdbc/WorldSetup.java) koordiniert Datenänderungen mit den geordneten SQL-Schritten aus [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java). Der Cluster übergibt Reservierung und Nachrichten an seinen Transport. Der Client trennt den bestätigten Sitzungszustand von Werkzeugen und Darstellung. Die Protokollversion und die gespeicherten Kennungen bleiben unabhängig von Java-Paketen. Der veröffentlichte Schlüssel `org.jadv.server.Smith` bezeichnet weiterhin den registrierten Vertrag. Nur die hinterlegte Fabrik erzeugt Instanzen.
-
-**Objektzustand · A-167.** [Training](../world/src/main/java/de/jadventure/world/profession/Training.java) verbindet eine Figur mit einem [Klassenprofil](../world/src/main/java/de/jadventure/world/profession/ClassProfile.java). Die Lernbedingungen erzeugen Angebot und Berechtigung gemeinsam. Priester und Paladin nutzen dieselbe [Vorbereitung](../world/src/main/java/de/jadventure/world/profession/Prayer.java). Die Berechnung eines Rangs wählt der geprüfte Effekttyp. Ein Treffer fragt den Körper nach dem verantwortlichen Akteur. Dadurch kennt der Kampf weder konkrete Begleiter noch Ausbildungstypen.
-
-[Sitzungen](../server/src/main/java/org/jadv/server/session/facade/Sessions.java) verbinden Sammeln und Werkstatt mit demselben Bestand. Dialog, Ausbildung und Arbeit beenden ihre eigenen Vorgänge. [GameEvents](../server/src/main/java/org/jadv/server/simulation/GameEvents.java) verwaltet die gemeinsamen Reservierungen. Die Simulation fordert Schreibrechte über [Ledger](../server/src/main/java/org/jadv/server/simulation/Ledger.java) an. Die Buchungswarteschlange regelt Reihenfolge und Freigabe. Die Inhaltsprojektion liefert Daten. Auftrag, Rufprüfung und Vergabe von Beute bleiben bei ihren Fachdiensten.
-
-**Aktuelles Spiel.** [Launcher](../client/src/main/java/org/jadv/client/Launcher.java) startet jMonkeyEngine und SDL. [StartMenu](../client/src/main/java/org/jadv/client/menu/StartMenu.java) verarbeitet die lokale Auswahl. Die Wahl eines Wiesenprofils fordert das lokale Spiel an und öffnet dessen Werkzeuge. Die Skizze zeigt die getrennten Serverendpunkte. Die folgenden Aufgaben des Clients sind Integrationsziele. Das Startmenü öffnet keine Verbindung und liest keine Zugangsdaten.
-
-**Drachenwiese · A-147.** [Der Starter](../scripts/start-game.py) koordiniert ein temporäres Verzeichnis je Start. [MeadowHost](../client/src/main/java/org/jadv/client/meadow/MeadowHost.java) legt request an. Der Starter schreibt ready mit der tatsächlichen Adresse oder failed mit dem Grund. Nur sein eigener [DEMO-Prozess](../scripts/demo_server.py) liefert diese Adresse. Bei ausdrücklicher Adresse entfällt der Austausch. [MeadowSession](../client/src/main/java/org/jadv/client/meadow/MeadowSession.java) übergibt vollständige Bilder an [MeadowProjection](../client/src/main/java/org/jadv/client/meadow/MeadowProjection.java). Diese vergibt Anzeigekennungen für diesen Besuch, bildet öffentliche Hindernisse ab und lässt unsichtbare Sperren aus der Karte. [MeadowPanel](../client/src/main/java/org/jadv/client/meadow/MeadowPanel.java) verwendet Kamera, Posen und Darstellung des Kontospiels. [MeadowItems](../client/src/main/java/org/jadv/client/meadow/MeadowItems.java) spricht das bestätigte Exemplar an. Der Server entscheidet über Besitz und Erreichbarkeit. Verlassen verwirft Verbindung und ausstehende Eingaben. MeadowFeedback markiert den Weg sofort und verfolgt den neuesten Auftrag bis zur Antwort getrennt. Nach zwei Sekunden erlischt eine unbestätigte Markierung. Das bestätigte Aufnahmeziel bleibt unterwegs sichtbar.
-
-**Kontozugang · A-137.** [AccountView](../client/src/main/java/org/jadv/client/account/AccountView.java) erhält bei offenem Formular die SDL-Ereignisse. [EntryField](../client/src/main/java/org/jadv/client/workspace/tools/EntryField.java) trennt Komposition von bestätigtem Text. Passwortfelder verdecken beides. [AccountSession](../client/src/main/java/org/jadv/client/session/facade/AccountSession.java) führt blockierende Aufrufe auf virtuellen Threads aus. Die Spielschleife übernimmt nur das ausstehende Ergebnis, blendet bei Abbruch die Liste aus und verwirft nach dem Abbrechen verspätete Antworten. Jede neue Verbindung vereinbart vor Zugangsdaten Version und Pflichtfunktionen. Bei verlorener Antwort auf einen Passwortwechsel erfolgt die Wiederaufnahme ohne erneuten Änderungsauftrag.
-
-**Figurenvorschau · A-138.** [CharacterPicker](../client/src/main/java/org/jadv/client/account/CharacterPicker.java) trennt die Vorschau von der ausgewählten UUID. Nur der Server bestätigt die Auswahl. Die Löschanfrage bindet Name und UUID. Ein neuer Abruf hebt die Bestätigungsmöglichkeit auf. [HumanPreview](../client/src/main/java/org/jadv/client/account/HumanPreview.java) lädt das neutrale Modell vor der ersten Eingabe und zeichnet es mit eigener Bühne und Kamera vor der Oberfläche. Bei Größenänderung Kamera und Bedienelemente am selben skalierten Rechteck ausrichten. Farbe, Körperbau und Bewegung bleiben lokal.
-
-**Kleidung und Ausrüstung · A-144.** Die Vorschau hält ein vorübergehendes [Outfit](../client/src/main/java/org/jadv/client/render/equipment/Outfit.java). Im Spiel ausschließlich angelegte Stücke und Typentabelle desselben vollständigen persönlichen Bildes verwenden. Eine freigegebene Kennung mit Zuordnung zu `greatsword` ersetzt zum Beispiel Schwert und Schild zusammen. Dieselbe Kennung am Boden verwendet dasselbe Gegenstandsmodell. Am Körper nutzt Rüstung die passende gewichtete Materialgruppe. Ein Umriss enthält keine Ausrüstungsdetails. Bei Sichtentzug die Instanz entfernen. Inventar, Platzregeln, Speicherformat und Übertragung bleiben unverändert.
-
-**Körperformen · JADV-166.** [BodyForm](../protocol/src/main/java/org/jadv/protocol/model/BodyForm.java) führt die zulässigen Zeichenketten. Eine Anlage wie `race=orc, form=orc-female, vocation=mage` nutzt das optionale Feld 9 von `Roster`. Eigene `Hero`-Einträge liefern das optionale Feld 5. Fehlt es, gilt die erste Form der jeweiligen Rasse. Die Migration trägt für vorhandene Figuren `human-male` ein. Der Server prüft Rasse und Gestalt und speichert beide mit der Figur. Identifizierte Figuren tragen das optionale Feld 13 in `VisibleActor`. Auf Erscheinungsdistanz verrät die Beschriftung die Rasse, und der Client zeigt deren Standardform. Bei einem Umriss oder Sichtentzug entfällt die bisherige Form. [Artwork](../client/src/main/java/org/jadv/client/render/model/Artwork.java) ordnet die festen Paketdateien zu. Alle vier nutzen `MeadowHuman`, beide Meshstufen und dieselben Ausrüstungsanker. Bei einer defekten Variante dient das ursprüngliche Modell als Rückfall.
-
-**Klassenmerkmale · JADV-167.** Feld 14 in `VisibleActor` trägt bei einer identifizierten Figur einen veröffentlichten `vocation`-Schlüssel, etwa `form=orc-female, vocation=mage`. Fehlt das Feld, erscheint kein Klassenmerkmal. Der Sender lässt es auf Erscheinungs- und Umrissstufe aus. Rekonstruktion und Poseninterpolation übernehmen die aktuell freigegebene Klasse. Die private Figurenliste liefert die Klasse der eigenen Spielfigur. [ClassMarks](../client/src/main/java/org/jadv/client/render/model/ClassMarks.java) kopiert ein eigenes starres Modell aus dem Katalog und hängt es mit der inversen Bindetransformation an `chest`. Ausrüstungs- und Detailstufenwechsel erhalten dieselbe Aufhängung. Fehlt das Modell, entfällt nur das Klassenmerkmal.
-
-**Ausrüstungsmodelle · JADV-168.** Feld 15 in VisibleActor bindet optional eine bereits freigegebene Gegenstandskennung an Hand, Füße, Brust, Beine oder Rücken. Eine Zweihandwaffe nutzt dieselbe Kennung für beide Hände. Zwei Dolche behalten trotz gleichem Modell getrennte Kennungen. Fremde Ausrüstung bei erkannter Identität nutzt sichtbare Kennungen ohne private Gegenstands-UUIDs. Klasse und angelegte Stücke stammen aus demselben freigegebenen Bild. [Gear](../client/src/main/java/org/jadv/client/render/equipment/Gear.java) wählt die geprüfte Typzuordnung und erhält das bisherige Paket. [Grip](../client/src/main/java/org/jadv/client/render/equipment/Grip.java) setzt beide Hände anhand der benannten Modellanker. [Wearables](../client/src/main/java/org/jadv/client/render/equipment/Wearables.java) übernimmt die Gewichte und unabhängige Puffer auf das vorhandene Skelett der Figur und bereitet neue Kleidung beim Anlegen für dessen aktiven Animationsmodus vor. Bodenfunde bleiben auch ohne Modell an der freigegebenen Position sichtbar. Der Reisemantel ergänzt den Rücken. Stiefel und Robe ersetzen ihre Grundbereiche.
-
-**Qualitätsprobe · JADV-170.** [GradeDetails](../client/src/main/java/org/jadv/client/render/equipment/GradeDetails.java) ergänzt einen Dolch, eine gefaltete Robe oder die am vorhandenen Brustgelenk getragene Robe um ein optionales Einzelteil. Ein freigegebener Bodenfund verwendet seinen eigenen unveränderlichen `groundGrades`-Eintrag. Feld 16 in `VisibleActor` trägt `gear_grades` für bereits freigegebene Dolch- und Robenkennungen bei erkannter Identität. Die Darstellung leitet aus vorübergehenden Eigenschaften oder Gegenstandsnamen keine Qualitätsstufe ab. Fehlt der Stufenwert oder das Detail, erscheint die ursprüngliche Grundform. Die private Vorschau nutzt dieselbe [ItemGrade](../protocol/src/main/java/org/jadv/protocol/model/ItemGrade.java)-Tabelle wie die Kontoansichten.
-
-**Siedlungstiere · JADV-174.** Feld 17 von `VisibleActor` nennt die geprüfte Erscheinungsfamilie eines persönlich beobachteten Tiers. Bei Umriss, geliehener Sicht und Sichtentzug entfällt sie. Die freigegebene Vorlage bindet die Familie an das feste geprüfte GLB. [AnimalRig](../client/src/main/java/org/jadv/client/render/model/AnimalRig.java) tastet Bewegung und Kampfpose des Servers ab. Am Ende des serverseitigen Vorlaufs erreicht der Angriffsclip Bild 9 von 16 Intervallen. Schaden und Lohn bestimmt der Server. Eine unbrauchbare Paketressource belässt die Auswahlkennung an einer neutralen Darstellung und erzeugt einen lokalen Aktualisierungshinweis.
-
-**Gegnerauswahl · JADV-173 und JADV-174.** Die persönliche Identifikation gibt NPC-Stufe, Lebensanteil und Berechtigung zur Zielaktion in Feld 18 von `VisibleActor` frei. Die eigene Stufe stammt aus derselben bestätigten Ansicht. Der Client führt Stufenfarbe, feindlichen Ring und persönliche Auswahl je Beobachtung. Feld 19 trägt die Erscheinung eines besiegten Tiers ohne ausführbare Referenz. Ältere Clients können dieses Feld überspringen und die allgemeine Endpose anzeigen. Der Server prüft jede Aktion mit der persönlichen Kennung des lebenden Exemplars.
-
-**Startbestand · JADV-187, JADV-193 und JADV-194.** [AuthoredKits](../server/src/main/java/org/jadv/server/content/projection/AuthoredKits.java) löst die freigegebenen Klassenvorräte auf. Die Figur, ihr Start und ihr Inventar entstehen in einer Transaktion. `Craft.State` erhält das optionale Itemlevel am Exemplar. [ItemBudget](../world/src/main/java/de/jadventure/world/inventory/ItemBudget.java) bestimmt beim normalen Angriff den gewürfelten Waffengrundwert. [Actions](../world/src/main/java/de/jadventure/world/combat/Actions.java) bindet Ziel, Waffe und ausgewählten Pfeilstapel für die Vorbereitung. Der Besitzschreiber bestätigt einen Pfeil vor der Wirkung. `Craft.State` erhält die gespeicherte Wertezuweisung aus dem geprüften Inhaltsgraph. Der Server löst die Klasse beim Gebrauch und in der persönlichen Bestandsansicht auf. Die gespeicherten Punkte und die unveränderliche Vorlagenfassung begleiten das Exemplar durch Tausch und Neustart.
-
-**Jungdrache · A-145.** [Patrol](../world/src/main/java/de/jadventure/world/encounter/Patrol.java) wartet, bis beide Sperren wieder greifen dürfen. [Hatchling](../world/src/main/java/de/jadventure/world/encounter/Hatchling.java) behält die Sperre im Flug. Beide senden `land` im bisherigen Aktionsfeld. [Body](../world/src/main/java/de/jadventure/world/combat/Body.java) schaltet nach acht Schritten auf `walk`, auch bei einer Sendepause. [Dragon](../client/src/main/java/org/jadv/client/render/model/Dragon.java) stellt ein eigenes MeadowDragon-Skelett auf die angegebene Zeit, ohne die vorige Beobachtung einzublenden. Beide Effekte hängen am Maulgelenk. Nur `attack` kündigt einen Biss an. Das Feuer ist rein optisch. Ein Umriss übernimmt weder Art noch Pose oder Effekt der früheren Beobachtung. Bei Verfolgung, Rückkehr und Rücksetzen des Kampfes bleibt die Flugzeit erhalten. Vor der Landung nahe Bewohner und Spieler prüfen.
-
-**Lokale Varianten · A-146.** [ModelDirectory](../client/src/main/java/org/jadv/client/render/model/ModelDirectory.java) liest jede benannte Datei in einen begrenzten Speicherbereich. [LocalGlb](../client/src/main/java/org/jadv/client/render/asset/LocalGlb.java) baut die Binärdatei aus der vertrauten Struktur und geprüften Werten auf. [ModelPaint](../client/src/main/java/org/jadv/client/render/model/ModelPaint.java) bindet geprüfte Pixel im Speicher. [Models](../client/src/main/java/org/jadv/client/render/model/Models.java) hält eigene Vorlagen außerhalb des gemeinsamen Modellpuffers. Neuladen ersetzt die Darstellung. Sitzung, Inventar, Spielstände und Netzwerkdaten enthalten keine Felder für lokale Varianten.
-
-**Posentakt · A-155.** [Movement](../client/src/main/java/org/jadv/client/exploration/Movement.java) liefert für jedes Bild Position, Drehung und bestätigte Phase. Die Ansicht prüft die freigegebene Beobachtung und eine Hülle mit sechs Metern Radius vor der Skelettermittlung. [PoseTiming](../client/src/main/java/org/jadv/client/render/quality/PoseTiming.java) merkt je sichtbarer Beobachtung die vorherige Phase und den Zeitpunkt der letzten Abtastung. Änderungen von Ausrüstung, Aktion oder Sicht können eine sofortige Abtastung erfordern. Ein Geometriewechsel kann das Mesh mit den vorhandenen Gelenken neu verformen. Warnungen folgen unabhängig der aktuellen Phase. Außerhalb des Sichtfelds verfällt der bisherige Abtastzustand. Sichtentzug entfernt den Szenenknoten.
-
-**Grafikautomatik · A-157.** Nach bestätigter Weltfreigabe misst der Client den Abstand der Render-Rückrufe und die CPU-Arbeit im Renderthread vom Anwendungsupdate bis zum Render-Rückruf. Die Posenzeit erfasst berechnete Clips und logische Skelettarbeit separat. Sechs wiederverwendbare jME-Timerabfragen messen die GPU-Renderphase vor der Pufferausgabe. Abfragen nur bei unterstützter Quelle und verfügbarem Ergebnis lesen. Neustart der Zeitreihe nach Fokusverlust, Ladephase, Änderung der Fenstergröße oder entzogener Ansicht. Der Client hält beide wirksamen Stufen und den letzten Wechsel pro Prozess. Grafikzustand ist weder Teil der Netzfreigabe noch Teil des Spielstands.
-
-**Grafikreferenz · A-158.** [GraphicsReference](../client/src/test/java/org/jadv/client/exploration/GraphicsReference.java) erzeugt zu einem ausgewählten Zeitpunkt ein vollständiges synthetisches Freigabebild mit fester Ausgangsszene und Kamerafahrt. Dieselbe [PersonalScene](../client/src/main/java/org/jadv/client/render/scene/PersonalScene.java) wie im Spiel richtet Kamera, Figuren, Ausrüstung und Sichtentzug ein. Die kurze Funktionsprüfung nutzt den NullRenderer und die übergebene Uhr. Sie startet keinen Spielserver. [presentation_review.py](../scripts/presentation_review.py) liest spätere Belege offline und trennt Präsentationswerte, Render-Rückrufe und synthetische Eingaben. Die Datenquelle und ihr Uhrbezug bleiben mit dem Bericht erhalten.
-
-**Persönlicher Aufenthalt · A-139.** [WorldVisit](../client/src/main/java/org/jadv/client/session/facade/WorldVisit.java) fordert nach dem Eintritt auf der bestehenden Kontoverbindung die erste Sicht an. [AccountConnection.stream](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java) reserviert Anfragen in Transportreihenfolge. Der Empfänger rekonstruiert die Änderungen vor der Anzeige. Antworten der Anfragenummer und Belege der ursprünglichen Aktion mit Kennung und Gegenstand zuordnen. Nur die letzte vollständige persönliche Sicht steuert [PersonalScene](../client/src/main/java/org/jadv/client/render/scene/PersonalScene.java). Beim Entzug die Anzeige zurücknehmen. Auch ein Ersatz zwischen zwei Bildern verwirft die alte Szene samt Detailanzeige. Beim Austritt den Aufenthalt aufgeben. Bei Wiederanschluss einen offenen Beleg nur für dieselbe Figur abfragen.
-
-**JADV-44, JADV-45 · Lokale Ansicht.** [GameWindow](../client/src/main/java/org/jadv/client/window/GameWindow.java) verwaltet das SDL-Fenster. [Desk](../client/src/main/java/org/jadv/client/workspace/Desk.java) ordnet Eingaben dem Menü, der vordersten getroffenen Gruppe oder dem verbleibenden Spielbereich zu. [Tools](../client/src/main/java/org/jadv/client/workspace/tools/Tools.java) hält die Reiter zusammen. Die Titel bleiben unterhalb der Menüleiste erreichbar. Das Schließen einer Gruppe berührt keine Spieldaten. Beim Profilwechsel endet die bisherige Ansicht.
-
-**Lokales Format unter `~/.jadventure/jme/`.** `window-v1.txt` enthält eine UTF-8-Zeile. Beispiel `false 80 80 1100 660 100` für Fenstermodus, vorzeichenbehaftete Position der linken oberen Ecke, Breite, Höhe und UI-Prozentwert. Position und Größe verwenden logische SDL-Einheiten. Zulässig sind 520 × 360 bis 32768 × 32768 und 75 bis 200 % in 25er-Schritten. Die Vorgabe verwendet `true` für Vollbild und die übrigen Beispielwerte. Bei normalem Ende ersetzt der letzte Einzelstart die Datei. Ein Doppelstart übernimmt nur die Skalierung.
-
-**Geometriestufen.** Die aktive Ansicht projiziert eine feste aufrechte Strecke in physische Bildpufferpixel. Jede Beobachtung behält ihre Stufe innerhalb des Hysteresebands. Die vorhandenen Szenenknoten wechseln das Mesh und behalten ihr Material. Farbe und Textur stammen aus der Detailform. Für das vereinfachte Mesh wird die Textur in der Bindepose neu projiziert. Skinning verwendet dieselben Gelenkindizes, Bindematrizen, dieselbe Clipzeit und dieselben Anker. Ausrüstung und Effekte bleiben an ihren Aufhängungen. Jede Stufe wird mit ihrer eigenen Paketzuordnung verglichen. Das Profil liegt getrennt von Fensteranordnung und Kontodaten.
-
-**Wandkürzung · JADV-164.** [WallScene](../client/src/main/java/org/jadv/client/render/scene/WallScene.java) prüft Strahlen von Figur und nahen, unmittelbar begehbaren Bodenpunkten zur aktiven Kamera. Überdeckt ein freigegebenes Wandmodell diese Punkte, verwendet die Darstellung die abgeschnittene untere Geometrie desselben Modells. Die Darstellung liest nur die Kanten aus der aktuellen Freigabe. Bodenauswahl, Kartenwerkzeug und serverseitige Kantenprüfung verwenden die unveränderten Weltkoordinaten und Regeln.
-
-[ToolStore](../client/src/main/java/org/jadv/client/workspace/tools/ToolStore.java) speichert die Anordnung je Profil in `tools-Robin.bin` oder `tools-Mira.bin`. Für Konten trennen `tools-game-<uuid>.bin` und `tools-wizard-<uuid>.bin` Spiel und Magier je Figur. Diese Trennung lässt sich bereits mit künstlichen Kennungen prüfen. Die Zuordnung der Anordnung nach der Figurenwahl steht aus.
-
-Die Datei enthält höchstens 4096 Byte in Big-Endian-Reihenfolge. Die 32-Bit-Kennung `0x4A544C31` und die Gruppenzahl als Byte leiten die Gruppen von hinten nach vorn ein. Je Gruppe folgen Randname (`FREE`, `LEFT`, `RIGHT` oder `BOTTOM`), x, y, Breite, Höhe als vier 32-Bit-Ganzzahlen ab links oben unter dem Menü, Deckkraft als Byte (30–100), eingeklappt als Wahrheitswert, aktiver Reiter, Reiterzahl als Byte und je Reiter Name und Sichtbarkeit. Namen verwenden `DataOutputStream.writeUTF`. Die bevorzugte Größe liegt zwischen 200 × 112 und 65535 × 65535. Koordinaten liegen zwischen 0 und 65535. Doppelte Werkzeuge, mehrfach belegte Ränder, unbekannte oder unvollständige Daten führen zur Vorgabe. Die Anwendung ersetzt Dateien atomar und folgt keinen Verknüpfungen. [Sicherung und Wiederherstellung](OPERATIONS_de.md#start).
-
-**JADV-44, JADV-83, JADV-88 · Frühere Anordnungen.** Nach dem ersten angezeigten Bild prüft [LayoutPrompt](../client/src/main/java/org/jadv/client/window/LayoutPrompt.java) die lokale Einstellung `~/.jadventure/jme/layout-prompt-v1.txt`. Nur die drei ASCII-Bytes `off` unterdrücken die automatische Nachfrage. `on`, eine fehlende Datei und ungültige Daten erlauben sie. Bei Treffern beansprucht ein Prozess des Doppelstarts die Nachfrage durch exklusives Anlegen von `layout-prompt.claim` im gemeinsamen temporären Startverzeichnis. Der nächste Doppelstart hat ein eigenes Verzeichnis. Ein Fehler bei der Koordination verhindert die automatische Nachfrage.
-
-[LegacyLayouts](../client/src/main/java/org/jadv/client/window/LegacyLayouts.java) erfasst nur reguläre Dateien mit [passendem Namen](OPERATIONS_de.md#start) direkt im Profil. Keine Unterverzeichnisse oder symbolischen Verknüpfungen. Für eine Löschung muss die Unix-Linkzahl nachweislich eins sein. Fehlt das Attribut, behält das Spiel alle Kandidaten. Bis zu 4 MiB pro Datei dienen zum SHA-256-Vergleich der Rohdaten. Kein JSON-Import. Die Auswahl hält Verzeichnis- und Dateikennung, Erstellungs- und Änderungszeit, Länge und Prüfsumme im Speicher. Eine spätere Datei erweitert die Auswahl nicht.
-
-Nach der Löschentscheidung prüft der Client die Auswahl erneut, verschiebt jeden unveränderten Eintrag atomar in einen eigenen temporären Unterordner und prüft ihn dort vor dem Entfernen nochmals. Bei einem Konflikt versucht er, die Datei ohne Überschreiben zurückzulegen. Scheitert das, meldet er den erhaltenen Pfad. Texturen, Spielstände, lokale Inhalte und Einstellungen für neue Werkzeuge liegen außerhalb dieser Auswahl.
-
-**JADV-75 · Besucherbedingungen.** Conditions nutzt einen Stand aus Rollenkennungen, typisierten Eigenschaften, festgehaltenen Würfen, gerichteten Einstellungen und UTC-Millisekunden. Für jedes geordnete Paar gilt die höchste aktive Priorität, sonst NEUTRAL. Bei gleicher Priorität gewinnt die erste aktive Einstellung. HOSTILE_III bis HOSTILE_I, NEUTRAL und FRIENDLY_I bis FRIENDLY_III bilden die Skala. Die Gegenrichtung folgt nie automatisch. Benannte Regeln binden eine genaue Version. Unbekannte Referenzen, Typfehler und Zyklen geben nichts frei. ERROR hat Vorrang bei ALL, ANY, NONE, NOT und AT_LEAST. Eine ausdrückliche Unterdrückung setzt die Eigenschaft auf abwesend. Fehlt die Überschreibung, gilt der Standardwert der Eigenschaft.
-
-Die Wiese überwacht eine schmale Werkstattschwelle bei 15,3 / 16 mit Radius 0,01 Meter. Der Eintritt plant ein persönliches Glockenereignis. Die Meldung enthält keine Koordinaten. Vor einer Buchung entscheidet der Schreiber über die passende Vorschau und konkurrierende Angriffe. Ein Rückzug entwertet die Bedingungen dieses Besuchers. Feindliche Handlungen entwerten alle Bedingungen dieser Inkarnation. Bei Zuteilung erneut prüfen, ohne gemeinsame Zuteilung auch unter der abschließenden Zahlungssperre.
-
-**JADV-144 · Aktivierung und Zustellung.** Worlds liest eine unveränderliche Freigabe für Beute und Schmied. Village wählt die nächstgelegene deklarierte Version und übernimmt passende Überschreibungen je Schlüssel. Jede Aktivierung besitzt eigene GameEvents-Warteschlange, Wecker und Zuordnungen. Der Schreiber grenzt fällige Auslöser bei INTENTIONS ab. Der Angriff geht einer abbrechbaren Anfrage vor. Danach zählen absteigende Priorität, Zuordnungskennung und Eingangsfolge. Alle Bereiche zusammen vergeben und bestätigte Folgen hinten einreihen. Ein gebuchter Auftrag behält seine dauerhafte Kennung. Optionale Wortmeldungen dürfen verfallen. Für Pflichtfolgen gilt P137.
-
-Die Welt liefert unveränderliche Verträge für Verhalten, Bedingungen, Berechnungen, zeitliche Effekte, Schadensanpassungen und Begegnungen. Nur die Simulation übernimmt zulässige Aktionen. Triggers prüft Bewegungsstrecken gegen räumlich indizierte Kreise. Bei Teleport zählt die Zugehörigkeit an den Endpunkten. Ein Gruppenpaket in Version 1 belegt eine Folge und den Anteil des Zweiges. Unveränderliche Pakete in Reihenfolge unter exklusiver Koordination übergeben. Beide Aufenthalte und aktuelle Mitgliedschaft erneut prüfen. Wiederholte Nummern für die Lebensdauer der Zielaktivierung unterdrücken. Dieser Weg gilt im laufenden Prozess. Für dauerhafte Verpflichtungen gilt das Buchungsverfahren.
-
-**JADV-74 · Serverereignisse.** Nur vertrauenswürdiger Code der Serverinstallation darf GameEvents.approve aufrufen. Das Level liefert exakten Java-Klassennamen, Vertragsversion, Zuordnungs-ID, Priorität und Parameter-Map. Keine reflektive Suche. Typisierte Vorgaben vor attach auflösen. ADD, CONFIGURE, OVERRIDE und DISABLE wirken auf Zuordnungs-IDs. Der Server wählt Empfänger und dann Abonnements nach exaktem Ereignistyp. Jede Entscheidung vergibt die benötigten Bereiche gemeinsam nach absteigender Priorität und aufsteigender Zuordnungs-ID. Die bei der Auswahl unterlegene Zuordnung erfährt die belegten Bereiche, auch wenn sie noch nicht lief. Timer richten sich nur an eine Zuordnung und enden mit der Figur. Direkte Folgen behalten Ursprung und Ursache, mit 16 Ebenen und 256 Folgen pro Ursprung. Timer behalten Ursprung und Ursache und zählen zur selben Tiefengrenze. Alle Wecker und parallelen Zweige teilen sich das Budget von 256 Reaktionen mit ihrem Ursprungsereignis.
-
-```text
-Robin                ── WS /play/Robin ─┐
-                                        ├─ Quarkus JVM · Hub → Zone → SaveStore → drachenwiese.json
-Mira                 ── WS /play/Mira ──┘                       ├─ Player → Navigation
-                                                              └─ Hatchling → Body
-```
-
-Auf der lokalen Wiese sind beide Verbindungen bidirektional. Nur [Hub](../server/src/main/java/org/jadv/server/adapter/socket/Hub.java) nimmt Verbindungen an. Er bindet ein Profil an eine Verbindungs-ID, prüft Eingaben und ruft [Zone](../world/src/main/java/de/jadventure/world/simulation/facade/Zone.java) direkt in derselben JVM auf. Ein Spielzug braucht kein Gateway, keine Registry, kein gRPC, keine Datenbank und keine zusätzliche HTTP-Anfrage. Die beiden Desktop-Prozesse teilen keinen Speicher. Das gemeinsame Protokoll-JAR liefert Standardgelände, Gegenstandsregeln und Datensätze an beide Seiten.
-
-Der Hub synchronisiert Eintritt, Eingabe, Austritt, Takt und Abschalten. Ein einzelner Zeitgeber fordert alle 50 ms einen Schritt an. Ohne Verbindungen entfällt der Schritt. Jeder aktive Takt merkt sich die alten Mittelpunkte, bewegt zuerst den Drachen und danach die Spieler in Eintrittsreihenfolge. Synchrones Speichern kann bei langsamer Platte beide Spieler verzögern. Das Senden erfolgt asynchron. Bei einer offenen Sendung überspringt der Server für diesen Empfänger ein Zwischenbild.
-
-**Lokale Bearbeitung.** [WorldEditor](../editor/src/main/java/org/jadv/editor/WorldEditor.java) nutzt [WorldCatalog](../world/src/main/java/de/jadventure/world/adapter/file/WorldCatalog.java) aus demselben World-JAR wie der Server. Die bearbeitbare `Source` erhält alle Teile, Anordnungen und Kartenpunkte von Schema 1. Die Auflösung prüft alle Level gemeinsam. Der Editor ersetzt die komplette JSON-Datei atomar. Der Server liest sie beim Start selbst ein. Es gibt keine Editorbefehle über WebSocket. Spielstandschema und Clientnachrichten bleiben unverändert.
-
-**Wiederverwendbare Teile.** Pro Platzierung verschiebt der Kartenaufbau die Kreise ins gemeinsame sichtbare und blockierende Gelände. Die lokalen `items` werden zu unabhängigen Fundstellen des Levels unter `part/Spalte/Zeile/lokaleID`. Der Lader prüft jedes Bauteil und danach das gesamte Level einschließlich Sperren über Teilgrenzen hinweg und doppelter Fundstellen-IDs. Bestand und Fristen gehören zur laufenden Instanz. Änderungen an der Vorlage wirken sich erst beim nächsten Laden aus.
-
-## Verbindungsablauf
-
-1. [Link](../client/src/main/java/org/jadv/client/meadow/Link.java) akzeptiert eine Basis-URI ohne Anmeldedaten, Abfrage, Fragment oder eigenen Pfad. Er erlaubt `ws` auf `127.0.0.1`, `localhost` und `[::1]` oder `wss` mit der normalen Vertrauensprüfung der JVM. Der mitgelieferte Server lauscht nur auf IPv4-Loopback. Verwende `ws://127.0.0.1:8787`. Die Verbindungsfrist beträgt vier Sekunden.
-2. Einen WebSocket mit dem exakten Pfad `/play/Robin` oder `/play/Mira` öffnen. Ein `Origin`-Header, ein unbekanntes Profil oder eine parallele Anmeldung desselben Namens führen zur Ablehnung. Lokal gibt es weder Passwort noch Zugangstoken noch TLS-Listener. Browser mit Origin werden abgewiesen. Das beweist keine Identität.
-3. Vor vollständigen Bildern Version `3`, Inhalt `jadventure-3`, Spieler, Katalog, Karte, Titel und Instanz-UUID prüfen. Veraltete Revisionen abweisen und bei Abweichungen zur Auswahl zurückkehren.
-4. Beim Austritt Positionen sichern und Figur entfernen. Für die Wiederanmeldung eine neue Verbindung öffnen, lokale Revision und ausstehende Eingaben zurücksetzen. Bei belegtem Speicherort sucht die Zone einen freien Platz. Eine geschlossene Verbindung kann die neue Sitzung nicht steuern. Der Server sendet alle zehn Sekunden automatische Pings.
-
-### Eigenständiges Spielabbild
-
-[PackagedGame](../client/src/main/java/org/jadv/client/PackagedGame.java) prüft Zielplattform und Paketdateien vor dem Start von jME. Der native Starter lädt das enthaltene Java, das beide Fenster mit genau den geprüften Pfaden aufruft. Nach JADV-20 fordern beide lokalen Fenster über ein privates Arbeitsverzeichnis denselben DEMO-Kindprozess an. Der Starter wartet auf die Loopback-Adresse dieses Prozesses und gibt sie vollständig für die Fenster frei. Der lokale Dienst startet beim ersten Eintritt. Der Kontoeinstieg verbindet sich direkt mit dem gewählten Server. Die Kindprozesse und das Arbeitsverzeichnis gehören zu einem Starter. Der gewöhnliche lokale Spielstand gehört zum Spielerprofil. Siehe [Bau](DEVELOPMENT_de.md#bauen) und [P61](ACCEPTANCE_de.md#p61-lokaler-betrieb).
-
-## Clientbefehle
-
-Ein JSON-Objekt je WebSocket-Textnachricht senden. Die vollständige Form von [Command](../protocol/src/main/java/org/jadv/protocol/message/Command.java) steht unten. `op` und `requestId` sind Zeichenketten. Für jede neue Absicht eine neue ID nach `[A-Za-z0-9_-]{1,120}` erzeugen. `item` ist eine kleingeschriebene Exemplar-UUID oder null. `x` und `y` sind endliche Zahlen in Welteinheiten. Für unbenutzte Koordinaten die Zahl 0 senden. Die Figur ergibt sich aus der Verbindung.
-
-```json
-{"op":"move","requestId":"m-1","item":null,"x":17.5,"y":18}
-```
-
-```json
-{"op":"take","requestId":"t-2","item":"56b5c5d9-f20d-439b-b9a7-8d8f4903a4cf","x":0,"y":0}
-```
-
-```json
-{"op":"equip","requestId":"e-3","item":"56b5c5d9-f20d-439b-b9a7-8d8f4903a4cf","x":0,"y":0}
-```
-
-| `op` | Benötigter Wert | Wirkung |
-| --- | --- | --- |
-| `move` | `x`, `y` | Weg oder Aufnahme ersetzen. Ein ungültiges Geländeziel bricht den Weg ab und meldet das unerreichbare Ziel. |
-| `walk`, `run` | — | Gangart wählen. Ohne Ziel kurze Vorschau, sofern keine Geste läuft. |
-| `attack`, `block` | — | Geste starten oder neu beginnen. Weg für 24 Schritte pausieren. |
-| `take` | `item` | Zum serverseitigen Fundort gehen. Besitz und Reichweite bei Ankunft prüfen. |
-| `equip`, `unequip` | `item` | Eigentum und Ausgangsort prüfen. Alle Platzkonflikte gemeinsam auflösen. |
-
-Je Verbindung gelten höchstens 40 gültige Eingabeversuche im jeweiligen Einsekundenfenster. Hub begrenzt Wiesenbefehle auf 4096 UTF-8-Bytes. Quarkus erlaubt 4160 Byte einschließlich der Hülle der Kontowelt. [Link](../client/src/main/java/org/jadv/client/meadow/Link.java) fügt Textfragmente bis 65536 Java-Zeichen zusammen. Maßgeblich sind [Serverkonfiguration](../server/src/main/resources/application.properties) und [Game](../protocol/src/main/java/org/jadv/protocol/message/Game.java). Keine Java-Objekte, polymorphen Typangaben oder mehrere JSON-Werte senden.
-
-## Servernachrichten
-
-[Message](../protocol/src/main/java/org/jadv/protocol/message/Message.java) hat drei Schlüssel. Genau ein Wert ist ungleich null. Objekt- und Mengenreihenfolge sind bedeutungslos. Das folgende Beispiel zeigt eine vollständige Ablehnung.
-
-```json
-{"welcome":null,"frame":null,"error":"Robin ist bereits angemeldet."}
-```
-
-| Wert | Felder und Bedeutung |
-| --- | --- |
-| [Welcome](../protocol/src/main/java/org/jadv/protocol/message/Welcome.java) | `version` ganzzahlig, `content`, `player`, `mapId`, `levelId` und `title` Zeichenketten, `instanceId` UUID, `map` Objekt, `itemTypes` Zuordnung von Typ-ID zu [ItemType](../protocol/src/main/java/org/jadv/protocol/model/ItemType.java). Einmalig. |
-| [MapData](../protocol/src/main/java/org/jadv/protocol/terrain/MapData.java) | Ganze Zahlen `width` und `height`, `obstacles` als Liste sichtbarer [Kreise](../protocol/src/main/java/org/jadv/protocol/terrain/Obstacle.java), `rows` als Liste von Geländezeilen. Leer bei der [Wiese](../server/src/main/resources/meadow.json). |
-| [Frame](../protocol/src/main/java/org/jadv/protocol/message/Frame.java) | `revision` Long, `actors` Liste, `ground` ordnet UUIDs Punkte zu, `types` ordnet sichtbaren und privat getragenen UUIDs die Typ-ID zu, `inventory` Liste von UUIDs, `gait`, `notice` und `replyId` Zeichenketten. Die vier Felder ab `inventory` sind privat. |
-| [Actor](../protocol/src/main/java/org/jadv/protocol/message/Actor.java) | `name`, Zahlen `x`, `y`, `heading` in Grad von −Y nach +X, `action`, `elapsed` in Sekunden, `equipped` als ID-Feld und `target` als Punkt oder null. Auch Beobachter sehen Ziele. |
-| `error` | Deutscher Meldungstext. Bei fachlicher Verbindungsablehnung fordert der Server Schließcode 1008 an. Netzwerk- oder Größenfehler können direkt zum Verbindungsende führen. |
-
-**Feldkanten · JADV-164.** Ein optionales `edges`-Array in der Karte enthält [FieldEdge](../protocol/src/main/java/org/jadv/protocol/terrain/FieldEdge.java). Modelltext, Bewegung und Licht nutzen dieselben Positionen, aber unabhängige Eigenschaften. Die Nord- und Ostgrenzen liegen auf den äußeren Gitterkoordinaten der Karte. Die Bewegungsprüfung testet den geschobenen Fußabdruck gegen die exakten Segmente. Lichtstrahlen berücksichtigen auch Endpunkte und Gitterecken. Das Konto-Protokoll [TerrainDelta](../protocol/src/main/resources/account.proto) ersetzt die Kantenliste mit Feld 16. Jede Kante des Modells braucht wenigstens ein unmittelbar angrenzendes aktuell persönlich sichtbares Feld. Die Liste ist weder dauerhaftes Kartenwissen noch ausgeliehene Gruppensicht. Das leere Feld zieht alle Kanten zurück. Ohne Feld 16 bleibt die vorherige Liste gültig. Eine leere Grundansicht enthält keine Kanten. Die Position einer persönlich beobachteten Tür bleibt in den Erkundungsdaten derselben Figur und Map beziehungsweise privaten Instanz erhalten. Feld 17 liefert für den Ausschnitt nur Spalte, Zeile und Orientierung. Die Kartenansicht zeichnet die Position grau. Für Bewegung, Sicht und Türbedienung gilt die aktuelle Kante aus Feld 16.
-
-So kann eine Figur im Zustandsbild aussehen. Der Zweihänder erscheint trotz zweier belegter Hände nur einmal.
-
-```json
-{"name":"Robin","x":17.5,"y":15.0,"heading":20.0,"action":"block","elapsed":0.25,"equipped":["a35e6501-dbc0-4f0f-a424-468de4594523"],"target":null}
-```
-
-Punkte der Karte enthalten Zahlen `x` und `y`. Hindernisse ergänzen einen positiven `radius` und die Zeichenkette `kind`. Gegenstandstypen enthalten die Zeichenketten `id`, `name`, `modelId` und eine Liste `slots` aus Zeichenketten. Menschliche Aktionen sind `idle`, `walk`, `run`, `attack` und `block`. Beim lokalen Drachen ersetzen `fly`, `land` und `fire` die letzten beiden. Fehlt ein Ziel, steht dort JSON `null`. Zu Beginn sind Meldung und Antwort-ID leere Zeichenketten.
-
-Beispiel für die lokale Übertragung nach der halben Landung. Im Konto liefert die persönliche Freigabe dieselbe Aktion und Zeit in Sekunden. Nur der Wert der Zeichenkette ist neu. Nachrichtenaufbau und Spielstandversion bleiben gleich. Zusammenpassende Stände von Client und Server verwenden. Meldet ein älterer Server direkt nach dem Flug `walk`, fehlt der Zeitraum zum Anlegen der Flügel.
-
-```json
-{"name":"Drache","x":18.0,"y":12.5,"heading":90.0,"action":"land","elapsed":0.2,"equipped":[],"target":null,"reference":0,"attitude":0}
-```
-
-[Vollständige Begrüßung](examples/welcome.json) und [Zustandsbild nach Wiederherstellung](examples/frame.json) zeigen dieselbe Sitzung. Robin trägt beide Rüstungsteile und hat drei Stücke im Inventar. Der Boden ist leer. Mira ist abgemeldet.
-
-## Vom Klick zum Besitz
-
-1. Gegenstand bestimmen und `take` senden. Der Hub prüft den Auftrag. Die Zone ermittelt den Ort. Ein neuer Weg bricht die ausstehende Aufnahme ab.
-2. [Navigation](../world/src/main/java/de/jadventure/world/movement/Navigation.java) sucht einen Zugang. Im ersten erfolgreichen Schritt in Reichweite speichert die Zone Besitzer und Antwort. Der zweite Bewerber erhält `Bereits aufgenommen`. Bei gleichzeitiger Ankunft kann die Eintrittsreihenfolge entscheiden. Ein Klick reserviert nichts.
-3. Robin sieht den Schild nun in `inventory`. Mira sieht ihn aus `ground` verschwinden. Nach `equip` sehen beide ihn in Robins `equipped`. Er verschwindet in derselben Revision aus Robins Inventar.
-4. `replyId` und `notice` enthalten nur die letzte Antwort. Sie kann vor der Auslieferung überschrieben werden. Eine wiederholte abgeschlossene Gegenstandsaktion mit derselben Vorgangs-ID je Profil liefert die gespeicherte Meldung beim aktuellen Zustand. Wiederverwendung für eine andere Aktion kann sie unterdrücken. Bei Bewegung und Gesten gilt nur vorübergehende Duplikaterkennung. Es gibt kein Ereignisprotokoll und keine garantierte Einzelquittung.
-
-Fehlerhaftes JSON, unbekannte Operation oder fehlerhaft formatierte Exemplar-UUID, ungültige Vorgangs-ID und zu hohe Rate führen zur Ablehnung. Ein bekannter Gegenstand in fremdem Besitz führt beim Anlegen zu `Gegenstand nicht verfügbar`, die Sitzung bleibt aktiv. Bei Schreibfehler bleibt der bisherige Besitz gültig und der Spieler sieht `Speichern fehlgeschlagen`. Vor erneutem Versuch die [Fehlersuche](OPERATIONS_de.md#fehlersuche) lesen.
-
-Der persönliche Ausrüstungsvergleich liest die aktuelle Figur und das freigegebene Stück. Für private Antworten verwendet der Server dieselbe Anlegeberechnung. Am Boden prüft die bestehende persönliche Sicht zuerst die aktuelle Identität. Der Client verwirft die Bodenantwort nach einem Wechsel von Besuch, Auswahl oder Gegenstandsstand.
-
-## Speicherformat
-
-[SaveStore](../world/src/main/java/de/jadventure/world/adapter/file/SaveStore.java) schreibt [LevelInstance](../world/src/main/java/de/jadventure/world/level/model/LevelInstance.java) in UTF-8. Schema 3 verwendet `content` = `jadventure-3`. Es ergänzt die Felder des folgenden **Migrationsbeispiels für Schema 2** um `id` (Instanz-UUID) und `level` (die vollständige [aufgelöste Definition](../world/src/main/java/de/jadventure/world/level/model/LevelDefinition.java) samt Kollisionsgeometrie). Die Umstellung erhält Exemplare, Besitzer, Fristen und Antworten und ordnet die Wiese sowie eine neue UUID zu. Nur der Server liest den Spielstand.
-
-```json
-{
-  "schema": 2, "content": "drachenwiese-2", "revision": 143,
-  "positions": {"Robin":{"x":10.5,"y":10.0},"Mira":{"x":19.3,"y":15.9}},
-  "stock": {
-    "spawns":{"box":{"typeId":"shield","position":{"x":9.3,"y":10},"respawnSeconds":300}},
-    "pieces":{"56b5c5d9-f20d-439b-b9a7-8d8f4903a4cf":{
-      "id":"56b5c5d9-f20d-439b-b9a7-8d8f4903a4cf","typeId":"shield",
-      "position":null,"spawnId":null,"owner":"Robin","equipped":true}},
-    "vacant":{"box":1797941110000}
-  },
-  "replies":{"Robin/t-2":"Schild aufgenommen","Robin/e-3":"Schild angelegt"}
-}
-```
-
-Jede Fundstelle hat genau ein Bodenstück mit ihrer `spawnId` oder einen Eintrag in `vacant`. Null als Zahl bedeutet erschöpft. Positive Werte sind UTC-Millisekunden seit der Unix-Epoche. Freie Bodenstücke haben einen Punkt ohne Fundstelle. Besitz hat einen Eigentümer ohne Punkt oder Fundstelle. Die Aufnahme sichert Besitz, Termin und Antwort gemeinsam. Vor dem Eintritt und in aktiven Schritten ersetzt der Server jeden fälligen Eintrag durch eine neue UUID am hinterlegten Ort. Nach Schreibfehler im Tick folgt nach 20 Schritten ein neuer Versuch.
-
-Der Lader prüft Inhalt, Fundstellen, beide Profile auf gültigem Gelände, Typen, Besitzer und exklusive Plätze. Die Revision ordnet Zustandsbilder. Speicherschema, Inhalt und Protokollversion sind unabhängig. Schema 1 mit `drachenwiese-1` wird mit den fünf ursprünglichen Stellen umgestellt. Fehlender Besitz im alten Format ergibt ein Bodenstück. Frühere Antworten und Ausrüstung bleiben erhalten. Drache und laufende Wege bleiben flüchtig. Siehe [Wiederherstellung](OPERATIONS_de.md#spielstand-und-wiederherstellung).
-
-## Ausbau
-
-JADV-138 und JADV-139 setzen die festen Zonen aus JADV-21 und JADV-22 mit einem gemeinsamen Buchungsbestand um. P134 und P135 prüfen diese Fälle. Die weiteren Vorgänge sind Entwurfsziele.
-JADV-154 ergänzt die automatische Platzierung und Wiederherstellung freigegebener Routen nach P151. Der Umzug einer laufenden Instanz mit Spielern und das Fortsetzen persönlicher Verliese bleiben offen.
-
-- **JADV-21**. Lokaler Wechsel behält die Verbindung. Für einen entfernten Transfer Ziel reservieren, Übergabe mit eindeutigem Eigentümer speichern, einmaligen Zugang und Wiederaufnahme nach Unterbrechung vorsehen. Figur beim Abflug entfernen. Die Reiseanimation darf lokal auslaufen.
-- **JADV-22**. Kapazität, Version, Erreichbarkeit und aktive Module melden. Vor Platzierung Kapazität reservieren. Bei leeren Zonen Schlafen, Umzug und zulässigen Reset unterscheiden.
-- **JADV-23**. Der [beschlossene Ausbau](SPECIFICATION_de.md#geplanter-ausbau-von-figuren-und-spielwelt) legt in JADV-157 bis JADV-161 privaten Zutritt, Ende und Wiederaufbau fest. Die Bindung verweist über die stabile Map-Kennung auf einen konkreten Durchlauf. Durchlaufkennung, Rückkehrorte, Fristen und bestätigte Etappenziele unabhängig von der geladenen Simulation erhalten. Mit der neuesten kompatiblen freigegebenen Map wieder aufbauen. Persönliche Beuteansprüche bestehen unabhängig vom Durchlauf und folgen der Spielzeit der Figur. Zeitlimit, Ausstiegsfrist und Leerlauffrist zählen in Echtzeit.
-- **JADV-24**. Inhalte versionieren, stabile IDs verwenden und Rechte sowie Migration vor Aktivierung prüfen. Fremder Magiercode braucht eine getrennte eingeschränkte Laufzeit. Ein Classloader allein ist keine Rechtegrenze. Die heutigen JSON-Überschreibungen ändern nur lokale Grafik.
-
-## Eigenständige Weltbearbeitung
-
-Der Welteditor verwendet dieselbe jMonkeyEngine-Darstellung und Bedienelemente wie die Kontospieloberfläche. Seine Projektentwürfe gehören zum lokalen Dateimodell. [WorldDocuments](../world/src/main/java/de/jadventure/world/content/authoring/WorldDocuments.java) koordiniert Entwürfe, Verlauf und vollständige Speicherbatches. Projektbaum und Reiter beziehen sich auf die stabilen UUIDs des Formats. Öffnen, Prüfen und Speichern verwenden [WorldProject](../world/src/main/java/de/jadventure/world/content/WorldProject.java) und [ContentGraph](../world/src/main/java/de/jadventure/world/content/ContentGraph.java). Ein geänderter Stand auf dem Dateisystem und die lokalen Änderungen bleiben bei einem Konflikt beide erhalten. Das Editorprofil hält nur die zuletzt geöffneten Projektdateien und die Bedienpräferenzen.
-
-## Datenbankspeicher
-
-**JADV-72 · Besitzbelege.** Schema 14 ergänzt item_receipt. Der Server bestimmt die Figur aus der Sitzung. Er sperrt die Figur, vergleicht Aktion, Ziel-UUID und erwartete persönliche Revision und bucht bisherigen Vorgangsschlüssel, Ergebnis, UTC-Millisekunden, neue Revision, ursprüngliche Ausrüstungskennzeichen und Bestand zusammen. Bei Wiederholung prüft er zuerst den Beleg, auch wenn das Stück inzwischen bewegt wurde. Ein früheres Ergebnis ersetzt nie die aktuelle Ansicht. Ein alter Schlüssel ohne Beleg bleibt verbraucht. Löschen der Figur entfernt beide Einträge. Fähigkeitszustand, Ort und erkundetes Gelände in einer Transaktion sichern. Beim Abmelden den Zugang auch dann entziehen, wenn der Kampf die Entfernung verzögert.
-
-**JADV-71 · Bestandsmigration.** Schema 13 verteilt den alten JSON-Bestand auf item_state (Gesamtrevision, Fundstellen und Fristen in UTC-Millisekunden), binding (Identität, Vorlage, Version, individuelle Abweichungen und Revision) und item_location (Figuren-UUID und Ausrüstungskennzeichen oder Bodenkoordinaten in Metern mit optionaler Fundstelle). SQL-Bedingungen sichern den eindeutigen Ort. Eine Transaktion erhöht die erwartete Gesamtversion und schreibt nur geänderte Stücke. Beim Verschieben bleiben eigene Werte erhalten und die Revision steigt. Beim Laden bleibt der Bestandskopf bis zum vollständigen Aufbau gesperrt. Positionen und Kartenwissen bleiben im Zehnsekundentakt und werden bei Austritt und kontrolliertem Stopp gesichert.
-
-**JADV-70 · Eigenschaftsversionen.** Schema 12 speichert Gruppen, Pakete und Vorlagen in game_world.catalog. Jede Zeile in property_definition gehört zu einer Version. Die einzige Zeile in catalog_head wählt einen geprüften Stand. Eine Freigabe schreibt den Graphen und setzt den erwarteten Versionszeiger in derselben Transaktion weiter. Eine Zeile in binding enthält UUID, Version, Vorlage, individuelle JSON-Abweichungen und Revision zur Konflikterkennung. Nur dauerhafte Änderungen lassen sich speichern. Beim Start prüft der Kontoserver die aktuelle Freigabe, bevor er die Anmeldezugänge öffnet. Die Werte bleiben serverintern.
-
-**JADV-38 und JADV-41 · Dienststart.** [ServerMain](../server/src/main/java/org/jadv/server/ServerMain.java) bestimmt vor Quarkus eine gemeinsame Fassung von [ServerSettings](../server/src/main/java/org/jadv/server/config/ServerSettings.java). Einzelbefehle starten keinen der beiden Netzwerkdienste. Bei expliziter Betriebsart installiert nur die Migration das Schema. Die Einrichtung prüft Schema, Startgebiet, Katalog und Geschichten vor der serialisierten Erstanlage. Bereitschaft verlangt zusätzlich einen aktiven Administrator. Die Prüfung öffnet bei H2 eine vorhandene Datei nur lesend und bei PostgreSQL eine Lesetransaktion. Ohne gemeinsame Aufnahme kann ein konfigurierter CLUSTER keine Clients bedienen. Nur REGISTRY darf die gemeinsame Kontodatenbank migrieren oder einrichten. Keine Einrichtung auf reinen Gebietsdatenbanken ausführen.
-
-[Hub](../server/src/main/java/org/jadv/server/adapter/socket/Hub.java) ruft [Database](../server/src/main/java/org/jadv/server/adapter/jdbc/Database.java) vor dem Laden der Wiese auf. Ein explizites Profil wählt genau einen JDBC-Speicher unabhängig von JSON. Testprofile werden abgewiesen. Der JDK-Webserver rendert Qute-Formulare. GET öffnet Konto oder Registrierung. POST prüft einen Formularwert und ein HttpOnly-Cookie mit SameSite. HTTPS ergänzt Secure. PostgreSQL serialisiert konkurrierende Migrationen über eine beratende Transaktionssperre.
-
-Version 1 reserviert `game_world` und erstellt `accounts.schema_history(version INTEGER PRIMARY KEY)` sowie `accounts.account`. Erforderlich sind UUID als Primärschlüssel, eindeutiger Login (maximal 128 Zeichen) und Passwort-Hash (maximal 512). Vier verpflichtende Wahrheitswerte erfassen Wechselpflicht und Aktivstatus (beide anfangs wahr), Admin und Magier (beide anfangs falsch). Die Transaktion bestätigt erst nach erfolgreicher Arbeit. SQL- und Laufzeitfehler rollen die Datenänderungen zurück. H2 kann Strukturänderungen implizit bestätigen. Eine nach Abbruch vorhandene Kontotabelle ohne Version sperrt den nächsten Start bis zur Prüfung oder Wiederherstellung.
-
-Der Kontodienst serialisiert Erstanlage und Rechtewechsel über die gesperrte Versionszeile 1 in derselben Transaktion. Nur der erfolgreiche Ersteller schreibt nach der Bestätigung ans Terminal. Passwortnachweise verwenden PBKDF2-HMAC-SHA256 mit 600.000 Durchläufen und jeweils 32 zufälligen Salt-Bytes. Der Dienst liefert nur privaten Login, ID und Statusflags.
-
-Version 2 ergänzt `accounts.policy`, eine Zeile mit anfangs offener Registrierung. Der Server serialisiert Sitzungswechsel. Ein Übernahmeangebot gilt 30 Sekunden für die genaue Vorgängersitzung. Zustimmung ersetzt sie, Ablehnen lässt sie bestehen. Verbindungsverlust stoppt die Steuerung sofort. Wiederaufnahme erneuert den Zugangsschlüssel. Abmelden oder Ablauf löst die Bindung. Browserzugänge verfallen nach 30 Minuten Inaktivität. Zurücksetzen oder Sperren entzieht alle betroffenen Sitzungen. Sitzungsschlüssel liegen nur im Speicher und verfallen beim Serverneustart.
-
-Datenbankversion 3 ergänzt `game_world.race` und `game_world.hero`. Rassendaten verwenden Zentimeter und Prozent. Jede Anlage sperrt die Kontozeile, prüft die konfigurierte Figurengrenze pro Konto (`JADV_HERO_LIMIT`, Vorgabe 5, Bereich 1–25) und schreibt eine UUID mit eindeutigem normalisiertem Namensschlüssel und Rassenverweis. Bei Fehler wird die Anlage zurückgerollt. Die öffentliche Darstellung enthält keine Konto-ID.
-
-Version 4 bindet `game_world.location` mit Levelkennung und doppelt genauen Meterkoordinaten an die Figuren-UUID. Version 5 ergänzt `game_world.stock` mit aufsteigender Version und geprüftem JSON-Bestand sowie `game_world.item_action` mit Eigentümer und Auftragskennung als Schlüssel. Die Kontowelt läuft in Party. Nur lokale Profile verwenden Zone und SaveStore.
-
-## Kontoprotokoll
-
-[Aktionen und Bedingungen](#aktionen-und-bedingungen) · [Inventar und Effekte](#inventar-und-effekte) · [Gruppen und Bewegung](#gruppen-und-bewegung) · [Kampf und Gegner](#kampf-und-gegner) · [Wiederbelebung und Vergütung](#wiederbelebung-und-vergütung) · [Charakterentwicklung](#charakterentwicklung) · [Wirtschaft und Handwerk](#wirtschaft-und-handwerk) · [Ruf und Aufträge](#ruf-und-aufträge) · [Inhaltsbearbeitung](#inhaltsbearbeitung) · [Referenzspiel und Prüfungen](#referenzspiel-und-prüfungen) · [Nachrichtenaustausch](#nachrichtenaustausch)
-
-### Aktionen und Bedingungen
-
-**JADV-73 · Privater Neuabgleich.** Kontoversion 3 behält die Play-Felder 1–20 und reserviert Feld 21. Das optionale uint64-Feld 22 enthält auf dem Hinweg die erwartete persönliche Revision und auf dem Rückweg die aktuelle. Innerhalb der vereinbarten Version bleibt das Feld optional. Für eine Abfrage frame mit Basis 0 und ursprünglichem Schlüssel im Textfeld 23 ohne Aktion senden. Der Server wählt die Figur aus der aktuellen Verbindung. Nur sie erhält Feld 24 mit ursprünglicher Aktion, Exemplar-UUID, UTC-Millisekunden, Revision, Meldung und höchstens 256 getragenen oder angelegten UUIDs. Ein fehlendes Ergebnis belegt keinen Erfolg. Historischen Beleg und frische Ansicht getrennt halten. Unbekannte optionale Felder werden übersprungen. Falsche Richtungen und doppelte Einzelwerte scheitern. Feld 8 der Figurenliste enthält die konfigurierte Höchstzahl. Fehlt es, gilt fünf. Vor Übernahme einer Ansicht den Beleg prüfen und bei Übertragungsfehlern die Verbindung schließen. Bei einer Abfrage zählt die Kennung in Feld 23. Eine direkte Antwort auf take, equip oder unequip muss zur Auftragskennung, Aktion und Stück-UUID passen. Bei einer Lücke eine neue Sicht anfordern. Im Abrufbetrieb den Schlüssel für eine reine Leseanfrage behalten. Vor Übernahme des Ersatzes Abfrage und ursprünglichen Auftrag prüfen. Feld 9 von `InventoryResult` erfasst auch angelegte Munition. Einen geprüften Beleg auch bei fehlendem Beleg im Ersatzbild erhalten. Eine passende Befehlsantwort für den Aufrufer erhalten und die frische Ansicht als Basis der nächsten Änderung verwenden. Widersprüche und nicht endliche Figuren- oder Bodenwerte abweisen.
-
-**Persönliche Werkzeuge · A-148.** [VisitItems](../client/src/main/java/org/jadv/client/inventory/VisitItems.java) leitet Boden und persönliche Zeilen aus demselben bestätigten Play ab. Über den aktiven Socket sendet der Client `belongings` mit `{"action":"read"}` für persönliche Details. Bewegung, Wechsel der Schmiedbeobachtung oder der Besitzrevision, Entzug und Aufenthaltswechsel entwerten sie. Öffnen und Aktualisieren des Werkzeugs lesen den aktuellen Stand. Bei jeder Aktion prüft der Server Kontakt und Kampf. Im Stand kann sich die Kampfsituation ändern. Dann neu laden. Nur Beobachtung null liefert eigene Ausrüstungskennungen. Ein Beobachter erhält öffentliche Ausrüstungsmerkmale ohne fremde Mengen. Nach zwei abgewiesenen Belegabfragen bleibt der Auftrag offen. Eine manuelle Abfrage verwendet dieselbe Kennung. Vor dem Senden unter der Transportsperre das gewählte Exemplar mit der neuesten Freigabe vergleichen.
-
-Das Konto sendet beispielsweise `{"action":"store","id":"11111111-1111-4111-8111-111111111111","target":"","units":1,"request":"22222222-2222-4222-8222-222222222222","version":"4","consent":"NONE"}`. Die Version ist eine dezimale Zeichenfolge. Die 1 wählt ein vollständiges Exemplar mit allen Einheiten. Bei store und fetch gilt NONE. Bei drop und destroy gilt die bestätigte Warnstufe CONFIRMED oder VALUABLE. [Belongings](../server/src/main/java/org/jadv/server/inventory/Belongings.java) leitet den Auftrag an Party.manage weiter. Für diese vier eindeutig aufgebauten Aufträge liefert es den früheren Eintrag des Eigentümers als privates InventoryResult. Der Client prüft Kennung, Aktion und Ziel. Bei fetch kommt ein nicht angelegtes Stück zurück. Bei den anderen drei fehlt es im mitgeführten Bestand. Ist der Beleg neuer als die persönliche Ansicht, die fehlende Ansicht separat anfordern. Version 3 und Schema bleiben gleich. Beide Seiten gemeinsam aktualisieren. Bei einem älteren Server können Verwaltungsbelege fehlen. Vor erneutem Versuch den aktuellen Besitz prüfen.
-
-**JADV-76 · Dorfschmied.** Die Kontooperation dialogue nutzt [Account.special, Feld 18](../protocol/src/main/resources/account.proto). Zuerst action mit menu senden, dann die gewählte action mit dem erhaltenen ticket. Antworten enthalten message, neues ticket und freigegebene offers mit action und label. Pro aktiver Figurensitzung gilt ein Menü für 30 Sekunden. Unter der Bewegungssperre Sicht, freien Weg, Abstand, Exemplar, Beziehung, Kontakt und Aktion erneut prüfen. Auch eine Ablehnung verbraucht die Auswahl. Schema 15 speichert die erste Vorstellung mit Figur als Primärschlüssel und UTC-Millisekunden in game_world.smith_contact. Löschen der Figur entfernt den Kontakt. Nach Antwortverlust liest das erneute Öffnen den gebuchten Stand. Respawn ersetzt den flüchtigen Beziehungskontext. Ein Verbindungsabbruch entwertet das Ticket auch bei Rückkehr innerhalb der Reservierungsfrist.
-
-### Inventar und Effekte
-
-**JADV-77 · Mengenstapel.** Schema 16 ergänzt item_lot mit Schlüssel auf item_location und Löschweitergabe. Die Katalogmigration ergänzt nur fehlende Materialvorlagen. Typ, Version und gemeinsame Merkmale müssen übereinstimmen. Individuelle Ausrüstung bleibt einzeln. Bei Aufnahme passende Ziele nach UUID auffüllen, dann Rest unterbringen. Das Ziel bleibt erhalten, eine aufgegangene Quelle erlischt. Bei Teilung bleibt der Rest und der abgetrennte Teil erhält eine neue UUID. Den gesamten Vorschlag mit Ausrüstung, 40 direkten Plätzen, 256 mitgeführten Einträgen und künftiger Last prüfen. Bestehende Überlast darf abgebaut werden. Orte, Mengen und privaten Beleg gemeinsam buchen. Bei InventoryResult nennt Feld 7 die getragenen und Feld 8 die angelegten UUIDs. Das Zuordnungsfeld 9 wiederholt Einträge mit UUID als Zeichenfolge in Feld 1 und Stückzahl als uint32 in Feld 2 zum Buchungszeitpunkt. Angelegte Munition steht in Feld 8 und ihre Menge unter derselben UUID in Feld 9. Nach vollständiger Zusammenführung kann der Aufnahmebeleg noch auf die erloschene Quell-UUID verweisen.
-
-**JADV-78 · Taschen und Ausrüstungssätze.** Schema 17 speichert übergeordnete Tasche oder gewählten alternativen Platz in item_place. Eine angelegte Tasche belegt keinen der 40 direkten Plätze. Ihr Inhalt zählt zur Grenze von 256 Einträgen. Alle enthaltenen Stücke gehören derselben Figur. Taschen sind nicht verschachtelbar. gear_set hält je Figur und Name einen Satz unabhängig vom aktuellen Bestand. Ein fehlendes Exemplar verhindert den Wechsel. Private Behälter und Ringe erscheinen nicht als öffentliche Ausrüstung. Die bisherige Hand- und Rüstungsansicht bleibt erhalten.
-
-**JADV-79 · Wirksame Werte.** Der Graph in Attributes nimmt typisierte feste oder berechnete Grundwerte mit benannten Abhängigkeiten an. Bei Quellenwechsel die mittelbar und unmittelbar abhängigen Werte verwerfen. Entwicklung und absolute Änderungen addieren, alle Basispunkte gemeinsam anwenden, Faktoren multiplizieren, vorrangige Festlegung und Grenzen anwenden. Ganzzahlen einmal am Ende runden, halbe Werte von null weg. Bei Konflikten entscheiden höhere Priorität, jüngere Aktivierung und schließlich die kleinste stabile Quellenkennung. Feste Grenzen gelten immer. Text und Wahrheitswerte erlauben nur SET. Normale Detailansichten erhalten Ergebnis und freigegebene Quellen.
-
-**JADV-80 · Befristete Effekte.** Jede Effects-Instanz gehört einem Ziel. Definitionsversion, Quelle, Urheber und Anwendungskennung getrennt führen. Je Gruppe, Urheber, Quelle, Definition oder Anwendung vergleichen. Ignorieren, Auffrischen, Verlängern, Ersetzen, stärkste Wirkung, begrenzte Stapel und unabhängige Effekte sind möglich. Auffrischen erhält den nächsten Termin. Fällige Impulse geordnet vor dem letzten Entfernen ausführen. Immunität kann neue Anwendungen verhindern, bestehende unterdrücken oder entfernen. Lokale Effekte beim Wechsel und abhängige bei Quellenverlust beenden. Echtzeit, aktive Spielzeit, Instanzzeit oder flüchtige Dauer verwenden. Unabhängige Zeitgeber lassen sich ohne Nachholung verpasster Echtzeitaktionen rekonstruieren. Ein abhängiger globaler Effekt endet beim Verlust der ursprünglichen Quelle auch nach Verlängerung durch eine andere Figur. Eine abgelaufene Anwendung kann fällige Pulse über mehrere Schritte nachliefern. Sie gewährt dabei keine laufenden Boni mehr, wird nicht verlängert und verschwindet aus der Anzeige. Die nächste Pulszeit 0 bedeutet, dass kein späterer Zeitpunkt als long darstellbar ist. 256 laufende Anwendungen einschließlich pausierter zulassen. Für jede periodische Quelle bis zur Auslieferung einen eigenen Impulsplatz reservieren. Sind alle 512 Impulsplätze belegt, nur neue periodische Quellen abweisen. Dauerboni können weiterhin alle freien aktiven Plätze nutzen. Höchstens 256 Impulse pro Schritt ausgeben. Zu gespeicherten Impulszeigern gehört die optionale Liste gaps mit überschneidungsfreien Sperrzeiten. Jeder Eintrag nennt die Anwendung und zählt auf derselben Uhr ab der ersten Millisekunde nach dem Anfang bis einschließlich der letzten. Ohne Liste sind keine Sperrzeiten bekannt. Ein gestapelter Timer merkt den früheren Stand bis einschließlich des Zeitpunkts der Erhöhung. Nach dem letzten zugehörigen Impuls entfällt diese Grenze. Ein Abbild ohne Verlauf verwendet seinen gespeicherten Stand. Die optionale Liste endings in Effects.Snapshot erhält ausstehende Endmeldungen über weitere Sicherungen hinweg bis zur nächsten Zustellung. Ältere Sicherungen beginnen mit einer leeren Liste. Die optionale Zuordnung protections stellt aktive Immunitätsregeln unabhängig von früheren Impulssperren wieder her. Ohne Eintrag gilt kein Schutz.
-
-**JADV-81 · Gegenstandsvarianten.** Nur zugelassene Grundkategorien und Stufen für die Klasse wählen. POOR ist grau, COMMON weiß, UNCOMMON grün, RARE blau, EPIC silbern und LEGENDARY golden. Der individuelle Zustand führt physische Leistung, angeborene Kraft, unabhängige versionierte Verzauberungen, aktuelle und maximale Haltbarkeit, Ladungen, Verfallsuhr und Bindung. Maximum null bedeutet unzerstörbar. Ein defektes oder abgelaufenes Stück gewährt keine Kraft. Eine Ladungszahl von −1 erlaubt unbegrenzte Nutzung. Eingesetzter Schmuck behält seine UUID und wechselt in den Sockel. Schema 18 ergänzt item_craft mit Löschweitergabe von item_location.
-
-**JADV-82 · Boden und Lager.** Nach 30 Sekunden endet der Vorrang der ablegenden Figur. Nach 15 Minuten ist jede Aufnahme ausgeschlossen, auch nach Entladen. Level, Position, vorherige Figur und beide UTC-Termine am Stück halten. Schema 19 bindet item_guard an item_location. Berechtigung bei Aufnahme und erneut in der Transaktion prüfen. Ablauf und öffentliche Aufnahme konkurrieren um dieselbe Revision. Dauerhafte Geländeänderungen dürfen eine Ablage nicht ungültig machen. Inhalte des Lagers zählen nicht zum Besitz am Körper.
-
-**JADV-83 · Persönliche Werkzeuge.** Die Operation belongings nutzt die private Kontoerweiterung. Die Sitzung bestimmt die Figur. Eine Abfrage liefert freigegebene Anzeigefelder. Eine reine Zeitabfrage enthält keine Stücke. Nur aktive und freigegebene Effektkategorien erscheinen. Ein Schreibauftrag enthält die private Revision als Text, eine eindeutige Anfrage, Aktion, Stück, optionales Ziel, Menge und Bestätigung. In der Simulation prüfen und dieselbe Transaktion für Beleg und Bestand wie bei Grundaktionen verwenden. Eine Wiederholung liefert die aktuelle Ansicht. Rohe Stückdaten, beliebige Eigenschaften und interne Effektursachen bleiben auf dem Server.
-
-[ShortcutProfile](../client/src/main/java/org/jadv/client/inventory/ShortcutProfile.java) liest `~/.jadventure/shortcuts-<UUID>.properties` als ISO-8859-1 mit höchstens 8192 Byte. Pro Zeile steht ein Eintrag ohne Escape-Sequenzen, für F1 bis F12 jeweils höchstens einer. Zum Beispiel wählt `F1=type/sword` den Typ und `F2=771a82b0-09ef-4069-99c8-d560c29c1bde` das Exemplar. Ein doppelter Eintrag macht die Datei ungültig. Nur eine leere reguläre Datei `attack-friendly-<UUID>.enabled` in diesem Ordner schaltet den Schutz aus.
-
-**Ausbilder und persönliche Werkzeuge · A-149.** Geöffnete Werkzeuge teilen einen persönlichen Abruf. Bei Orts-, Berechtigungs- oder Revisionswechsel verfällt er. Zeitabhängige Werkzeuge erkennen eine verspätete Antwort am Zeitpunkt der Anfrage. Gehen und Verschieben in eine Tasche verwenden beide `move` auf getrennten Auftragswegen. Das Verschieben braucht ein Exemplar und die private Revision. Der Ausbilder gibt erlernte Namen als `sets` und übereinstimmende Namen als `saved` frei. `gearSave` ersetzt eine Vorgabe ohne Stückbuchung. Bei `gearApply` dient die eindeutige Auftragskennung als Belegziel für den ganzen Satz. Die konkreten Stücke bestimmt der Server. Jedes gespeicherte Paar aus UUID und Platz muss in der aktuellen Ausrüstung vorkommen. Eine persönliche Sicht auf den Ausbilder erfordert eine Referenz ungleich null und eine neutrale Haltung. Der Schmied hat eine positive Haltung.
-
-Die Beispiele zeigen die Felder des privaten Protobuf-Structs `belongings` auf der geordneten Verbindung der Version drei als JSON. Beim Bauern sendet der Client `{"action":"gearSave","path":"Verteidiger","version":"11","key":"f257093a-5e22-4ac4-83ca-f0b8219175f5"}`. Der Server antwortet mit `{"message":"Satz gespeichert"}`. Nach dem Ablegen eines Stücks `{"action":"gearApply","path":"Verteidiger","version":"12","key":"771a82b0-09ef-4069-99c8-d560c29c1bde"}` senden. Bei Antwortverlust den Beleg mit der ursprünglichen Kennung prüfen. Veraltete dezimale Revision oder geänderter Auftrag scheitern. Ältere Clients dürfen bei Sätzen `version` auslassen. Beim Anlegen gilt dann das interne Präfix `outfit-` ohne Belegabfrage durch den Client. Neue Clients senden die Revision und brauchen für diese Aktionen einen passenden Server. Keine Datenbankmigration.
-
-Das Lesen ergänzt die optionalen Texte `sets` und `saved` mit durch Zeilenumbruch getrennten Namen, außerhalb des Ausbilderkontakts leer. `burden` ist ein optionaler Anzeigetext. Pro Zeile kann der Wahrheitswert `locked` die persönliche Verlustsperre angeben. Ohne diese Felder bleiben die zugehörigen Bedienelemente inaktiv. Zum Teilen `{"action":"split","id":"c012faf4-60e5-4db4-b6bc-1dfca9d2226b","target":"","units":2,"version":"8","request":"3b268481-f26e-4936-939a-aba502c1045e","consent":"NONE"}` senden. Mengen sind positive ganze Zahlen. Beim Zusammenlegen ist die andere Stapel-UUID das Ziel. Verschieben eines ganzen Stücks verwendet eine Einheit und die Taschen-UUID oder ein leeres Ziel für das Hauptinventar. Sperren verwendet eine Einheit und ein leeres Ziel.
-
-### Gruppen und Bewegung
-
-**JADV-158 · Instanzende.** Aus bestätigter Belegung, Wiederverbindungsreservierungen und den beim Anlegen festgelegten Echtzeitfristen entscheidet der Server über das Ende. Der Erfolg schließt neue Bindungen und speichert eine gemeinsame Frist beim ersten Abschluss. Das Ende schreibt individuelle Rückkehraufträge und räumt Bindungen sowie flüchtigen Bodenbestand auf. Die bestätigte Reise löst den Auftrag einer anwesenden Figur ein. Eine spätere Anmeldung löst ihre ausstehende Rückkehr vor der Wahl der Weltposition ein. Bei der automatischen Reise widerruft der Transport den vorherigen Besuch und übermittelt die bestätigte neue Figurenansicht. [RunLifetime](../server/src/main/java/org/jadv/server/travel/RunLifetime.java) · [Journeys](../server/src/main/java/org/jadv/server/travel/Journeys.java) · [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java).
-
-**JADV-157 · Private Zulassung.** Die bestätigte Reise speichert Besuch, Standort, Beleg und private Bindung in derselben Transaktion. Die Bindung je Figur und stabiler Map-Kennung hat Vorrang vor der aktuellen Gruppe. Die feste Kapazität des Durchlaufs zählt aktive und zeitlich reservierte Plätze. Eine neue Zulassung prüft das gewählte Ziel erneut unter derselben Sperre, die Map-Freigaben serialisiert. Die geladene Welt führt die dauerhafte Durchlaufkennung als ihre Instanz-ID. Erkundung, Fundstellen und Ablagen eines privaten Durchlaufs haben eigene Speicherkennungen. Kartenfassungen bleiben Releases der Map, während der Durchlauf über Freigaben hinweg dieselbe Identität hält. [PrivateRuns](../server/src/main/java/org/jadv/server/travel/PrivateRuns.java) · [Journeys](../server/src/main/java/org/jadv/server/travel/Journeys.java) · [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java).
-
-**JADV-84 · Abenteuergruppen.** Erst die erste Zusage erzeugt die Gruppenkennung. Vollständigen Namen, aktuelle Mitgliedschaft, Rechte, Kapazität und ursprüngliche Kennung prüfen. Über ein Mitglied gestellte Anfragen darf ein berechtigtes Mitglied annehmen. Angebote gelten 60 Sekunden. Ablehnung sperrt das Paar 30 Sekunden. Höchstens fünf eingehende Angebote je Figur. Erst die Zusage belegt einen Platz. Nach 30 Sekunden Trennung endet die Spielsitzung. Bei Nachfolge das am längsten zugehörige verbundene Mitglied wählen. Den Platz ab Sitzungsablauf fünf Minuten reservieren. Die Frist endet 330 Sekunden nach Verbindungsverlust. Vor einer Platzsperre beim Austritt die fällige Nachfolge vollziehen. Freiwilliger Austritt beendet die Mitgliedschaft sofort. Kampfsperren bleiben bis zum Ende des Nachlaufs an Platz und damalige Leitung gebunden. Unter zwei Mitgliedern auflösen. Im Einzelbetrieb verwirft ein Neustart alle Gruppen. In CLUSTER entfallen beim Abgleich die Mitglieder abgelaufener Aktivierungen. Gruppen überlebender Server mit mindestens zwei Mitgliedern bleiben bestehen. Die Antwort auf social ergänzt verbundene Mitgliedszeilen um area und combat als Texte, effects als öffentliche Beschreibung und die Liste vitals. Ein Beispiel ist `{"name":"Leben","current":41500,"max":50000}` mit ganzzahligen Tausendsteln. Keine Besitzerkennungen, Quellen, privaten Fähigkeiten, Gegenstände oder Geldbeträge. Fehlen die Werte, zeigt der Client nur die ältere oder getrennte Zeile. Die Position bleibt separat geschützt.
-
-**JADV-85 · Gruppensicht.** Nach dem Ablauf von Effekten vor jedem Bewegungsschritt die Freigabe prüfen. Folgen gilt nur für ein verbundenes Mitglied derselben Gruppe in derselben geladenen Welt. Eigene Identifikation oder ein aktiver Effekt group.position ist nötig. Verlust und eigene Bewegung löschen den Weg. group.sight ergänzt aktuelle Geländefelder und identifizierte NPCs. Keine fremden Erinnerungen, Inventare, Wege oder Gegenstandskennungen weitergeben. Nur group.map zusammen mit geteilter Sicht darf die Felder dauerhaft in die eigene Karte übernehmen. Ein Hinweis erlischt nach 15 Sekunden. Ein Symbol bleibt höchstens 60 Sekunden an Gruppe und konkretes Gegnerleben gebunden und erscheint nur bei aktueller Sicht.
-
-**JADV-86 · Livechat.** GROUP erfordert bei Zustellung weiterhin die ursprüngliche Mitgliedschaft. Nur der Server sendet SYSTEM. SAY setzt tatsächliche Erkennung des Sprechers in höchstens 20 Metern voraus. WHISPER akzeptiert den vollständigen Namen. Unerreichbare und ignorierende Ziele erhalten nichts und sind für Absender nicht unterscheidbar. Fünf Nachrichten in gleitenden zehn Sekunden und 500 Unicode-Codepunkte je Nachricht zulassen. Bei Trennung und Übernahme die ausstehende Zustellung verwerfen. Schema 20 ergänzt accounts.chat_record und accounts.chat_access. Protokollierung zunächst aus. Betriebsnachweise getrennt von der Zustellung halten. Keine Gesprächstexte in allgemeine Serverprotokolle übernehmen.
-
-**Livewerkzeuge · A-150.** [VisitSocial](../client/src/main/java/org/jadv/client/session/facade/VisitSocial.java) führt eine Warteschlange auf der geordneten Kontoverbindung. Der laufende Abruf zählt zu den vier gleichzeitigen Aufträgen. Eine Nachricht erst nach Reservierung eines Platzes lokal annehmen. Sendungen nie automatisch wiederholen. Beispielsweise nutzt `{"action":"chat","channel":"SAY","name":"","body":"Hallo"}` den privaten Struct `social` mit Textfeldern. Die Antwort enthält `self`, `logging`, `members`, `offers`, `pins`, `symbol`, `following` und `messages`. Nachrichten bestehen aus `channel`, `name` und `body`. Im Verbund bei der Auswahl einer Mitgliedschaftsaktion `groupRevision` als Dezimaltext binden. Ältere Anfragen dürfen die Revision auslassen. Eine reine Nachrichtenantwort ohne `self` kann keine Plätze wiederherstellen. Fehlgeschlagene Abrufe entziehen Positionen und Bedienelemente. Die Karte nutzt nur das getrennt freigegebene Gelände. Keine Schemaänderung. Die vier Sammlungen sind Listen von Datensätzen. Ein Hinweis erfordert name und label als Text sowie x und y als endliche Zahlen. Die übrigen Kopffelder sind Texte. Bei einer Einladung aus dem Kontextmenü oder einer Drachenmarkierung unmittelbar beim Versand Beobachtung, Aktionskennung, Name und Haltung erneut prüfen. In der Ergebnisliste bleiben nur Aktionsbezeichnung und Rückmeldung.
-
-**JADV-87 · Lokale Reisen.** Höchstens eine öffentliche Simulation je lokalem Level führen. Historische Fundstellen, Geländeänderungen und gewöhnliche Bodenstücke gehören zur ursprünglichen Serverwelt. Freiwillige Ablagen behalten ihr eigenes Level. Persönlichen Besitz teilen und Figureneffekte einmal fortschreiben. Folgen und lokale Effekte enden beim Übergang. Gruppe und laufende Chatverbindung bleiben erhalten. Nach der eingestellten Frist (Vorgabe 60 Sekunden) ohne Besucher, Rückkehrbindung, Übergabe oder Begegnung bei verfügbarer Speicherung die Simulation freigeben. Vorübergehende NPCs aus der Definition neu erzeugen. Für gespeicherte Nebenlevel einen Reisebeleg verlangen. Unbekannte oder unbelegte Standorte auf den Startpunkt der Serverwelt zurücksetzen. Im leeren Level während eines Schrittes keine Fundstellen auffüllen. Bei Eintritt fällige Fundstellen prüfen. Das Bodenlimit seitenweise je Level zählen. Bei unklarer Reise sendet der Server resync und verweigert weitere Spieleingaben auf diesem Kanal. Der Client verwirft die alte Änderungsbasis und öffnet die Sitzung neu. Bei resync vor dem Kennungswechsel darf resume dieselbe Kennung nochmals verwenden. Andere Spieler erhalten während des Abgleichs auf play oder frame die Antwort waiting. Dabei wird kein Befehl ausgeführt. Bei take hält waiting das Übernahmeformular offen. Das Angebot gilt bis zur ursprünglichen Frist, sofern die alte Sitzung nicht vorher endet oder ersetzt wird. Nach Sperren der Figurenzeile nur bei vorhandenem Beleg das reservierte Ziel übernehmen, sonst die Reservierung verwerfen. Konto und aktive Figurenübersicht vor dem Kennungswechsel laden. Ein vorübergehender Lesefehler erhält das Angebot oder die Wiederaufnahme bis zur bisherigen Frist. Bewegung und Angriffe stoppen ohne Warten auf einen Wiederbelebungsbeleg. Nach fehlgeschlagenem Ausbildungsabruf bleiben weder Körper noch Kraftwert zurück. Der Eintritt lässt sich sofort wiederholen.
-
-Der jME-Befehl **Ansicht → Reisen** in [Desk](../client/src/main/java/org/jadv/client/workspace/Desk.java) startet [AccountSession](../client/src/main/java/org/jadv/client/session/facade/AccountSession.java). Nach Aushandlung von Version 3 `journey` auf derselben Verbindung senden. Im `Roster` enthält `name` die ursprüngliche Reise-UUID als Text, `race` die Kennung der Quelle und `selected` die UUID der reisenden Figur. `{"name":"11111111-2222-4333-8444-555555555555","race":"drachenwiese","selected":"11111111-2222-4333-8444-777777777777"}` zeigt einen beispielhafte Figurenangaben. Offene Änderungen halten die Abreise zurück. Die Gruppe überdauert den serverlokalen Übergang. Alte Werkzeugzeilen, Positionen und der lokale Gesprächsverlauf entfallen. Vor Aufbau der neuen persönlichen Basis den Entzug für den neuen Aufenthalt und die freigegebene Liste für das erwartete Gebiet und genau diese Figur verlangen. Verspätete Bilder des alten Aufenthalts liefern weder Gelände noch Freigaben oder Besitzdetails. Eine Ablehnung erhält die bestätigte Quelle.
-
-**JADV-134 · Aktivierung und Besitz.** Der Server reserviert in InstanceDirectory einen öffentlichen Zugang je versioniertem Level. Gleichzeitige Aufrufer teilen ein Ergebnis. Laden, Initialisierung und Freigabe sind eigene Phasen. Worlds stellt die LevelSimulation erst bereit, nachdem Party den lokalen Bestand geprüft, fällige Angebote erneuert und die Indizes aufgebaut hat. Bei fehlgeschlagenem Aufbau verfällt der private Zwischenstand. Fehlgeschlagene Freigabe sperrt den Zugang. Der Sitzungsmonitor koordiniert Aufnahme, Reise und Freigabe mit exklusivem Zugriff. Das Verzeichnis liefert unveränderliche Adressen. Nur der zuständige Ablauf greift auf veränderliche Figuren zu. Positions prüft bei Eintritt die gespeicherte Erkundung seitenweise. Knowledge hält ein Seitenverzeichnis und die zuletzt verwendeten gesicherten Seiten. Bei Bedarf wird nur die gebuchte Seite für diesen Besucher und dieses Level nachgeladen. Ungesicherte Seiten bleiben bis zur Bestätigung erhalten. Gebundene Stückversionen werden mit dem Bestand gelesen. Das lokale Versionsverzeichnis endet nach diesem Ladevorgang.
-
-**JADV-153 · Reihenfolge und unkritische Arbeit.** An der Bewegungsgrenze gilt ein zulässiger Zonenwechsel vor lokalem Teleport und beides vor normaler Bewegung. Ursprünglichen Aufenthalt und Bewegungsstand erneut prüfen. Eine neue Bewegung nach Landung ist unabhängig. Eine Rückkehr übernimmt den alten Weg nie. Jede Aktivierung hat ihren Schreiber und ihr TurnBudget. Getrennte Clients können keine gespeicherte Ansicht freigeben. Eine verspätete Vorberechnung kann nichts veröffentlichen. Nur vom Schreiber angenommene Befehle und bestätigte Belege dürfen das Spiel ändern.
-
-Sessions prüft frühere Belege außerhalb des Levels und bei der Annahme erneut den Aufenthalt. Erreichen zwei Spieler ein Stück im selben Schritt, entscheidet Party nach Annahmereihenfolge. Bookings reserviert Figur und Stück von der Freigabe bis zur Zustellung. InventoryWrite prüft Bestand, Eigentümer und Schlüssel in einer Transaktion über WriteQueue. Fremde Änderungen bleiben erhalten. Ein geändertes Stück oder persönliches Inventar führt zur Ablehnung. Nur der zuständige Schreiber stellt ein geklärtes Ergebnis zu. Bei unklarem Commit liest ein Folgeauftrag den Beleg unter der Bestandssperre. Er kann die Buchung nicht wiederholen. Ein späterer Befehl behält seine eigene Bestätigung. Einen negativen Leseausgang am letzten zugestellten Beleg prüfen. Fehlende Zähler nutzen das abbrechbare Lesekontingent. Bei Bestandsänderung das Ergebnis verwerfen. Solange ein Auftrag den Bestand sperren kann, Nachschub, Munitionsfreigabe und Todesbuchung zurückstellen. Sterbende Figuren bis zum Abschluss halten. Nach einer Sekunde durchgehender Verzögerung neue Transfers bis zum Leerlaufen und für zwei weitere Intervalle zu 50 ms abweisen.
-
-Vor einem Treffer reserviert der Levelschreiber mögliche Kosten für Pfeile und Gift bis zur Abrechnung. Kurze Lücken zwischen Buchungen setzen die Wartefrist nicht zurück. Beim Verbundeintritt liest der Server die Bestandsversion vor und nach den Stücken ohne Zeilensperre. Bei gebuchten Reisen geschieht das vor der Ankunftsbuchung. Die erste private Ansicht nach der Klassenwahl kann den Bestand unabhängig vom Welttakt vorbereiten. Nur derselbe Besuch mit unveränderter lokaler Generation darf ihn übernehmen. Jede Aktivierung und der gemeinsame Durchgang für Todesbuchungen haben eine eigene Wartefrist. Ein Durchgang ohne erneuten Aufschub löscht nur die eigene Frist. Nach einer Sekunde eröffnet der erste freie Zugriff das Schutzfenster, auch bei Nachschub auf einem anderen Level. Bei gesperrten oder überlasteten laufenden Gebieten scheitert der Neueintritt vor dem erneuten Bestandsabruf.
-
-Der Schreiber verwendet für Kämpfe je Aktivierung einen privaten Startwert. Draws trennt in jedem Schritt nach Quelle, Ziel oder Fläche, Zweck und laufender Nummer. Ein Begleiter wird seinem Besitzer zugeordnet, ein NPC seiner Platzierung. Die geordneten Ziehungen einer Ausführung haben einen eigenen Generator. Tests können den Startwert vor Beginn vorgeben. Bei Beute bestimmen der Prozesswert und die Kampf-UUID die Folge für die sortierte Teilnehmerliste. Ein bestätigter Beleg bleibt über Neustarts hinweg verbindlich. Ein neuer Prozess reproduziert eine ungebuchte Zufallsentscheidung nicht. Es wird kein Startwert übertragen.
-
-Die Testthreads erhalten unveränderliche Teilmengen mit Aktivierung, Besitzer, Aufenthalt, Annahmenummer, Zielschritt, Rechten und Geländerevision. Für fehlende oder überholte Ergebnisse dieselbe Regel lokal auf den aktuellen Eingang anwenden. Keine veraltete Vorschau versenden. Parallele Vorbereitung bleibt auf den Vergleich beschränkt. Im Betrieb entscheidet der Schreiber direkt über Sicht, Wegabschnitte und NPCs. Jede Verbindung kodiert ihre eigene freigegebene Ausgabe.
-
-**JADV-135 · Eigenständige Schritte.** Der Hub weckt fällige Aktivierungen auf eigenen Taktrastern mit derselben monotonen Uhr. Ein fester Pool von Plattformthreads bearbeitet je Einplanung einen Schritt. Jede Aktivierung hat eine faire Schreibsperre für Simulation und persönliche Ansichten. Eine gemeinsame Lebenszyklussperre erlaubt gleichzeitige lokale Arbeit. Eintritt, Abreise, Bearbeitung, gemeinsame Vorgänge und Sicherungen haben exklusiven Zugriff. Kein Schritt fordert eine zweite Levelsperre an. Groups koordiniert Mitgliedschaften. Reservierungen und Bestandsrevisionen gehören zum gemeinsamen Bestand. Jede Aktivierung hat einen eigenen GameEvents-Verteiler. Bei Abreise verfallen Abonnements und Timer der Figur. Nach dem Vorrang eines fälligen Schritts nehmen Ansichten in fairer Reihenfolge einen von zwei Plätzen vor der Schreibsperre ein. Insgesamt höchstens zwei Ansichten können die Sperre halten oder unmittelbar darauf warten. Der Schritt greift direkt auf die Schreibsperre zu. Ansichten laufen weiterhin einzeln. Wartet der eingeplante Schritt noch auf einen Ausführungsthread, können die bereits über die Fristprüfung hinausgelangten Ansichten weiterlaufen. Die Grenze von zwei gilt ab der Sperranforderung.
-
-LevelLoop schließt den Eingang vor den Fristen ab. LevelSimulation verarbeitet dann Absichten, bewegt Figuren, löst Wirkungen auf und schließt die lokale Arbeit ab. Gegner wählen ihr Ziel vor der Bewegung. Die räumlichen Indizes für Gegner und Begleiter werden vor der Trefferprüfung aktualisiert. Ein neu berechneter Annäherungsweg kann ab der nächsten Bewegung genutzt werden. Ein später Befehl gelangt nie in einen bereits fälligen Schritt. Eine Bildanfrage lässt einen fälligen Schritt vor und reiht sich dann fair ein. Bei gesperrtem Speicher bleiben angenommene Eingaben ohne Taktschritt erhalten. Abfragen von Inventarbelegen verwenden auf einem virtuellen Thread die ursprüngliche Figurenkennung. Vor Bildfreigabe und Befehlsausführung Verbindung, Aktivierung und Aufenthalt erneut prüfen. Diese Trennung gilt für ausdrückliche Belegabfragen. Synchrone Bestandsänderungen, fehlende Erkundungsseiten und gemeinsame Sicherungen können das Spiel weiter verzögern.
-
-Bei Abreise entfällt die persönliche Ansicht des Bestands. Gespeicherter Besitz bleibt seinem Eigentümer zugeordnet. Bei unklarer Reise bleiben beide Seiten bis zur Klärung des Belegs reserviert. Erneuter Eintritt beendet den Leerlauf. Vor dem Entfernen der Aktivierung Bindungen, ausstehende Schreibvorgänge und Besucher erneut prüfen. Eine Handelsvorschau gilt für einen Aufenthalt, ein Händlerexemplar und dessen letzten Unterbrechungsstand. Ein Beleg gehört zum dauerhaften Auftrag. Die lokale Demo behält LevelInstance und SaveStore. Keine zusätzlichen Netzfelder oder Schemaänderungen.
-
-**JADV-88 · Ziel und Fokus.** Jeder Beobachter erhält vorübergehende Referenzen für eigene Sichtungen. Ein Wechsel der Erkennungsstufe oder Sichtverlust entwertet die Kennung und jede darauf beruhende Auswahl. Eigene Figur und weitergemeldete Beobachtungen haben keine Angriffsreferenz. Der Server prüft gerichtete Angriffe erneut gegen die eigene Sicht. Gehaltene Tasten beim Fokuswechsel freigeben, beim Verlassen die komplette Spielansicht verwerfen.
-
-**Gehaltene Aktion lösen.** Der Client sendet play mit stop, neuer UUID, leerem Stück und Nullkoordinaten über dieselbe geordnete Kontoverbindung. Der Aufenthalt muss passen. Auch bei Sichtreparatur ist kein Ziel nötig. Ein reservierter Auftrag bündelt wiederholtes Loslassen. Bis zur Antwort neue Spielbefehle sperren. Peer gibt den Auftrag an Party, wo Weg und Angriffsfolge enden. Bei Ablehnung die Verbindung schließen, damit der Verbindungsabbruch die Figur stoppt. Passende Bauten verwenden. Der Auftrag ändert weder Felder noch Speicherformat. Ein Angriff nutzt once oder attack und die dezimale Interaktionsreferenz nach erneuter Prüfung von Beobachtung und Haltung.
-
-### Kampf und Gegner
-
-**JADV-89 · Waffenintervall.** Eine Figur hat neben der Bewegung einen eigenen Waffenablauf. Nach der Bewegung auswerten. Die ursprüngliche Sichtkennung in jedem Schritt und die körperliche Reichweite bei Auslösung prüfen. Höhenabstand getrennt messen, die Wirkungslinie im Gelände prüfen und bei deckungsgleichen Körpern die Blickrichtung beibehalten. Ein Kegel erfasst keine richtungslosen Zusatzziele. Lokale Gesten ohne Ziel bleiben möglich. Geht das Ziel nach der Auslösung verloren, entfällt die Wiederholung. Die Erholungsfrist bleibt bestehen.
-
-**JADV-90 · Fähigkeitsquellen.** Erlernte und geliehene Ränge je Figur getrennt führen. Letztere aus der aktuellen Ausrüstung ableiten. Vorräte und Fristen bleiben beim Kartenwechsel erhalten. Nur die angemeldete Figur erhält ihre Vorräte und Quellen. Kosten zusammen reservieren. Quelle und Deckung vor Auslösung erneut prüfen. Unfreiwilliger Verlust kann die ganze Reservierung aufheben. Auslösebedingungen am aktuellen Ziel prüfen. Vor dem Speichern eines Verbrauchs Kosten und Fristen unter der Simulationssperre prüfen.
-
-**JADV-91 · Schadensanteile.** Nach Sicht und Reichweite eine Reaktion je Ziel bestimmen. Ausweichen und Parade beenden den Treffer. Waffenwurf mit eingeschlossenen Grenzen und Attributbeiträge ermitteln. Fertigkeit, Nebenhand und gemeinsamen kritischen Wurf anwenden. Immune Typen entfernen, dann den absoluten Block auf geeignete Anteile verteilen. Durchdringung, Rüstung, eindeutige Resistenzquellen und Eingangsmodifikator vor äußerem Schutz anwenden.
-
-**JADV-92 · Gleichzeitige Heilung.** Alle ausgelösten Treffer und Heilangebote vor der Lebensänderung sammeln. Geminderten Schaden einmal aufteilen, typbezogene Kapazitäten je Empfänger verbrauchen und rekursive Reflexion verhindern. Lebensraub nur für tatsächlichen Verlust bis zum bisherigen Leben anrechnen. Überschuss und Absorption getrennt führen. Einmalige Rettung vor der Todesentscheidung anwenden. Gewöhnliche Heilung und Regeneration können Tote nicht wiederbeleben. Lebensentzug und Lichtbrücke nutzen einen Anteil des wirksamen Schadens. Nur direkte Heilung benötigt eine gesonderte Anpassung an die Kraft des Zaubernden.
-
-**JADV-93 · Zauberauslösung.** Nur vertrauenswürdige Definitionen und der genaue erlernte Rang ermöglichen den Zauber. Bewegung, Schulsperre und ursprüngliches Ziel vor Verbrauch der Reservierung prüfen. Geschoss sofort auswerten. Fläche oder Kette ausdrücklich unterscheiden. Der Geist gehört zum Beschwörer und hat keinen eigenen Anspruch. Bei Ablauf, Tod oder Verlassen entfernen.
-
-**JADV-94 · Kampfbeteiligung.** Feindliche Vorbereitung beteiligt den Angreifer. Auslösung beteiligt das Ziel. Wirksame Hilfe übernimmt die aktuellen Gegnerbeziehungen. Beim Verrechnen beide Körper, Besitzer von Beschwörungen und die aktuelle Gruppenbeziehung erneut prüfen. Ein geschützter Endpunkt verhindert Schaden in beide Richtungen. Die Kampfkennung der ursprünglichen Leitung hält reservierte Plätze auch nach Übergabe gesperrt.
-
-**JADV-95 · NPC und Bedrohung.** Jeder NPC behält seine eigenen aktuellen Gegner. Ein Geräusch erhöht vorübergehend die Aufmerksamkeit ohne Ziel oder Position. Ein Angriff kann Nachbarn innerhalb von zwölf Metern über zwei Schritte warnen. Jeder prüft seine eigene Sicht und Hilfsbereitschaft. Je tatsächlichem Schadenspunkt eine Bedrohung anrechnen. Die Hälfte wirksamer Heilung oder Absorption auf unterschiedliche informierte Gegner verteilen. Übernahme zählt einfach. Beim Entfernen eines Gegners verfällt der vorbereitete Angriff gegen diesen Körper auch bei weiteren Bedrohungen.
-
-**JADV-96 · Bossversuche.** Erst der erste gültig ausgelöste Angriff startet den Versuch. Der gesperrte Versuch umfasst alle Anwesenden. Wirksame Beiträge bleiben gesondert. Bei Wiederaufnahme oder authentifizierter Übernahme bleibt derselbe Körper mit seinem laufenden Kampfzustand erhalten. Nach gleichzeitigen Wirkungen zuerst Sieg prüfen, danach die Rücksetzfrist. Bei Rücksetzung Bedrohung und Schutz des Bosses entfernen und den platzierten Boss wiederherstellen. Persönlichen Verbrauch erhalten. Eine Rücksetzung entfernt neben dem Schutz auch die temporären Ausbildungseffekte.
-
-**JADV-97 · Kampfanzeige.** Nur die Simulation löst Angriffe aus. Zieldetails bei jeder Anfrage erneut freigeben. Ein Beobachtungswechsel löscht die Details. Ein Figurenwechsel entwertet ausstehende Antworten. Sichtbare Gestenwechsel getrennt von der Folge eigener Ergebnisse führen. Die private Anfrage `{"action":"battle","reference":"12"}` über belongings bindet die persönliche Referenz als Dezimaltext. Die leere Referenz fordert nur den eigenen Status an. Die Antwort enthält status, target und reference als Text, Angebote in offers und Zeilen in lines mit steigender dezimaler sequence und Text line. Bei geänderter Beobachtung alte Angaben auch nach Wiederkehr verwerfen. Der Abruf skills liefert resources, message, preparing und eine Liste skills. Je Rang stehen selection, name und cost als Texte, eine nichtnegative Wartezeit wait in Millisekunden und der Wahrheitswert passive bereit. Ein cast überträgt eine neue Auftrags-UUID request, genaue selection, Zielnummer target als Text, Name ally, Schalter extra und optional x und y als Zahlen. Beobachtung bei Vormerkung und Versand prüfen. Eine Ablehnung verändert lokal keinen Vorrat. Keine Schemaänderung. Neben den vier regulären Plätzen bleiben Stopp und Zauberabbruch getrennt möglich. Der private Abruf skillReceipt nimmt request und selection als Text entgegen. Er gibt beides mit result confirmed, pending oder unknown für die aktuelle Figur zurück. Bestätigt wird die im laufenden Figurenleben noch bekannte Annahme einer Technik oder die gespeicherte Abrechnung eines Rangs. Nur ein reservierter Rang kann pending ergeben. Die Abfrage verändert keine Vorräte und löst keinen Treffer aus.
-
-### Wiederbelebung und Vergütung
-
-**JADV-161 · Etappenansprüche.** Der gesperrte Etappenvorgang reserviert die Beute über den bestehenden Dienst. Ein dauerhafter Beleg je Durchlauf und kanonischer Etappe friert die berechtigten Figuren beim ersten Abschluss ein. Der Anspruch und seine Ablauffrist bestehen unabhängig vom Durchlauf. Bestätigte Simulationsschritte erhöhen den gespeicherten Zähler nur für verbundene Figuren mit einem offenen Etappenanspruch. Besuch und Schritt schützen gegen Wiederholung und verspätete Schreiber. Die Abholung verwendet die vorhandenen Inventarbelege und vergleicht die passende Frist für den jeweiligen Anspruch. [MilestoneLoot](../server/src/main/java/org/jadv/server/reward/MilestoneLoot.java) · [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java).
-
-**JADV-98 · Tod und Wiederkehr.** Rettung nach gleichzeitigen Wirkungen prüfen. Beim Tod Bewegung und Reservierungen beenden. Ort und Ressourcen mit dem Verschleiß sichern. Die sichtbare Leiche blockiert niemanden. Beim Wiederverbinden mit dem vorhandenen Körper bleibt der Todeszustand erhalten. Nach Entfernung des Körpers beim Neueintritt die lokale Rückkehr ausführen. Wiederbelebung prüft den Todesfall und speichert vor dem Versetzen. Ausgelöstes Gift kann in der Rettungsfrist wirken. Auch ohne Instanzsperre den Startpunkt erst nach Ende der persönlichen Kampfbindung anbieten.
-
-**JADV-99 · Beiträge und Beuterecht.** Dauerhafte Figurenkennungen und wirksame Beiträge verwenden. Mitgliedschaft bei Eintritt und jeder Änderung festhalten. Tatsächliche Überschneidung mit der Zulassung des Kreises verlangen. Feindliche Beiträge vor gleichzeitiger Unterstützung erfassen und Beschwörungen der verantwortlichen Figur zurechnen. Je Gegnerleben ein Ergebnis festhalten. Tod, Ausschluss und Trennung erhalten erarbeitete Rechte. Erfolgreiche freiwillige Flucht oder Reise beendet den laufenden Anspruch. Wirksame Provokation ist ein feindlicher Beitrag und kann wie Schaden das einsekündige Zeitfenster eröffnen. Erfolglose Versuche zählen nicht.
-
-**JADV-100 · Persönlicher Aufstieg.** Eine Ursache je Figur verwenden. Eine Wiederholung liefert den alten Beleg und lässt den aktuellen Stand bestehen. Grundwert über alle Berechtigten mit (4 + Anzahl) / (5 × Anzahl) und danach mit dem persönlichen Stufenfaktor multiplizieren. Einmal runden. Wachstum, Rest, freie Punkte und Übung gemeinsam speichern.
-
-**JADV-101 · Qualität und Verzicht.** Nur Berechtigte des Kreises und ihre letzten privaten Filter einbeziehen. Ab Grün zehn Prozent mal Anteil der anderen Berechtigten, die auf genau diese Stufe verzichten und je ein Prozent für jede einstimmig abgelehnte niedrigere Stufe mit positiver Chance addieren. Beide Zuschläge beziehen sich auf die Grundchance der begünstigten Stufe. Relativ auf zehn Prozent begrenzen. Zuerst abgelehnte Anteile nutzen, dann angenommenes Grau und Weiß anteilig. Zuwächse auf das Budget begrenzen. Solo gibt es keinen Bonus.
-
-**JADV-102 · Sieg und Abholung.** Berechtigte einmal feststellen und für den Rest ohne Zurücklegen mischen. Ergebnis, Geld, Klassenfortschritt und Ansprüche gemeinsam speichern. Jeder berechtigten Figur ihren eigenen Hinweis nach der Buchung zustellen. Betrag, Stücke und Erfahrung bleiben persönlich. Filter und Kontostand privat halten. Dieselbe Stückkennung bis zur Abholung verwenden. Gewöhnliche Ansprüche verfallen nach sieben echten Tagen. Nach der Buchung die Anteile je Versuch im Speicher vorhalten. Nach Fehler beim Lesen der Klasse beim ersten unbestätigten Anteil fortsetzen. Dauerhafte Belege verhindern eine zweite Gutschrift. Der wartende Sieg besitzt die Zustellliste im Speicher. Fehlt diese, auch bei wiederholter Buchung die Anteile laden. Empfänger nach der Benachrichtigung entfernen. Beim Neustart bleiben Ansprüche erhalten und laufende Hinweise entfallen. Die persönliche Beuteansicht enthält Guthaben als Dezimaltext, Stufe als Text, die künftige Mindestqualität als Zahl, bis zu 100 Ansprüche mit UUID und frühere Ergebnisse mit Versuchs-UUID. Zur Wiederkehr fragt derselbe Besuch die Kampfansicht mit leerer Referenz ab. revive und decline enthalten die angezeigte Angebots-UUID als choice. collect enthält die genaue Stück-UUID oder all und eine neue Auftrags-UUID request. claimReceipt liest mit denselben Feldern und gibt Auswahl und Schlüssel mit confirmed zurück. Die Abfrage liest einen getrennt benannten Besitzbeleg der angemeldeten Figur. Sie übernimmt kein früheres Inventarbild. Alte Abholungen ohne Clientschlüssel bleiben gültig. Die Nachricht belongings verwendet special `{"action":"claimReceipt","request":"45e82f62-3770-4874-acbc-dc6fb9d86227","item":"all"}`. Die special-Antwort wiederholt request und item und enthält das Wahrheitsfeld confirmed. False bedeutet fehlenden passenden Beleg. Eine Fehlerantwort lässt das Ergebnis bis zur nächsten begrenzten Abfrage offen. Eigene laufende Versuche stehen mit key, enemy und eligible in active. Die Abfrage wartet auf eine laufende Buchung derselben Figur, weil sie auch den aktuellen persönlichen Kontostand freigibt.
-
-### Charakterentwicklung
-
-**JADV-103 · Klassenwahl und Wachstum.** Roster-Feld 7 enthält die gewünschte Klasse bei Anlage oder nachträglicher Wahl, Feld 8 das Figurenlimit. Die Klasse jeder Figur steht in Hero-Feld 4. Bei alten Figuren bleibt es bis zur Klassenwahl leer. Klasse, Wachstum und Startbesitz gemeinsam buchen. Nachträgliche Startgaben als unbefristete Ansprüche hinterlegen und erworbene Erfahrung übernehmen. Magier erhalten kein Editorrecht. Beim Anlegen verfügbare Ausrüstungsmodelle zeigen und Waffen benennen. Bei einer Altfigur lässt Sessions zunächst einen vorläufigen Eintritt zu. Die Ausbildung nutzt die Transaktion der Klassenwahl. Scheitert die Zuweisung, wird die Figur wieder aus der Welt genommen. Die persönliche belongings-Anfrage `{"action":"career","path":"Arkanist","attribute":0}` zeigt Vorschau für Richtung und Attribut. Die Antwort enthält `name`, `current`, `info`, `preview`, `lesson` und `change` als Text, `level` und `remaining` als Ganzzahlen und `canSpend`, `learned` und `ready` als Zahlen null oder eins. Die Antwort gilt für den geordneten Auftrag und den aktuellen Aufenthalt. `allocate` enthält zusätzlich angezeigtes `remaining` und `atLevel`. Es bestätigt einen Punkt und liefert die Grundvorschau zurück. Danach die gewählte Richtung neu abfragen. `specialise` enthält die genaue Vorschauauswahl und ist erst bestätigt, wenn `current` der gewählten Richtung entspricht. Während dieser Änderungen alte Fähigkeiten entziehen und neu abrufen. Keine Schemaänderung. Das numerische Feld training meldet die Freigabe einer Übung für die aktuelle Stufe und Kampflage. Eine ältere Antwort ohne training zeigt weiter die Vorschau und lässt die Übung gesperrt. Der Client prüft den Trainerkontakt auch bei verdecktem Werkzeug und verwirft veraltete Antworten.
-
-**JADV-104 · Krieger im Kampf.** Zwanzig Schritte pro Sekunde und persönliche Sichtreferenzen verwenden. Erst nach Waffen- und Zielprüfung zahlen. Erfolgreicher Standardschlag gibt fünf Wut je Sekunde Waffenintervall. Verlust und Block voll, Parade zu 75 Prozent, Ausweichen und fremde Absorption zur Hälfte anrechnen. Eingänge der letzten zwanzig Schritte auf 25 begrenzen. In Ruhe und Abwesenheit fünf pro Sekunde abbauen. Bei Tod löschen. Höchsten wirksamen Schutzanteil einmal anwenden. Jede Waffe mit eigenem Typ und Attributbonus würfeln. Nur den Nebenhandanteil einmal halbieren.
-
-**JADV-105 · Schulen des Magiers.** Dauerhafte Feuerfertigkeit bei 10, 25, 50, 75 und 100 prüfen. Für den gewählten Rang 10, 18, 30, 45 oder 65 Mana reservieren. Ursprüngliches Ziel bei Auslösung erneut prüfen. Einen zeitweiligen Geist mit eigener Bedrohung und einem verantwortlichen Besitzer führen. Die Klasse Magier erteilt keine Editorrechte.
-
-**JADV-106 · Priester und Rückruf.** Lebende sichtbare Verbündete oder einen bestimmten Todesfall derselben Instanz verwenden. Berechtigung bei Auslösung erneut prüfen. Pro gültigem Kampfangebot 65 Mana zahlen und die persönliche Frist von 600 Sekunden starten. Bei Annahme Todesfall, Position, Gruppe, Erlaubnis und Versuch erneut prüfen. Gruppenkontingent unter Instanzsperre nach gespeicherter Position und gespeicherten Vorräten verbrauchen. Zurücksetzen entwertet Angebote. Die angenommene Angebots-UUID gehört zur selben Transaktion wie Position und Ressourcen. Das laufende Angebot verknüpft Gruppe und aktuellen Versuch. Fehlt die Bestätigung, diese UUID vor lokaler Übernahme, nächstem Schritt oder konkurrierender Annahme erneut lesen. Schlägt das Lesen fehl, bleibt die Entscheidung offen. Neue Instanzen übernehmen keinen Versuch. Ein ausgelöster Heilkreis prüft aktuelle Mitgliedschaft und Wirkungslinie vom Mittelpunkt unabhängig vom neuen Standort des Urhebers. Wirksame Unterstützung beim offenen Drachenversuch berechtigt den Helfer zum Kampfrückruf. Zuschauer bleiben ausgeschlossen.
-
-**JADV-107 · Schurke und Munition.** Sicht individuell beim Beobachter prüfen. Bei Auslösung ursprüngliches Ziel, Waffe und Pfeilstapel erneut prüfen. Bestand vor Abschuss buchen. Ein periodischer Schaden löst die Klinge nicht erneut aus.
-
-**JADV-108 · Paladin und Auren.** Abwehr für körperlichen und heiligen Anteil gemeinsam bestimmen. Nach der einzigen höchsten Übernahme je Empfänger absorbieren. Lichtbrücke nur den tatsächlichen direkten heiligen Verlust anrechnen und rekursive Heilung ausschließen. Segen mit absolutem Ablauf am Empfänger führen.
-
-**JADV-109 · Klassenvergleich.** Testgruppe und erhöhtes Zielleben im Testbereich halten. Reale Gruppensimulation, Aktionsprüfungen und Schadensabrechnung verwenden. Zielwerte ausschließlich bei der Auswertung berücksichtigen.
-
-### Wirtschaft und Handwerk
-
-**JADV-110 · Preise und Geldbörse.** Reine Bedingung vor Kategorieauswahl anwenden. Höchste Priorität gewinnt, bei Gleichstand gilt Ausschluss und widersprüchliche Preise scheitern. Unbekannte, gebundene und Startware ablehnen. Bestehende Geldbörse pro Figur in kleinsten long-Einheiten beibehalten.
-
-**JADV-111 · Warenkorb beim Händler.** Private Besitzaktion market mit mode menu, preview, confirm oder receipt verwenden. cart enthält bis zu 32 verschiedene Zeilen aus id und count. Schlüssel key und Preisübersicht zurückgeben. Bestand sperren und Zielzustand neu bilden. Die Buchungsgrenze aus JADV-136 einhalten. Geänderte Bedingungen neu vorlegen und fehlenden Vorrat ablehnen. Nach unklarer Bestätigung den Schlüssel nur für receipt behalten. Unter der Bestandssperre den gebuchten Beleg der Figur lesen oder absent melden. Ein neuer Kauf erfordert eine neue sichtbare Vorschau. VisitTrade teilt einen Platz zwischen beiden Handelswerkzeugen. Angebotsliste und Vorschau erfordern ursprünglichen Aufenthalt, Freigabegeneration sowie aktuellen Kontakt- und Bestandszähler. Eine Bestätigung mit unklarem Ergebnis bleibt offen, bis eine reine Belegabfrage einen Endzustand liefert. Buchungs- und Negativbelege geben key zurück. Ersetzte Vorschauen nennen den ursprünglichen key als replaces. Beispiel für einen persönlichen Beleg nach Wiederanschluss `{"state":"paid","key":"83415ceb-5a0e-423e-bd2f-aa0976a9c093","message":"Gebucht · Brot"}`. Die Ansicht nimmt den Saldo aus dem gültigen persönlichen Angebot.
-
-**JADV-136 · Kauf und Sicherung.** Sessions erfasst Aufenthalt und Verkaufsstelle. Bookings hält die Reservierung auch bei Verbindungsverlust. WriteQueue reserviert einen Platz für die Rückmeldung, bevor ein virtueller Thread startet. Kein Warten auf den Handel unter der Simulationssperre. Im Übergang zuerst den gemeinsamen Bestand und dann die Figur sperren. Für Ein- und Verkauf gilt JADV-141. Purchase prüft Revisionen von Bestand, Geldbeutel und Stücken. Inventory.Holding benennt Exemplar, Ort, Eigentümer, Revision und etwaige Reservierung. Geld, persönliche Grenzen, Material, neue Stücke und Beleg gemeinsam buchen. Buyback prüft die ursprünglichen privaten Positionen vor dem Abschluss erneut.
-
-**JADV-143 · Persönliche Traglast.** ItemStock prüft die kopierten Tabellen und sammelt mitgeführte Stücke je Eigentümer. Sein privater Index bleibt beim Speichern und Vergleichen außen vor. Inventory.Loadout enthält Gramm, Hauptplätze, angelegte Stücke, die kleinste ID gewöhnlicher Inventarstücke je Typ und Kraftquellen. Attributes berücksichtigt den gewöhnlichen Ring einmal und wertet nur befristete Ausrüstung mit den aktuellen Uhren aus. Party verwendet die Lastklasse bei gleichem Bestand und stabiler Kraft weiter. NPCs nutzen dieselbe Sicht im eigenen Bestand je Erscheinen. Worlds bindet die Echtzeit aus der Fristenphase für die Auswertung des Schritts. Possessions setzt die Instanzzeit beim Eintritt und ergänzt die Spielzeit des Besuchers. Beim synchronen Aufnehmen verwenden beide Lastprüfungen dieselbe Schrittzeit. Für Beleg und Bodenschutz gilt die Buchungszeit. Für beide lokalen Uhren von NPC-Ausrüstung gilt die bisherige Simulationszeit, weil NPCs keine Anmeldesitzung haben.
-
-Worlds verwirft örtliche Besitzerverweise bei Abgang oder fehlgeschlagener Aufnahme. Ein neues Level verwendet den bestätigten Bestand. Nur der Taschentyp pack mindert Gewicht. Eingesetzte Stücke wiegen mit und belegen keinen Hauptplatz. Eingelagerte Stücke bleiben im Bestand. Rückkauf ist ein eigener Anspruch.
-
-**JADV-142 · Persönlicher Bestand.** Market sperrt bei jeder Abfrage, Zuteilung und Bezahlung erst item_state und dann die Figur. Ein Vorschlag enthält nur deren Stücke einschließlich Ausrüstung und Lager. Zuerst die globale Version prüfen. Ist sie gestiegen, unter derselben Sperre stock_version des Eigentümers vergleichen. Eine unveränderte Marke erlaubt die Wiederverwendung. Andernfalls den Eigentümer neu lesen und erneut bestätigen lassen. Das Händlermenü liest alle verfügbaren Angebote. Der Warenkorb wählt die eigenen Produkte und die Typen angebotener Stücke aus.
-
-ItemLedger erhöht die globale Version und markiert bei Übergaben beide Seiten. CatalogStore markiert Änderungen der Bindung eines verorteten Stücks und weist individuelle Änderungen an Stapeln ab. Schema 39 ergänzt game_world.stock_version mit dem Schlüssel holder VARCHAR(120) und der positiven globalen Schreibnummer version BIGINT. Ohne Zeile gilt null als Zählerstand. Schlüssel sind die UUID des Eigentümers als Text, ground für historische Fundorte und Nachschubfristen oder ground/ mit dem Level für vorübergehende Ablagen. Dafür aus der bestehenden Schutzregel item_guard.floor_level VARCHAR(100) befüllen und indizieren. Punkt und Fristen bleiben erhalten.
-
-Beispielsweise benötigen nach Migration bei Version 42 beide Eigentümer zunächst keine Marke. Bei Übergabe eines Schilds mit Version 43 erhalten beide die Marke 43. Die persönliche Belegfolge zählt Vorgänge separat. Nach Commit wendet der Hintergrundauftrag den persönlichen Schreibstand direkt auf seinem Vorgänger an. Bei Lücken oder verlorener Antwort liest er geänderte Bestände unter globaler Datenbanksperre außerhalb der Simulation nach. Nur ein neuerer vollständiger Stand ersetzt die gemeinsame Sicht und leert gespeicherte Belegrevisionen. Belegwiederholung bei gleicher Version erhält die Sicht. Beim Neustart entsteht eine vollständige Sicht. Auch ein negativer Beleg nach einem Fehler kann einen neueren Bestand mitbringen. Bei unklarer Zahlung hält Sessions die zuletzt ausgegebene Tasche samt Revision für diesen Aufenthalt. Bewegung bleibt möglich. Ohne vorherige Tasche oder bei geänderten Stück-IDs oder Typen die Ausgabe zurückstellen. Pausen- und Speicherwarnungen haben Vorrang.
-
-**JADV-141 · Gemeinsame Kapazität.** LocalSupply gehört zu einer LevelSimulation. Unbegrenzte Ware braucht keinen Bestand. Persönliche Grenzen bleiben bei der Figur. Für gemeinsame Ware hält StockOrder die ursprünglichen Zeilen, Preis, Aufteilung, Versionen und Bestandsbewegungen unter Figur und Vorschlags-UUID fest. Beide Händler nutzen db1, auch wenn die Zone aus db2 lädt. Die Zuteilung zieht ausgehende Einheiten ab und reserviert Plätze in beiden Richtungen. Eingehende Ware lässt sich im selben Warenkorb noch nicht ausgeben. Zeitgesteuerter Nachschub beachtet belegte Plätze.
-
-Purchase sichert das persönliche Ergebnis mit cart_delivery. Followups verlangt übereinstimmende Zuteilung, Auftrag und Beleg. Eine eigene Transaktion verbraucht die reservierten Plätze, schreibt den Zugang gut und hinterlegt cart_received. Der Absender speichert die Bestätigung gesondert. Parallele Zustellung und Neustart erkennen dieselbe Erledigung. Market prüft die Warteschlange unter derselben Bestandssperre wie das Angebot und gibt die Sperre vor Zustellung ab. Jede Transaktion bleibt an einem Ziel.
-
-Schema 38 legt das JSON-Format von StockOrder fest. In cart_terms, cart_delivery und cart_received denselben Text als payload speichern und ohne Umformatierung vergleichen. Figur und Vorschlag sind UUIDs. Verkaufsstelle, Zusammenfassung und Kennungen sind Zeichenketten. Revisionen und Fassung sind vorzeichenbehaftete 64-Bit-Zähler. wallet beginnt vor der ersten Zahlung bei −1. Mengen zählen Einheiten mit 32 Bit. Alle Felder sind Pflicht. Beim Absender nennt at_ms die Annahme in UTC-Millisekunden seit 1970. Das Löschen der Figur bis zur Klärung offener oder strittiger Zustellungen zurückstellen. Erledigte Aufträge und Wirkungen bleiben unter der ursprünglichen UUID erhalten.
-
-```json
-{"hero":"00000000-0000-0000-0000-000000000001","key":"00000000-0000-0000-0000-000000000002","shop":"smith","revision":4,"wallet":3,"edition":1,"summary":"Kauf 1 × Einhandschwert für 1000 und 1 Erz · Saldo -1000 Kupfer · 2000 → 1000","lines":[{"id":"sword","count":1}],"transfers":[{"type":"sword","taken":1,"incoming":0}]}
-```
-
-Unklare Ergebnisse unter denselben Sperren für Bestand und Käufer prüfen. Nur die Suche wiederholen. Nach abgebrochenem Kauf kann gemeinsame Ware fehlen. Bei fehlendem Beleg keine nachträgliche Belastung und niemals zweimal unter derselben Kennung zuteilen. Nach Neustart gelten die dauerhaften Ergebnisse.
-
-Checkpoints hält je Figur eine unveränderliche Aufnahme und den neuesten laufenden Stand. Schema 37 speichert Aufenthalt, Revision, Bewegungsnummer und unabhängige Timer in checkpoint_head. Ressourcen, Ort und geänderte Seiten gemeinsam sichern. Magier erhalten mit enable und inspect eine Kennung arrival. Beim Teleport die Kennung der ausgewählten Figur mitsenden. Nach Reise die Liste aktualisieren. An einem ruhigen öffentlichen Ausgang der Referenzwelt bearbeitet die Sitzungsverwaltung zuerst Übergänge und danach Teleports und bestätigte Laufaufträge. Ein ungültiger Übergang erhält die gültige Eingabe. Bei Kampf oder persönlichen Wirkungen, bezahlter Reise und einem Ausgang aus einem Autorenlevel oder einer Instanz wartet eine eigene Reisemarkierung auf die Abrechnung des Quellschritts. Eine früher angenommene Eingabe kann vor der Markierung enden. Spätere Eingaben warten auf die Reiseentscheidung. Nach verlorener Teleportantwort den vom Server vergebenen Protokollschlüssel unter der ursprünglichen Aufenthaltssperre prüfen und erst nach Klärung weiterspielen. Ein lokaler Teleport erhöht die dauerhafte Revision und verwirft ältere Laufaufträge. Ein bestätigter Übergang ersetzt den Aufenthalt in der Reisetransaktion. Nur noch passende Seiten quittieren. Abschlusssicherung, Reise und weitere bestehende Vorgänge nutzen weiter synchrone Zugriffe.
-
-**JADV-112 · Persönlicher Rückkauf.** Private Kennungen mit back/ im Warenkorb nutzen. Originalkennung, Eigenschaftsbindung, Zustand, Gegenleistung und exklusives UTC-Ende speichern. Beim Verkauf zuerst den identischen begrenzten Vorrat auffüllen. Bei Teilauffüllung den Preis vor Verkaufsbestätigung je Einheit zuordnen. Der private Rest kann nur vollständig zurückgekauft werden. Mehrdeutige gemischte Aufteilung ablehnen. Ein Angebot mit Rückkauf und eine befristete Vorschau melden validFor in Millisekunden. Der Client rechnet die Zeit ab Beginn seiner Anfrage an. Ältere Angebote ohne Frist bleiben für reguläre Stücke verfügbar.
-
-Die örtlichen Händler halten jedes verkaufte Exemplar oder abgetrennte Los persönlich unter dem stabilen Händlerbezug. Die Verkaufstransaktion speichert die ursprüngliche Auftragskennung im Rückkaufanspruch. Gegenleistung und exklusiver Ablauftermin werden bei späterer Fassung, Anmeldung oder Wiederholung nicht neu berechnet.
-
-**JADV-113 · Direkter Spielertausch.** Private Besitzaktion exchange mit invite, edit, view, sign und cancel einsetzen. key, revision, copper als Dezimaltext sowie pieces mit id und count senden. Beide Angebote und nur eigene verfügbare Stücke zeigen. Sicht, Abstand und Kampf vor Verarbeitung prüfen. Liste und eingereichte Kennungen gegen die gemeinsamen Reservierungen prüfen. Nur Stücke ausnehmen, die die anfragende Figur bereits für ihre eigene Seite dieses Tauschs reserviert hat. Für eine Antwort Figur und Tauschkennung verwenden. Frühere Belege gesondert kennzeichnen. Eine laufende Antwort enthält peer als Namen und signed als Wahrheitswert für diesen Besucher. Der Client gleicht den Partner mit einer persönlichen Beobachtung ab. Der Modus receipt erhält die ursprüngliche UUID der Vereinbarung als key, auch nach Verlassen der alten Ansicht. Die Antwort gibt dieselbe UUID als receipt sowie paid, absent, pending, unsigned oder revised als result zurück. Sie kann weder zustimmen noch eine Vereinbarung wiederholen. Ein geprüfter historischer Beleg enthält keine aktuellen Warenzeilen. Der laufende Client merkt ungeklärte Warenkorbkennungen sowie Tauschkennungen mit ihrer Revision je freigegebener Figuren-UUID. Der Speicher gehört zum letzten bestätigten Konto und seiner geprüften Adresse. Ein neuer Aufenthalt mit demselben Konto, derselben Adresse und derselben Figur kann den ursprünglichen Beleg auch nach Ablauf der Wiederanschlussfrist prüfen. Ausdrückliches Abmelden, bestätigte Anmeldung mit anderem Konto oder anderer Adresse und Schließen des Clients verwerfen die Kennungen. Eine wiederhergestellte Kennung erlaubt nur die ausdrücklich ausgelöste Belegabfrage. Die Belegabfrage übermittelt key und die ursprüngliche revision. Der Server bestätigt receiptRevision und meldet paid, absent, pending, unsigned oder revised. Beim ersten bestätigten Unterzeichner bleibt die Kennung bis zur endgültigen Buchung oder nachgewiesenen Neufassung lesbar. Ein Verbindungsverlust hebt unter der Besitzsperre die Zustimmung und Reservierung auf. Ältere Antworten ohne bestätigten Partner und signierten Zustand bieten keine verbindliche Auswahl an.
-
-**JADV-114 · Ausbildung und Sammeln.** Private Aktionen train, study, start und gather unter occupation mit Auftrags-UUID und stabilem Typ verwenden. Vorbereitung an Werkzeug und örtlichen Schmied in zwei Metern binden. Besitz, Handlungsfähigkeit und Vorrat bei Abschluss prüfen. Lernen, Verschleiß und Ertrag mit einem Beleg sichern.
-
-**JADV-115 · Arbeit an der Schmiede.** Private Werkstattaktionen menu, preview, start, finish und cancel verwenden. Geänderte Stücke im Speicher reservieren. Bei Abschluss Bestandsrevision und Stückkennungen vergleichen. Einen Beleg mit Lernen, Verschleiß und Bestand buchen. Bei Transaktionsfehlern die Reservierung erhalten. Abgelaufene Aufträge auch vor einem wiederholten Start entfernen. Der Modus receipt liest den persönlichen Auftragsschlüssel oder die Serie und Einheit ohne neuen Auftrag oder Abbruch. Die Anmeldung bewahrt bei automatischer Wiederverbindung je Figur nur die lesenden Abfragen auf, auch für unklare Käufe. Beim Abmelden werden sie verworfen. Bei workshop den Abbruch cancel mit key und der ab eins gezählten unit senden. Beim Sammeln bleibt es beim eigenen Schlüssel. Beide Programme zusammen aktualisieren, da ältere Clients die Schmiedeeinheit auslassen. Ein bezahlter Beleg gibt auch nach verlorener Commit-Antwort nur die zugehörige Einheit oder Sammelarbeit frei. Ein fehlender Beleg lässt die Vorbereitung bestehen.
-
-Die Werkstatt verwendet für das Gespräch die separate Antwort `dialogue`. Deren `ticket` bindet eine angezeigte Aktion an Figur, Schmied und Ablauf. Private `belongings`-Anfragen der Werkstatt geben zusätzlich die geladene `station` als UUID der aktiven Schmiedefigur an. Der Server prüft Ort, Kampfzustand und Kennung vor der Arbeit. Menüantworten enthalten `trained`, `studied` und `busy` als Wahrheitswerte, `targets` als Stückliste sowie `jobHistory` und `forgeHistory` mit bis zu zehn bestätigten Zeilen je Figur. Die Startantwort nennt `running`. Eine Vorschau liefert die Bestandsrevision als Dezimaltext und Mengen und Haltbarkeit vorher und nachher. Für eine bestimmte Einheit fragt der Client beispielsweise `{"action":"workshop","mode":"receipt","key":"45e82f62-3770-4874-acbc-dc6fb9d86227","unit":2,"recipe":"white","item":""}` ab. Der Server gibt die Korrelationsfelder mit `state` (`paid` oder `absent`) zurück. Frühere Clients können weiterhin ohne die zusätzlichen Korrelationsfelder anfragen.
-
-**JADV-116 · Durchgängigkeit beim Besitzerwechsel.** Dieselbe Stückkennung über Beruf, Tausch, Lager und Laden verwenden. Veraltete Zusagen vor Mengenänderungen verwerfen. Ein gebuchter Verkauf begründet den persönlichen Rückkauf. Verwertung verbraucht das Original endgültig.
-
-### Ruf und Aufträge
-
-**JADV-117 · Gerichteter Dienstzugang.** Unter Figurensperre jeden Anlass einmal buchen. Vorherige und neue Werte und Ränge zusammen sichern. Bei gerichteten Beziehungen höchste Priorität, feindlichste Stufe und stabile Kennung auswerten. Folgen nie rekursiv weitergeben.
-
-**JADV-118 · Persönliche Questchronik.** Geschichte und Version bilden den Definitionsschlüssel. Abschnitt, Frist, Revision und Status in Spalten führen, Zähler und Entscheidungen im Durchlauf. Annahmen an der Figur serialisieren. Jede Änderung gegen die vorherige Revision prüfen. Im Phasenschlüssel Prozentzeichen und Schrägstrich als %25 und %2F schreiben. Danach Schrägstrich und unveränderten Aufgabenschlüssel anfügen. Abgeschlossene Phasen mit der einzigen Kante next in derselben Revision durchlaufen.
-
-**JADV-119 · Gespräche mit dem Bauern.** Private Aktionen menu, preview und confirm beim Bauern verwenden. Angebote bei Abgang, Kampf, Ablauf und Sprecherwechsel löschen. Vor dem Buchen der Antwort den Durchlauf und die aktuelle Rufstufe erneut prüfen. Antwortbeleg mit Entscheidung oder Mitgliedschaftswechsel buchen. Die angebotene Bauerndefinition am Menü und an der Vorschau behalten. Innerhalb der Annahmetransaktion vergleichen und bei zwischenzeitlich neuer Ausgabe zurückrollen. Ein bestätigter Beleg hat Vorrang vor heutigen Angeboten.
-
-[VisitStory](../client/src/main/java/org/jadv/client/session/VisitStory.java) nutzt einen Platz auf dem geordneten Kanal `belongings`. Der Server liefert `menu` oder `preview` mit kanonischem `key` und relativem `validFor` in Millisekunden. Der monotone Absendezeitpunkt bezieht Übertragungszeit in die Frist ein. Eine Vorschau bestätigt die gewählte `id` und den bisherigen Menüschlüssel in `replaces`. Zum Beispiel liest `{"action":"farmer","mode":"receipt","key":"299a0baa-7e00-4134-a2b9-7df37509ade2"}` eine frühere Bestätigung. Der Beleg gibt seinen `key` mit `state` `done` oder `absent` zurück. Die Abfrage löst keine neue Zustimmung aus. Der Empfänger zählt Kontaktänderungen vor dem Zusammenfassen der Bilder. Anzeige und Versand binden Aufenthalt, Freigabestand und Kontaktzähler. Fehlen in älteren Antworten Schlüsselbindung oder Frist, benötigt die Clientbestätigung einen aktualisierten Server. Bisherige Sender können ihre bisherigen Aufträge weiter verwenden.
-
-**JADV-120 · Gemeinsame Entdeckungen.** quest_event je Durchlauf und Anlass in der auslösenden Transaktion verwenden. Nur den ursprünglich aktiven Abschnitt auswerten und einmal weiterschalten. Wirksame Beteiligung getrennt vom Beutefilter abrechnen.
-
-**JADV-121 · Tägliche Lieferungen.** Private Lieferaufträge mit Vorgang, Durchlauf und Aktion verwenden. Bestand vor Herkunftsprüfung, Verbrauch, Fortschritt und Beleg sperren. Abschluss, Ruf und genau einen Lohn bei endgültiger Wahl speichern.
-
-**JADV-122 · Örtliche Wiedergutmachung.** Wirksamen Schaden und tatsächliche Wahrnehmung im bewohnten Level verwenden. Persönlichen Vorfall vor Abrechnung vormerken. Kennung aus Figur, Ziel, Art und Versuch ableiten. Dauerhaften Verlust und fünfzehn Minuten örtliche Fahndung gemeinsam buchen. Erst der bezeugte Angriff zählt als Vorfall dieser Figur in diesem Versuch. Frühere Heilung oder unbemerkter Schaden verhindern die Identifikation nicht. Eine erkannte wirksame Provokation zählt auch ohne Verletzung. Bei einem tödlichen ersten Treffer kann ein lebender Zeuge den Täter identifizieren. Persönliche Meldungen verlangen Identität, auch wenn für den Kampf das Aussehen genügt. Nach Speicherfehlern erneut versuchen. Einen wartenden Vorfall erst verwerfen, wenn die Datenbank die Löschung der Figur bestätigt.
-
-**JADV-123 · Persönliches Questbuch.** Private Abfrage journal an aktuelle Anmeldung binden. Nur gegenwärtige Texte und persönliche Verweise senden. Lieferung und Vermittlung getrennt prüfen. Keine Karten-, Chat- oder Gruppenänderung erforderlich. Bei der Journalabfrage bezeichnet das optionale Feld page eine nicht negative ganze Zahl ab null. Antworten enthalten page und den Wahrheitswert more. Jede Seite enthält laufende Kapitel und bis zu 20 abgeschlossene Kapitel nach absteigender Frist und dann nach Durchlaufkennung.
-
-Aktuelle Kapitelzeilen enthalten zusätzlich zu kanonischem `run`, `story`, `phase`, `label` und `coins` den Dezimaltext `revision`. `delivery` verbindet genauen Durchlauf, optionale Revision und ursprüngliche Kennung. Ältere Aufträge können die Revision weglassen. Ältere Kapitel ohne Revision bleiben lesbar. `deliveryReceipt` übermittelt dieselbe Kennung, denselben Durchlauf, Geschichte, Modus und Revision für die aktuelle Figur. `mediateReceipt` prüft, ob die ursprüngliche `id` und die Art `mode` für diese Figur angewandt wurden. Beide Abfragen funktionieren außerhalb des Kontakts und besitzen keinen Schreibpfad. Die Erweiterungen brauchen keine Migration. Bei fehlgeschlagener Sicht entfallen die Aktionen. Eine ungeklärte historische Kennung bleibt bei automatischem Wiederanschluss derselben Figur verfügbar.
-
-**JADV-124 · Erlernen einer Spezialisierung.** Private Aktionen trial und exercise an Richtung, Versuch und Schritt binden. Ab Stufe zehn bestandene Prüfung in career eintragen und gewählte Richtung erhalten. Übungsziele außerhalb der Kampfvergütung halten. Bei Abgang Versuch verwerfen. Im Client `trial` und `exercise` an dieselbe persönliche Sichtung des Bauern in drei Metern Reichweite binden. Im laufenden Versuch enthält die Antwort `message`, die UUID `key`, die Ganzzahl `turn` und `moves`-Einträge mit `title`. Vor neuen Aktionen ursprüngliche Kennung und Folgeschritt prüfen. Die letzte Antwort enthält nur den Ergebnistext. Ausbildung, Kampf und Entfernung prüft weiterhin der Server.
-
-### Inhaltsbearbeitung
-
-Die privilegierte Studioantwort kann `contracts` enthalten, eine Liste mit den Textfeldern `key` und `description`. Beispielsweise zeigt `{"key":"org.jadv.server.Smith@2","description":"grade=0 (0…3), range=3 (1…10)"}` die Vorgaben. Die aktuelle Beschreibung nennt auch erlaubte Vorschläge und Abonnements. Frühere Clients können das Zusatzfeld ignorieren. Bei einem älteren Server zeigt der neue Editor den Entwurf ohne neue Klassenauswahl. Ein Verweis ohne Version bleibt Vorlage der Version 1. Nur ein NPC namens werkstatt mit Versionsangabe wählt die Platzierung. Frühere Kataloge mit gleichnamigen anderen Objekten bleiben lesbar.
-
-**JADV-125 · Definitionen bearbeiten.** studio nur im Magierkanal verwenden. Autor aus dem Konto ableiten. Arten, Elternketten, Bezüge, typisierte Werte und Verhaltensnamen vor Ersetzen des Entwurfs prüfen. Bei Zugriffsende Arbeitskopie verwerfen und Fenster leeren.
-
-**JADV-126 · Verbundene Regelformulare.** Mit studio rules den verbundenen Entwurf nach Prüfung aller Felder ersetzen. Beide Questenden, Fähigkeitsträger und fünf Ausrüstungsbezüge auflösen. Rezept gegen wiederholten Verkauf und Bosstabelle gegen das gemeinsame Beutemodell prüfen.
-
-**JADV-127 · Isolierte Vorschau und Austausch.** Private Aktionen preview, export, compare und adopt nutzen. Geordnete Blöcke unter aktiver Berechtigung zusammensetzen. Ganzes Paket vor Vergleich prüfen. Übernahme ersetzt nur den Arbeitsentwurf. Keine Serverpfade, Nutzerdaten oder Laufzeitobjekte zulassen. Nur der erfolgreiche letzte Block liefert den Wahrheitswert compared=true. Ohne ihn bleibt die Übernahme gesperrt. Zusammengehörige Client- und Serverstände verwenden.
-
-**JADV-128 · Gemeinsame Aktivierung und Rücknahme.** Änderungen pro Definition und Szenarioschlüssel mit der ursprünglichen Revision abgleichen. Gesamtstand prüfen, Autorenkonto sperren und Verlauf und Auftrag gemeinsam buchen. Konflikte zeigen beide Werte. Rücknahme bleibt bis zur Bestätigung ein Entwurf.
-
-**JADV-180 und JADV-181 · Dateiaustausch.** Das Paketverzeichnis enthält `Manifest.json` und die Definitionen unter ihren ursprünglichen relativen Pfaden. Die Manifestfassung bindet die Welt-UUID, Modus, Ausgangsfassung und die geprüften Dateien. Einträge enthalten die Definitions-UUID, Art, Revision, Pfad, Dateigröße und SHA-256. Die Prüfsumme bindet die Bytes, während der Betreiber die Herkunft und Medienfreigabe anhand separater Unterlagen prüft. Schreiben erfolgt zunächst in einem Zwischenverzeichnis. Der Drei-Wege-Vergleich führt unabhängig geänderte Felder zusammen und meldet konkurrierende Werte mit der gemeinsamen Ausgangsfassung. Entfernen bleibt eine bestätigte Vorschauentscheidung. Bestehende Kontowelten verwenden weiterhin ihre bisherigen Freigabewege.
-
-**JADV-172 und JADV-183 · Eintritt und Gelände der Autorenwelt.** Figur, Karriere und Erstzuordnung werden gemeinsam gespeichert. Die Zuordnung enthält den stabilen öffentlichen Level, Koordinaten, Blickrichtung und Prüfsumme der bei der Anlage aktiven Fassung. Der Server behält sie nach einer Freigabe. Beim Start des Dienstes übernimmt eine Migration frühere zulässige Positionen. Die öffentliche Levelaktivierung hält ihre eigene geprüfte Kartenversion und verwendet die unveränderlichen Chunks mit einem eigenen Leser. Sichtbare Siedlungsobjekte werden aus ihrer tatsächlichen Grundfläche beobachtet. Ihre Markierung dient der Darstellung im aktuellen Besuch.
-
-**JADV-184 · Siedlungsschutz.** Die gemeinsame Geometrieprüfung der Autorenwelt erfasst die wirksamen Platzierungs- und Aggressionsbereiche und bleibt an der Levelaktivierung gebunden. Die Kampfprüfung untersucht die Strecke zwischen den beteiligten Körpern und ihren Verantwortlichen. NPC-Navigation und Bewegung prüfen denselben Rand einschließlich Körperradius. Ein persönlicher Giftimpuls darf auch nach dem Grenzübertritt Schaden anwenden. Er erzeugt über die Grenze hinweg keine neue Verfolgung.
-
-**JADV-185 und JADV-186 · Öffentlicher Übergang.** Die Simulation meldet nur ausgeführte Abschnitte einer eigenen Bewegung. Die gemeinsame Turnschleife löst Übergänge nach Wirkungen, Todesfällen und Siegen auf. Zielprüfung, Position und Beleg sind an denselben Wechsel der Besuchsberechtigung gebunden. Die letzte Wegbuchung hält ihre Zielausrichtung auch bei identischen Zeitstempeln. Nach dem Wechsel widerruft dieselbe Verbindung den alten Besuch und meldet das Ziel. Die erste angezeigte und bestätigte Ansicht des neuen Besuchs setzt den Beginn der Zielruhe. Die Schutzfrist und die Zeit bis zur nächsten möglichen Gewährung werden serverseitig getrennt bestimmt.
-
-### Referenzspiel und Prüfungen
-
-**JADV-129 · Das Abenteuer auf der Drachenwiese.** Gemeinsame Drachenwiese und persönliche Durchläufe verwenden. Erst die bestätigte Herstellung eines weißen oder grünen Kurzschwerts erfüllt die erste Aufgabe. Ein angerechneter Sieg erlaubt den Abschluss und einen eigenen Rückkehrbesuch. Durchlaufkennung schützt jeden Lohn.
-
-**JADV-130 · Nachvollziehbare Gegenbuchungen.** Private Formulare mit Sitzung, Formularschlüssel und erneuter Adminprüfung verwenden. Nur den rückzubuchenden Anteil einer einzelnen Figur von 1 bis 101 Kupfer vorlegen. Der gesamte Sieg bringt 101 Kupfer. Innerhalb von 120 Sekunden Betreiber, Anlass, Figur, Versuch, Guthabenrevision und unverändert ausstehende Stücke prüfen.
-
-**JADV-131 · Kontrollierter Stopp und Wiederanlauf.** Nach Migration vor Öffnung der Zugänge laufende und abgabebereite Durchläufe gegen ihre Fassungen prüfen. Versionsfolge und Auftragsbindung prüfen. Unter der Sitzungssperre ausstehende Gutschriften buchen und sichern, dann Tausch und Werkstatt freigeben. Ein Speicherfehler verhindert die Erfolgsbestätigung.
-
-**JADV-132 · Lastmessung im Rollenspiel.** Temporäre Kopie mit Dorfdiensten und 997 Wachen sowie Bauer, Schmied und Drache nutzen. Testeffekte und Platzierungen außerhalb des ausgelieferten Dienstes halten. Sichtbare Effekte, Positionsfreigaben, Ereignisabonnements und Timer gesondert ausweisen.
-
-[Lastaufbau](../scripts/load_layout.py) und [Messreihe](../scripts/load_series.py) starten ausschließlich lokale Testdienste. Bei zwei Prozessen teilen sich beide Spielserver Buchung und Registry in der ersten PostgreSQL-Datenbank. Bei split liegt der Inhalt des Grenzlands in einer zweiten Datenbank desselben Testclusters. Eigene kurzlebige Zertifikate sichern die interne Verbindung. Öffentliche Testanschlüsse bleiben auf der Loopback-Adresse. Bei einem Server stellt der Treiber die Reise direkt, beim Verbund bestätigt er ein Kupfer, prüft das Ziel und wechselt erst nach der bezahlten Abreise die Verbindung. Gast 8 reist allein. Beide Gruppen bleiben im Grenzland. Spielprotokoll und Speicherschema bleiben unverändert.
-
-Zwischen den Markierungen begin und sample Bildantworten nach serverseitig bestimmtem Gast über Wiederanschlüsse hinweg gruppieren. Kodierte Bildpakete, Vollstände, Figurenänderungen und Entfernungen, Boden- und Inventareinträge, Geländefelder und Nutzbytes vor der Rekonstruktion im Client zählen. In jeder seriell berechneten persönlichen Ansicht die geprüften Kandidaten mit der Größe der vollständigen Mengen im selben Zustand vergleichen. Die Differenz misst nur vermiedene Kandidatenbesuche. Sichtstrahlen innerhalb der Ansicht und Speicherzuweisungen des Threads vom Spielaufruf bis zur Kodierung erfassen (−1 falls nicht verfügbar). Die Zähler umfassen den sichtbaren Gast und Bilder beim Wiederanschluss. Sie schließen sonstigen Verkehr aus und sind von den Sollterminen der simulierten Abfragen unabhängig. `builds` zählt alle vollständigen Berechnungen, `full` die tatsächlich versandten Vollstände. `types` umfasst Typzuordnungen einschließlich Ausrüstung. `objectChanges` zählt Ansichten mit geänderten Objektdaten einschließlich Animationszeit. `cellChanges` zählt geänderte oder neu abgedeckte Zellen im aktuellen Fenster einschließlich Erinnerungsbits.
-
-**JADV-133 · Lokale Gesamtabnahme.** Je Karte ein gemeinsames aktives Level nutzen. Persönliche Entscheidungen, Besitz, Zugehörigkeit und Vergütung nur berechtigt anzeigen. Verwaltung, Editor und Spielfigur trennen. Private Level, dauerhafte Bosssperren, PvP, Gilden, Schlachtzüge, Auktionen, Post, persönliche Geschäfte und dauerhafte Begleiter bleiben späteren Versionen vorbehalten. Fähigkeitspunkte werden gesammelt. In dieser Version gibt es noch keine Bedienung zum Ausgeben der Punkte. Nur installierte Serverimplementierungen dürfen ausgeführt werden. Jeden für die Layoutprüfung gestarteten Prozess von außen auf 60 Sekunden begrenzen und beide Terminaldeskriptoren auch bei fehlgeschlagenem Start schließen.
-
-### Nachrichtenaustausch
-
-Im Datenbankbetrieb einen eigenen WebSocket unter `/account` verwenden. Die Verbindung bei vorhandenem Origin-Header unabhängig von dessen Wert abweisen. Externen Klartextzugriff ablehnen. Je Nachricht eine typisierte Nutzlast in [Transport](../protocol/src/main/resources/account.proto) verwenden. In der neuen Hülle die Felder 1–18 reservieren. Feld 19 bezeichnet den Aufenthalt, 20 die Freigabegeneration. Bestehende Kontofelder innerhalb der Hülle erhalten. Höchstens 4096 Byte je Anfrage und bis zu 64 Byte für die Hülle. Die Binärnachricht einschließlich Hülle auf 256 KiB begrenzen. Doppelte bekannte Felder, fehlerhaftes UTF-8 und wiederholte Anfragenummern abweisen. Die Wiese behält JSON unter `/play/{name}`.
-
-1. Vor Zugangsdaten `hello` mit Hauptversion 3 senden. Beide Seiten verlangen die Merkmale 1, 2, 4, 16 und 32 für Zuordnung, Übertragungen, Freigabegenerationen, Gelände- und Objektänderungen. Bit 8 wählt die automatische Ausgabe. Nur ein passendes `ready` erlaubt Kontobefehle und enthält den Registrierungsschalter. Anfrage 1 für den Gruß reservieren. Befehle ab 2 in Sendereihenfolge nummerieren. Antworten nennen dieselbe Nummer, selbstständige Änderungen die Nummer null.
-2. `register` oder `login` mit Name und Passwort senden. Registrierung liefert `registered`. Anmeldung liefert `account`, `offer` oder bei offener Reise `destination` ohne Sitzung. Die Sitzungsübernahme erst nach `offer` mit der Kontooperation `take` bestätigen oder das Angebot mit `logout` zurückziehen. Der verschachtelte Befehl `take` in Play dient unabhängig davon der Gegenstandsaufnahme. Nach `account` beendet `logout` die Sitzung.
-3. Schlüssel nur im Speicher halten. `state` liest aktuelle Flags. `password` benötigt bisheriges und neues Passwort. Bei Wechselpflicht nur Wechsel, Status und Abmeldung erlauben. `logout` liefert `signedOut`.
-4. Nach Abbruch neu verbinden, Version vereinbaren und `resume` mit bisherigem Schlüssel senden. Bei aktivem Aufenthalt den neuen Schlüssel übernehmen. Unterwegs erneuert `destination` nur den Eintrittsnachweis. Bei `expired` alle Sitzungsdaten entfernen. Bei `error` Meldung anzeigen. Schreibaufträge nicht blind wiederholen.
-5. Nach dem Pflichtwechsel `roster`, `create` mit Feld 16 wie `roster {name:"Luna" race:"human" vocation:"mage"}` oder `select` mit kanonischer UUID in `roster.selected` senden. Jeder Erfolg liefert `roster` mit eigenen Figuren, Rassen und optional aktueller UUID. Mitgesandte Listen erteilen keine Rechte. Fehlversuche lassen die Auswahl bestehen.
-6. `enter` mit gewählter UUID senden, danach `frame` oder `play` mit Feld 17, etwa `play {action:"move" action_id:"abc" x:18 y:15}`. Der Server simuliert mit 20 Hz und liefert Revision, öffentliche Figuren in Metern, Winkel in Grad, Animationszeit in Sekunden und persönliche Rückmeldung. Nur die Serverbindung bestimmt die bewegte Figur. Übernahme und Wiederanschluss liefern die aktive Auswahl. `leave` speichert und führt zur Auswahl zurück.
-7. Außerhalb der Welt `prepareDelete` mit `roster.selected` senden. Den zur bestätigten UUID gehörenden Namen anzeigen. `delete` mit exaktem `roster.name` und `roster.selected` senden oder mit `roster` abbrechen. Die Bestätigung verfällt nach 60 Sekunden oder bei Verbindungsabbruch. Der nächste über die Figurenliste verarbeitete Befehl (`roster`, `create`, `select`, `enter`, `journey`, `leave`, `prepareDelete` oder `delete`) verbraucht sie auch bei einem Fehlschlag. Für eine neue Bestätigung `prepareDelete` wiederholen. Figur mit geprüftem Eigentümerschlüssel löschen und Bestand in derselben Transaktion aktualisieren. Position und Gegenstandsaufträge werden automatisch mitgelöscht.
-
-Für `take`, `equip` und `unequip` die Exemplar-UUID in `item` und eine neue `action_id` senden. Play-Felder 11 und 12 enthalten nur freigegebene Stücke und privates Inventar. Figurenfeld 9 enthält eigene angelegte Exemplare oder öffentliche Modellschlüssel anderer Figuren. Ein Bodenstück hat beide Koordinaten. Nur die Aufnahme verlangt eine freie Strecke zum Bodenstück innerhalb von 1,6 m. Bei allen drei Aktionen normalisierte Inventardaten, UTC-Frist, Version und Beleg für das eindeutige Paar aus Figur und Auftragskennung gemeinsam buchen. Der frühere JSON-Schreibzugriff auf ItemStock stammt aus der Zeit vor Schema 13. Schema 14 ergänzt Belege. Ein identischer Auftrag liefert das gespeicherte Ergebnis ohne erneute Änderung. Erst nach Abschluss anzeigen. Nachschub erhält eine neue UUID.
-
-Im Abrufvergleich bestätigt Play-Feld 14 die zuletzt angewandte Folge (13). Der Server vergleicht die Bestätigung mit der zuletzt auf dieser Verbindung gesendeten Folgenummer. Bei Eintritt, null oder Abweichung liefert die nächste normale Antwort die vollständige Sicht mit Basis null. Nach Antwortverlust ist keine Sonderanfrage nötig. Belege nur bei passenden Antworten annehmen. Veraltete oder lückenhafte Änderungen verwerfen und vollständige Sicht ohne Wiederholung der Aktion anfordern. Beim Austritt beide Zwischenspeicher leeren.
-
-**JADV-149 · Objektänderungen.** Persönliche Beobachtungen über reference (10) in VisibleActor zuordnen. Ein geliehener NPC hat dort null und eine eigene Anzeigenummer (12). Beim Austritt in Play 15 steht # vor der Nummer. Den eigenen Namen für die eigene Figur reservieren. Bei Detailwechsel oder Wiedererscheinen die alte Kennung verwerfen. Nur die eigene Figur erhält ihr Ziel. Aus zwei freigegebenen Orten den Weg je Schritt ableiten. Der Server vergleicht Fortsetzung und Animationsphase beim Takt in Feld 18 mit seiner gefilterten Sicht. Jede Abweichung ersetzt die Beobachtung. Zwischen Bildern höchstens bis zur letzten bestätigten Pose interpolieren.
-
-Eine Zeile in Play 11 ersetzt ein Stück an allen Orten. Koordinaten bedeuten Boden, ein Eintrag in 12 privates Inventar. Getragene Stücke gehören in der aufgebauten Ansicht zu einer Figur. Nur private Stapel haben units in VisibleItem (5). Play 27 löscht die Kennung überall. Die Merkmale 16 und 17 kennzeichnen betroffene Stücke und Tascheninhalte. Bei einer vollständigen Basis sind beide gesetzt. Alles mit derselben Folge und persönlichen Inventarrevision (22) anwenden. Historische Belege (24) ändern diesen Stand nie. Angelegte Munition gehört zur persönlichen Ausrüstung. Andere erhalten ausschließlich freigegebene öffentliche Modelle. Eine Ersatzbasis im selben Besuch muss in beiden Übertragungsarten die private Revision erhalten oder erhöhen. Die lokale Demo behält ihre JSON-Struktur.
-
-VisibleItem 6 trägt die optionale Grundstufe von 1 bis 6 in der Zeile eines identifizierten Bodenfunds mit Koordinaten und kanonischer Stück-UUID. Für Umrisse, anonyme Erscheinungen, geteilte Stücksicht und private Ortszeilen fehlt das Feld. Ersetzung ohne Feld 6 entfernt die Stufe. Beim Entzug entfällt die ganze Zeile. Bestehende Gegenstellen können das Feld weglassen oder überspringen. Die Inventarübersicht leitet ihre Anzeige aus derselben Grundstufe ab. Aktuelle Händlerangebote und direkte Tauschbedingungen liefern die optionale Ziffer neben der lesbaren Bezeichnung. Ältere Handelsanzeigen können weiterhin den Text verwenden.
-
-Nach dem Auffüllen kann der Eigentümer etwa `play { sequence: 9 base: 8 tick: 40 revision: 19 inventory_revision: 5 items_changed: true inventory_changed: true items { id: "p" type: "potion" units: 20 } inventory: "p" retired: "q" }` erhalten. Der Beobachter erhält für die Stücke nur `items_changed: true retired: "q"`. Hier stehen p und q für UUIDs.
-
-**JADV-151 · Freigabe kodieren.** Nach der Filterung übergibt Peer die unveränderlichen Kontofelder an Protobuf im Protokollmodul. ClientTransport verwendet denselben Encoder für Anfragen. Anfrage 1 mit Version 3, Operation frame und leerem Play ergibt `080110031a056672616d658a0100`. Die abschließende Null ist die Länge von Feld 17. Bei fehlendem Play entfällt das Feld. Die vorhandene Feldfolge und die tatsächliche Reihenfolge wiederholter Werte erhalten. Eine kanonische Sortierung ist nicht vorgesehen.
-
-Der erste Durchgang zählt Feldkennungen, UTF-8-Byte und Längenangaben. Der zweite schreibt direkt in ein neues, exakt passendes Feld und prüft jede eingebettete Länge. Die getrennte Wire-Hülle hat ein eigenes Feld. Lange Antworten bleiben bis zur Übergabe von FINISH oder zum Abbruch bei der Verbindung. Der Leser übernimmt nur vollständige, begrenzte Nachrichten. Lengths prüft hohe Bits vor dem Einlesen einer Länge als Ganzzahl. START kündigt 32.769 bis 262.144 Byte an. BLOCK hat einen Index von 0 bis 7 und trägt 1 bis 32.768 Byte. Bei Fehlern Fragmente und unvollständige Antworten verwerfen. Besuchswechsel, Sitzungsverlust und Schließen der Verbindung lösen die rekonstruierte Abrufansicht auch während der Wartezeit auf eine Antwort. Kein globaler oder threadlokaler Puffer hält den vorherigen Empfänger fest. Protokoll und Speicher erfordern keine Migration.
-
-**JADV-150 · Ruhender Beobachter.** Regions erfasst bestätigte Orte in Changes. Audience prüft das Intervall für die persönliche Sehstärke, Erscheinung und Lebenszustand örtlicher Kandidaten, Rauch und Tarnung sowie die Sichtlinien möglicher Fernziele. Auch vor einer geschlossenen Tür bleibt der Sichtkorridor relevant. Bei Bewegung zählen alter und neuer Bereich. Bodenstücke haben eigene Sichtkorridore und einen eigenen Stand der Kennungen. Eine neue Suche entfernt Wege zu früheren Zielen. Beim Folgen genügt die Prüfung von Identität oder Positionsrecht für das gewählte Mitglied. Die getragene Ausrüstung kommt aus dem Besitzindex. Jede Gruppenquelle belegt ihre eigenen Beobachtungen getrennt. Geliehene Sicht gelangt über sie nicht zu einem dritten Mitglied.
-
-Sessions.project prüft vor jedem Vergleich den Besuch. Die ausgegebene Marke enthält keinen Verweis auf die Welt. Auch im Stand prüft der Server private Revisionen, Gelände und Belege. Nach Folge 8 kann eine bestätigte Geste etwa mit `play { sequence: 9 base: 8 tick: 40 revision: 19 inventory_revision: 5 gait: "walk" }` fortschreiten. Aus Schweigen folgt keine Objekt- oder Ortsfreigabe. Tracks vergleicht die erlaubten Bewegungsdaten je Kennung. Der Sender teilt unveränderliche Stückdaten und freigegebene Geländefenster. ViewWindow hält nur die Angaben zur Bestätigung. Nur der Empfänger setzt ein vollständiges Bild zusammen. Der Sender prüft den Verlauf ab dem letzten übernommenen Vergleich. Bei verlorener Historie folgt eine persönliche Basis, auch wenn zwischenzeitlich Vergleiche verworfen wurden. Ein Besuchswechsel löscht den Vergleichsstand.
-
-**JADV-137 · Automatische Ausgabe.** Die erste persönliche Ansicht startet den laufenden Versand. Peer vergleicht die nächste gefilterte Sicht mit der letzten ausgegebenen. Bei laufender Geste auch im Stand einen neuen Takt liefern. In Ruhe ohne Geste entfallen bei reiner Zeitänderung Nachricht und Folgenummer. Play 14 benennt die unmittelbar vorherige ausgegebene Folge. Bei Eintritt oder Neuaufbau gilt Basis null. Kumulativen Bestätigungsstand halten und für bis zu vier offene Änderungen Folge, Bytezahl und Zeitpunkt erfassen. Eine vorbereitete Basis erst beim Abschluss übernehmen. Überzählige reguläre Anfragen vor Ausführung ablehnen. Bei blockierter Ansicht einen abgeschlossenen Auftrag über outcome mit etwaigem Beleg unabhängig beantworten. Die Play-Nutzlast enthält keine anwendbare Ansicht. Den vierten Übertragungsplatz für Abschluss oder Sicht freihalten. ViewFeed prüft Aufenthalt, Folge, Takt und Revisionen vor der Anzeige. Nach dem Aufbau die kumulative Bestätigung sofort einreihen und innerhalb von 50 ms senden. Die Bestätigung löst keine Buchung aus.
-
-**JADV-138 · Feste Zuständigkeit.** Eine Zeile in zone_registry.zone hält den zugelassenen Server, das Gebiet, die Instanz, beide Endpunkte, Inhalts- und Protokollversion sowie Zuordnungsrevision. Ein bedingtes Update reserviert die einzige Aktivierung. Während STARTING außerhalb der Sperre laden. Die Zeile in zone_store.writer auf db1 nach Ablauf oder bestätigter Freigabe mit höherer Besitznummer übernehmen. Bei festen und automatisch zugeteilten CLUSTER-Routen entfällt die Leerlauffreigabe aus JADV-87. Jede Spieltransaktion hält eine gemeinsame Zeilensperre und prüft Identität und Frist zweimal. Eine exklusive Änderung kann den laufenden Commit nicht überholen. Erneuerung lokal erst nach Bestätigung von Registry, Instanzspeicher und Buchungsziel anerkennen. Ab dem ersten Aufruf messen. Bei verlorener Antwort an der alten Grenze anhalten. Keine Ersatzdatenbank verwenden.
-
-READY gibt nach der Initialisierung den Eintritt frei. DRAINING schließt ihn vor dem letzten Sicherungspunkt. Zuerst das Zielrecht beenden und erst bei Bestätigung STOPPED melden. zone_store.account_owner ordnet Anmeldungen und Passwortwechsel desselben Kontos. Rollen folgen JADV-155. Für die interne Reservierung beide Start-IDs, Zielaktivierung und Besitznummer prüfen. Bis zu 4096 Entscheidungen bis zur ursprünglichen Frist halten, höchstens 30 Sekunden. Eine neue Aktivierung weist alte Aufträge ab. Eine Reservierung erlaubt keine Steuerung und ändert keine Buchung.
-
-**Interne Anfrage.** POST /v1/reserve an den konfigurierten privaten HTTPS-Endpunkt senden. Gegenseitige TLS-Prüfung verlangen und Endzertifikat mit der angegebenen Server-UUID abgleichen. Beide Nachrichten verwenden application/x-protobuf mit höchstens je 1024 Byte. Jedes Feld genau einmal in kanonischer Reihenfolge senden. Feld 1 ist uint32 Version 1, Feld 2 die Vorgangs-UUID als Zeichenkette und Feld 3 die uint64-Frist in UTC-Millisekunden seit der Unix-Epoche. Felder 4–9 bestimmen den Absender und 10–15 das Ziel. Jeder Block enthält Instanz, Server, Start und Aktivierung als kanonische UUID-Zeichenketten in Kleinbuchstaben, danach Besitznummer und Zuordnungsrevision als uint64. Die Antwort wiederholt alle Felder und ergänzt das Pflichtfeld 16 vom Typ bool. True hält einen Platz. False hält die Ablehnung fest. HTTP 409 weist ungültige oder veraltete Aufträge ab. Bei Fehler erneut auflösen und vor Wiederholung die ursprüngliche Aktivierung vergleichen.
-
-Beispiel mit Vorgang `55008d2c-9aca-45a3-b552-588d8c6f31cf` zur UTC-Millisekunde 1800000000000 und Frist 1800000030000. Beide aktuellen Identitätsblöcke aus der Registry einsetzen. Beim letzten freien Platz setzt die Antwort Feld 16 auf true. Dieselben Bytes ergeben erneut true bei einem belegten Platz. Eine geänderte Frist unter gleicher Kennung ergibt während der Aufbewahrung 409.
-
-**JADV-154 · Auswahl und Übernahme.** Die Registry speichert je Route die zulässigen Adressen und die ursprünglich feste Wahl. Jeder Bewerber prüft Rolle, internes Zertifikat und Zugriff auf die konkrete Ausgabe und den Buchungsbestand. Nur für eine öffentliche Route prüft er zusätzlich den Spielanschluss. Bei dieser Probe verbindet er sich über WebSocket mit /account und sendet im Header X-JAdventure-Probe eine zufällige UUID zum einmaligen Abgleich im selben Prozess. Nach dem Aufbau binnen zwei Sekunden die Bestätigung und das reguläre Schließen durch den Server mit Code 1000 abwarten. Bei einem Fehler kein Angebot abgeben. Er veröffentlicht ein Angebot je Route und Server. Der Vergleich gilt für dieselbe Fassung, Instanz und Datenrevision. Ein frischer aktiver Besitzer bleibt zuständig. Auch bei veralteter Lastmeldung blockiert sein gültiges Recht weitere Starts. Die serverübergreifende Zuteilungssperre schützt die kurze Entscheidung über Route und freien Serverplatz. Unmittelbar bei der Reservierung erneut die Aktualität des Angebots und bei Zusatzinstanzen auch die des Hauptprozesses prüfen. PostgreSQL begrenzt jede Wahlanweisung und im Verbund die Ruhezeit in offenen Transaktionen der Betriebspools auf jeweils zwei Sekunden. Dadurch kann eine pausierte JVM keine inaktive Transaktion mit Schreibsperre über die gesamte Übernahmefrist halten. Nur der siegreiche Prozessstart darf die neue Aktivierung laden. Wiederholte Anfragen warten auf dieselbe Aktivierung. Ohne Platz bleibt die Reise am Ausgangspunkt.
-
-Vor der Aufnahme die Betriebswerte lesen und den Taktgeber zunächst ohne Spielschritte starten. Die Sitzungssperre umfasst die erste Lastmeldung und ihre lokale Bestätigung. Erst nach erfolgreicher Meldung die erste Schrittfrist setzen und die Betriebsbeobachtung starten. Während weitere Instanzen laden, kann die Hauptinstanz schon laufen.
-
-Für eine Drachenwiese zunächst 32 MiB und 4 ms ansetzen, für Grenzland 16 MiB und 2 ms. Je Lastmeldung den letzten gemessenen Schritt bis 50 ms mit einem Achtel gewichten und den höheren Wert aus Schätzung und geglätteter Dauer verwenden. Den größten Anteil vergleichen aus belegtem Heap mit Kartenreserve, belegten und reservierten Spielerplätzen mit einem weiteren Platz bei öffentlichem Start, CPU plus Schrittanteil sowie Schrittdauer mit Zuschlag je versäumtem Takt von einem Zehntel. Werte über eins oder unbekannte CPU schließen den Bewerber aus. Bei Gleichstand weniger offene Starts, dann die kleinere kanonische UUID bevorzugen.
-
-Die ursprüngliche 60-Sekunden-Reservierung läuft ohne Verlängerung ab. Der Starter prüft und sperrt zuerst den Buchungsschreiber, dann die Inhaltszeile unter der jeweiligen lokalen Transaktionssperre. Nach jedem bestätigten Schritt vermerkt er die Besitznummer im Register. Ein Nachfolger prüft beide Ziele mit höherer Nummer erneut. Ein physischer Rückstand hinter der aufgezeichneten Nummer sperrt die Freigabe. Nur ein geprüfter Speicherumzug beginnt an einer neuen Inhaltszeile. Nach Laden der bestätigten Ausgabe und Erneuerung aller Rechte folgt READY. Beim Wiedereintritt zählen der letzte sichere Ort oder ein freier Ersatz, Kaufbeleg, Todeszustand, Reise und Sieg mit ursprünglicher Versuchskennung. Flüchtige Gegner und unbestätigte Kämpfe beginnen neu.
-
-**JADV-156 · Wartung und Wiederherstellung.** Schema 41 ergänzt in accounts die Tabellen maintenance für den aktuellen Plan, standalone für die Startkennung von PostgreSQL im Einzelbetrieb, starting für das Startfenster, shutdown_record je Plan und Aktivierung sowie reopen_record und restore_record für Freigaben. Im PostgreSQL-Einzelbetrieb hält jede laufende Buchung eine geteilte Zeilensperre auf der eigenen Startkennung. Ein neuer Prozess ersetzt diese Nummer unter exklusiver Dienstsperre. Der Client erhält die Warnung in Frame.notice über Protokoll 3. Der Spielserver prüft db1 bei Aufnahme und vor der Schreibfreigabe. Die Terminprüfung läuft unabhängig vom Spieltakt. Frühere Bestätigungen sind an den Plan gebunden. Ohne Bestätigung jedes beteiligten Schreibers scheitert die Sicherung.
-
-Im Stillstand prüft RecoveryInventory die Zuordnungen über die Registry bis zum Inhalt und den Belegen. Jede Tabelle in game_world erhält eine Zeilenzahl und einen SHA-256-Wert in Primärschlüsselreihenfolge. Jede Spalte beginnt mit der Bytezahl als vier Byte in Netzreihenfolge, −1 für SQL-NULL. Es folgt die UTF-8-Darstellung des Treibers. Geänderte Darstellung oder Sortierung kann die Freigabe verhindern. Die Sicherung lässt die Freigabezeile des Originals aus. Beim Einspielen entsteht eine eigene Zeile mit der Satzkennung und Aufnahmesperre. Die Kopie verwirft Start- und Sitzungsrechte, Angebote und Gruppenteilnahme. Sie erhöht die Besitznummern, bevor ein neuer Prozess weitere Rechte erwerben kann. Die Zustimmung bindet den Administrator an den konkreten Satz. Zugangsdaten, private Schlüssel und eine Entscheidung über externe Folgen liegen außerhalb des Manifests.
-
-**JADV-155 · Betriebsgrenze.** Schema 40 ergänzt in accounts.account die Rollenrevision authority und die letzte Kontosperre invalidated. Vor der Freigabe privater Antworten und vor jedem Teilstück im Verbund beide Rechte und die Gruppenrevision prüfen. fellowship ordnet Gruppenentscheidungen in einer Zeile auf db1. Ein Befehl bearbeitet eine abgelöste Kopie unter der Schreibsperre. Erst nach Commit die lokale Sicht ersetzen. Nicht mehr aktive Schreiber verlieren ihre Plätze. Im Spielschritt nur Kampfwechsel vormerken. Am nächsten exklusiven Übergang abgleichen. Für Livezustand und Nachrichten /v1/social mit gegenseitiger TLS-Prüfung, Start, Besitznummern, Gruppenrevision und kurzer Frist verwenden. Keine Speicherung im Gruppenstand und keine Wiederholung. In der Buchungstransaktion der Reise erneut die Gruppenzeile sperren. Eine zuvor angenommene Einladung verhindert die Abbuchung. Die Abreise entfernt offene Angebote in beiden Richtungen vor der Zielannahme.
-
-Operations liest preferences und den eigenen Auftrag aus operation. Die Zielaktivierung vergleicht Recht, Frist und Steuerungsrevision unter der Schreibberechtigung von db1. Die lokale Lebenszyklussperre trennt Ausführung und Simulation. Eine abgelöste Probe in sample verleiht keine Berechtigung. warning verfolgt eine Störung pro Aktivierung bis zur nächsten fehlerfreien Messung. Bei fehlender Meldung bezieht sich GAP auf die Route mit Null-UUID. Zur Bestätigung dient der Beginn in UTC-Millisekunden als Basis. Der Detailzugriff protokolliert die gewählte Probennummer in UTC-Millisekunden. cause_tree enthält nur den abgeschlossenen, begrenzten Auszug. Siehe A-127 und P152.
-
-**Gruppenvertrag.** In CLUSTER enthält die Antwort auf social das zusätzliche Feld `groupRevision` als Dezimaltext. Bei Änderungen den angezeigten Wert mitsenden, etwa `{"action":"invite","name":"Berta","groupRevision":"12"}`. Ohne Feld, etwa bei älteren Clients, verwendet der Server die bei Eingang bestätigte Fassung. Eine Abweichung verwirft den Auftrag. Die Ansicht neu laden. Im Einzelbetrieb fehlt das Feld. db1 hält den zeitweiligen Zustand als Base64-kodierte Protobuf-Struct in accounts.fellowship.roster. Für eine frühere Gruppenleitung enthält die optionale Liste retained nur id, owner und fight. Sie hält die Platzsperre nach Ablauf der Reservierung bis zum Kampfende oder Verlust der Aktivierung aufrecht. Format 1 enthält außerdem capacity, visitors, teams, offers und refused mit UTC-Fristen in Millisekunden. Die Ablehnungsliste accounts.silence enthält höchstens 100 normalisierte Namensschlüssel je Figur. Beim Löschen der Figur entfernt der Fremdschlüssel die Einträge.
-
-Der sendende Server ruft POST /v1/social auf dem internen HTTPS-Port mit application/x-protobuf auf. Die Struct ist höchstens 16384 Bytes groß. header enthält die Base64-Darstellung von PlacementWire Version 1 mit Vorgangs-ID, Frist und beiden Zuständigkeiten. items enthält genau eine Zeile. Beispiel der Zeile für eine Gruppenmeldung mit künstlichen Figurenkennungen.
-
-```json
-{"from":"00000000-0000-0000-0000-000000000001","to":"00000000-0000-0000-0000-000000000002","type":"GROUP","revision":"12","body":"Treffpunkt","status":[]}
-```
-
-Alle Felder sind erforderlich. WHISPER verwendet dieselben Felder. STATUS hat leeren Text und eine Zeile mit area, combat, effects und vitals gemäß JADV-84. Frist drei Sekunden ab Versandauftrag. Gegenstelle, Besitzer, Besuch und Revision prüfen. Bei Annahme HTTP 204, bei ungültiger Version, veralteter Nachricht oder abweichender Zuständigkeit 409. Bei TLS-Fehler, Zeitablauf oder unbekannter Antwort verwerfen. Vor einer inkompatiblen Änderung beide Server gemeinsam aktualisieren.
-
-**JADV-140 · Physische Speicherung.** Die Serverkonfiguration erlaubt Datenbankprofile. Die Registry hält Instanz-UUID, Zielkennung, Datenbank-UUID und Zuordnungsrevision getrennt von Besitznummer, Aktivierungs-UUID und Inhaltsversion. A-112 begrenzt die erste Fassung. Je Prozess gleiche Profile teilen. Jede Transaktion behält ihre JDBC-Verbindung bis Commit oder Rollback. Schließen wartet auf alle Nutzer. Figuren, Geld, Stückorte, Sicherungen, Erkundung, Handelsvorrat, Belege und Reisen bleiben gemeinsam gebucht.
-
-Dem Gebiet gehören eine UTF-8-Fassung mit Vorlage, Inhaltskennung und Positionen in Metern, ein Ladezähler und eine SHA-256-Prüfsumme. Die Fassung vor Verwendung mit den installierten Inhalten vergleichen. Während STARTING die Buchungszeile und die tatsächliche Inhaltszeile getrennt absichern. Ladezähler nur unter der Inhaltssperre erhöhen. Keine datenbankübergreifenden Joins und kein gemeinsamer Commit. Erst nach allen Bestätigungen freigeben und verlängern. Bei Ausfall des Speichers der öffentlichen Instanz hält der Prozess an. Betrifft der Ausfall nur eine Zusatzinstanz, stoppen diese Aktivierung und ihre Überwachung. Die übrigen gesunden Routen desselben Prozesses laufen weiter. Alle teilen sich einen Ausführungspool und einen Zeitgeber. Einlass, Meldungen und Aufräumarbeiten bleiben getrennt. Die Registry nennt eine Start-ID pro Prozess und eine eigene Aktivierung je Route.
-
-Beim Umzug begrenzt eine Sitzungssperre die Verwaltung auf einen Aufruf. Eine dauerhafte Wartungszeile verhindert Serverreservierungen zwischen Befehlen und hält das Quellabbild. Inaktive Kopie vor MOVE prüfen. Alte Revision sperren, neue Revision und Buchungsschreiber fortschreiben, dann Zuordnung bedingt veröffentlichen und Sperre in derselben Registry-Transaktion entfernen. CANCEL hebt die bisherige Quelle auf eine neue Revision. Nach Unterbrechung nur die festgehaltene Richtung wiederholen. Clients erfahren keine Datenbankadressen.
-
-Ein neues Profil speichert diese Grenzlandfassung. Das Feld zone bezeichnet die Geländeform, content die erforderliche Inhaltsversion. Die Punkte start und dragon geben den Standardeintritt und das Patrouillenzentrum an. Jeder Punkt verwendet x und y in Metern. Das optionale feste Licht beacon ist auf der Wiese null. Eine unbekannte Position oder Fassung verhindert das Laden.
-
-```json
-{"zone":"grenzland","content":"jadventure-3","start":{"x":17.5,"y":15.0},"dragon":{"x":120.0,"y":12.0},"beacon":{"x":160.5,"y":15.5}}
-```
-
-**JADV-139 · Bezahlter Übergang.** Während der Platzanfrage außerhalb der Simulationssperre bleibt der Quellaufenthalt aktiv. Nach Auswertung des auslösenden Schritts Gebiet, Entfernung zum Übergang, Leben, aktive Sperre, Konto und Käufe erneut prüfen. Die Buchung sichert den übertragbaren Kampfzustand der reisenden Figur. Das Ziel stellt den Beleg für die bestätigte Ankunft wieder her und löscht seine Wiederaufnahmezuordnung nach dem ersten geschriebenen Sicherungspunkt des aktuellen Aufenthalts. Letzten Sicherungspunkt schreiben. Die Transaktion auf db1 sperrt Konto und Figur, prüft beide Schreiber, wechselt den Aufenthalt, belastet das Guthaben, schreibt Reise und PENDING-Eintrag, ändert den gespeicherten Ort und löst die Kontobindung der Quelle. Bei unklarem Ausgang die Simulation der Quelle bis zur Klärung stoppen. Kein Stück kopieren. Das Ziel liest den persönlichen Bestand neu. Im Protokoll 3 erfragt journey den Preis. Ältere Clients werden bereits bei der Begrüßung abgewiesen. Der Client sendet prepareTrip und erhält route mit öffentlicher Adresse und dem SHA-256-Suchschlüssel der Reservierung. Nach hello am Ziel liefert probe die Antwort reachable mit der zufälligen Reservierungskennung. Nur die ursprüngliche Quellverbindung akzeptiert diese Antwort mit depart, ursprünglichem Auftrag und Preis. Bei fehlender Erreichbarkeit bleibt die Quelle zuständig. Auch nach einem Verbindungswechsel für dieselbe Zielaktivierung die gültige Reservierung samt Frist wiederverwenden. Ein Gruppenplatz verhindert den Wechsel bis zum ausdrücklichen Gruppenaustritt.
-
-Eine Antwort `fare` trägt den Preis in Kupfer als Dezimaltext in `message`, aktuell `"1"`. Erst die ausdrückliche Bestätigung startet die Wegvorbereitung über [AccountConnection.depart](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java). Nach Buchung liefert [Passages.Ticket](../server/src/main/java/org/jadv/server/travel/Passages.java) `destination` mit der freigegebenen Adresse in `message`, dem undurchsichtigen Einmal-`token` und einem Roster mit derselben Reise-UUID in `name` und Figuren-UUID in `selected`. Die optionale Zeichenkette `level` benennt die freigegebene Zone. Bei einer laufenden Reise muss sie zum bekannten Ziel passen. Fehlt sie bei einem älteren Server, gilt bei laufender Reise weiter das erwartete Gebiet. Nach einer Neuanmeldung prüft der Client beim Eintritt eine unterstützte Zone und die ursprüngliche Figur. Version 3 an der neuen Adresse aushandeln und `arrive` mit Nachweis und Roster senden. Das Passwort bleibt auf der Anmeldeverbindung. Vor dem Ankunftsversuch die Quellverbindung schließen. Eine `wss`-Quelle erfordert ein `wss`-Ziel. Nach Ablauf der ursprünglichen Sitzung kann eine Anmeldung am eingerichteten Quellzugang einen frischen Nachweis ergeben. Maßgeblich bleibt die ursprüngliche Buchung. Dieser Clientweg erfordert weder eine neue Bestätigung oder Belastung noch eine Datenbankmigration.
-
-JADV-136 und JADV-139. Nach Entzug der Verbindung endet die Eingabe sofort. Ein angenommener Kauf behält seinen Platz für die Rückmeldung. Den getrennten Aufenthalt bis zum geklärten Ausgang halten. Lokal beginnt die volle Leerlauffrist nach dem Entfernen. Eine fest zugeordnete Aktivierung bleibt bis zum Prozessende geladen. Beim Stopp unter gültigem Ausführungsrecht auf den Beleg warten. Mit dem Verlust der Erlaubnis endet der Abgleich durch diesen Besitzer. Angenommene Schreibaufträge abwarten und unvollständigen Stopp ohne STOPPED melden. Der nächste berechtigte Besitzer liest das dauerhafte Ergebnis anhand von Figur und Auftrag. Reise und Bodenstück sind getrennte Einträge im gemeinsamen Buchungsbestand.
-
-Nur Prüfwerte für bisherigen Sitzungsschlüssel und einmaligen Eintritt speichern. An Beleg, Quellsitzung, Figur, Zielreservierung und Schreiber binden. Erneuerung erhöht die Reiseversion. Kontoänderungen entwerten beide Nachweise. Aktivierung und Rückkehr sperren dasselbe Konto und vergleichen dieselbe offene Version. Tatsächlichen Ankunftsort prüfen, Aufenthalt erneut wechseln und beide Prüfwerte löschen. ARRIVED bindet das Konto für eine neue Sitzung. RETURNED sichert den geprüften Herkunftsort und erstattet den gebuchten Preis. Auch bei verlorener Aktivierungsantwort bleibt das bestätigte Ziel zuständig.
-
-Bei fehlender Basis den alten Stand ausblenden und nur für diesen Empfänger Ersatz anfordern. Vor Austausch einer Generation die Freigabe entziehen. Wert 0 wechselt den Aufenthalt, 1 erneuert die persönliche Sicht und 2 beendet die Sitzung. Die Werte 3, 4 und 5 beenden zusätzlich Magierzugriff, bisherige Gruppenmitgliedschaft oder beides. Fällt nur eine Quelle gemeinsamer Sicht weg, gilt 1 und der Gruppenchat bleibt erhalten. Ab einer lokal erkannten Lücke bis zur neuen Basis auch bei verzögerten Rückmeldungen keine Gruppenpositionen anzeigen. Auch bei geänderter Sicht die Bewegung, den Stopp und das Verlassen desselben Aufenthalts nach den üblichen Spielregeln prüfen. Einen früheren Aufenthalt abweisen. Teilpuffer leeren. Eine weiterhin erlaubte unabhängige Antwort darf vor ihrer ursprünglichen Frist bei Byte null neu beginnen. Den Befehl dabei nie erneut ausführen. Die gefilterte Antwort auf einen gewollten Gruppenaustritt erhalten. Bei unterbrochenen Gruppenantworten Orte und Symbole der Mitglieder verwerfen. Weiterhin erlaubte Nachrichten erhalten. Fehlende Übertragungs- und Teilnummer in verschachtelten Nachrichten bedeuten null. Vor jedem neuen Teil Bindung, Magierstatus und geteilte Sicht erneut prüfen. Ein Entzug verwirft angefangene Übertragungen und verlangt eine neue gefilterte Basis. Bei einem neuen Aufenthalt beginnt auch die Folge von vorn. Zahlung, Belegabfrage und Bildaufbau bleiben unabhängig. Steuerung hat reservierte Plätze. Angenommene Befehle in Reihenfolge bearbeiten, kurze Ergebnisse direkt senden und Hintergrundteile mit wartenden Anfragen abwechseln. Start nennt die genaue Bytezahl. Fortlaufende Teile ab null annehmen und erst beim Abschluss freigeben. Ein vollständiges Account-Paket bleibt auf 256 KiB begrenzt.
-
-Capacity begrenzt reguläre Reservierungen auf 48 Plätze und 1536 KiB je Verbindung, 6144 Plätze und 96 MiB je Prozess. Mit Steuerung und Abschlüssen sind 64 beziehungsweise 8192 Plätze, 2 MiB je Verbindung und 128 MiB insgesamt möglich. Die Bytegrenzen betreffen kodierte Daten. Ein Platz bezeichnet eine Reservierung. Ein wartender Aufrufer und seine noch ungesendete Nachricht zählen beide. Die Wartezeit im Eingang auf acht Sekunden und den Versand auf fünf Sekunden begrenzen. Bei endgültiger Überlast oder Zeitüberschreitung trennen und abgleichen. Nach fünf Sekunden Ruhe nachfragen und nach fünfzehn Sekunden den Verlust feststellen. Erst ab Verlust laufen die dreißig Sekunden für die Wiederaufnahme.
-
-**Ziele des Clients.** Eingabe bei Abbruch anhalten. Nur auf demselben Server innerhalb der Serverfrist fortsetzen. Normale Werkzeuge im Spiel und die Magierkarte getrennt halten. Lokale Fensterkoordinaten nie zum Server senden.
-
-In der Kontowelt entscheidet das Hindernis, ob Spieler oder andere NPCs anhalten müssen. Beide Sperren vor dem Umschalten gemeinsam prüfen. Bei verzögerter Landung bleibt die letzte Flugposition erhalten. Jeden Schritt gegen Gelände und bewegte Hindernisse prüfen. Patrouillen in leerer Welt anhalten und bei Eintritt Nachschubfristen mit UTC vergleichen.
-
-JADV-50 und JADV-51. Gruppierung und Auswahl bleiben lokal. Die Umgebung nutzt die vollständige freigegebene Sicht. Angenommene Klicks geordnet senden. Nur der letzte setzt den lokalen Ring. Der vorläufige Ring bleibt bei fremden Antworten bis zum passenden Bild, der zugehörigen Antwort auch ohne Bild oder dem Ablauf nach A-26 erhalten. Über einen oder zwei bestätigte Schritte interpolieren, höchstens 100 ms. Bei neuer Basis unmittelbar zur bestätigten Position wechseln.
-
-JADV-67, A-17 und A-37. Hub ruft Database.retain nach der Bereitschaftsprüfung des Dienstes oder nach lokaler Migration vor der lokalen Ersteinrichtung auf. HikariCP bedient beide Kontoprofile. Jeder Aufruf von Database.transaction leiht eine logische Verbindung exklusiv ohne automatischen Abschluss aus. Bei Erfolg bestätigen, bei Fehler zurückrollen, dann die Verbindung durch Schließen zurückgeben. Keine Anweisung oder Verbindung über den Aufruf hinaus behalten. Hub schließt den Pool nach der letzten Sicherung oder bei Startfehler. Geschlossene Dienste verweigern weitere Transaktionen. Bei H2 hält eine zusätzliche Verbindung die Datei mit WRITE_DELAY=0 bis zum Schließen des Pools geöffnet. PostgreSQL nutzt nur den Pool. Offlineaufrufer ohne retain arbeiten weiter mit direkten Verbindungen.
-
-JADV-68 und A-38. Sessions.login teilt ein faires Semaphor zwischen WebSockets und HTTP. Eine zweite Grenze beschränkt die Gesamtzahl der Versuche im Dienst. Accounts.prove liest Kontoschlüssel und gesalzenen Prüfwert, beendet die Transaktion und prüft dann das Passwort ohne Sitzungssperre. Unter derselben Sperre wie Kontoänderungen prüft Sessions.admit den Stoppzustand, abgelaufene Sitzungen und das aktuelle aktive Konto mit unverändertem Prüfwert. Erst dann entsteht eine Sitzung oder ein Angebot für genau den bisherigen Zugriff. Beide enthalten keinen Prüfwert. Bei jedem Ausgang die Plätze freigeben. Registrierung und Passwortwechsel führen Schreibzugriff und Passwortberechnung weiterhin unter der Sitzungssperre aus.
-
-JADV-69, A-39. AccountConnection.endpoint zerlegt die Eingabe und verwendet dieselbe Prüfung wie der direkte Verbindungsaufbau. Nur ein Fehler in diesem Schritt führt zum Adresshinweis. Scheitert die Verbindung danach, erscheint wieder das Formular. Die gespeicherte Adresse bleibt erhalten. Der Client sendet das Passwort nicht selbständig erneut.
-
-**JADV-145 · Rechteckiges Gelände.** Terrain beschreibt Meter. MapData behält das kleine Wiesenformat. Jeder ChunkMap.Atlas steht für eine unveränderliche Karte. Frontier liefert eine reine Speicherfunktion. Gleichzeitige Anfragen teilen eine Reservierung. Ein veröffentlichter Zeichenblock bleibt beim Lesen unverändert. Editions hält laufende Änderungen getrennt. Beim Warten auf externe Daten hält jede laufende Spielfigur für einen Schritt bis zu vier unveränderliche Blöcke auch nach Verdrängung. Beim Wiederholen die aktuellen Änderungen prüfen. Bei Abschluss, Abbruch oder Quellenwechsel freigeben. Das Laden einer weiteren Seite lässt fertige Masken gültig. Eine abgewiesene Anfrage veranlasst eine erneute Beobachtung. Eine neue Vorlage gilt für einen späteren Durchlauf. Nur gültige Felder lesen, auch in der letzten Teilzeile und Teilspalte. Der Erkundungsschlüssel bleibt Seitenzeile mal 1024 plus Spalte. TerrainDelta liefert Breite und Höhe gemeinsam beim Aufbau der Basis. Der Überstand bleibt unbekannt.
-
-SpatialIndex führt jede Fläche mit einem Mittelpunkt und erweitert die Suche vor der genauen Prüfung um den größten Radius. Die offene optische Klasse wird vollständig geprüft. Die Masken berücksichtigen Überstände. Die genaue Rasterverdeckung enthält keine runden Hindernisse, weil der Strahl zusätzlich jeden echten Kreis prüft. Bewegung, Sichtblocker, Geschosssperren, Objektbelegung und Geländesymbole haben unabhängige Zähler. Eine durchsichtige feste Fläche kann Geschosse blockieren. Rückverweise schließen Korridore zu verdeckten Kandidaten ein. Änderungen außerhalb der persönlichen Geländereichweite lassen die Erkundung unberührt. Beim Verlassen beide Arten von Verweisen lösen.
-
-Schema 6. Die einzige Zeile in game_world.realm speichert die geprüfte level_id. Die Sitzungsverwaltung erzeugt die zugehörige Party und führt ihren räumlichen Index nach jedem Schritt nach. Referenzstart ist 17,5 / 15, die Patrouille beginnt bei 120 / 12. Die Wegsuche speichert nur erreichte Halbmeterschritte. Sie prüft zusätzlich Sprünge von acht Metern je Achse, auch diagonal, und prüft beim Gehen die ganze überstrichene Fläche erneut. Ein neues Hindernis kann eine neue Suche auslösen.
-
-Roster-Feld 6 nennt das Kontolevel. Eine Anfrage kann beide endlichen Kamerakoordinaten in Play-Feld 19 und 20 setzen, etwa play {base:7 camera_x:120 camera_y:12}. Zum Folgen beide weglassen. Der Server begrenzt das Fenster auf die Karte. Die Kamera gewährt keine Sicht.
-
-**JADV-148 · Geländeänderungen.** Play-Feld 25 enthält TerrainDelta. Ursprung und Kameraausschnitt kodieren x plus das um 15 Bit nach links verschobene y. Die Ausdehnung verwendet dasselbe Format für die um eins verminderten Maße. Die Basis enthält Sichtpunkt, Stärke und persönliche Erinnerung im Ausschnitt. Bezug ist danach die vorherige gesendete Beobachtung. Vor dem Kodieren neuer eigener, geliehener und ausdrücklich kartografierter Werte Weltkoordinaten vergleichen. Je Ebene höchstens 9.216 geordnete Paare aus vorzeichenlosem 16-Bit-Index und 16-Bit-Zeichen mit niederwertigem Byte zuerst. Zeilenweise ab Beobachtungsursprung zählen. Auf den Kameraausschnitt beziehen sich nachgeladene Erinnerung in Feld 10 und neue Erinnerungen außerhalb des Beobachtungsfensters in Feld 15. Letztere erfassen auch eine erste Entdeckung während eines kurzen Ausflugs zwischen zwei Ausgaben. Korrekturen der persönlichen Erinnerung bei bereits zwischen zwei Ausgaben abgeschlossenen Beobachtungen mitgeben. Eine Änderung in der Welt ohne solche Beobachtung bleibt geheim. Die Registry prüft den gestoppten Verbund mit Protokoll 2 und ändert seine Protokollnummer in derselben Transaktion wie die Prüfung aller Zuordnungen.
-
-MemoryChanges erfasst nur Ersetzungen bereits bekannter Felder nach einer berechtigten Beobachtung. Die Leseposition rückt mit der ausgegebenen Ansicht vor. Feld 14 in TerrainDelta enthält bis zu 256 sortierte Weltpositionen als 32-Bit-Paare wie beim Ursprung mit niederwertigem Byte zuerst. Diese veralteten Werte außerhalb der Beobachtung verwerfen, ohne den neuen Inhalt zu erfahren. Zum Beispiel entfernt `expired: "\001\000\000\000"` den alten Wert bei 1 / 0. Fehlende Erinnerung bei Anzeige anfordern. ViewFeed veröffentlicht das geprüfte Paket und seine schreibgeschützte persönliche Projektion gemeinsam. WorldVisit prüft die Freigabegeneration auch bei Entzug und Ersatz im selben Spielschritt. Bei verlorener Änderungsliste eine neue gefilterte Basis für diesen Empfänger liefern.
-
-Bei gesonderter frame-Anfrage enthält Feld 26 zwei vorzeichenlose 16-Bit-Koordinaten mit niederwertigem Byte zuerst und anschließend bis zu 1.152 Byte Auswahl, niedrigstes Bit zuerst. Nur ausgewählte eigene Erinnerungen dieses Ausschnitts liefern. Auch eine leere Antwort schließt die Anfrage ab. Beide Seiten prüfen die freigegebene Geometrie mit unbekannten Definitionen als undurchsichtig. Negative Korrekturen vor der Strahlprüfung anwenden, positive danach und Entzug geliehener Beobachtungen getrennt. Jede Maske hat dieselbe Grenze. Ressourcen serverseitig für den aktuellen Besuch, Ort und Versionsstand prüfen.
-
-Bei beiden Ursprüngen null wählt etwa `play { base: 7 recall: "\000\000\000\000\002" }` den Index 1. In einer Antwort auf diese Basis liefert `terrain { origin: 0 viewport: 0 recalled: "\001\000=\000" }` die dort erinnerte Brücke. Dieselbe Auswahl auf unerforschtem Grund ergibt `recalled: ""`.
-
-**JADV-147 · Lokale Erkundung.** Jeder Besuch hat eine eigene PersonalMap. Spiel und Karte teilen eine Projektion in Weltkoordinaten. Aus einem gemischten Serverfenster gelangen nur ausdrücklich als Erinnerung markierte Felder in private Seiten. Aktuelle Zeichen können Gruppenbeobachtungen enthalten. SightStep erhält gesonderte persönliche Eingaben, übernimmt nur die Überschneidung mit der letzten eigenen Beobachtung und prüft Visibility vor der flüchtigen Ebene. Aus einer Erinnerung oder einer positiven Korrektur allein folgt keine Beobachtung. TerrainReader trennt die Beobachtungen vor der Übergabe des fertigen Ausschnitts an die Anzeige. Beim Ende des Besuchs verfällt die Karte. Ein frisches Profil erhält seine Erkundung von Knowledge. Beide Empfangsarten entziehen vor dem Warten auf Ersatz die Anzeigen. Eine vorgemerkte Abrufantwort ist nur zulässig, solange ihre Sequenz im Besuch aktuell ist. Eine alte Antwort kann weiterhin einen Buchungsbeleg enthalten.
-
-**Übereinstimmung je Empfänger.** Zustandsbild und Kameraausschnitt für denselben Empfänger und Schritt vergleichen. Den Ressourcenzugriff prüft weiterhin das aktuelle Level. Ein gesonderter Beleg muss vor der Rekonstruktion einer zugeordneten Antwort zur Anfrage passen.
-
-**JADV-146 · Sicht.** Das Protokollmodul verfolgt für beide Seiten dieselben Strahlen auf Terrain. Knowledge erhält die aktuellen Editions unter der Schreibhoheit der Simulation. Die persönliche Beobachtung hängt von Karte, relevanten Änderungen, bestätigter Position und Sehstärke ab. Eine bewegte Figur betrifft die Objektbeobachtung getrennt. Visibility zählt möglicherweise verdeckte Teilflächen in einer temporären Präfixsummentabelle. Nur bei null für das ganze Rechteck darf ein Strahl entfallen. Die Einzelprüfung hält die erste Wandfläche sichtbar und prüft den Teil eines runden Hindernisses vor dieser Fläche. Patch.released liefert nur aktuelle Zeichen mit verfügbaren Definitionen. Anzeigezeichen können mehr verdecken als die genaue Geometrie. Ein lokales Ergebnis verleiht keine Berechtigung. Tactics ergänzt die persönliche Ansicht gesondert um flüchtige Beobachtungen. Nur eine Kartografiefreigabe ändert die Erinnerung.
-
-JADV-55 und JADV-56. Sight berechnet das Produkt aus Größe und quadrierter Sichtbarkeit vorab. Bei Größe G in mm und Prozentwerten S und F von 1 bis 1000 gilt für quadrierte Meterabstände die Grenze max(4, G × S² × F² / 288000000). Bei maximal 100000 mm entstehen vor der Division höchstens 10¹⁷, passend in einen vorzeichenbehafteten long. Die Bewegung behält ihre kontinuierlichen Koordinaten. An Ecken müssen beide Nachbarfelder durchsichtig sein. Ein sperrendes Feld selbst kann entdeckt werden. Sein Inhalt und dahinterliegende Felder bleiben verborgen. Verdeckung siehe A-30.
-
-Nur im Kontospiel. Perception filtert pro Empfänger, bevor Updates die Antworten vergleicht. Die Revision zählt Ansichten dieses Empfängers. Jede Ansicht prüft Positionen und Geländestand. Eine Vollsuche kann einzelne Beobachtungen innerhalb eines 100-ms-Intervalls weiterverwenden. Nach JADV-150 gilt eine Freigabe auch länger, solange alle Abhängigkeiten geprüft sind. Bewegung, Geländeänderung, Ausrüstung, Aufnahme oder Austritt wirken auch innerhalb dieses Intervalls auf die nächste Projektion. Nur die eigene Figur erhält die Zielfelder 7 und 8. Bei Detailverlust verschwinden bisheriger Name und Ausrüstung. Anonyme Namen enthalten eine persönliche laufende Nummer. Schlüssel mit view- dienen nur der Anzeige. Weder sie noch worn- erteilen Besitzrechte. Der Server prüft Sicht bei Auswahl und Ankunft.
-
-JADV-43 und JADV-57. Jede Kontodatenbank hat ein Hauptlevel. Jedes geladene lokale Level hat eine aktive öffentliche Instanz mit gemeinsamer Datenhaltung nach JADV-87. Knowledge beobachtet Feldmitten während der Reise jeden zweiten Simulationsschritt sowie bei Eintritt, Ankunft und Geländeänderung. Feste Formen der Wiese verwenden ihren Umriss im Meterraster. Eine Seite enthält 32 × 32 Zeichen. Ihr Schlüssel ist 1024 mal Seitenzeile plus Seitenspalte. Nur geänderte Seiten gehen in die Positionstransaktion ein. Nach erfolgreichem Abschluss löscht die Sitzung deren Änderungsmarkierung. Kameraanfragen lesen nur bekannte Felder. Figuren, Angebote und Fristen gelangen nie in den Seitenspeicher.
-
-Der Kontoclient erhält beide Gelände über TerrainDelta. Die Geländeansicht baut betroffene Geometrieblöcke neu und tönt alle Flächen eines erinnerten Felds. Die Karte verwendet denselben Ausschnitt und dieselbe Palette mit Norden oben. Docking speichert nur die Anordnung. meadow.json, meadow-starts.json und spawns.json liegen in den Serverressourcen. Beim getrennten Bau liest das Weltmodul sie nur als Testressourcen. Das lokale Profilprotokoll liefert seine Karte bei der Anmeldung.
-
-**JADV-152 · Persönlicher Weg.** JADV-58 verwendet Knowledge.routeMap für den aktuellen Besucher. Unbekannte Zellen beenden den erlaubten Abschnitt. Eine Probe ohne unbekannte Sperren kann den Rand bestimmen und erteilt keine Bewegungsfreigabe. Feste Kreise einzeln entdecken. Geliehene Sicht bleibt ausgeschlossen, sofern keine ausdrückliche Kartografieregel sie speichert. Die Suche läuft synchron im Instanzschreiber. Der Client sendet eine Absicht in Metern, etwa `move` nach (64,5 / 15,5). Das vorhandene persönliche Actor.target darf diesen Punkt auch bei dunklem Übergang zeigen. Die Verbindung überträgt weder einen Weg noch Sperrkoordinaten oder neue Protokollfelder.
-
-Fehlt die nächste Seite am Fuß der Figur, bleibt die Eingabe während des Ladens offen. Eine Probe bis 0,5 m bindet die benötigten Seiten für den erneuten Versuch. Erst eine bestätigte persönliche Beobachtung erlaubt einen Wegpunkt. Bis dahin weder fortbewegen noch Ausdauer abziehen.
-
-Body.travel prüft bei jedem Schritt die überstrichene Kreisfläche einschließlich der Relativbewegung gegen blockierende Figuren. Beim Bekanntwerden einer Sperre nur den betroffenen Rest des aktuellen Segments erneut prüfen. Eine Kampfannäherung verwirft auch ausstehende Ladeversuche. Ein Angriff in Reichweite erhält die Bewegung. Dreht eine verfolgte Figur um, entfällt das Warten auf nicht mehr benötigte Seiten. Neue Positionen derselben Gruppenfigur erhalten die Wartefrist. Beim Ausweichen berücksichtigt die aktualisierte Planung die weiterhin sichtbare Sperre am selben Ort. Der erste Schritt kann sich mit der Richtung ändern. Nach endgültigem Abbruch darf eine Ansicht das Folgen nicht erneut starten. Bei vorübergehender Sperre begrenzt warten und danach persönlich sichtbare Sperren umgehen. Ein bestätigter Teleport löscht den Weg. Beim Wiedereintritt entsteht eine neue Figur mit dem neuen Radius. Kein Ergebnis und keine Warteschlange bleiben für einen späteren Besuch erhalten. Tempowechsel behalten das Ziel. Kampfannäherung und Sturmangriff behalten eigene Frist- und Reichweitenprüfungen.
-
-JADV-59. Kontofeld 18 trägt eine getrennte google.protobuf.Struct für die Operation wizard. Eine aktive Spielverbindung in der Welt muss den Zugriff ausdrücklich einschalten. Sessions prüft bei jedem Auftrag die aktuelle Datenbankrolle unter derselben Sperre wie den Rechteentzug. Ausschalten, Verlassen, Abbruch und Übernahme beenden den Modus. Inspektionsantworten gelangen nie in die Spielfolge. Objektseiten lassen persönlichen Besitz und Anmeldenamen weg. Das Gesamtgelände entsteht aus unabhängigen Abrufen. Bewegung kann dabei weiterlaufen.
-
-Das Magierbit in frame-Antworten steuert das Menü. Die Sitzung hält den Hinweis und aktualisiert ihn bei Rollenwechsel. Der Server liest das Konto weiterhin bei jedem Sonderauftrag. Bei Anbindung hält die Magieransicht die Zusatzdaten und ignoriert verspätete Antworten nach dem Schließen. Die gemeinsame Verbindung ordnet die Aufträge. Vom Gesamtladen ist jeweils nur eine Anfrage unterwegs.
-
-JADV-60. Unter der Sitzungssperre prüft Party einen Vorschlag ohne Änderung des laufenden Zustands. Possessions schreibt Position, Patrouillenzentrum oder versionierten Bestand mit dem Protokolleintrag in einer Transaktion. Erst danach Figur, Index oder Stück aktualisieren und veraltete Wege löschen. Teleport erlaubt Überlappung mit Spielern. Ein neues Patrouillenzentrum muss alle Spielerkörper freilassen. Kein Eingriff kann ein Stück in persönlichem Besitz bewegen. Beim ersten Laden gilt das gespeicherte Patrouillenzentrum.
-
-JADV-61 und A-33. GroundDraft hält je Feld den letzten Ersatz im lokalen Entwurf. Ein Rechteck bildet einen Schritt. Vor einer Änderung am Verlauf den ganzen Strich prüfen. Der lokale PartDraft verwendet dieselben Grenzen und Pinselprüfungen mit eigenem Verlauf für Dateiobjekte und Ziehen. GroundDraft.Brush liefert die vier Namen, Symbole und Bedienkennungen. Die lokalen JavaFX-GroundBrushes behalten Vorschau und Dateiablauf. WizardTerrainCanvas zeichnet den Online-Arbeitsbereich mit SDL und AWT. TerrainWorkbench hält dessen Zielwahl und vorübergehenden Auftragszustand.
-
-JADV-61 und JADV-62. Editions löst das mehrfach verwendete Brückenbauteil zur Karte und weiter zum künftigen Level auf. Die Wiese nutzt ein einzelnes Bauteil. Die laufende Instanz hat unabhängige Änderungen. Eine globale Versionsnummer ordnet alle Übernahmen einschließlich Rücknahmen. Änderungen eines übergeordneten Feldes zählen für abhängige Ziele. Unter der Sitzungssperre unveränderte Felder ausnehmen, alle betroffenen Quadrate gegen jeden aktiven Spielerkreis testen und die vorgesehenen Standorte prüfen. Start, NPC und Patrouillenzentrum, Bodenstücke und Nachschubstellen müssen gültig bleiben. Erst nach Speicherung einer Vergleichszeile mit Urheber, Zeit und Beschreibung veröffentlichen. Nur Änderungen am laufenden Spiel erneuern die Sicht. Die Rücknahme eines Schritts ist eine neue Version und berücksichtigt spätere Änderungen.
-
-JADV-63 und A-34. Eine Codeeinheit im privaten Bereich U+E000 bis U+F8FF je serverdefinierter Version verwenden. Die Kennung ist innerhalb dieses Bestands eindeutig. Definitionen vor Änderungen und Beobachtungen in Reihenfolge laden. Bearbeitungen prüfen die zugeteilte Kennung. Body liest das Tempo vor dem Schritt bei 20 Hz. Navigation und Sight erfragen Begehbarkeit und Durchlässigkeit getrennt. Höhe hat keine physische Wirkung. Eine neue Typversion ergänzt nur eine Definition.
-
-JADV-64 und A-35. Höchstens einen Upload je Aktivierung vorhalten. Vor dem Eintragen der genauen Bytes mit Nachweis PNG-Struktur, Blockprüfsummen, Maße und Dekodierung prüfen. Geländetypen verweisen auf SHA-256. Die Operation resource verlangt das Zeichen im jüngsten persönlichen Ausschnitt oder einen aktiven Magier. Sie liefert öffentliche Eigenschaften oder passenden Inhalt ohne private Belege. Ein Cachetreffer muss Prüfsumme und Dekodierung bestehen.
-
-Der normale Client lädt Bilder nur für aktuell beobachtete Zeichen. Jeder angenommene Bildausschnitt erneuert die Berechtigung auch dann, wenn der Spielthread mehrere Ausschnitte zusammengefasst erhält. Verlust und erneute Freigabe trennen alte von neuen Bildanfragen. Der Katalog des Magiers ist getrennt. Geprüfte Vorschauen bleiben für die aktive Bearbeitungsfreigabe im Arbeitsspeicher. Nur Bilder aus aktuellen persönlichen Beobachtungen verwenden den Profilcache. Nach einer ausdrücklichen Überlastungsablehnung ist bei unveränderter Freigabe ein Wiederholungsversuch erlaubt. Die 3D-Szene gruppiert sichtbare belegte Flächen in Achtmeterblöcken nach Bild und RGB-Grundfarbe und mischt die Transparenz über der Grundfarbe. Karte und erinnerte Felder verwenden die Grundfarbe.
-
-JADV-65. Die Kontoverwaltung führt die letzte Sicherung unter derselben Sperre wie Spielzugriffe aus. Nach erfolgreicher Transaktion Sitzungen und Übernahmeangebote verwerfen, neue Verbindungen und Anmeldungen sperren und Schließen mit Code 1001 anfordern. Auch bei fehlender HTTP-Bestätigung das Beenden an Quarkus übergeben.
-
-JADV-57 und JADV-65. Für die persönliche Sicht unter Last ortsfeste Bewohner getrennt indizieren und den Bodenindex aus dem bestätigten Bestand ableiten. Bei Bestandswechsel nur geänderte Bodeneinträge aktualisieren. Ausrüstung, Licht und Patrouille unabhängig einbeziehen. Nach der Radiusprüfung die vollständigen Sichtregeln einschließlich Austrittstoleranz anwenden. Seitenübergreifend höchstens die 128 nächsten sichtbaren Bodenstücke übertragen, bei gleicher Entfernung nach Kennung sortieren. Das Leuchtfeuer hat einen eigenen Platz. Für große Level 128 Sichtmasken nach Seite und Basisversion vorhalten. Bei Live-Änderungen die betroffene Seite verwerfen. Bei gleichem Speicherplatz verdrängt die neue Seite die alte.
-
-JADV-43 und JADV-66. Ein bestätigter Teleport ändert den Standort sofort. Die Beobachtungen dort werden mit der nächsten erfolgreichen Sicherung dauerhaft. Nach einem Absturz kann der Wiedereintritt den Zielort erneut aufdecken. Gespeicherte Seiten vor dem Eintritt vergleichen. Laufende Sitzungen sind prozesslokal. Absolute UTC-Fristen laufen während des Stillstands weiter.
-
-### Wiederaufbau aus Etappen
-
-Eine private Aktivierung lädt die neueste Fassung ihrer Map. `milestone_alias` verbindet die Etappenkennungen jeder unveränderlichen Fassung mit dauerhaften logischen Kennungen. Die Freigabe prüft Etappenkennungen und den Zugang über bereits bestätigte Türen mit derselben Weltsperre wie die Platzbuchung. `milestone_progress` enthält jede bestätigte Etappe einmal je Durchlauf. Eine Türbenutzung kann Etappe und persönlichen Beuteanspruch gemeinsam mit dem Schlüsselverbrauch buchen. Eine Siegetappe sichert ihre Gegenstandsansprüche sowie den zutreffenden Questfortschritt, Erfahrung und Kupfer in derselben Buchung. Beim Neuladen stellt eine bestätigte Etappe ihre Tür und den besiegten Gegner aus der neu geladenen Fassung her. Persönlicher Anspruch und Spielzeituhr bestehen nach dem Ende des Durchlaufs fort.
-
-JADV-173, JADV-181 und JADV-189. Das Autorenprofil gibt feste Einwohner, Arten und Gruppenplätze vor. AuthoredPopulation prüft die Flächen und erzeugt stabile Platzkennungen. Population verwaltet lebende Exemplare, Heimatpunkte, Stufenziehung und Wiederkehr pro Levelaktivierung. Beim Entladen entstehen keine späteren Aufgaben aus dem alten Bestand. Worlds bestätigt ausstehende Vorlagenfreigaben an der passenden Erzeugungsgrenze und gibt fällige Plätze für genau den nächsten Schritt frei.
-
-JADV-188. Verlässt der letzte gültige Gegner den Kampf, beginnt der Heimkehrschutz im selben Simulationsschritt. Ein gewöhnlicher NPC behält seine Inkarnation und seine Sichtkennungen. `HomeRecovery` liefert Regeneration je Schritt und Ruhe aus dem aktiven Profil. `Party` zählt erfolglose Schritte je aktuellem selbstständigem Bewegungsziel. `Navigation` prüft Gelände, Bewegungsgrenzen und belegte Positionen vor einer Korrektur. Die optionale Protokollkennung setzt die beobachtete Position unmittelbar um. Die Anzeige von Rückkehrschutz und Leben erfordert persönliche Identifikation. `NpcCorrections` hält verdichtete Zeilen je Levelaktivierung für Magieransicht und Entwicklungsbericht vor.
-
-JADV-176. `Participation` friert Berechtigte, Gegnerstufe und Beutevorlage für die genaue besiegte Inkarnation ein. `AuthoredLoot` wertet Material und die alternative Ausrüstungsqualität für jede berechtigte Figur getrennt aus. `Rewards` bucht Sieg, Klassenfortschritt und Stückansprüche in derselben Transaktion. Erst darauf folgen private Hinweise und gegebenenfalls automatische Abholung über denselben Belegpfad. Die freigegebene Leichenbeobachtung benennt im laufenden Besuch einen Versuch. `VisitRewards` liest dafür eine persönliche Liste. Der dauerhafte Anspruch bleibt unter der Figur abrufbar, auch ohne Leichenbeobachtung.
-
-JADV-177. `AuthoredMarket` projiziert freigegebene Angebote und Ankaufspreise. Die dauerhafte Händlerkennung entsteht aus Level-UUID und stabilem Dienstschlüssel. `Market` bindet eine Vorschau zusätzlich an den konkreten Händlerkörper, den Aufenthalt und die Bestandsrevision. Eine abgebrochene Verbindung kann die bestätigte Zahlung anhand des ursprünglichen Auftrags lesen.
-
-JADV-178 und JADV-191. `AuthoredDialogue` verbindet die örtlichen Kochtexte mit der stabilen Questkennung. `CookDialogue` prüft den persönlichen Kontakt, friert die Fassung bei Gesprächsbeginn ein und verwendet eine persönliche Belegkennung für die Annahme. Der Durchlauf und der Beleg werden gemeinsam gebucht. Die Markierung wird nur an persönlich identifizierte Köche der jeweils freigegebenen Ansicht angehängt. Eine wartende Dialoggruppe wird beim Öffnen eines passenden neuen Gesprächs ungeteilt übernommen.
-
-JADV-205. [QuestGuidance](../server/src/main/java/org/jadv/server/quest/QuestGuidance.java) wertet persönliche laufende Durchläufe mit derselben Bedingung für ausstehenden Sammelbedarf aus wie [QuestLoot](../server/src/main/java/org/jadv/server/quest/QuestLoot.java). [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java) ergänzt das Questmerkmal bei der Projektion eigener identifizierter lebender Figuren vor der Übernahme geteilter Beobachtungen. Stabile Lieferantenkennungen bleiben auf dem Server. Auch bei derselben Vorlage erhalten temporäre Begegnungsbeschwörungen keinen Questring. Die Anheftung steuert Hinweise aus festen Platzierungen im aktiven Autorenlevel und dem eigenen Kartenwissen. Die Richtung vergleicht 16-Meter-Bereiche und enthält keinen Punkt. Die Markierung im bekannten Bereich bezeichnet ein persönlich erfasstes Geländequadrat. Die optionale Maske `game_world.knowledge.own_cells` speichert die eigene Sicht zusammen mit der Geländeseite im vorhandenen Positionscheckpoint. Älteres und ausdrücklich übernommenes Gelände bleibt in der Karte verfügbar. Eigene Sicht auf eine solche Zelle ergänzt den Nachweis, auch bei unverändertem Geländesymbol. Die optionalen Protokollfelder `VisibleActor.quest_supplier` und `Play.quest_guides` übertragen das Merkmal und die gesamte aktuelle Orientierung. Eine leere Liste entfernt die Kartenhinweise. Ältere Teilnehmer überspringen die neuen Felder. [Peer](../server/src/main/java/org/jadv/server/adapter/socket/Peer.java) widerruft die Ansicht, wenn ein Rückstau die Entfernung eines Hinweises verhindert.
-
-Questfunde haben einen eigenen Mengenwurf je berechtigtem Sieg und sind als Ansprüche vom aufgenommenen Questbestand getrennt. `QuestLoot` bindet beide an Figur, Durchlauf und Ziel. Die Abholung sperrt den persönlichen Besitz und den Auftrag, übernimmt höchstens den verbleibenden Bedarf und löscht beim Erreichen des Ziels alle weiteren offenen Ansprüche desselben Ziels ohne Seitenlimit. Ein Abholbeleg wird gemeinsam gespeichert. Die Figur kann gewöhnliche Beute weiterhin getrennt abholen, wenn ihre Tasche wieder Platz hat.
-
-`QuestConclusion` serialisiert die beiden abschließenden Entscheidungen auf derselben Figur und demselben Lauf. Die Abgabe verbraucht die gespeicherten Queststücke, bucht Erfahrung und Kupfer und legt den ursprünglichen Antwortbeleg ab. Der Abbruch löscht den exakten Questbestand und seine offenen Ansprüche im gleichen Commit wie der Endzustand. Ein bereits gebuchter Beleg bleibt nach dem Neustart abrufbar.
-
-`QuestBook` liefert die Anheftung zusammen mit der aktuellen persönlichen Kapitelansicht. Die Journal-Anweisung setzt einen expliziten Anheftungszustand für den berechtigten Durchlauf, ohne die Fortschrittsrevision zu ändern. Die kompakte Anzeige übernimmt den abgeholten Bestand und den Rückkehrhinweis aus demselben Journalstand.
-
-`Participation` hält den Beitrittszeitpunkt der berechtigten Kreise und den tatsächlichen Beitrag fest. Beim Tod eines gewöhnlichen Gegners versiegelt `Party` zusätzlich die persönlich berechtigten Gruppenmitglieder anhand von Verbindung, Spielzone, Distanz und Schutz. Näheberechtigung und tatsächlicher Beitrag erhalten getrennte Merkmale. Der Belohnungsdienst verwendet die versiegelten Empfänger für persönliche Würfe und Erfahrung.
+[English](ARCHITECTURE.md) · [Deutsch](ARCHITECTURE_de.md) · [Dokumentation](README_de.md)
+
+# Architektur
+
+## Module und Datenfluss
+
+Das Modul [`protocol`](../protocol/pom.xml) enthält das Schema und erzeugt die
+Java-Typen unter `de.jadventure.facade.game.client.protocol`. Der
+[`server`](../server/pom.xml) und [`client`](../client/pom.xml) binden das kompilierte
+Protokoll-JAR ein. Transportnachrichten gehören an die Schnittstelle der Anwendung.
+Der Quarkus-HTTP-Listener meldet in der Standardkonfiguration für Spielanfragen 404.
+Die ausdrücklich aktivierte lokale Fundwiese verbindet den Desktop-Client über
+den generierten Vertrag mit einem Worker, der dieselbe gemeinsame Zone und
+dieselben Aufenthalts- und Besitzdienste wie der übrige Server verwendet.
+[JADV-224](SPECIFICATION_de.md#v2-servergrundlage)
+[JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
+
+Die Desktop-Vorschau startet einen lokalen jMonkeyEngine-Prozess. Eine
+generierte Protokollnachricht liefert Position und Weltgrenzen für die
+Kamera. jME rendert die prozedurale Szene, während die SDL-Ereignisroute
+die lokale Eingabe in Kameraaktionen übersetzt. Die Vorschau verwendet
+weder eine laufende Sitzung noch Fachobjekte des Servers.
+[JADV-218](SPECIFICATION_de.md#v2-servergrundlage)
+
+Der Bootstrap verbindet den Speicher-Port mit dem JSON-Dateiadapter. Die Fachobjekte erstellen Attribut-Maps. Beim Laden wählt die ID die Datei und der Klassenname in der Map den Attributkonstruktor. Snapshots im konfigurierten Verzeichnis sind lokale, vertrauenswürdige Eingaben.
+Beim Kopieren im Speicher kommt die Attribut-Map vom Ausgangsobjekt. Für die Kopie und ihre eingebetteten Objekte gilt dieselbe Konstruktorauflösung.
+[JADV-209 und JADV-210](SPECIFICATION_de.md#v2-servergrundlage) · [Implementierung](DEVELOPMENT_de.md)
+
+Quarkus verwendet Konstruktor-Injection für `WorldMaps`, die
+[Objektverwaltung](../server/src/main/java/de/jadventure/application/world/ObjectManagement.java)
+und `Persistence`. Jeder Dienst ist ein Singleton. Der Store-Producer
+wählt den JSON-Adapter und übergibt das optionale Verzeichnis. Der
+Listener startet unabhängig davon. Quarkus kann die Weltdienste beim
+Bauen weglassen, wenn keine CDI-Komponente sie verwendet.
+
+Die Objektverwaltung führt Verzeichnisänderungen und Wiederherstellungen nacheinander aus.
+Erst nach erfolgreicher Wiederherstellung gibt sie die gemeinsame Referenz frei.
+Beim Entladen leert sie die Referenz und entfernt dann ihre Verzeichnisadressen.
+[JADV-212](SPECIFICATION_de.md#v2-servergrundlage)
+
+Das Paket `model.world` enthält ausschließlich die generische
+Attribut-Infrastruktur. Spielfunktionen aus V1 kommen in `business`-Klassen.
+Jedes separat gespeicherte Fachobjekt erbt von `GameObject` und besitzt
+eine vom Build registrierte Ladefunktion.
+[Map](../server/src/main/java/de/jadventure/business/world/area/Map.java),
+Zone und Instance nutzen denselben Speicherweg.
+[WorldMaps](../server/src/main/java/de/jadventure/application/world/WorldMaps.java)
+öffnet Bereiche über die Objektverwaltung. Der Konstruktor eines
+gespeicherten Bereichs löst dessen Map-ID über `Attributes.reference` auf
+und übernimmt anschließend den Torzustand. Map-Dateien werden offline
+geändert. Nach dem Neustart verwendet der Server genau die aktuelle
+Definition je ID.
+[JADV-213](SPECIFICATION_de.md#v2-servergrundlage)
+
+Eine [NPC-Vorlage](../server/src/main/java/de/jadventure/business/world/npc/NpcTemplate.java)
+ist ein separat gespeichertes Spielobjekt. Eine Instanz erzeugt und
+besitzt ihre [NPCs](../server/src/main/java/de/jadventure/business/world/npc/Npc.java).
+Der Bereichs-Snapshot enthält für jeden NPC seine Identität, die
+Vorlagen-ID und den aktuellen Zustand. Die Vorlage liefert die
+Anfangswerte bei der Erzeugung eines NPCs.
+[JADV-214](SPECIFICATION_de.md#v2-servergrundlage)
+
+Eine Map-Definition hält die NPC-Platzierungen mit Schlüssel, Startzelle
+und Vorlagen-ID. WorldMaps löst die Vorlagen beim Öffnen einer neuen
+Instanz über die Objektverwaltung auf. Ein Instanz-Snapshot speichert für
+platzierte NPCs auch den Platzierungsschlüssel und die aktuelle Zelle.
+Beim Laden prüft die Instanz, dass die Platzierungs-IDs vorhanden und
+die gespeicherten Zellen gültig sind.
+[JADV-215](SPECIFICATION_de.md#v2-servergrundlage)
+
+Der injizierte Dienst [PlayerVisits](../server/src/main/java/de/jadventure/application/world/PlayerVisits.java)
+verwaltet Eintritt und Teilnehmer. Beim Eintritt löst er die typisierte
+Bereichs-ID auf, prüft die angeforderte Zelle gegen die aktuelle Map und
+den Torzustand, erfasst den Standort beim Spieler und ersetzt den
+bisherigen Aufenthalt dieser Spieler-ID. Der Dienst schützt seine
+Verwaltung bei Eintritt und Austritt. Beim Entladen des Bereichs macht
+die gemeinsame Objektreferenz dessen Aufenthalte ungültig. Eine neu
+aufgelöste Referenz beginnt einen neuen Aufenthalt.
+
+Der Spieler-Snapshot enthält die optionale Bereichs-ID und die
+Koordinaten. Beim Laden entsteht ein Spieler mit diesem Wert. Der Server
+stellt den Aufenthalt in einem separaten Schritt wieder her. Er kann die
+Zone anhand der Map-ID öffnen oder eine Instanz unter ihrer eigenen ID
+laden, falls ihr Snapshot verfügbar ist. Teilnehmerlisten und
+Aufenthaltsbezüge gelten zur Laufzeit auf einem einzelnen Server.
+[JADV-216](SPECIFICATION_de.md#v2-servergrundlage)
+
+NPC-Verhalten liegt hinter der Schnittstelle
+[`NpcBehavior`](../server/src/main/java/de/jadventure/business/world/npc/behavior/NpcBehavior.java).
+Der Server registriert kompilierte Implementierungen nach typisierter
+Kennung in
+[`NpcBehaviorRegistry`](../server/src/main/java/de/jadventure/business/world/npc/behavior/NpcBehaviorRegistry.java).
+Die Vorlage kann eine Referenz mit Parametern liefern. Ein neuer NPC
+übernimmt sie und initialisiert seinen eigenen Fortschritt. Der
+`Attributes`-Konstruktor prüft gespeicherte Referenz, Parameter und
+Zustand gegen den registrierten Vertrag. Das Verhalten erhält den
+beobachteten Torzustand über einen ausdrücklichen Aufruf mit der vom
+Servercode bereitgestellten Registry.
+Der Snapshot enthält Daten und nutzt denselben Speicherweg wie der
+übrige NPC-Zustand.
+[JADV-217](SPECIFICATION_de.md#v2-servergrundlage)
+
+Der Aufenthaltsdienst verwaltet zu jedem Aufenthalt höchstens einen
+Bewegungsauftrag. Der Bereichsmonitor schützt Wegsuche, Torzustand und
+NPC-Belegung. Das gemeinsame Aufenthaltsregister schützt kurz die
+Prüfung des Bezugs, die Spielerbelegung und die Aktualisierung der
+Position. Die Sperrreihenfolge ist Bereich vor Aufenthaltsregister. Belegt sind Zellen anderer aktiver Spieler mit
+derselben Bereichs-ID sowie die gespeicherten Zellen platzierter NPCs
+dieser Instanz. Eintritt und Wiederherstellung können eine bereits belegte
+Spielerzelle verwenden. Der [Rasterweg](../server/src/main/java/de/jadventure/business/world/player/GridMovement.java)
+verwendet Fachkoordinaten. Der Dienst übernimmt jeden bestätigten Standort
+in `PlayerLocation`, das weiterhin über die Spielerattribute gespeichert
+wird. Auftrag und Zeit bleiben Laufzeitdaten.
+[JADV-219](SPECIFICATION_de.md#v2-servergrundlage)
+
+Beim Laden eines verwalteten Bereichs löst die Persistenz die Map-ID
+über die Objektverwaltung auf. Neue und wiederhergestellte Bereiche
+derselben Map teilen damit das unveränderliche
+[Terrain](../server/src/main/java/de/jadventure/business/world/area/Terrain.java).
+Das Auflösen der Map und Veröffentlichen des neuen Bereichs erfolgen
+unter demselben Verzeichnismonitor. Ein entladener Map-Handle bleibt
+leer. Solange ein aktiver Bereich die Definition verwendet, übernimmt
+die Objektverwaltung diese Definition beim erneuten Auflösen.
+Der Bereichs-Snapshot enthält Map-ID und Laufzeitzustand. Die
+Geländeabfrage liest lokale Daten aus der Map-Definition.
+
+Vor dem Entladen erfasst die Objektverwaltung den Eintrag und gibt
+ihre Sperre frei. Unter dem Bereichsmonitor prüft sie den Eintrag
+erneut, bevor sie dessen Referenz leert. Beim Bewegen muss der Server
+weder eine Map laden noch auf die Objektverwaltung warten. Ein Wechsel
+auf einen anderen Aufenthalt kann während einer Wegsuche erfolgen.
+Vor der Übernahme eines Weges und vor der Bestätigung jedes Schritts
+prüft der Aufenthaltsdienst die Identität erneut.
+[JADV-220](SPECIFICATION_de.md#v2-servergrundlage)
+
+Neue Bereiche laden Gegenstandsvorlagen über ihre IDs und erzeugen eigene
+Fundstellen. Jede [Fundstelle](../server/src/main/java/de/jadventure/business/world/area/FindSite.java)
+hält ein [Stück](../server/src/main/java/de/jadventure/business/world/item/ItemPiece.java)
+oder eine absolute Nachschubfrist mit reservierter UUID. Der Bereich
+bezieht die Einstellungen der Fundstelle beim Wiederherstellen aus der
+aktuellen Map. Er entnimmt das Stück mit der passenden ID unter seiner
+Sperre und gibt es für einen anschließenden Besitzvorgang an den Servercode.
+Der [Nachschubdienst](../server/src/main/java/de/jadventure/application/world/WorldMaps.java)
+löst fällige Vorlagen vor der Bereichssperre auf. Vor dem Einsetzen der
+Ersatzstücke prüft er den ursprünglichen verwalteten Bereichsbezug.
+[JADV-221](SPECIFICATION_de.md#v2-servergrundlage)
+
+Das [Offline-Werkzeug](../server/src/main/java/de/jadventure/application/world/authoring/WorldFolderCli.java)
+hält Autorenidentitäten und Herkunft in einem Manifest neben gewöhnlichen
+V2-Attributdokumenten. Es löst geerbte Vorlagenattribute auf und startet
+eine Testinstanz über dieselben Persistenz- und Weltdienste wie der Server.
+Sein isolierter Speicher greift nicht auf mitgelieferte Definitionen
+zurück. Schreibvorgänge stellen ein vollständiges Verzeichnis neben dem
+Ziel zusammen und veröffentlichen es ohne Zwischenschritte durch
+atomares Verschieben. Laufende Weltdaten bleiben unberührt.
+[JADV-223](SPECIFICATION_de.md#v2-servergrundlage)
+
+Der [Besitzdienst](../server/src/main/java/de/jadventure/application/world/PossessionService.java)
+nimmt den aktuellen Aufenthalt und sperrt zuerst dessen Bezug, dann
+den Bereich. Eintritt und Austritt desselben Spielers warten auf
+diesen Bezug. Der Aufenthaltsdienst prüft die Identität kurz in der
+Registry. Beim anschließenden Ein- und Ausgabeschritt bleiben das
+gemeinsame Aufenthaltsregister und die Objektverwaltung frei. Bewegung
+in unabhängigen Bereichen kann währenddessen fortschreiten.
+
+Der Dienst erzeugt einen getrennten Area-Snapshot mit aktueller Map
+sowie einen vollständigen Spieler-Snapshot mit Besitz und Beleg.
+Der [JSON-Store](../server/src/main/java/de/jadventure/data/world/JsonAttributeStore.java)
+ersetzt `.possessions.json` atomar im lokalen Dateisystem. Der Store prüft
+`snapshotVersion` beim Schreiben. Das Laden bevorzugt den darin gebuchten
+Stand für jede betroffene Adresse. Ältere Einzeldateien bleiben lesbar.
+Auch gewöhnliches Speichern einer gebuchten Adresse schreibt in diesen
+Stand und weist veraltete Versionen ab. Die Übernahme bestätigt
+vorher die gespeicherte Spielklasse und die unveränderten Basisattribute,
+einschließlich Altinventar und dessen Reihenfolge. Standort und
+Besitzversion und Kampfressourcen sind von diesem Vergleich ausgenommen. Der Name wird beim
+Vergleich wie beim Spieler-Speicherschlüssel mit `Locale.ROOT`
+kleingeschrieben. Die Buchung behält den gespeicherten Anzeigenamen bei.
+Die in `possessions` sichtbare
+Revision erhöht sich bei einer erfolgreichen Besitzänderung. Ein Beleg
+ohne Besitzänderung erhöht nur die Snapshot-Version.
+[JADV-222](SPECIFICATION_de.md#v2-servergrundlage)
+
+Der injizierbare [CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java) bindet serverseitige Aktionen an
+typisierte Kennungen aus [CombatActions](../server/src/main/java/de/jadventure/business/world/combat/CombatActions.java), die bestätigte Waffen-
+oder Schild-UUID und die Zielidentität im aktiven Bereich. NPC-Ziele verwenden
+die gespeicherte UUID der Platzierungsausführung. Spielerziele und vorbereitete
+Aktionen binden den genauen aktuellen Aufenthalt. Die Wirkungslinie prüft alle
+berührten Zellen und Tore sowie für Schaden das Schutzsegment.
+
+Ein Kampfschritt hält den Bereich und danach das Aufenthaltsregister für die
+gemeinsame Bewegung, Prüfung, Phasenentscheidung und Veröffentlichung im
+Speicher. Der Aufruf nimmt keinen Aufenthaltsmonitor und führt keine Datei- oder
+Objektverzeichnisoperation aus. Ausrüstungsbuchungen behalten ihre Reihenfolge
+Aufenthalt, Bereich und kurz Register. Die Veröffentlichung eines Kampfschritts
+verwendet die aggregierten Effekte je Ziel. [CombatVitals](../server/src/main/java/de/jadventure/business/world/combat/CombatVitals.java) und NPC-
+Lebenspunkte nutzen die vorhandenen Attributkonstruktoren und die normale
+Speicherung. Der Spieler schreibt Standort und Kampfressourcen aus einem
+gemeinsam veröffentlichten unveränderlichen Wert. Die Wiederbelebung setzt
+diesen Wert am geprüften Start. Zum gewöhnlichen Speichern verwendet der
+Server den bestätigten Spieler des aktuellen Aufenthalts. Eine alte losgelöste
+Instanz eines Players mit gleicher Besitzversion erhält im Dateispeicher
+keinen zusätzlichen Versionsschutz für reine Kampfänderungen. Aktive Phasen
+und ihre Uhren gehören zum Serverlauf. [JADV-225](SPECIFICATION_de.md#v2-servergrundlage)
+
+[Area](../server/src/main/java/de/jadventure/business/world/area/Area.java) besitzt die platzierten NPCs einer Zone oder Instanz und prüft
+Terrain, Tore und bestätigte Belegung. [NpcHabitat](../server/src/main/java/de/jadventure/business/world/area/NpcHabitat.java) gibt Heimat,
+Patrouille und Wiederkehr aus der aktuellen Map vor. Das Exemplar speichert
+Stufe, Position und Bewegungsphase als Attribute. Ein blockierter Start bleibt
+als wartender NPC mit derselben UUID ohne Bodensperren gespeichert. Die [Registry](../server/src/main/java/de/jadventure/business/world/npc/behavior/NpcBehaviorRegistry.java)
+übersetzt typisierte Verhaltenskennungen und bekannte Parameter in registrierte
+Regeln. Diese wählen Absichten aus bestätigten Beobachtungen. Die
+[Begegnungslogik](../server/src/main/java/de/jadventure/application/world/NpcEncounters.java) prüft anschließend Bewegung, Gegnerwahl und
+Schutz am laufenden Bereich. Ein definiertes [Jagdprofil](../server/src/main/java/de/jadventure/business/world/npc/behavior/NpcHuntProfile.java)
+verwendet das geprüfte Budget der gezogenen Stufe. Jeder gespeicherte NPC
+besitzt seine aktuelle Ruhe- oder Heimkehrheilfrist als `huntTiming`. Der
+Snapshot lädt diese absolute Frist mit Verhaltensreferenz und Werten.
+
+Der [CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java) berechnet zuerst die Spielereffekte und führt
+anschließend den NPC-Schritt aus. In der Auftragsantwort für den Server
+stehen unveränderliche wirksame Beiträge und lebend-zu-tot-Übergänge. Ein
+nachgelagerter Verbraucher braucht die Bereichs- und Registermonitore für
+seine eigene Speicherung nicht zu halten. Der Area-Aufruf löst die benötigten
+Vorlagen vor diesen Monitoren auf. Gespeichert werden feste Fristen und
+Nachfolger-IDs über `NpcRespawnWait`. Jagd-Wiederkehrfristen, Bedrohung und
+Gegnerbindungen gehören zur exakten aktuellen Simulationsladung. [JADV-228](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Konto, Verbindung und Spielbesuch
+
+Die Browserroute und der generierte WebSocket verwenden denselben Kontodienst und ordnen Änderungen auf einem gemeinsamen Worker. Passwortprüfungen laufen in einem begrenzten Pool. Das Kontoregister speichert die Figuren-UUID unabhängig von Login und Anzeigename. Der Besuch öffnet einen Spielersnapshot mit dem Schlüssel `player/hero-<UUID>`. Bestätigte Besitzbelege liegen beim vorhandenen Besitzdienst. Bei Übernahme oder Wiederaufnahme verliert die vorherige Verbindung ihre Schreib- und Empfangsfreigabe. Die neue Verbindung erhält eine eigene Freigabe und verwendet den aktuellen Figurenbesuch. Browseranmeldung, Übernahmeangebot und Wiederaufnahme leben im laufenden Serverprozess.
+Der Konto-Worker hält Spielberechtigung und ausstehende Bereinigung getrennt. Der alte Socket verliert seine Freigabe vor jeder Sicherung. Der Kampf prüft den letzten bestätigten Kampfzeitpunkt am exakten Aufenthalt. Der lokale Store bestätigt Register, Löschbeleg und Sperrmarken im selben `.possessions.json`-Stand.
+
+[JADV-226](SPECIFICATION_de.md#v2-servergrundlage) · [P255](ACCEPTANCE_de.md#p255-figurenlöschung-und-sitzungsbereinigung-prüfen)
+
+## Persönliche Beobachtung
+
+Der autorisierte Aufenthalt verbindet die Quelle der bestätigten Position
+mit der persönlichen Freigabe. Der Client übernimmt Gelände, Figuren und
+Bodenstücke ausschließlich aus dieser Freigabe. Erkundung ist eine eigene
+Attributdatei je Figur und Bereich. Eine neue Projektion enthält weder
+den Zustand fremder Erkundung noch die echten IDs verdeckter Objekte.
+[JADV-227](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Übergänge und Besuchswechsel
+
+`TravelService` verwaltet die persönliche Reisehistorie. `PlayerVisits` prüft Quell- und Zielbereich unter ihren nach Zonenadresse geordneten Monitoren. Unter dem gemeinsamen Kampf- und Besuchsmodell werden fällige Quellschritte vor der Abreise abgeschlossen. Die Movement- und Reisebefehle des lokalen Kontoprofils verwenden dieselbe relative monotone Uhr in 50-ms-Schritten. Während der Dateispeicherung bleibt das globale Besuchsregister frei. Ein Batch speichert die neue Spielerversion mit dem Zielstandort und die passende Version des Reisejournals. Erst danach ersetzen Server und Verbindung die alte Besuchsfreigabe. Kann der Server das Ergebnis bei fehlender Speicherbestätigung nicht durch erneutes Lesen von Beleg und Spielerstand nachweisen, sperrt er den alten Besuch ohne Quellspeicherung. Die Wiederholung eines Auftrags liest den ursprünglichen Beleg.
+[JADV-230](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Handelsbuchungen
+
+Die Handelsautorität bindet den Besuch an einen registrierten
+Händler oder den exakten Aufenthalt einer zweiten Figur. Wallet,
+Händlerbestand, Beleg, Vorschlagszuordnung und Besitzstand sind
+eigenständige Attributdaten. Die Bestätigung schreibt alle betroffenen
+Snapshots atomar. Danach wird der Laufzeitbesitz veröffentlicht. Die
+Zuordnung liefert bei einer unterbrochenen Antwort den ursprünglichen
+Auftrag. Der Abgleich aktualisiert jeden laufenden Aufenthalt einzeln.
+[JADV-231](SPECIFICATION_de.md#v2-servergrundlage)
+
+### Gemeinsame Quellen und Werkstattbuchungen
+
+Eine [Sammelstelle](../server/src/main/java/de/jadventure/business/world/craft/GatheringSite.java)
+ist eine Offline-Definition. Ihr Restbestand hat eigene versionierte
+Attribute. [CraftService](../server/src/main/java/de/jadventure/application/world/CraftService.java)
+prüft den aktuellen Besuch und reiht die Arbeit am Kontakt in den
+Bereich ein. Der Speicher bucht Restbestand, Verschleiß, Material,
+begrenzten Lernzuwachs und Beleg zusammen. Die Versionsprüfung sperrt
+Werke auf veralteter gemeinsamer Basis.
+
+Das persönliche [CraftBook](../server/src/main/java/de/jadventure/business/world/craft/CraftBook.java)
+bindet die Schmiedeserie an ihre erste gültige Vorbereitung. Erst die
+Buchung rückt ihre Ordnungsnummer weiter. Der Originalauftrag findet
+seinen Beleg und gleicht nach Antwortverlust den Live-Besitz ab.
+Bisherige Einzelaufträge nutzen denselben Weg ohne Serienangaben.
+[P267](ACCEPTANCE_de.md#p267-sammelstellen-und-schmiedeserien-prüfen)
+
+## Nativer Kontoclient
+
+Kontofluss und Sichtabfrage nutzen dieselbe Kontoverbindung nacheinander.
+Besuche, Figurenwahl, aktivierte NPCs, Bewegungsphasen und Besitz liegen
+beim Server. Seine generierte persönliche Freigabe meldet Beobachtungen
+an [FigureModel](../client/src/main/java/de/jadventure/client/view/FigureModel.java).
+Modellwahl und lokale Geste gehören zur Darstellung.
+Der Server liefert die Figurenphase mit Startschritt und abgelaufener
+Zeit zusammen mit bestätigter Position und Blickrichtung. Wer später
+hinzukommt, erhält die aktuelle Phase derselben Figur. Eine Freigabe
+der Tierart kann die Drachenbewegung zeigen. Ein Umriss zeigt nur
+seine freigegebene Darstellung. Der Desktop hält die Wiedergabe an
+der Beobachtung und kann ihre Geometrie währenddessen austauschen.
+Bei einem Wechsel der Freigabestufe kann die Beobachtungskennung
+wechseln. Die neue Freigabe liefert Phase und abgelaufene Zeit erneut.
+Verliert er die Freigabe, entfallen Wiedergabe, Auswahl und daran
+gebundene Warnungen. Ein bestätigter Biss hat bei Kampfauslösung
+Vorrang vor harmlosem Standfeuer.
+Die [Darstellungsprojektion](../server/src/main/java/de/jadventure/application/world/EquipmentAppearance.java)
+ordnet den genau gespeicherten Stücken freigegebene Formen und
+Grundstufen zu. Der Eigentümer erhält die ursprünglichen Stück-UUIDs.
+Andere Beobachter erhalten bei identifizierter Figur dieselben Formen
+und Plätze ohne private IDs. Bodenmodelle behalten ihre zum Aufenthalt
+gehörenden Aufnahmealiase. Der Renderer setzt Material, Form,
+Klassenmerkmal und Pose aus der Freigabe zusammen. Der normale
+Gegenstandssnapshot hält Identität und Attribute des Stücks fest.
+Kamera und
+andockbare Karte verwenden die aktuelle persönliche Freigabe. Die
+Kamerabedienung verändert den Sichtausschnitt lokal. Laufweg und neu
+beobachtetes Gelände bestätigt weiterhin der Server. Eine
+Überlagerungsauswahl enthält nur aktuell freigegebene Referenzen. Der
+Client bietet eine ausdrückliche Aktion gegen das gewählte Ziel an.
+Der Server prüft dabei den genauen Besuch und die aktuelle Sicht. Die
+[Desktop-Einstellungen](../client/src/main/java/de/jadventure/client/DesktopPreferences.java)
+enthalten Loopback-Server und Werkzeuganordnungen je Server und
+Figuren-UUID, unabhängig von Konto- und Welt-Snapshots.
+[JADV-232](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Gruppen und private Zustellung
+
+Der autoritative Sozialdienst bindet jeden Teilnehmer an die aktive Figuren-Visit. Er ordnet Aufnahme, Rollen und Platzreservierungen. Kampfschritte können die unveränderliche Zuordnung aktiver Teilnehmer zu Gruppen vor der Simulation übernehmen. Ein Bereichswechsel erhält den Gruppenplatz und ersetzt die Freigabe für Position, Folgen und aktuelle Meldungen. Nachrichten und Gruppenhinweise werden über eine getrennte Antwort des Konto-Protokolls ausgegeben. Die kartografische Sicht wird ausschließlich über den persönlichen Sichtdienst gepflegt. Private Namenssperren liegen als Attribut-Snapshot unter `ignore/<figuren-id>`.
+
+Der [Desktopbesuch](../client/src/main/java/de/jadventure/client/AccountDesktopView.java)
+nutzt seinen bestehenden Konto-Worker für Aktualisierungen und
+ausdrückliche Sozialaufträge. Die Antwort enthält die aktuellen
+Mitglieds- und Angebotslisten sowie die neu zugestellten Meldungen des
+genau freigegebenen Besuchs. Der Client ersetzt die Gruppenansicht,
+ergänzt den begrenzten Chatverlauf im Speicher und bindet Aktionen an
+die bestätigte Angebots-UUID. Eine fehlgeschlagene Aktualisierung räumt
+die Gruppenansicht und widerruft offene Aktionen. Das Besuchsende
+verwirft Unterhaltung und Entwurf. Ein neuer Desktopbesuch beginnt mit
+einer neuen Sozialantwort.
+
+[JADV-234](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Persönliche Questbuchungen
+
+[QuestService](../server/src/main/java/de/jadventure/application/world/QuestService.java)
+liest die persönliche Beobachtung, prüft den genauen Aufenthalt und den
+aktiven Bereich und gelangt dann in die gemeinsame Buchungssperre des
+[RewardService](../server/src/main/java/de/jadventure/application/world/RewardService.java).
+Der NPC-Kontakt enthält Referenz und Bewegungsgeneration. Annahme und
+Abgabe prüfen den Kontakt unter derselben Sperrfolge erneut. Die Aufgabe
+im Journal bindet denselben Aufenthalt und den genauen Durchlauf.
+
+Die auslösende Kampfsimulation hält den ursprünglichen Ereigniszeitpunkt
+fest. Der Sieges-Batch schreibt den Bereich, den Beutebeleg und die
+betroffenen privaten Bücher gemeinsam. Der Abgabe-Batch schreibt das
+persönliche Buch mit Beleg und Ruf und das globale RewardBook mit der
+zusätzlichen Erfahrung. Alte Begegnungsbelege ohne Ereigniszeit bleiben
+als Beutebelege lesbar. Ein neu bestätigter Auftrag lässt sich durch sie
+nicht nachträglich erfüllen.
+
+`Play.quest` verwendet Feld 37. Die private Antwort auf `JOURNAL` enthält
+`QuestGuide` über Feld 29. Referenzen auf Lieferanten gehören zur letzten
+persönlichen Sicht. Bei erneuter Anmeldung bezieht der Client sie aus
+der eigenen aktuellen Beobachtung.
+
+Der [Questcontroller des Desktops](../client/src/main/java/de/jadventure/client/DesktopQuestState.java)
+verwendet den geordneten Kontokanal. Die Antwort muss zum genauen
+Aufenthalt und zu seiner Freigabe passen. Die Journalabfrage liefert
+bestätigte Aufgabenzeilen, die Rufseite, Wegweiser und Lieferantenreferenzen.
+Die Karte markiert freigegebene genaue Zellen im aktuellen persönlichen
+Ausschnitt. Der Questring erscheint bei aktuell identifizierten,
+lebenden NPCs mit freigegebener Lieferantenreferenz. Sichtverlust oder
+eine fehlgeschlagene Abfrage entziehen die betroffenen Bedienaktionen.
+Die Belegsuche verwendet den ursprünglichen Auftrag auch ohne Gespräch.
+
+[P244](ACCEPTANCE_de.md#p244-persönliche-quests-prüfen)
+
+## Traglast und persönliches Lager
+
+Inventar, angelegte Taschen und Inhalte, Lager, Ausrüstungssätze und
+Auftragsbelege liegen in einem unveränderlichen
+[Possessions](../server/src/main/java/de/jadventure/business/world/player/Possessions.java)-Snapshot.
+Sätze verweisen auf bestehende Stücke per UUID. Die zustandsfreie
+[Traglastregel](../server/src/main/java/de/jadventure/business/world/player/CarryingRules.java)
+wertet den bestätigten Besitz vor jedem Bewegungsschritt aus. Die
+autorisierte Inventaransicht gibt private Lagerstücke nur am berechtigten
+Kontakt frei. Eine freiwillige Ablage verschiebt dasselbe Stück in den
+vorbereiteten Bereichs-Snapshot mit gespeicherten Terminen. Der Ablauf
+veröffentlicht die Änderung erst nach der versionierten Speicherung.
+Der Desktop liest bestätigte Bestands- und Kampfansichten aus dem
+eigenen Aufenthalt. Eine Bestandsänderung sendet ein genaues Stück
+mit der erfassten Revision. Die Verlustbestätigung ist an diesen
+Vorschlag gebunden. Ausrüstungskurzbefehle kommen aus dem lokalen
+Figurenprofil und verwenden den aktuellen eigenen Tragebestand.
+[JADV-244](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Private Durchläufe und atomare Etappen
+
+[RunService](../server/src/main/java/de/jadventure/application/world/RunService.java)
+liest die persönliche Bindung vor der bestätigten Gruppenzugehörigkeit.
+[PlayerVisits](../server/src/main/java/de/jadventure/application/world/PlayerVisits.java)
+hält alten Aufenthalt und beide Bereiche in der gleichen Reihenfolge wie
+bei öffentlichen Reisen stabil. Die Buchung sichert neue Position,
+Originalbeleg und Sitzbindung in einem Batch. Der erste Eintritt schreibt
+auch den Instanz-Snapshot. Gruppen- und Beobachtungsfreigabe wechseln
+erst nach der bestätigten Buchung. Die autorisierte Rückkehr verwendet
+die letzte persönliche Eintrittsposition.
+
+Die Etappensperre folgt nach der Bereichs- und Belohnungssperre. Der
+[RewardService](../server/src/main/java/de/jadventure/application/world/RewardService.java)
+bindet den Sieg an die ursprüngliche NPC-Platzierung und schreibt den
+Bereich, den Etappenmarker und die ursprünglichen Beuteansprüche gemeinsam.
+Der nachgewiesene Platzierungsschlüssel bleibt bei späterer Änderung des
+Namens stabil. Die Rücksetzung einer Etappe ohne Begegnungsregeln ersetzt
+nur den Bosskörper. Persönliche Türen ändern Sicht und
+Bewegung nur für die berechtigte Figur. Ein Schlüsselverbrauch schreibt
+Tür- und Inventarzustand gemeinsam. Wenn Schreibantwort und Nachlesen
+scheitern, zieht der Server den alten Bereich mitsamt seinen angehängten
+Sichten zurück. Der nächste Eintritt lädt für alle den dauerhaft
+bestätigten Zustand. Eine fehlgeschlagene private Wiederaufnahme gibt
+ihren reservierten Platz vor der öffentlichen Rückkehr frei.
+
+[P241](ACCEPTANCE_de.md#p241-private-durchläufe-prüfen)
+
+### Konfigurierte Bossbegegnungen
+
+[BossEncounters](../server/src/main/java/de/jadventure/application/world/BossEncounters.java)
+bereitet unter der Sperre für private Buchungen den genauen Versuch und
+die zugehörige Instanz vor. Die Instanz speichert geänderte Türen und
+beschworene NPCs. Der Durchlauf speichert die übernommenen Zutritts- und
+Rücksetzregeln, Originalkörper und absolute Fristen als Attribute. Nach
+einer nachweislich abgewiesenen ersten Buchung behält dieselbe
+Bereichsladung den Zeitpunkt des ersten Treffers für die nächste Phase.
+[CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java)
+verwirft nach der Bestätigung ausstehende Wirkungen für jeden betroffenen
+Körper. Ein neu erzeugter Körper erhält eine frische UUID. Ein unabhängiger
+platzierter NPC behält seinen Kampf. Kann ein unklarer Schreibvorgang
+nicht nachgelesen werden, verlieren die alte Bereichsreferenz und ihre
+Besuche die Freigabe. [RunLedger](../server/src/main/java/de/jadventure/application/world/RunLedger.java)
+stellt die Tür aus dem ursprünglichen Versuch wieder her und verteilt
+dessen begrenzte Erfahrung in der atomaren Siegbuchung.
+
+[P278](ACCEPTANCE_de.md#p278-bossbegegnungen-prüfen)
+
+### Redaktion und isolierte Spielprobe
+
+Der [Welteditor](../server/src/main/java/de/jadventure/application/world/authoring/WorldEditor.java)
+hält bis zu 16 frühere geprüfte Zustände. Ein neuer Zustand entsteht nur,
+wenn der gemeinsame Weltkatalog alle Attribut- und Referenzprüfungen besteht.
+Ein Entwurf darf den Dialogkatalog `quest-catalog:world`, Karten und Vorlagen
+enthalten. `save` verwendet dieselbe atomare Ordnerausgabe wie `export`.
+Beim Ändern einer Definition bleibt ihre UUID erhalten.
+
+Die [grafische Werkfläche](../server/src/main/java/de/jadventure/application/world/authoring/GraphicalWorldEditor.java)
+zeigt die geprüfte Karte mit dem Desktop-Werkzeugkasten des JDK als Raster
+von oben. [MapDraft](../server/src/main/java/de/jadventure/application/world/authoring/MapDraft.java)
+wandelt Rasterzellen und Katalogschlüssel in die bestehenden Attribute um,
+prüft die Ebenensperren und übergibt einen gebündelten Entwurfsschritt an
+denselben Verlauf wie die Katalogwerkzeuge. Ein Geländepinsel aktualisiert
+die zuständigen Chunks. Der grafische Export verwendet die gemeinsame
+Ausgabe in ein neues Verzeichnis.
+[P260](ACCEPTANCE_de.md#p260-den-grafischen-welteditor-prüfen)
+
+Projektbaum und Definitionsreiter teilen diesen Verlauf. Sie zeigen lokale
+Attribute neben den aufgelösten Katalogwerten und nennen für jedes Feld
+die Herkunftsdefinition. Die Reiter folgen auch bei Umbenennen und
+Rücknahme der stabilen UUID. Vor dem Export vergleicht der grafische
+Editor die ursprüngliche Quelle und die zum aktuellen Stand gehörenden
+Importe mit den geprüften Fassungen. Rücknahme und Wiederholung stellen
+den Katalog samt Importfassungen wieder her. Ein externer Konflikt wird
+gemeldet und der lokale Entwurf bleibt geöffnet.
+
+Die optionale NPC-Budgetverteilung gehört zur Vorlage. Beim Spawn validiert
+die Anwendung jede Stufe der Platzierung und das Exemplar schreibt die Werte
+seiner gezogenen Stufe. Geladene Exemplare erhalten den bestätigten Zustand aus
+ihrem Snapshot. Der Vergleich benutzt bei beiden Fassungen die Referenz derselben
+Stufe. Vorgegebene Würfe, Kampfzeit und Besetzung kommen aus einem getrennten
+In-Memory-Lauf. Die interaktive Spielprobe startet das normale Serverpaket auf
+IPv4-Loopback mit geprüften Definitionen im eigenen temporären Verzeichnis.
+Sein Account-Einstieg verwendet Karte und benannten Start aus dem Aufruf.
+[JADV-239](SPECIFICATION_de.md#v2-servergrundlage) · [P247](ACCEPTANCE_de.md#p247-den-welteditor-und-die-isolierte-spielprobe-prüfen)
+
+## Attributspeicher für Einzelserver
+
+[JdbcAttributeStore](../server/src/main/java/de/jadventure/data/world/JdbcAttributeStore.java)
+übernimmt die üblichen Store-Adressen, Versionsregeln und Löschmarker.
+Ein einzelner Metadatensatz ordnet Schreibvorgänge derselben Welt und
+ein konsistentes Sicherungsabbild. Die Datenbankadaption ruft dieselbe
+JSON-Kodierung und Dekodierung wie der Dateispeicher auf.
+[WorldInstallation](../server/src/main/java/de/jadventure/application/world/authoring/WorldInstallation.java)
+liefert geprüfte, aufgelöste Definitionen für das einmalige Importieren.
+Weltkennung und Definitionen werden in derselben Transaktion geschrieben.
+
+[P250](ACCEPTANCE_de.md#p250-datenbankprofile-und-sicherung-prüfen)
+
+## Bestätigte Waffenphasen und gespeicherte Effekte
+
+Der Kontodienst führt denselben 50-ms-Schritt in aktiven Bereichen aus
+und erfasst die bestätigten Gruppen vor der Phase. Auch Bewegung folgt
+dieser Uhr. [CombatService](../server/src/main/java/de/jadventure/application/world/CombatService.java)
+entscheidet Vorbereitung, Abbruch und Wirkung. Der generierte
+Kontoauftrag nutzt die persönlich identifizierte Zielreferenz. Ein bekannter
+Auftrag behält seine ursprüngliche Antwort nach Sichtverlust. Jeder
+Empfänger erhält seine eigenen Ressourcen und Wirkungsergebnisse.
+
+Der Desktop liest aus der bestätigten Eigentümeransicht die laufenden
+Phasen und die Freigabe zur Wiederkehr. Seine begrenzte Ereignisliste
+unterscheidet Auftragsantworten und tatsächliche Auslösungen und leert
+sich beim Entzug des Aufenthalts. Persönliche Figurenansichten stellen
+Angriffshinweise nur für identifizierte Gegner bereit. Die Bossmarkierung
+verbindet den gespeicherten laufenden Versuch mit dem genauen sichtbaren
+Boss-Exemplar.
+
+Bei Munitionsbuchungen bleiben die beteiligten Schützen in kanonischer
+Reihenfolge und anschließend der Bereich gesperrt. Die Registrierung wird
+für Validierung und Veröffentlichung gehalten. Dazwischen übernimmt
+der gemeinsame Speicher den vorbereiteten Versionswechsel. Unbeteiligte
+Besuche können den Bereich verlassen. Der bestätigte Besitzbeleg enthält
+exakten Stapel und gegebenenfalls Köcher.
+
+[CombatEffects](../server/src/main/java/de/jadventure/business/world/combat/CombatEffects.java)
+hält Quelle und nächste Fälligkeit in den Figurenattributen. Ein regulärer
+Spielstand oder bestätigter Übergang schreibt die Zeitfolge gemeinsam mit
+dem übrigen Zustand. Rückständige Heilung wird vor der nächsten aktuellen
+Schadensphase verarbeitet. Die [NPC-Abwehr](../server/src/main/java/de/jadventure/business/world/combat/NpcDefense.java)
+übernimmt für jeden NPC einen eigenen Schildvorrat und speichert dessen Rest.
+
+Der Takt erfasst bestätigte Gruppen-Epochen jeweils einmal. Jeder aktive Bereich führt einen eigenen geordneten Cursor und nutzt ursprünglichen Wandtermin und Gruppeneingang. Ein Ladefehler hält den betroffenen Bereich an. Er holt seinen vorigen Schritt nach, bevor er einen neuen Angriff oder Übergang annimmt.
+
+[JADV-245](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Referenzwelt und persönliche Buchungen
+
+Die Zonen öffnen gebündelte Attributdefinitionen und laufen in der
+gemeinsamen Gebietssimulation. `RewardEligibility` hält wirksame
+Questzeugen und die früh gebildeten Beutekreise getrennt. `RewardService`
+bucht die Siegesbelege gemeinsam mit der Beute. `QuestService` bestätigt
+eine aufgegebene Lieferung mit genau dem eigenen Stück aus einem passenden
+Siegesbeleg. Der atomare Snapshot schreibt Quest, Besitz und Erfahrung.
+`TownTrade` übersetzt eine persönlich beobachtete Händlerreferenz in die
+serverinterne Platzierung. Preise, Vorrat und Buchung bleiben bei
+`TradeService`.
+
+[P245](ACCEPTANCE_de.md#p245-referenzwelten-prüfen)
+
+## Zugeordnete PostgreSQL-Gebiete
+
+[ClusterAccess](../server/src/main/java/de/jadventure/application/cluster/ClusterAccess.java)
+bindet Spieloperationen an eine bestätigte Aktivierung einer Zone oder Instanz.
+Der PostgreSQL-Adapter speichert Knoten, Revision und Prozess-UUID je Zuordnung.
+Beim Start beansprucht der Prozess die konfigurierten Zuordnungen zusammen und
+lädt Karten und gespeicherte Zustände vor dem Konto-Zutritt. Die administrative
+Neuzuordnung erhöht die Revision und entzieht dem alten Prozess die Zuständigkeit.
+Der SQL-Adapter prüft die genaue Berechtigung unter derselben Metadatensperre
+wie die versionierte Speicherung. Aktivierung, Speichervorgänge und Freigabe
+der Zuordnung verwenden die PostgreSQL-Sitzung, die das Schreibrecht hält.
+Der Server prüft das Gebiet beim Zutritt und vor der Veröffentlichung
+persönlicher Sicht. Verliert der alte Prozess seine Sitzung, kann der
+Betreiber das Gebiet mit seiner erwarteten Revision neu zuordnen.
+
+Verbindungsberechtigungen und Wiederaufnahmetickets gehören zu ihrem Knoten.
+Der dauerhaft gespeicherte Berechtigungsstand des Kontos erlaubt jedem Knoten,
+frühere Sitzungen nach einer Passwortänderung abzuweisen. Vor der Spielfortschreibung
+gleicht der Server seine Berechtigungen regelmäßig mit dem gemeinsamen Register
+ab. Eine geänderte Berechtigung stoppt die alte Steuerung und leitet das Ende
+des exakten Besuchs ein. Konto und Figuren stehen an den Knoten gemeinsam zur Verfügung.
+
+Eine knotenübergreifende Abreise speichert den versionierten `GameObject`-Reisebeleg
+zusammen mit Spielerposition, ursprünglichem Reisejournal und Abbuchung.
+PostgreSQL liefert die Entscheidungszeit für beide Knoten und prüft sie beim
+Abschluss erneut. Ursprüngliches Quellfeld und reserviertes Zielfeld bleiben in
+den Reiseattributen erhalten. Der Abschluss schreibt zusätzlich die tatsächliche
+Position, nachdem das Gebiet das ursprüngliche Feld geprüft oder ein freies
+Ersatzfeld im selben Gebiet gefunden hat. Die Quellerstattung erfolgt einmal
+zusammen mit diesem Abschluss und dem Wallet. Der gespeicherte Marktbestand
+und die bestätigten Besitzversionen steuern eine Händlerbuchung auch nach
+der Neuzuordnung.
+
+Der optionale [private Steuerlistener](../server/src/main/java/de/jadventure/facade/cluster/NodeControlServer.java)
+verwendet eigene generierte Nachrichten über gegenseitiges TLS. Der
+geprüfte Zertifikats-URI enthält den stabilen Peer-Namen. Eine begrenzte
+Statusantwort überträgt Aktivierung und Bereitschaft der zugeordneten
+Gebiete. Die Bestätigung bezieht sich auf eine bereits bezahlte Reise.
+Der Zielknoten prüft beide exakten Zuordnungen und PostgreSQL-Sitzungen
+unter der Metadatensperre. Lokale TLS-Eingabedateien bleiben außerhalb
+von Datenbank und Protokoll.
+[P269](ACCEPTANCE_de.md#p269-authentifizierte-knotensteuerung-prüfen)
+
+[ClusterRuns](../server/src/main/java/de/jadventure/application/cluster/ClusterRuns.java)
+verwendet dieselben PostgreSQL-Zuordnungen. Ein freigeschalteter Knoten
+meldet Kapazität für private Durchläufe erst nach seinen festen öffentlichen
+Zuordnungen und dem TLS-Listener. Starts und Gruppenreservierungen nutzen
+die Metadatensperre. Ein lokaler Worker lädt die gespeicherte Instanz über
+`WorldMaps`, bevor ihre reservierte Revision aktiv wird. Auch auf demselben
+Knoten wird vor dem erneuten Laden die ManagedObjectReference des vorigen
+Standes ungültig. Etappen, Tore,
+Bindungen und Map-ID bleiben Attribute von `Instance` und `RunBook`. Eine
+persönliche Übergabe bucht Figur, Reisebeleg, Laufindex und Platz unter den
+ursprünglichen Zuständigkeiten von Quelle und Ziel gemeinsam. Der nächste
+Kontobesuch beginnt auf dem aktuellen Zielknoten. Verbindungstickets
+bleiben beim ausstellenden Knoten.
+[P271](ACCEPTANCE_de.md#p271-private-durchläufe-im-verbund-prüfen)
+
+[JADV-243](SPECIFICATION_de.md#v2-servergrundlage)
+
+### Wartung und Profiltransfer
+
+[JdbcClusterMaintenance](../server/src/main/java/de/jadventure/data/world/JdbcClusterMaintenance.java)
+speichert den Wartungsbeginn anhand der PostgreSQL-Uhr. Dieselbe
+Metadatensperre schützt Buchungen, Zuordnungen und Besitzprüfung.
+Handel, Tausch und Ausgleich verwenden den gemeinsamen Commit für
+Handelsbuchungen. Ankunft, Erstattung und Belegabfrage verwenden weiterhin die bestehenden
+Journale und Abschlussregeln. Der Status prüft Knotensitzungen mit
+Laufzeitsperre und unterscheidet offene Reisen sowie aktive und veraltete
+Zuordnungen.
+
+[JdbcClusterTransfer](../server/src/main/java/de/jadventure/data/world/JdbcClusterTransfer.java)
+versiegelt Quellzuordnung und Attributzustand in einer Transaktion. Das Ziel
+prüft beide verschiedenen Profil-IDs, die Inhaltskennung und den Gebietsumfang,
+bevor es die Attribute kopiert und seine Zuordnung speichert. Die Zielrevision
+übersteigt die lokale und die Quellrevision. Die Markierung an der Quelle
+sperrt spätere Zuordnungen und Starts. Transfer- und Wartungsdaten liegen in
+einem eigenen Metadatenbereich für Betreiber.
+[P276](ACCEPTANCE_de.md#p276-wartung-und-wiederanlauf-im-verbund-prüfen)
+
+## Offline-Freigabe und Magierwerkzeuge
+
+[WorldPublication](../server/src/main/java/de/jadventure/application/world/authoring/WorldPublication.java)
+prüft den Kandidaten gegen gespeicherten Spielzustand und lässt den Betreiber
+eine vollständige Edition auswählen. Der Abgleich der drei Fassungen geschieht
+vor der Freigabe. Geprüfte Weltdateien stehen unter einer Archivkennung.
+Ein atomar ersetzter Zeiger wählt genau eine wirksame Fassung. Der
+Dateiadapter verbindet ihre Definitionen mit dem getrennten Spielzustand.
+Händler behalten die bereits gebuchten Bestände und Rückkaufsrechte.
+Die aktuelle Edition liefert Händlerplatz und Tarife. Der Server hält die
+gemeinsame Registry-Dateisperre beim Zugriff auf die wirksame Edition.
+
+[WizardTools](../server/src/main/java/de/jadventure/application/world/WizardTools.java)
+arbeitet unter der Sperre des konkreten Aufenthalts und des Bereichs.
+Die WebSocket-Verbindung verwahrt je eine kurzlebige Vorschau. Die
+Bestätigung prüft Rolle, Aufenthalt, Bereichsrevision und Ziel erneut.
+Ein atomarer Speicherauftrag bucht Wirkung und Originalbeleg gemeinsam.
+Der Server verwirft den veralteten Bereichszugriff, wenn die Buchung und
+deren direkte Bestätigung ungewiss bleiben. Der Korrekturexport verwendet
+Regionszellen, Minuten und Zähler.
+
+Der native Kontoclient sendet generierte `WizardGround`-Anfragen und
+empfängt `WizardGroundView` über die bestehende autorisierte Verbindung.
+Die privilegierte Ansicht zeigt den aktuellen Bereich in einer eigenen
+Kachelansicht. Die Projektion enthält Gelände und lose, unbesessene
+Bodenstücke mit ihren freigegebenen Attributen. Eine vorbereitete
+Operation bindet die gelesene Bereichsrevision und das genaue
+ausgewählte Stück an den Vorschlag. Beim Erzeugen wird eine vorhandene
+Vorlage aufgelöst und eine neue Stückidentität vergeben. Versetzen und
+Vorlagenwechsel erhalten die Identität. Administratives Löschen
+verwendet denselben Weg für Bodenobjekt-Änderung und Beleg. Der Snapshot
+des aktuellen Bereichs trägt das Ergebnis und die Offline-Edition
+liefert weiterhin die Map-Definitionen.
+[JADV-241](SPECIFICATION_de.md#v2-servergrundlage) · [P249](ACCEPTANCE_de.md#p249-magierwerkzeuge-und-weltfreigabe-prüfen)
 
 ---
 
-[Übersicht](README_de.md) · [![UK](images/uk.png) English](ARCHITECTURE.md) · [![DE](images/de.png) Deutsch](ARCHITECTURE_de.md)
+[English](ARCHITECTURE.md) · [Deutsch](ARCHITECTURE_de.md) · [Dokumentation](README_de.md)

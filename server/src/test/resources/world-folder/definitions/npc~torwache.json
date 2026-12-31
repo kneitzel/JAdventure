@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "key": "torwache",
+  "name": "Torwache",
+  "extends": "npc:wache"
+}

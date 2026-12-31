@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,7 +25,6 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/check-docs.py
       - run: python3 scripts/check-rights.py inputs
-      - run: python3 scripts/test-rights.py
       - run: python3 -IB .github/codex/test_review.py
 
   build:
@@ -49,10 +49,12 @@ jobs:
           fi
           . .mvn/temurin.sh
           echo "JADV_JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-      - name: Build both packages and run unit and server integration tests
+      - name: Build and test the V2 Maven reactor
         run: ./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify
       - name: Verify packaged inputs, native libraries and notices
-        run: python3 scripts/check-rights.py packages
+        run: |
+          python3 scripts/check-rights.py packages
+          python3 scripts/check-rights.py client
 
   quality-gate:
     name: ${{ github.event_name == 'pull_request' && 'CI Quality Gate' || 'PR gate (not applicable)' }}

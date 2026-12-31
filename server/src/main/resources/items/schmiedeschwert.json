@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Schwert der Probeschmiede",
+  "key": "schmiedeschwert",
+  "kind": "SWORD",
+  "unitGrams": 1300
+}

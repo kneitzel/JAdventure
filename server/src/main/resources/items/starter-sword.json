@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erstes Schwert",
+  "key": "starter-sword",
+  "kind": "SWORD",
+  "unitGrams": 960
+}

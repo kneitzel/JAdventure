@@ -1,0 +1,47 @@
+{
+  "class": "de.jadventure.business.world.trade.Market",
+  "name": "erlenbrunn",
+  "area": "zone:erlenbrunn",
+  "placement": "haendler",
+  "visitorRules": {
+    "faction": "erlenbrunn",
+    "categories": [
+      {
+        "priority": 10,
+        "condition": {
+          "faction": "erlenbrunn",
+          "standing": 0,
+          "rank": 1,
+          "membership": "MEMBER",
+          "negated": false
+        },
+        "excluded": false,
+        "rates": [
+          {"template": "item:uebungsschild", "buying": 0, "selling": -1}
+        ]
+      }
+    ]
+  },
+  "rates": [
+    {
+      "template": "item:hasenfell",
+      "buying": 1,
+      "selling": 1
+    },
+    {
+      "template": "item:uebungsschild",
+      "buying": 1,
+      "selling": -1
+    }
+  ],
+  "stock": [
+    {
+      "class": "de.jadventure.business.world.item.ItemPiece",
+      "name": "Übungsschild",
+      "pieceId": "45e10000-0000-4000-8000-000000000001",
+      "template": "item:uebungsschild",
+      "kind": "SHIELD"
+    }
+  ],
+  "buybacks": []
+}

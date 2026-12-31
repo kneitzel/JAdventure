@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Schild",
+  "key": "starter-shield",
+  "kind": "SHIELD",
+  "unitGrams": 1200
+}

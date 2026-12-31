@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Practice Blade",
+  "key": "practice-blade",
+  "kind": "SWORD"
+}

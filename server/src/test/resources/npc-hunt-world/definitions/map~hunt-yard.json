@@ -1,0 +1,58 @@
+{
+  "class": "de.jadventure.business.world.area.Map",
+  "name": "hunt-yard",
+  "width": 9,
+  "height": 5,
+  "start": {
+    "x": 1,
+    "y": 2
+  },
+  "entries": {
+    "watch": {
+      "x": 1,
+      "y": 2
+    }
+  },
+  "terrain": [
+    {
+      "x": 0,
+      "y": 0,
+      "rows": [
+        ".........",
+        ".........",
+        ".........",
+        ".........",
+        "........."
+      ]
+    }
+  ],
+  "npcPlacements": [
+    {
+      "id": "leader",
+      "position": {
+        "x": 3,
+        "y": 2
+      },
+      "template": "npc:rated-wolf",
+      "habitat": {
+        "territoryRadius": 8,
+        "minimumLevel": 2,
+        "maximumLevel": 6
+      }
+    },
+    {
+      "id": "helper",
+      "position": {
+        "x": 5,
+        "y": 1
+      },
+      "template": "npc:rated-wolf",
+      "habitat": {
+        "territoryRadius": 8,
+        "minimumLevel": 2,
+        "maximumLevel": 6
+      }
+    }
+  ],
+  "gates": {}
+}

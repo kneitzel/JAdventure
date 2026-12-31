@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Lehrerin der Wiese",
+  "key": "wiesenlehrer",
+  "maxHealth": 30
+}

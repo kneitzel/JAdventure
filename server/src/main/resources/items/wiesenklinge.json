@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Klinge vom Mühlenbach",
+  "key": "wiesenklinge",
+  "kind": "SWORD",
+  "unitGrams": 1200
+}

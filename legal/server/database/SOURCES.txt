@@ -1,0 +1,22 @@
+JAdventure V2 single-server database inputs
+
+H2 2.5.252 is read from the original Maven archive. Use the MPL 2.0 branch of
+its alternative licensing and retain its full original license and source URL.
+https://github.com/h2database/h2database/tree/version-2.5.252
+
+Agroal API and pool 3.2.1 are original Apache-2.0 archives. Preserve their
+original license and the matching sources for the exact release.
+https://github.com/agroal/agroal/tree/3.2.1
+
+pgJDBC 42.7.15 is the original BSD-2-Clause archive. It retains its embedded
+license and the four embedded Ongres SCRAM and stringprep license notices.
+The original published source and shaded component licenses are referenced by
+its exact release.
+https://github.com/pgjdbc/pgjdbc/releases/tag/REL42.7.15
+
+The optional local PostgreSQL 17.12 Compose image is retrieved by its upstream
+OCI manifest digest. The single-server package contains neither the container
+image nor the PostgreSQL executable. A future delivery of the container needs
+its own inventory, base system materials and distribution review.
+https://github.com/docker-library/postgres
+https://www.postgresql.org/about/licence/

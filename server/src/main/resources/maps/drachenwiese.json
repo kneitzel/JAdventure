@@ -1,0 +1,160 @@
+{
+  "class": "de.jadventure.business.world.area.Map",
+  "name": "drachenwiese",
+  "width": 18,
+  "height": 8,
+  "start": {
+    "x": 1,
+    "y": 2
+  },
+  "gates": {},
+  "entries": {
+    "trainer": {
+      "x": 6,
+      "y": 2
+    },
+    "schmiede": {
+      "x": 8,
+      "y": 2
+    },
+    "vom-grenzland": {
+      "x": 16,
+      "y": 2
+    }
+  },
+  "npcPlacements": [
+    {
+      "id": "bauer",
+      "position": {
+        "x": 2,
+        "y": 2
+      },
+      "template": "npc:wiesenbauer"
+    },
+    {
+      "id": "mueller",
+      "position": {
+        "x": 4,
+        "y": 2
+      },
+      "template": "npc:muehlenwart"
+    },
+    {
+      "id": "lehrer",
+      "position": {
+        "x": 6,
+        "y": 2
+      },
+      "template": "npc:wiesenlehrer"
+    },
+    {
+      "id": "schmied",
+      "position": {
+        "x": 8,
+        "y": 2
+      },
+      "template": "npc:wiesenschmied"
+    },
+    {
+      "id": "mahlgast",
+      "position": {
+        "x": 4,
+        "y": 5
+      },
+      "template": "npc:muehlenratte",
+      "habitat": {
+        "territoryRadius": 6,
+        "respawn": {
+          "kind": "FIXED",
+          "seconds": 5
+        }
+      }
+    },
+    {
+      "id": "drache",
+      "position": {
+        "x": 13,
+        "y": 4
+      },
+      "template": "npc:wiesendrache",
+      "habitat": {
+        "territoryRadius": 6,
+        "respawn": {
+          "kind": "FIXED",
+          "seconds": 10
+        },
+        "patrol": [
+          {
+            "x": 14,
+            "y": 4
+          },
+          {
+            "x": 14,
+            "y": 5
+          },
+          {
+            "x": 13,
+            "y": 5
+          }
+        ]
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "name": "zur-fundwiese",
+      "source": {
+        "x": 1,
+        "y": 1
+      },
+      "destination": "zone:fundwiese",
+      "entry": "von-der-drachenwiese"
+    },
+    {
+      "name": "zum-grenzland",
+      "source": {
+        "x": 17,
+        "y": 2
+      },
+      "destination": "zone:grenzland",
+      "entry": "start"
+    }
+  ],
+  "protectionZones": [
+    {
+      "x": 0,
+      "y": 0,
+      "width": 10,
+      "height": 4
+    }
+  ],
+  "itemPlacements": [
+    {
+      "id": "hammerbank",
+      "position": {
+        "x": 8,
+        "y": 1
+      },
+      "template": "item:wiesenhammer",
+      "refillSeconds": 8
+    },
+    {
+      "id": "erz-am-muehlenrad",
+      "position": {
+        "x": 4,
+        "y": 3
+      },
+      "template": "item:wiesenerz",
+      "refillSeconds": 8
+    },
+    {
+      "id": "kohle-neben-dem-amboss",
+      "position": {
+        "x": 7,
+        "y": 1
+      },
+      "template": "item:wiesenkohle",
+      "refillSeconds": 8
+    }
+  ]
+}

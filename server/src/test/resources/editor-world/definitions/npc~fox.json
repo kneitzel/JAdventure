@@ -1,0 +1,22 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Marsh Fox",
+  "key": "fox",
+  "behavior": {
+    "id": "npc-behavior:prey",
+    "parameters": {
+      "sight": 6
+    }
+  },
+  "balance": {
+    "health": 20,
+    "damage": 18,
+    "attackSpeed": 12,
+    "armor": 8,
+    "resistance": 7,
+    "movement": 10,
+    "dodge": 5,
+    "reach": 10,
+    "behavior": 10
+  }
+}

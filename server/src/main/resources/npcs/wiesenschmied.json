@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Schmied am Amboss",
+  "key": "wiesenschmied",
+  "maxHealth": 30
+}

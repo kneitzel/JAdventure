@@ -1,910 +1,1786 @@
-[![UK](images/uk.png) English](DEVELOPMENT.md) · [![DE](images/de.png) Deutsch](DEVELOPMENT_de.md) · [Übersicht](README_de.md)
+[English](DEVELOPMENT.md) · [Deutsch](DEVELOPMENT_de.md) · [Dokumentation](README_de.md)
 
-# Entwicklerhandbuch
-
-Beginne im Verzeichnis der [Haupt-POM](../pom.xml). Verwende für Inhaltsexperimente eine Kopie. Die Beispiele verändern jeweils eine Größe und nennen das erwartete unveränderte Verhalten. [Protokoll und Speicherformat](ARCHITECTURE_de.md) gelten auch für den Betrieb.
-
-Zuerst die [Rechteprüfung](RIGHTS_de.md) lesen. Server, Protokoll und Offline-Editoren sind unabhängig. Der [Prüfstand](VERIFICATION_de.md) trennt verfügbare Spielhandlungen von Abnahmezielen. Last- und Dauerläufe des Servers bleiben ausgesetzt. Vordergrundmessungen brauchen eine gesonderte Freigabe.
+# Entwicklung
 
 ## Inhalt
 
-1. [Bauen](#bauen)
-2. [Projektaufbau](#projektaufbau)
-3. [Datenfluss](#datenfluss)
-4. [Karte bearbeiten](#karte-bearbeiten)
-5. [Gelände und Kamera](#gelände-und-kamera)
-6. [Modelle und Materialien](#modelle-und-materialien)
-7. [Farbe ohne Neubau ändern](#farbe-ohne-neubau-ändern)
-8. [Gegenstandsdefinitionen](#gegenstandsdefinitionen)
-9. [Animationen](#animationen)
-10. [Prüfen](#prüfen)
-11. [Schemamigrationen](#schemamigrationen)
-12. [Docking](#docking)
-13. [Spielfiguren](#spielfiguren)
-14. [Gemeinsame Simulation](#gemeinsame-simulation)
-15. [Sicht und Erkundung](#sicht-und-erkundung)
-16. [Magierbefehle](#magierbefehle)
-17. [Editor und Gelände](#editor-und-gelände)
-18. [Betriebstests](#betriebstests)
-19. [Unabhängige Prüfung](#unabhängige-prüfung)
-20. [Weltfreigabe im Magiermodus](#weltfreigabe-im-magiermodus)
-21. [Start und Wiederherstellung der Compose-Welt](#start-und-wiederherstellung-der-compose-welt)
-22. [M2-Vergleich der Datenbankprofile](#m2-vergleich-der-datenbankprofile)
-23. [Bossversuche und Instanzzugänge](#bossversuche-und-instanzzugänge)
-24. [Beschworene Gegner und Wirkungen](#beschworene-gegner-und-wirkungen)
-
-## Bauen
-
-[Temurin 25](OPERATIONS_de.md#installation) für IDE und Maven verwenden. Stamm-POM mit Annotationsverarbeitung für Lombok importieren. JavaFX gehört nur zum Editor. Im Projektstamm ausführen.
-
-```sh
-./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify
-```
-
-Der vollständige Maven-Bau erzeugt auch das native Spielabbild. Für das Spielpaket und die erforderlichen gemeinsamen Module im Projektstamm `./mvnw -B -ntp -DskipTests -pl game-image -am package` aufrufen. Unter Windows PowerShell `.\mvnw.cmd -B -ntp '-DskipTests' '-Djadv.python=python' -pl game-image -am package` verwenden. Maven-Optionen mit Eigenschaftsnamen und Werten bei der Übergabe aus PowerShell an den Wrapper in Anführungszeichen setzen. Python ab 3.11 und das geprüfte Eclipse-Temurin-JDK verwenden. Unter Windows und Linux zuerst das Originalarchiv aus [der Laufzeitliste](../legal/game-image/temurin.sha256) beschaffen, prüfen und entpacken. `JAVA_HOME` auf dieses JDK und `JADV_JDK_ARCHIVE` auf das Originalarchiv setzen. Am Mac `scripts/install-temurin` und das lokal signierte JDK verwenden. Maven wählt die native Variante seines eigenen Rechners. Jedes Ziel auf einem passenden Rechner bauen.
-
-[Der Paketbau](../scripts/package-game.py) legt die geprüften Spielbibliotheken, den Demodienst, eigene Beispiele und Hinweise temporär zusammen. Er entfernt unbenutzte Medien aus dem JME-Archiv, baut Java mit `jlink` und erzeugt mit `jpackage` die native Startdatei. `game-image/target/app` enthält das Abbild. Zielarchiv und JSON-Paketliste liegen in `game-image/target`. Gleichzeitig laufende Bauten geben diesen Satz nacheinander aus. Nach einer unterbrochenen oder fehlgeschlagenen Ausgabe wird der vorherige Satz vor dem nächsten Bau oder der lokalen Paketprüfung wiederhergestellt. `python3 -B scripts/test-package-publication.py` prüft die Rücknahme mit entbehrlichen Paketdateien. Der Quellstarter und der bisherige Entwicklungs-Klassenpfad bleiben für die Entwicklung verfügbar. Für einen prüfbaren Paketversuch genau ein Laufzeitmodul oder eine zusätzliche Ressource ändern, neu bauen, die Paketliste vergleichen, zurücksetzen und [P61](ACCEPTANCE_de.md#p61-lokaler-betrieb) ausführen. Für jede Änderung eingebetteter Inhalte [Bibliotheken und Hinweise](RIGHTS_de.md) neu prüfen.
-
-**Linux-Grafikstart.** [PackagedGame](../client/src/main/java/org/jadv/client/PackagedGame.java) gibt `SDL_VIDEO_DRIVER=x11,wayland` als Vorgabe an seinen Linux-Spielkindprozess weiter. SDL versucht die Kandidaten der Reihe nach und findet auch den Standardsocket des Wayland-Compositors. Eine ausdrückliche Einstellung für `SDL_VIDEO_DRIVER` und die systemeigene GLX- oder EGL-Auswahl bleiben wirksam. [Launcher](../client/src/main/java/org/jadv/client/Launcher.java) erkennt beim festgelegten jME-Bau den Aufruf `Failed to create display`, wenn er einen SDL-Video-Initialisierungsfehler enthält. Das Spiel meldet intern Status 5 an PackagedGame. Der Paketstarter schreibt die Diagnose und endet mit 4. Der Quellstarter endet direkt mit 4. Nach einem jME- oder SDL-Update LauncherTest und die Linux-Schritte in [P61](ACCEPTANCE_de.md#p61-lokaler-betrieb) ausführen. Für eine Rückkehr das vorherige Abbild wiederherstellen.
-
-### Lokal aus IntelliJ entwickeln
-
-Importiere das Maven-Reaktorprojekt. Stelle Eclipse Temurin 25 und Annotationsverarbeitung für Lombok ein. Verwende das Projektverzeichnis als Arbeitsverzeichnis. Für die vorbereitete H2-Welt nutze `org.jadv.server.ServerMain` im Modul `server` und übernimm `JADV_MODE=STANDALONE`, `JADV_DB_PROFILE=h2`, `JADV_ACCOUNT_LEVEL=jadventure` und den `JADV_DB_PATH` des gewählten Versuchs. Schalte `JADV_LOCAL_TEST=1` ausschließlich in einer Konfiguration mit ausdrücklich vorbereiteter Testdatenbank ein. Konfiguriere `org.jadv.client.Launcher` im Modul `client` für die Spieloberfläche und `org.jadv.editor.EditorLauncher` im Modul `editor` für den Offlineeditor. In den Client- und Editorläufen sind keine Datenbankvariablen erforderlich.
-
-## Projektaufbau
-
-**Fachpakete · A-166.** Suche zuerst das Fachgebiet. Die Bestandsregeln liegen in `world.inventory`, die Buchung und Speicherung auf dem Server, die Bedienung in `client.inventory`. Füge reine Werte bei Bedarf in `model` ein. Eine `facade` koordiniert Anwendungsfälle. Lege einen ausgehenden Vertrag beim Aufrufer an und binde den technischen Adapter beim Start ein. Ein Beispiel ist `ClusterNode.Network` mit `PeerKeys`. Die Paketnamen in der Tabelle sind die Wurzeln der Module. Starte nach einem Paketwechsel einen sauberen Bau, damit alte Klassendateien keine fehlenden Importe verdecken.
-
-| Modul | Zentrale Dateien und Änderungsgrenze |
-| --- | --- |
-| [protocol](../protocol/pom.xml) · `org.jadv.protocol` | [Game](../protocol/src/main/java/org/jadv/protocol/message/Game.java) liest den Gegenstandskatalog einmal pro Classloader. Nur der Server liest mit Game.meadow() die mitgelieferte meadow.json. [Command](../protocol/src/main/java/org/jadv/protocol/message/Command.java), [Message](../protocol/src/main/java/org/jadv/protocol/message/Message.java), [Welcome](../protocol/src/main/java/org/jadv/protocol/message/Welcome.java), [Frame](../protocol/src/main/java/org/jadv/protocol/message/Frame.java) und [Actor](../protocol/src/main/java/org/jadv/protocol/message/Actor.java) sind Nachrichtentypen. [Point](../protocol/src/main/java/org/jadv/protocol/terrain/Point.java), [Obstacle](../protocol/src/main/java/org/jadv/protocol/terrain/Obstacle.java), [MapData](../protocol/src/main/java/org/jadv/protocol/terrain/MapData.java) und [ItemType](../protocol/src/main/java/org/jadv/protocol/model/ItemType.java) sind Datensätze. Beide Seiten müssen übereinstimmen. |
-| [world](../world/pom.xml) · `de.jadventure.world` | Die konkrete Spiellogik hängt von protocol ab. [Zone](../world/src/main/java/de/jadventure/world/simulation/facade/Zone.java) verwaltet laufende Spieleraufträge und Gegenstandswechsel. [Body](../world/src/main/java/de/jadventure/world/combat/Body.java) bewegt, [Navigation](../world/src/main/java/de/jadventure/world/movement/Navigation.java) plant und prüft Wege, [Hatchling](../world/src/main/java/de/jadventure/world/encounter/Hatchling.java) entscheidet für den Drachen und [SaveStore](../world/src/main/java/de/jadventure/world/adapter/file/SaveStore.java) sichert den Zustand. Keine Oberfläche oder Sockets. |
-| [server](../server/pom.xml) · `org.jadv.server` | Quarkus startet [Hub](../server/src/main/java/org/jadv/server/adapter/socket/Hub.java), verwaltet Verbindungsereignisse und baut ein Fast-JAR. Netzvorgaben in der [Konfiguration](../server/src/main/resources/application.properties) ändern. Keine JavaFX-Laufzeit erforderlich. |
-| [editor](../editor/pom.xml) · `org.jadv.editor` | Verwaltet lokale Dateien, Formulare, [Stile](../editor/src/main/resources/editor.css) und den mitgelieferten Mühlenweg. Mit `./mvnw -pl editor -am clean package` separat bauen. |
-| [terrain-fx](../terrain-fx/pom.xml) | Pinsel des Offline-Editors |
-| [client](../client/pom.xml) · `org.jadv.client` | [Launcher](../client/src/main/java/org/jadv/client/Launcher.java) → [StartMenu](../client/src/main/java/org/jadv/client/menu/StartMenu.java), [MenuView](../client/src/main/java/org/jadv/client/menu/MenuView.java), [MeadowScene](../client/src/main/java/org/jadv/client/render/scene/MeadowScene.java) |
-| [game-image](../game-image/pom.xml) | [Paketbau](../scripts/package-game.py) prüft Eingaben, Laufzeitabbild, Startdatei und Paketliste. |
-
-## Datenfluss
-
-**Lokales Spiel · P1–9, A-147.** [Link](../client/src/main/java/org/jadv/client/meadow/Link.java) fordert die nächste JSON-Nachricht erst nach Verarbeitung im Darstellungsablauf an. Version, Kataloge und Profilprüfung der Begrüßung erhalten. Bei einem neuen sichtbaren Hindernis Visibility.fixture, TerrainTile und Kartenbeispiel gemeinsam anpassen. Dieselbe Sperre über NetworkIT prüfen. Geheime Barrieren bleiben auf dem Server.
-
-Im Projektstamm mit `./mvnw -B -ntp package` alle Archive gemeinsam bauen. In einer grafischen Sitzung ohne Kontoeinstellungen die folgenden Befehle ausführen. Die ersten beiden prüfen Starter und Prozesstrennung. [PlayCheck](../client/src/test/java/org/jadv/client/PlayCheck.java) bedient die echten SDL-Fenster, schreibt Bilder und Protokolle ins ausgegebene Verzeichnis unter client/target/play- und wartet auf bestätigte Bilder. Bei Fehlern beide Protokolle lesen. Vor und nach Neustart dasselbe Stück anhand seiner Kennung vergleichen. Nach Ende beider Fenster und des Servers nur dieses Testverzeichnis entfernen. Getrennte Anordnungen und Rückfrage zu alten Anordnungen zusätzlich mit `scripts/check-layout` und `scripts/check-prompts` prüfen.
-
-```sh
-python3 -B scripts/test-demo.py -v
-python3 -B scripts/test-isolation.py Isolation
-JADV_TEST_PORT=0 scripts/check-play
-JADV_TEST_PORT=0 JADV_TEST_RESPAWN=1 scripts/check-play
-JADV_TEST_PORT=0 JADV_TEST_LEVEL=gesperrt scripts/check-play
-JADV_TEST_PORT=0 JADV_TEST_LEVEL=frei scripts/check-play
-```
-
-## Karte bearbeiten
-
-**Grafischer Editor.** [EditorLauncher](../editor/src/main/java/org/jadv/editor/EditorLauncher.java) startet [WorldEditor](../editor/src/main/java/org/jadv/editor/WorldEditor.java). [Atlas](../editor/src/main/java/org/jadv/editor/Atlas.java) zeichnet Palette und Karte aus denselben Teilen, kehrt Y um und rastet auf Feldmitten ein. [Forms](../editor/src/main/java/org/jadv/editor/Forms.java) erfasst genaue Koordinaten und Eigenschaften. [WorldDraft](../editor/src/main/java/org/jadv/editor/model/WorldDraft.java) behält bis zu 60 frühere Fassungen. Eine versetzte Marke bekommt einen eigenen Kartenpunkt, wenn der alte geteilt oder von Hand benannt war. `_editor_` für automatisch verwaltete Punkte freihalten. Ungenutzte eigene Punkte bleiben erhalten. Zum Zurücksetzen rückgängig machen oder das Original neu öffnen. [P10 ausprobieren](ACCEPTANCE_de.md#p10-welteditor).
-
-**Bauteil erstellen.** [PartEditor](../editor/src/main/java/org/jadv/editor/PartEditor.java) bearbeitet einen getrennten [PartDraft](../editor/src/main/java/org/jadv/editor/model/PartDraft.java). [PartCanvas](../editor/src/main/java/org/jadv/editor/PartCanvas.java) ordnet Mauszüge den Feldern zu. Ein Pinselstrich ist ein lokaler Rücknahmeschritt. Übernehmen aktualisiert alle Verwendungen. Für eine Kopie eine freie ID wählen. Den folgenden Wert unter einem Schlüssel in `parts` eintragen. Dazu eine Karte mit drei Feldern Breite und zwei Feldern Höhe je Teil verwenden.
-
-```json
-{"rows":["gww","g~g"],"obstacles":[{"kind":"pine","x":0.5,"y":1.5,"radius":0.4}],
- "items":{"box":{"typeId":"shield","position":{"x":2.5,"y":0.5},"respawnSeconds":12}}}
-```
-
-Die erste Zeile liegt unten. Koordinaten gelten lokal. `items` bei leeren Teilen und `respawnSeconds` bei einmaligen Funden weglassen. In der zweiten Spalte der unteren Reihe liegt `part/1/0/box` bei (5,5 | 0,5). Diese abgeleiteten Schlüssel in `spawns` des Levels freihalten. Aus allen Quellen zusammen sind maximal 128 Fundstellen je Level möglich. [P11 ausprobieren](ACCEPTANCE_de.md#p11-bauteileditor).
-
-**Level bauen.** [muehlenweg.json](examples/muehlenweg.json) kopieren und `schema` auf 1 lassen. [WorldCatalog](../world/src/main/java/de/jadventure/world/adapter/file/WorldCatalog.java) setzt jede Karte beim Start einmal zusammen. In der ersten Reihe `wald` gegen `lichtung` tauschen. Mit einem [neuen Spielstand](OPERATIONS_de.md#frische-welt) neu starten. Beide Level zeigen denselben veränderten Wald.
-
-1. Für jeden Eintrag in `parts` die Felder `rows` und `obstacles` angeben. Ein Zeichen entspricht einer Welteinheit. `g` steht für Gras, `w` für Weg, `~` für gesperrtes Wasser und `=` für Brücke. Kreismittelpunkte gelten lokal im Bauteil. Bei freiem Gelände eine leere Liste verwenden.
-2. Unter `maps` jede Zeile von `layout` mit gleich vielen Bauteilschlüsseln füllen. Alle Teile einer Karte haben gleiche Abmessungen. Die Zeilen beginnen bei y=0 und laufen im Bild nach oben. Das Feld in Spalte 2, Zeile 1 beginnt bei (2,1) und hat die Mitte (2.5,1.5). Maximal 64 × 64 Felder und 256 Kreise einschließlich fester Objekte. Globale Koordinaten unter `anchors` benennen.
-3. In `levels` die Karte über `map` auswählen und `title` vergeben. Karten- und Level-IDs folgen `[a-z0-9-]{1,48}`. Unter `starts` jeder Figur einen Punkt zuordnen. Ihre Grundflächen müssen frei sein und dürfen sich nicht überschneiden. In `spawns` je Fundstelle `at`, `typeId` und optional `respawnSeconds` angeben. Für ungenutzte Sammlungen leere Objekte einsetzen.
-4. Für jeden festen Eintrag in `objects` die Felder `at`, `radius`, `visible` und `blocksMovement` setzen. Ein sichtbares Objekt braucht zusätzlich `kind`. [LevelDefinition](../world/src/main/java/de/jadventure/world/level/model/LevelDefinition.java) ergänzt `publicMap()` nur um sichtbare und `collisionMap()` nur um blockierende Kreise. Die Grundhindernisse gehören zu beiden. Ein Wegweiser kann sichtbar und passierbar sein. Eine unsichtbare Sperre mit [P9](ACCEPTANCE_de.md#p9-mühlenweg) prüfen.
-
-**Standardwiese.** [meadow.json](../server/src/main/resources/meadow.json) verwendet eine kontinuierliche Ebene von 36 × 26 Einheiten mit leeren `rows` für das prozedurale Gras. Der Teich ist ein Kreis.
-
-```json
-{"kind":"pond","x":22.7,"y":10.3,"radius":3.0}
-```
-
-| Feld | Vertrag und Abhängigkeiten |
-| --- | --- |
-| `width`, `height` | Positive Ausdehnung. Der Mittelpunkt eines Körpers mit Radius r bleibt in [r, Breite−r] × [r, Höhe−r]. Größere Maße brauchen mehr Speicher für Navigation und Texturen. |
-| `obstacles[]` | Jeder Kreis sperrt Bewegung. Dekoration getrennt prüfen. |
-| [meadow-starts.json](../server/src/main/resources/meadow-starts.json) | Getrennte Punkte für `Robin`, `Mira` und `Drache`. Freie, getrennte Stellen wählen. [Hatchling](../world/src/main/java/de/jadventure/world/encounter/Hatchling.java) hält auf der Standardwiese größere Randabstände. |
-
-In der lokalen Demo prüft A* acht Nachbarn auf einem 0,5-Raster und kürzt Wege durch freie Geraden ab. Jeder Schritt prüft die gesamte überstrichene Kreisfläche und die Relativbewegung anderer Körper. Bei Blockade plant die Figur nach sechs Schritten neu und bricht beim siebten aufeinanderfolgenden Fehlschlag ab. Ein erfolgreicher Schritt setzt den Zähler zurück. Die Aufnahme prüft Abstand ≤1,6 und eine Linie ohne Breite gegen feste Hindernisse. Andere Körper können den Zugang versperren, verdecken das Stück aber nicht. Die Hervorhebung prüft nur die Entfernung.
-
-### Kompatibilität der Welteditoren
-
-Der eigenständige jMonkeyEngine-Editor öffnet Ordnerprojekte über `World.json`. Er startet ohne Konto oder Datenbank. Er verwendet dasselbe Ordnerschema, geprüfte Exportformat und dieselbe Referenzprüfung wie die Inhaltswerkzeuge. Über alle Dokumentreiter hinweg gibt es einen Entwurf. Beim Speichern vergleicht der Editor die Dateien mit dem geöffneten Stand. Ändert ein anderer Prozess eine Datei bei ungesicherten Bearbeitungen, den Konflikt prüfen und den Entwurf behalten oder die geänderten Dateien neu laden. [ProjectEditor](../client/src/main/java/org/jadv/client/ProjectEditor.java) · [WorldDocuments](../world/src/main/java/de/jadventure/world/content/authoring/WorldDocuments.java)
-
-| Arbeit | Aktuelles Werkzeug und Nachweis |
-| --- | --- |
-| Ordnerprojekt neu anlegen, kopieren, aus geprüftem Paket importieren, `World.json` öffnen, letzte Projekte | [Projekteditor](../scripts/world-editor). Die native Prüfung legt eine Testwelt an, bearbeitet, kopiert und importiert sie. Ein eigener Prozess öffnet das importierte Projekt aus der Liste der letzten Projekte. |
-| Einzelne Definitionen bearbeiten, dokumentübergreifende Rücknahme, Struktur- und Referenzmeldungen, externe Dateikonflikte | Dokumentreiter und Bereiche des Projekteditors. Die native Prüfung ändert Weltname und Geländegeschwindigkeit, bricht das Schließen des Entwurfs ab, prüft Rücknahme und Wiederholung anhand der Dateien und verifiziert, dass eine externe Änderung bei sichtbarem Konflikt auf dem Datenträger erhalten bleibt. |
-| Fenstergröße, Dokumentreiter und Trennlinien der angedockten Bereiche | Projekteditor. Die native Prüfung sendet Eingaben an das laufende Fenster, ändert die Geometrie und sichert das Bild aus dem Framebuffer. |
-| Bisherige Welten aus Einzeldateien und Kopien der Vorlage | [Bisheriger Welteditor](../Editor.command). Der Pakettest öffnet die geschützte Vorlage [Mühlenweg](examples/muehlenweg.json), bearbeitet und öffnet eine Kopie erneut und prüft dann die [Hofanlage](examples/hofanlage.json). |
-| Geländeplätze, gemeinsam genutzte Karten und einzelne Level | Bisheriger Welteditor für die grafische Palette und Kartenansicht. Die Prüfung verwendet Raster und Zoom, setzt ein Bauteil ein, erstellt eine Karte und ein Geschwisterlevel, ändert einen Leveltitel, nutzt den Verlauf und prüft den Start des anderen Levels. |
-| Startpunkte, feste Gegenstände und Fundstellen eines Levels | Bisheriger Welteditor für Kartenplatzierung, genaue Koordinaten, Sichtbarkeit, Wegsperren, zeitgesteuerte oder einmalige Funde und persönliche Fundbedingungen. Die Prüfung verschiebt einen Start auf eine Sperre, prüft, dass die Validierung die alte Datei erhält, und stellt den Start wieder her. |
-| Kantenkatalog und Hofanlagenlogik | Bisheriger Welteditor für gedrehte Wände, Ecken, Durchgänge, Türen und Dekoration. Der Rechtsklick bearbeitet eine Tür durch ihren überlagerten Rahmen hindurch. Die Prüfung speichert den geänderten Türbereich, Schlüsselverbrauch, persönliche Funde und Etappenalias und prüft sie mit dem Lader des Spiels. |
-| Wiederverwendbare Teile und lokale Platzierungen | Bisheriger Bauteileditor unter **Bauteile** mit Größenänderung, Gelände-Pinselstrichen, Brücken, Hindernissen und lokalen Funden. Die Prüfungen decken geänderte Vorkommen, eine neue Bauteil-ID, blockierte Funde, unabhängigen Nachschub, Rücknahme und Abbruch ab. |
-
-Nach einem lokalen Paketbau beide grafischen Prüfungen in einer Desktop-Sitzung ausführen. Sie verwenden ein temporäres Projekt und eine temporäre Kopie des bisherigen Editorpakets. Die Originalbeispiele Mühlenweg und Hofanlage bleiben für die bisherigen Spiel- und Betriebsprüfungen verfügbar. [ProjectEditorCheck](../client/src/test/java/org/jadv/client/ProjectEditorCheck.java) · [EditorCheck](../editor/src/test/java/org/jadv/editor/EditorCheck.java)
-
-```sh
-./mvnw -B -ntp -pl client,editor -am -DskipTests package
-scripts/check-project-editor
-scripts/check-editor
-```
-
-Die Feldansicht verwendet die Schemainformationen und die Herkunft aus dem Inhaltsgraph. Typisierte Verweise tragen sowohl den Ort der Diagnose als auch einen eindeutigen JSON-Pfad zur Quellstelle. Eine Umbenennung ändert nur aufgelöste Referenzwerte und getypte Objektschlüssel. Der Einzelimport verwendet die transitiven Abhängigkeiten des Graphs und prüft die Paketmedien. Die gemeinsame Speichersperre und das Wiederherstellungsprotokoll schützen Änderungen, neue Dateien und Löschungen. [ContentSchema](../world/src/main/java/de/jadventure/world/content/ContentSchema.java) · [ContentGraph](../world/src/main/java/de/jadventure/world/content/ContentGraph.java) · [ProjectFiles](../world/src/main/java/de/jadventure/world/content/authoring/ProjectFiles.java)
-
-Starte nach dem Paketbau `scripts/check-authoring-editor definitions` in einer Desktop-Sitzung. Der Lauf benutzt ein eigenes Profil und eine Wegwerfkopie des Startweltpakets. Die Modellprüfungen decken zusätzlich falsch typisierte Felder, Zyklen, fehlende Ziele, Fragmente und unterbrochene Speicherung ab. [P199](ACCEPTANCE_de.md#p199-definitionen-und-ihre-verwendungen-prüfen).
-
-### Kartenprojektion und Platzierung
-
-`LevelDocuments` liest effektive Level, einmeterige Chunkkarten und getypte Übergänge über den Inhaltsgraphen. `AuthoredTerrain`, `AuthoredPosition`, `AuthoredSafety` und `AuthoredHomes` teilen Gelände, Positionen, Schutz und Platzsuche mit der Serveraktivierung. Kartenmarkierungen bleiben unabhängig von den Zeichenschichten. Korrekturen werden auf dem Simulationsschritt gezählt und über einen besuchsgebundenen Magierexport ohne Identitäten ausgegeben.
-
-Starte nach dem Paketbau `scripts/check-authoring-editor level` zur nativen Abnahme einer Arbeitskopie. `LevelTerrainRasterTest` prüft den sichtbaren Ausschnitt einer großen Chunkkarte. `NpcCorrectionsTest`, `ResidentCombatTest` und `WorldReleaseChannelTest` prüfen Zählung, Laufzeitkorrektur und den Export.
-
-Der Offline-Editor und die Projektion einer neuen Autorenfassung verwenden dieselbe semantische Questprüfung. Die Vorschau bindet die ausgewählte Definition an die vorgeschlagenen lokalen Dateien. Die Probestufen im geöffneten Reiter verwenden keine persönlichen Spielläufe. Die Prüfung kontrolliert typisierte Quellverweise und Übergänge zwischen öffentlichen Leveln. [QuestFlow](../world/src/main/java/de/jadventure/world/content/authoring/QuestFlow.java) · [AuthoredDialogue](../server/src/main/java/org/jadv/server/content/projection/AuthoredDialogue.java)
-
-Führe in einer Desktop-Sitzung nach dem Paketbau `scripts/check-authoring-editor quest` aus. Die native Probe prüft Ablauf, Übersetzungen, blockierte Übernahme und das erneute Öffnen des gespeicherten Entwurfs. Die isolierte H2-Probe übt die reguläre Beuteaufnahme sowie Abgabe und Abbruch mit zwei Zielen. [P201](ACCEPTANCE_de.md#p201-questablauf-und-lokale-dialoge-prüfen)
-
-### Entwurfsspiel und Modellvorschau
-
-`WorldDocuments.copyTo` stellt die ungespeicherte Arbeitskopie für die isolierte Probe bereit. `LocalPlayPreview` besitzt den privaten Arbeitsordner, den Loopback-Server und den regulären Kindclient. `PreviewCharacter` verwendet dieselbe Transaktion für Klasse, Ausrüstung und den Startpunkt wie die Kontofigur. `EditorAnimalPreview` nutzt den ursprünglichen Animations-Composer und die Spiel-Kollision. Starte nach dem Paketbau `scripts/check-authoring-editor preview`.
-
-## Gelände und Kamera
-
-Die erzeugte Menülandschaft in [MeadowScene](../client/src/main/java/org/jadv/client/render/scene/MeadowScene.java) hat keine Serverkoordinaten. Projektion und Erkundung im Kontospiel getrennt prüfen. Die Kamera projiziert parallel mit einer Höhe von 8,7 Szeneneinheiten. In `update` vorübergehend `-seconds * .28f` durch `0f` ersetzen. Im Projektstamm `./mvnw -B -ntp -pl client -am package -DskipTests` und `./Spielen.command` ausführen. Die Flügel stehen still. Faktor wiederherstellen und neu bauen. Nun drehen sie sich um 0,28 Radiant pro Sekunde. P18 wiederholen.
-
-**Persönliche Kamera.** [CameraRig](../client/src/main/java/org/jadv/client/exploration/CameraRig.java) verwendet Entwurfskoordinaten ab dem oberen Fensterrand. Die Menühöhe einmal zum nutzbaren Rechteck addieren. Erst der Bildausschnitt rechnet in physische Pixel um. Bei 100 Prozent den größeren Wert aus Fensterhöhe geteilt durch 6,7 und Breite geteilt durch 30 als Einheiten je Meter verwenden. Auf nutzbare Höhe geteilt durch 4,8 und Breite geteilt durch 2,4 begrenzen. Zoom zuletzt anwenden. Für einen anderen Mausradschritt `zoom` und den erwarteten Wert nach fünf Rasten anpassen. In CameraRigTest Projektion und Rückprojektion mit zwei Maßstäben und seitlichem Werkzeug prüfen. Ursprungswerte wiederherstellen und P38 wiederholen. Kamera, Position und Mausklick nutzen den halbierten Maßstab nach der Platzbegrenzung. P38 prüft die Maße mit zwei verschiedenen Spielfeldbreiten und einem zweifachen Framebuffer.
-
-**Eine Freigabe.** [VisitPanel](../client/src/main/java/org/jadv/client/workspace/VisitPanel.java) übergibt dasselbe gefilterte Fenster und dieselben Geländeversionen an PersonalScene und ExploreMap. TerrainTile wertet beide aus. Für einen neuen Kameraursprung können ein ausgerichtetes Fenster und eine gesonderte Erinnerung nötig sein. Bis zur Antwort den lokalen Stand nutzen. Bei Entzug beide Ansichten und laufende Gesten verwerfen. P43 prüft die gezeichneten Farben. Mit P143 zwei Profile und eine fehlende Basis vergleichen.
-
-**Überlastung.** Der Server [Peer](../server/src/main/java/org/jadv/server/adapter/socket/Peer.java) sendet `Eingang ausgelastet. Später erneut versuchen.` oder `Hintergrundübertragungen ausgelastet. Später erneut versuchen.` als Fehler. [WorldVisit](../client/src/main/java/org/jadv/client/session/facade/WorldVisit.java) erkennt diese genauen Wortlaute, um eine weiterhin freigegebene Geländedefinition nach zwei Sekunden einmal erneut anzufordern. Beide Seiten gemeinsam ändern. SurfaceReleaseTest.overload mit beiden Meldungen wiederholen und prüfen, dass ein Entzug den zweiten Versuch verhindert.
-
-`MenuView` setzt die erste Schaltfläche bei (66, 305) in einem Entwurf von 730 × 660 an. Zeilenhöhe 60, Abstand der Oberkanten 75. Die Maus misst ab links oben in Fenstereinheiten. Beim Treffer die Zentrierung abziehen und durch den Maßstab teilen. Bei Geometrieänderungen auch die unabhängigen Prüfpunkte in `StartCheck` kontrollieren. OpenGL zählt die physischen Pixel von links unten.
-
-## Modelle und Materialien
-
-**A-146 · JADV-18, JADV-19.** Nur eigene oder freigegebene Dateien in einem vertrauenswürdigen Ordner verwenden. Den Basisnamen aus [wardrobe](../models/human/wardrobe.json), [gear](../models/human/gear.json) und [hatchling](../models/dragon/hatchling.json) wählen. Je Variante eine `.glb` bereitstellen (höchstens 4 MiB, JSON-Block bis 512 KiB, Tiefe 32, 100000 Tokens). Exportstruktur, Hierarchie, Skelett, Anker, Gewichte, Indizes, Clips und Materialnamen exakt erhalten. Deckende Grundfarbe, Metallanteil und Rauheit im Bereich 0–1, Einheitsnormalen oder Eckpunkte bis 0,5 m je Achse vom Original mit passenden Grenzen ändern. Externe Verweise, eingebettete Bilder, Verknüpfungen und Unterordner werden nicht unterstützt.
-
-Mit [wardrobe-simple](../models/human/wardrobe-simple.json) und [hatchling-simple](../models/dragon/hatchling-simple.json) die niedrigere Stufe getrennt ersetzen. Bei fehlender oder abgewiesener Variante gilt die passende Paketstufe. Beide Meshes verwenden Farbe und Textur der Detailform. Farbwerte in deren GLB ändern und PNG-Dateien nur in deren JSON-Zuordnung angeben. Eine Texturzuordnung in der vereinfachten Datei meldet **Textur der Detailform zuordnen** und nutzt die vereinfachte Paketgeometrie.
-
-Für ein Muster zusätzlich die passende `.json` kopieren (bis 16 KiB, Tiefe 16). Alle Einträge erhalten. Auf oberster Ebene etwa `"textures":{"base_chest_tunic":"squares.png"}` ergänzen. Höchstens acht Materialnamen auf Dateien im selben Ordner abbilden. Einen bis sechzig ASCII-Buchstaben, Ziffern, Bindestriche oder Unterstriche vor `.png` verwenden. Gerätenamen vermeiden. Je statischem PNG 8–256 Pixel pro Seite, höchstens 65536 Bytes, RGB oder RGBA mit acht Bit je Kanal ohne Zeilensprung und Zusatzblöcke. Die Projektion von vorn aus +Z überspannt das Material in Ruhepose. +X zeigt nach rechts und +Y nach oben. Weiß erhält die Grundfarbe, Grau dunkelt sie ab. Das Modell bleibt auch bei Alphawerten deckend. P55 prüft die Pixel getrennt vom Gelände.
-
-## Farbe ohne Neubau ändern
-
-1. Außerhalb des Projekts mit einer Kopie von `models/human/wardrobe.blend` arbeiten. Bei `base_chest_tunic` die Grundfarbe des Principled BSDF auf Violett stellen und speichern. Den [Export für wardrobe](#animationen) mit dem Pfad der Kopie ausführen. `wardrobe.glb` entsteht neben der Kopie.
-2. Nur dieses GLB in den neuen Ordner `$HOME/JAdventure-Models` legen. Im Projektstamm `./Spielen.command --models="$HOME/JAdventure-Models"` ausführen. Die Vorschau einer neuen Figur mit **Basis**, **Standard** und **Ohne Ausrüstung** öffnen. Violette Tunika und unveränderte Ärmel prüfen.
-3. Vorschau offen lassen. Mit F7 das blaue Original vergleichen. Mit F8 die violette Fassung neu laden. Um nur diese Änderung zurückzunehmen, GLB und gegebenenfalls JSON aus dem Ordner verschieben und F8 drücken. P6 prüfen.
-
-## Gegenstandsdefinitionen
-
-Jede ID in [types.json](../protocol/src/main/resources/types.json) wählt eine [Regel](../protocol/src/main/resources/items/greatsword.json). ID und Modellkennung stabil halten. Plätze bestimmen Ausrüstungskonflikte.
-
-```json
-{"id":"greatsword","name":"Zweihandschwert","slots":["main","off"],"modelId":"greatsword"}
-```
-
-Für ein weiteres Exemplar einen benannten Eintrag in [spawns.json](../server/src/main/resources/spawns.json) ergänzen oder eine [eigene Datei](OPERATIONS_de.md#frische-welt) verwenden. Jede Stelle braucht eine bekannte `typeId` und eine freie `position` mit numerischen x und y. Für einmalige Funde `respawnSeconds` weglassen, sonst 1–2147483647 ganze Sekunden angeben. Änderungen erfordern einen frischen Spielstand. Bei eingebauten Dateien neu bauen. Ein neuer Typ erfordert zusätzlich Katalogschlüssel, Regel, Modell, Prüfung von Plätzen und Symbolen nach Anbindung der Figuren sowie angepasste Inhaltsversion und Tests.
-
-**Server-API.** [Zone](../world/src/main/java/de/jadventure/world/simulation/facade/Zone.java) im selben serialisierten Ablauf wie Befehle und Ticks aufrufen. `createItem("shield", new Point(17.5, 15))` liefert das gespeicherte [Exemplar](../world/src/main/java/de/jadventure/world/inventory/ItemInstance.java). `findItem(id)` liefert einen optionalen Treffer, `items()` einen unveränderlichen Abzug. `moveItem(id, point)` erhält die ID. `deleteItem(id)` entfernt das Stück. Beide lehnen fehlende oder bereits in Besitz befindliche Exemplare ab. Nur vertrauenswürdiger Servercode darf sie aufrufen. Spieler fordern nur Spielaktionen an.
-
-[ItemStock](../world/src/main/java/de/jadventure/world/inventory/ItemStock.java) prüft den vollständigen Folgezustand vor dem atomaren Schreiben. Bei Schreibfehler bleibt der Zustand unverändert. Eine übergebene Uhr im Konstruktor mit vier Argumenten ermöglicht reproduzierbare Tests. [ItemTest](../world/src/test/java/de/jadventure/world/inventory/ItemTest.java) prüft Migration, Fehler und Fristgrenzen. Für die Oberfläche [P8](ACCEPTANCE_de.md#p8-respawn) ausführen.
-
-## Animationen
-
-Der Server liefert Aktion und verstrichene Zeit. Die folgenden Vorschauen laufen unabhängig vom Menü.
-
-**Gewichtete Oberfläche separat prüfen.** Aus dem Projektverzeichnis auf macOS arm64, Windows x64 oder Linux x64 `python3 jme-probe/check.py` starten (Windows `python jme-probe/check.py`). Python ab 3.11, JDK 25, eine grafische Sitzung mit Desktop-OpenGL ab 3.2 (unter Linux X11 mit GLX) und beim ersten Lauf Zugriff auf Maven Central sind nötig. Unter macOS dieselbe Temurin-Installation wie beim Bau verwenden. Der [Prüftreiber](../jme-probe/check.py) startet den Wrapper mit der [Prüf-POM](../jme-probe/pom.xml) außerhalb des Spielreaktors. Er bereinigt nur `jme-probe/target`, prüft die fünfzehn Laufzeitarchive und gibt jeder JVM ein frisches temporäres Profil. Bei abweichenden Prüfsummen vor einer Änderung der Liste die Originalarchive vergleichen.
-
-[RuntimeProbe](../jme-probe/src/main/java/org/jadv/probe/RuntimeProbe.java) fordert ein skalierbares SDL-Fenster mit DPI-Anpassung, `LWJGL_OPENGL32`, abgeschaltetem Ton, nativem Zugriff für den Klassenpfad und unter macOS `-XstartOnFirstThread` an. [P6](ACCEPTANCE_de.md#p6-aussehen) verwendet die erste Sekunde des zwei Sekunden langen Clips `bend`. Bei Y = −1, 0 und 1 Meter trägt das obere Gelenk 0, 50 und 100 Prozent bei. In `model()` seine X-Verschiebung von 0,9 auf 0 Meter setzen und erneut starten. Der unbewegte Streifen muss durchfallen. 0,9 wiederherstellen und wiederholen. Server, persönliche Dateien und Blender bleiben außen vor.
-
-**Eine Figur bearbeiten und prüfen.** Für die separate Vorschau (A-132) eine Arbeitskopie von [Rover](../models/human/rover.blend) und den beiden Nachbardateien sichern. Die Figur steht in Ruhe mit gesenkten Armen über dem Ursprung zwischen den Sohlen. Eine Einheit entspricht einem Meter. In Blender zeigt +Z nach oben und −Y nach vorn, im [GLB](../models/human/rover.glb) +Y nach oben und +Z nach vorn. Die Seiten `.R` und `.L` gelten aus Sicht der Figur. `grip.R` sitzt an der Waffenhand, `grip.L` an der Nebenhand.
-
-Die [Zuordnung](../models/human/rover.json) nennt Variante, Skelett, Anker und die Materialgruppen für Brust, Lederteile, Hose, Ärmel und Körper. Für eine Farbprobe in Blender beim Material `tunic` die Grundfarbe am Principled BSDF auf Violett ändern und speichern. Die linke Figur übernimmt die exportierte Farbe. Die rechte erhält in `HumanProbe` ein festes Rot oder bei identischem Farbwert Blau. Die gleichnamigen Aktionen `idle`, `walk`, `run`, `attack` und `block` bilden Ruhe, Gehen, Laufen, Angriff und Abwehr ab. Bei 24 Bildern pro Sekunde alle Gelenke mit Position, Drehung und Skalierung abtasten. Maximal vier Einflüsse vor dem Export normieren. Aus dem Projektverzeichnis mit Blender 5.3.1 im Suchpfad ausführen. Die erste Zeile ersetzt die GLB-Datei. Für die reine Vorschau genügen die Python-Aufrufe.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec models/human/rover.blend --python-exit-code 1 --python-expr 'import bpy; bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//rover.glb"),export_format="GLB",export_animation_mode="ACTIONS",export_force_sampling=True,export_anim_slide_to_zero=True,export_optimize_animation_size=False)'
-python3 -B jme-probe/test_human.py
-python3 -B jme-probe/human.py
-```
-
-Die [Vorprüfung](../jme-probe/human.py) verlangt lineare Kanäle, einen Satz indizierter Gewichte pro Eckpunkt und vollständige Gelenkketten mit passenden inversen Bindematrizen. Die Probe prüft Namen und Materialgruppen gegen die erste Variante. Bei Fehlern den genannten Bereich in der Quelle korrigieren und erneut exportieren oder alle drei Dateien aus der Sicherung wiederherstellen. [P6](ACCEPTANCE_de.md#p6-aussehen) ausführen. Die Vorschau verändert weder Figuren im Spiel noch Spielstände.
-
-**Menschen anziehen · P5, P6, A-144.** Das Spiel verwendet [Kleidung](../models/human/wardrobe.blend) am selben aufrechten MeadowHuman-Skelett wie Rover. Die [Zuordnung](../models/human/wardrobe.json) führt unter styles je sieben Listen für `base`, `ranger` und `knight`. Die Schlüssel sind boots, legs, chest, shoulders, arms, hands und head. bodyMaterials bleiben sichtbar. Die Vorschau färbt das erste Brustmaterial. Im Bearbeitungsmodus mit Alt+H alle Ebenen zeigen. Zum Prüfen ein Material isolieren, weil die Alternativen übereinanderliegen. In der [Ausrüstungsdatei](../models/human/gear.blend) im Outliner jeweils ein Modell einblenden. Alle fünf [Gegenstandswurzeln](../models/human/gear.json) teilen den Ursprung.
-
-**Arbeitskopie neu exportieren.** Im Projektstamm Blender 5.3.1 mit denselben Achsen und Einheiten wie bei Rover verwenden. Die Exporte haben unterschiedliche Animationseinstellungen.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec models/human/wardrobe.blend --python-exit-code 1 --python-expr 'import bpy; bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//wardrobe.glb"),export_format="GLB",export_animation_mode="ACTIONS",export_force_sampling=True,export_anim_slide_to_zero=True,export_optimize_animation_size=False)'
-blender -b --factory-startup --offline-mode --disable-autoexec models/human/gear.blend --python-exit-code 1 --python-expr 'import bpy; bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//gear.glb"),export_format="GLB",export_animations=False)'
-python3 -B jme-probe/wardrobe.py
-python3 -B jme-probe/test_wardrobe.py
-python3 -B jme-probe/gear.py
-python3 -B jme-probe/test_gear.py
-```
-
-**Ein Teil ändern.** In der Arbeitskopie base_chest_tunic im Principled BSDF auf lineares RGB (0,165 / 0,079 / 0,845) setzen. Speichern und den Export wiederholen. In Blender wird nur die Basistunika violett. Die Materialwerte vergleichen. Alle übrigen Werte und der binäre Netzabschnitt müssen unverändert bleiben. Quelle und Export zusammen wiederherstellen. Das Spielarchiv braucht geprüfte Prüfsummen und einen sauberen Neubau. P6 mit dem wiederhergestellten Paar wiederholen.
-
-**Handhaltung.** [Wardrobe](../client/src/main/java/org/jadv/client/render/equipment/Wardrobe.java) schaltet die gewichteten Bereiche um. [Grip](../client/src/main/java/org/jadv/client/render/equipment/Grip.java) stellt vor dem Abtasten die vorherige Rohpose wieder her und berichtigt danach die Arme vor der Verformung. Rechts hängt die Klinge, links der Schild oder der zweite Griff des Zweihänders bei (0 / −0,16 / 0) m. Den Ellbogen aus Schulter und Hand bestimmen, ohne Glieder zu strecken. [Gear](../client/src/main/java/org/jadv/client/render/equipment/Gear.java) legt Bodenstücke mit der Vorderseite nach oben und bestimmt die Bodenfreiheit. Nach einer Änderung Bodenlage, Griffe, alle fünf Clips und alle drei Breiten prüfen.
-
-**Spielbare Körperformen · P160.** Der ursprüngliche `wardrobe` ist der männliche Mensch. Aus einer Arbeitskopie im Projektverzeichnis für die drei weiteren Gestalten denselben Blender-Export in Version 5.3.1 ausführen. Er überschreibt ihre bearbeitbaren `.blend`-Dateien und beide GLBs. Die Ableitung nutzt die ursprünglichen Koordinaten in Metern und erhält Bindepose, feste Materialnamen und beide Griffgelenke. Für einen örtlichen Versuch in der gewünschten Variantenquelle `body_skin` ändern und beide Geometriestufen neu exportieren. In der Kontovorschau ändert sich die Gesichtsfarbe bei gleichen Bewegungen und Griffpunkten. Zur Rückkehr Variantenquelle, beide GLBs und beide Zuordnungen zusammen wiederherstellen. Exportvergleich und Prüfungen mit zwei Clients in [P160](ACCEPTANCE_de.md#p160-vier-körpervarianten-und-fünf-klassenmerkmale-prüfen) wiederholen.
-
-```sh
-for form in human-female orc-male orc-female; do
-  blender -b --factory-startup --offline-mode --disable-autoexec models/human/wardrobe.blend --python-exit-code 1 --python scripts/export-body-form.py -- "$form" models/human
-  blender -b --factory-startup --offline-mode --disable-autoexec "models/human/$form.blend" --python-exit-code 1 --python scripts/export-simple-model.py -- "models/human/$form-simple.glb"
-done
-python3 -B jme-probe/detail.py
-```
-
-**Klassenmerkmale · P160.** Die [bearbeitbaren Modelle](../models/human/class-marks.blend) verwenden die Meterkoordinaten der stehenden Spielfigur. Ihre [Zuordnung](../models/human/class-marks.json) benennt je stabilem Klassenschlüssel eine Wurzel und bindet die Gruppe an `chest`. In einer Arbeitskopie im Projektverzeichnis denselben Blender-Export in Version 5.3.1 verwenden. Der Befehl überschreibt die bearbeitbare Quelle und die GLB. Für einen Versuch die Vollfarben oder Umrisspunkte im [Erstellungsskript](../scripts/export-class-marks.py) bearbeiten und erneut exportieren. Neu bauen. Unter **Klasse** dieselbe Körperform und Ausrüstung als Vorschau ansehen. Zur Rückkehr Skript, Quelle, GLB und passende Zuordnung gemeinsam wiederherstellen und die folgenden Modell- und Sichtprüfungen erneut ausführen.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec --python-exit-code 1 --python scripts/export-class-marks.py -- models/human
-./mvnw -pl client -am -Dtest=ClassMarksTest,PerceptionTest -Dsurefire.failIfNoSpecifiedTests=false test
-```
-
-**Erweiterte Ausrüstung · P161.** Die [starre Quelle](../models/human/gear-expansion.blend) verwendet Meter und eine benannte Wurzel je Modell. Die [Zuordnung](../models/human/gear-expansion.json) benennt den Hauptgriff am Ursprung und eigene Stützpunkte an Bogen und Stab. Die [gewichtete Kleidungsquelle](../models/human/wearables.blend) hält die ursprüngliche Reihenfolge und Bindematrizen von `MeadowHuman` ein und weist jede Schicht ihrem [Kleidungsbereich](../models/human/wearables.json) zu. In einer Arbeitskopie im Projektverzeichnis beide Sätze mit Blender 5.3.1 erzeugen. Für einen örtlichen Versuch die Lederfarbe im Erstellungsskript ändern. Neu bauen und unter **Ausrüstung** in der Figurenwahl vergleichen. Passende Blender-, GLB-, Zuordnungs- und Skriptdateien nach einem Versuch gemeinsam wiederherstellen. Der Kontokatalog ergänzt beim Start fehlende `travel-coat`- und `robe`-Einträge, ohne ältere Katalogversionen zu bearbeiten. Die Schlüsseltypen `plain-key` und `ornate-key` stammen aus dem Schlüsselkatalog.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec --python-exit-code 1 --python scripts/export-equipment-expansion.py -- rigid models/human
-blender -b --factory-startup --offline-mode --disable-autoexec models/human/wardrobe.blend --python-exit-code 1 --python scripts/export-equipment-expansion.py -- weighted models/human
-python3 -B jme-probe/equipment.py
-```
-
-**Modellprobe zur Qualität · P161.** Die [eigene Reliefquelle](../models/human/quality-details.blend) und die [Zuordnung](../models/human/quality-details.json) enthalten sechs nummerierte Formen für den Dolch, die gefaltete Robe und dieselbe Robe beim Tragen. `ItemGrade` gibt die Vollfarben vor. Modellkoordinaten verwenden Meter. Das getragene Detail wird aus den Koordinaten der stehenden Figur an die Brustaufhängung übertragen; starre Stücke übernehmen die Lage ihres Grundmodells. In einer Arbeitskopie im Projektverzeichnis Blender 5.3.1 verwenden. Für einen Versuch die Wicklungsform im [Skript](../scripts/export-quality-details.py) bearbeiten, exportieren und neu bauen. In der Figurenwahl den Dolch unter **Qualität** ansehen. Quelle, GLB und passende Zuordnung gemeinsam wiederherstellen und die Modellprüfungen erneut ausführen.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec --python-exit-code 1 --python scripts/export-quality-details.py -- models/human
-python3 -B jme-probe/quality.py
-./mvnw -pl client -am -Dtest=GradeDetailsTest -Dsurefire.failIfNoSpecifiedTests=false test
-```
-
-**Jungdrache · P3, P32, P93, A-145.** [Quelle](../models/dragon/hatchling.blend) und [Zuordnung](../models/dragon/hatchling.json) verwenden. Mit gespreizten Flügeln beginnen, Ursprung am Boden zwischen den Hüften. Die 29 Gelenke von MeadowDragon, die drei Gruppen mit insgesamt zwölf Farben und die lokale Vorwärtsrichtung +Y von breath unter head erhalten. In Metern mit Y nach oben und +Z nach vorn exportieren. Bei 30 Hz abtasten. In Sekunden dauert idle 2,4, walk und fly je 0,6, run und land je 0,4 und fire 3. Während des zweiten Gehens falten sich die Flügel. [Rig](../client/src/main/java/org/jadv/client/render/model/Rig.java) prüft Steuerung und Clips. [Breath](../client/src/main/java/org/jadv/client/render/model/Breath.java) verwendet die Maulposition und -drehung ohne bleibende Partikel.
-
-In einer Wegwerfkopie des Projekts alle drei hatchling-Dateien sichern. In Blender die Grundfarbe des Principled BSDF von `lagoon` auf Violett stellen und speichern. In der Materialvorschau violette Schuppen und unverändert apricotfarbene Platten erwarten. Der erste Befehl überschreibt die GLB-Datei. Beide Prüfungen unten ausführen. Die drei Originaldateien wiederherstellen, beide Prüfungen wiederholen und vor dem regulären Bau `python3 scripts/check-rights.py inputs` ausführen.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec models/dragon/hatchling.blend --python-exit-code 1 --python-expr 'import bpy; bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//hatchling.glb"),export_format="GLB",export_animation_mode="ACTIONS",export_force_sampling=True,export_anim_slide_to_zero=True,export_optimize_animation_size=False)'
-python3 -B jme-probe/dragon.py
-python3 -B -m unittest discover -s jme-probe
-```
-
-**Manueller Posentakt · A-155.** Folge in [PersonalScene](../client/src/main/java/org/jadv/client/render/scene/PersonalScene.java) der bestätigten Figur über die Prüfung des Sichtfelds zu [AnimationQuality](../client/src/main/java/org/jadv/client/render/quality/AnimationQuality.java) und [PoseTiming](../client/src/main/java/org/jadv/client/render/quality/PoseTiming.java). Den Composer am eigenen Szenenknoten aktualisieren. Dabei laufen Griffkorrektur und Skinning in der vorgesehenen Reihenfolge. Der Posenzähler erfasst ausgewertete Skelette. Der Bildzähler erfasst aktive Weltansichten in Launcher.simpleRender. Beide Zähler beginnen mit der Szene. Der Aufruf liefert keine Zeiten der Monitorausgabe. Ein Meshwechsel kann das Skinning bei beibehaltener Pose erneut anwenden. Für andere Grenzen in AnimationQuality die Entfernungen ändern, den Client neu bauen und [P2](ACCEPTANCE_de.md#p2-bewegung) ausführen. Die ursprünglichen Werte wiederherstellen und erneut prüfen.
-
-**Grafikautomatik · A-157.** Folge dem Renderpfad von [Launcher](../client/src/main/java/org/jadv/client/Launcher.java) zu [GraphicsSamples](../client/src/main/java/org/jadv/client/render/quality/GraphicsSamples.java), [GpuFrames](../client/src/main/java/org/jadv/client/render/quality/GpuFrames.java) und [AdaptiveGraphics](../client/src/main/java/org/jadv/client/render/quality/AdaptiveGraphics.java). Zeiten sind Nanosekunden. Für einen Versuch die Beobachtungskonstante von drei auf vier Sekunden setzen und die künstlichen Erwartungen im Test anpassen. Die abweichende Haltezeit im Testlauf prüfen. Danach Code und Test auf drei Sekunden zurücksetzen, neu bauen und [P128](ACCEPTANCE_de.md#p128-lastmessung-im-rollenspiel) im kurzen funktionalen Teil wiederholen.
-
-**Grafikreferenz · A-158.** [GraphicsReference.snapshot](../client/src/test/java/org/jadv/client/exploration/GraphicsReference.java) liefert das Freigabebild, die Kameramitte und den Zoom für einen Zeitwert in Millisekunden. In GraphicsReferenceTest beispielsweise die Zeit von 86.000 auf 89.000 ms ändern. Am Jungdrachen wechselt die bestätigte Aktion von Feuer zu Landung. Zeitwert wiederherstellen und die kurze Funktionsprüfung in [P128](ACCEPTANCE_de.md#p128-lastmessung-im-rollenspiel) ausführen. Für die Berichtsauswertung enthält die [synthetische CSV](examples/presentation-synthetic.csv) genau ein Intervall bei 33,3 ms und eines mit einer Nanosekunde mehr. Eine Änderung der Grenzzählung muss in der Offline-Prüfung sichtbar werden.
-
-**Zwei Geometriestufen · A-152.** Dieselben gewichteten Blender-Quellen verwenden. In einer Arbeitskopie vom Projektstamm mit Blender 5.3.1 exportieren. Die Bindepose vor dem Armaturexport vereinfachen. Passende JSON-Zuordnung, deckende Materialwerte und höchstens vier wirksame Gewichte pro Eckpunkt erhalten.
-
-```sh
-blender -b --factory-startup --offline-mode --disable-autoexec models/human/wardrobe.blend --python-exit-code 1 --python scripts/export-simple-model.py -- models/human/wardrobe-simple.glb
-blender -b --factory-startup --offline-mode --disable-autoexec models/dragon/hatchling.blend --python-exit-code 1 --python scripts/export-simple-model.py -- models/dragon/hatchling-simple.glb
-python3 -B jme-probe/detail.py
-```
-
-Gelenke und Animationen vergleichen. Für die ursprüngliche menschliche Garderobe 16.976 → 7.621 Dreiecke bei 85 Materialbereichen und für den Jungdrachen 10.536 → 4.740 bei zwölf Bereichen erwarten. Sichtbar sind nur die Kleidungsbereiche der Figur. Geometriereduktion allein misst weder Zeichenaufrufe noch Laufzeit. Den Wechsel unter **Ausgewogen** etwas vorziehen, indem der Mittelpunkt in [ModelQuality](../client/src/main/java/org/jadv/client/render/quality/ModelQuality.java) von 180 auf 195 steigt. Neu bauen und an dieser Grenze dieselbe Zoomfahrt wiederholen. Auf 180 zurücksetzen und der [kurzen Funktionsprüfung der Geometrie in P128](ACCEPTANCE_de.md#p128-lastmessung-im-rollenspiel) folgen. Sie umfasst den Neubau, ModelQualityTest und die beiden Skinning-Pfade im Fenster. Für Modelle die geprüfte GLB mit passender Zuordnung gemeinsam wiederherstellen. Bei Ersatz die neuen Prüfsummen der Paketeingaben vor der Prüfung bewerten.
-
-## Prüfen
-
-**Paketgrenzen · P210.** Im Projektverzeichnis `python3 scripts/check-packages.py` und `./mvnw -B -ntp clean package` ausführen. [scripts/check-packages.py](../scripts/check-packages.py) prüft die Quellpfade, direkte Importe und qualifizierte Typnamen im Produktcode. Nach dem Bau mit dem Projekt-JDK im PATH erfasst `python3 scripts/check-packages.py --bytecode` über `jdeps` auch vom Compiler abgeleitete Typen. Die Welt darf keine Datenbank-, Server- oder UI-Technik einführen. Entferne beim Auflösen eines Zyklus die gemeldeten veralteten Einträge. Prüfe neue Rückverweise am angegebenen Typ. 14 Serverpakete teilen weiterhin Zustand und Transaktionen. Die Bytecodeprüfung weist auch öffentliche Instanzfelder zurück. Tests, Reflexion und Laufzeitverdrahtung erfasst der Quellvergleich nicht.
-
-**Klassen und Aktionen · A-167, P211.** Ändere beim [Priester](../world/src/main/resources/content/classes/priest.json) unter `basic` die Mindeststufe `level`, die Ressource `pool`, den Preis `price` und die Abklingzeit `seconds`. Der Name bleibt Schlüssel für die bisherige Technik. `practice` enthält Startwerte in Zehnteln, `ranks` verlangt ganze Fertigkeitspunkte. `paths` enthält die Spezialisierungen. `sharedVariants` schaltet die gemeinsamen Varianten ein. Eine leere Liste beim Richter erhält dessen bisherige Auswahl. `HEAL`, `LAY_HANDS` und `FIREBALL` binden die Java-Berechnungen beim Einlesen. Neue Wirkungen brauchen eine geprüfte Implementierung und einen Ausführungstest. Spielinhalte können keine Java-Klassen laden.
-
-Für neue Figuren darf eine freigegebene Klasse mit Startpaket `growth` gemäß [Schema](../world/src/main/resources/content/world-project.schema.json) setzen. Verteile in `base` 60 Punkte auf alle sechs Attribute. Gib in `cycle` vier Aufstiege mit je drei Attributnamen an. Wiederholungen sind zulässig. Verwende [die Ursprungstabelle](../world/src/main/resources/content/class-growth.json) als Vorlage und lass sie für ältere Figuren unverändert. Prüfe danach Startausrüstung und Kampfvorschau der Freigabe.
-
-[Kontogegenstände](../protocol/src/main/resources/account-items.json) legen Gewicht in Gramm, Stapelgrenze und gegebenenfalls Sichtbarkeit fest. Lokale Gegenstände behalten ihre eigene Typdatei. Die [Dorfwerkstatt](../protocol/src/main/resources/workshop.json) teilt Rezepte und Sammelstellen zwischen Bedienung und Server. Der Server prüft Werkzeug, Vorrat und jeden Auftrag. Beim Bearbeiten einer Karte wählt [Brush](../editor/src/main/java/org/jadv/editor/model/Brush.java) die Operation auf dem Entwurf.
-
-**Kontozugang · P18, P19, P64.** Mit Projekt-JDK im PATH auf macOS `./mvnw -B -ntp -pl client,server -am package` und danach `python3 -B scripts/check-accounts.py --sessions` ausführen. [AccountCheck](../client/src/test/java/org/jadv/client/AccountCheck.java) bedient die Sitzungslogik und ein im Speicher gezeichnetes Formular. Das Skript startet H2 zweimal im selben temporären Verzeichnis. Erfolgreichen Zugang, Neustart, Übernahme, Websitzung, Wiederaufnahme und Fristablauf erwarten. Für die längere Trennung 32 Sekunden einplanen. [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java) sendet kontrollierte binäre Antworten über Loopback. Inkompatible Begrüßung, verspätete Wiederaufnahme und doppelte Passwortänderung ausschließen. [AccountViewTest](../client/src/test/java/org/jadv/client/account/AccountViewTest.java) prüft Formulareingaben. Der gesonderte grafische Start muss im Kontozweig `ACCOUNT_INPUT_OK` melden.
-
-**Beschriftung ändern.** In [AccountForm](../client/src/main/java/org/jadv/client/account/AccountForm.java) die Beschriftung von SIGN_IN von **Anmelden** in **Jetzt anmelden** ändern. Mit dem Befehl oben neu bauen, `./Spielen.command` starten und **Kontoabenteuer** öffnen. Den längeren Text unter dem Passwort prüfen. Ohne Anmeldung beenden. Den alten Text wiederherstellen, neu bauen und P18 wiederholen. Die Trefferflächen liegen in Entwurfseinheiten auf 730 × 660. Bei Verschiebung des Namensfeldes auch den Bildpunkt (440, 232) in StartCheck anpassen.
-
-**Figurenwahl · P25–P27, P30, P99.** Nach demselben Bau `python3 -B scripts/check-accounts.py --characters` ausführen. [PickerCheck](../client/src/test/java/org/jadv/client/PickerCheck.java) bedient das Formular vor einer temporären H2-Datenbank. [CharacterCheck](../client/src/test/java/org/jadv/client/CharacterCheck.java) prüft getrennte Konten. Zum Ausprobieren in [HumanPreview](../client/src/main/java/org/jadv/client/account/HumanPreview.java) die erste Farbkomponente der roten Tunika von 0,65 auf 0,45 setzen. Neu bauen und in P27 Rot und Blau vergleichen. Auf 0,65 zurückstellen und erneut bauen. Freigegebene Modelldateien und Prüfsummen unverändert lassen.
-
-**Aufenthalt · P28, P33, P69, P133.** Nach demselben Bau `python3 -B scripts/check-accounts.py --visits` ausführen. [ClientStateCheck](../client/src/test/java/org/jadv/client/ClientStateCheck.java) prüft zwei freigegebene Ansichten über Loopback. Für die Grafik unter macOS den Grafikbefehl aus P27 mit `PersonalSceneCheck` anstelle von `HumanPreviewCheck` ausführen. Zum Ändern der Aktionsleiste die Beschriftung von LEAVE in Desk auf **Zur Liste** setzen, neu bauen, Taste und Escape in einem Wegwerfkonto prüfen, zurücksetzen und neu bauen. Trefferbereich und gezeichnete Breite gemeinsam ändern.
-
-**Szene und Maße.** [PersonalScene](../client/src/main/java/org/jadv/client/render/scene/PersonalScene.java) bildet Punkte in Metern auf `(x, 0, −y)` ab. Die orthografische Kamera blickt nach Norden und ist um 48° nach unten geneigt. Die Gruppen von 8 × 8 Feldern auf den sichtbaren Bereich innerhalb der Freigabe beschränken. Am Rand sowohl Kameraausschnitt als auch freigegebenes Geländefenster beachten. [Human](../client/src/main/java/org/jadv/client/render/equipment/Human.java) lädt dieselben freigegebenen Clipnamen wie die Vorschau. Die bestätigten Sekunden innerhalb der Cliplänge verwenden. Die Renderzeit führt die Bewegung nicht fort. Nach dem Neubau [PersonalSceneTest](../client/src/test/java/org/jadv/client/render/scene/PersonalSceneTest.java) und P28 wiederholen.
-
-**Eingabe getrennt vergleichen.** Im Projektstamm `python3 ui-probe/check.py` ausführen (Windows `python ui-probe/check.py`). Es gelten die [Voraussetzungen des Animationstests](#animationen). Der [Prüftreiber](../ui-probe/check.py) baut die [separate Probe](../ui-probe/pom.xml), bereinigt nur `ui-probe/target` und prüft zwanzig [Laufzeitarchive](../ui-probe/runtime.sha256) der Plattform. Abweichungen vor einer Änderung der Prüfsummen untersuchen. Jede JVM nutzt ein temporäres Profil ohne Spielverbindung. Konto und Spielstand bleiben unberührt.
-
-[Events](../ui-probe/src/main/java/org/jadv/ui/Events.java) legt markierte Eingaben in die lokale SDL-Warteschlange. [Surface](../ui-probe/src/main/java/org/jadv/ui/Surface.java) berücksichtigt nur dieses Fenster und bei der Wiedergabe nur diese Markierung. Feldfokus aktiviert die Texteingabe. Während der Komposition erscheint eine Vorschau. Erst bestätigter UTF-8-Text gelangt ins Feld. Tasten steuern Kurzbefehle und Versand. Spielaktionen über denselben Weg führen. Der jME-Standardeingang bleibt aus, weil seine Escape-Bindung das Fenster schließen würde. Während der Textkomposition bleiben die Bearbeitungstasten der Eingabemethode vorbehalten. Tab und Mausklick wechseln das Feld erst nach der Bestätigung oder dem Abbruch mit Escape. [Field](../ui-probe/src/main/java/org/jadv/ui/Field.java) vergleicht Lemur-Bedienelemente mit Nifty-Feldlogik und jME-Textanzeige. Die normalen und interaktiven Läufe nutzen je Fenster eine private Zwischenablage. Nur auf kurzlebigen GitHub-Actions-Rechnern aktivieren `GITHUB_ACTIONS=true` und `JADV_TEST_CLIPBOARD=disposable` gemeinsam den automatischen SDL-Test der Systemzwischenablage. Er überschreibt sie mit erzeugtem Text. Am persönlichen Arbeitsplatz ausgeschaltet lassen. [Inventory](../ui-probe/src/main/java/org/jadv/ui/Inventory.java) nutzt eine Lemur-Fläche oder eine Nifty-Layoutbox. Pro Achse entsprechen zwei Fenstereinheiten einer UI-Einheit. Das Verhältnis zu den Bildpunkten gesondert anwenden.
-
-[InputProbe](../ui-probe/src/main/java/org/jadv/ui/InputProbe.java) prüft gerenderte Feldbeschriftungen, Fokusrahmen, Auswahlfarbe und Testtext sowie alte und neue Platzpositionen. Die [eigenen Bitmap-Zeichen](../ui-probe/src/main/java/org/jadv/ui/SampleFont.java) umfassen deutsche Buchstaben, Ziffern und gängige Satzzeichen. Zwei Sterne bedecken 352 Messpunkte. Als Gegenprobe die erste Zeile des Sterns von 0 auf 4 ändern. Beim nächsten Lauf muss `rendered mask and German name` fehlschlagen. Auf 0 zurückstellen und wiederholen. Für ein Gerät mit deutscher Tastatur [P84](ACCEPTANCE_de.md#p84-ziel-und-fokus) verwenden.
-
-Weltregeln, Gesamtbau und Grafikstart getrennt prüfen.
-
-```sh
-./mvnw -pl world -am test
-./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify
-./Spielen.command --check-start
-```
-
-Surefire- und Failsafe-Berichte im jeweiligen Modulziel prüfen. Beim Menü `START_OK`, danach `START_CLOSED` und Exitcode null erwarten.
-
-Bei P18 prüft [StartCheck](../client/src/main/java/org/jadv/client/StartCheck.java) die Markierung im Bildpuffer und sendet gekennzeichnete Ereignisse über SDL. Standardweg und beide Profile im Doppelstart prüfen. Ein Modultest allein erfasst das sichtbare Fenster nicht.
-
-**Dokumentation prüfen.** Im Projektstamm `python3 scripts/check-docs.py` mit Python ab Version 3.11 ausführen. Die Offline-Prüfung vergleicht die Sprachfassungen, prüft lokale Links und Regelnummern und gleicht die Beispielnachrichten mit den Spieldaten ab. Prüfe anschließend selbst, ob beide Fassungen inhaltlich übereinstimmen.
-
-## Schemamigrationen
-
-**JADV-41 · Konfigurationsschema (A-104).** In ServerSettings COMMON, DEMO, ACCOUNT, OPTIONAL und PRIVATE mit den Grenzprüfungen pflegen. UTF-8 aus JADV_CONFIG lesen. Jede getrimmte Zeile KEY=value setzt einen Schlüssel ohne Ersetzungen oder Escapezeichen. Leerzeilen und mit # beginnende Zeilen ignorieren. JADV_CONFIG_VERSION=1 in der Datei und JADV_MODE im Gesamtergebnis verlangen. Doppelte Dateieinträge, unbekannte Schlüssel, unzulässige Kombinationen und Zugangsdaten in der Datei zurückweisen. Bisherige JVM-Startereigenschaften übersteuern entsprechende Demovariablen und den HTTP-Port. Nur eine Portquelle verwenden. Spiel- und Webport müssen sich unterscheiden, außer bei dynamischer Vergabe mit 0. Pool (2–32), Figurenlimit (1–25), Gruppengröße (2–6), positive Gebietskapazität und Folgeabstand (1–10 Meter) prüfen. Für Boss und Beute true oder false angeben. Änderungen mit ServerSettingsTest prüfen. Neu bauen und vor der Installation P12 ausführen. JADV_DB_POOL_SIZE von 8 auf 9 ändern, Umgebungsvorgabe entfernen und 9 (file) bestätigen. Entfernen der Zeile stellt 6 wieder her. Änderungen gelten ab Neustart.
-
-Die Quelle JVM kennzeichnet Startereigenschaften, QUARKUS_HTTP_PORT die alternative Portvariable bei fehlendem JADV_PORT. In der PostgreSQL-Adresse ist als Option nur sslmode zulässig. Keine Kennwörter oder Dienstprofile in der Adresse. Die folgenden Kontovorgaben gelten ohne Überschreibung.
-
-```text
-JADV_PORT=8787
-JADV_WEB_HOST=127.0.0.1
-JADV_WEB_PORT=8788
-JADV_ACCOUNT_LEVEL=drachenwiese
-JADV_DB_POOL_SIZE=6
-JADV_HERO_LIMIT=5
-JADV_GROUP_SIZE=6
-JADV_LEVEL_CAPACITY=1000
-JADV_IDLE_SECONDS=60
-JADV_SIMULATION_THREADS=2
-JADV_EXPLORATION_PAGES=128
-JADV_FOLLOW_DISTANCE=2
-JADV_OPEN_DRAGON_LOOT=false
-JADV_FRONTIER_BOSS=false
-JADV_CHAT_SAY=OFF
-JADV_CHAT_GROUP=OFF
-JADV_CHAT_SYSTEM=OFF
-JADV_CHAT_WHISPER=OFF
-JADV_CHAT_CONTENT_DAYS=7
-JADV_CHAT_META_DAYS=14
-JADV_OPERATION_DAYS=90
-JADV_DIAGNOSTIC_DAYS=14
-```
-
-Vor dem ersten JDK-HTTP-Start setzt AccountWeb maxReqTime und maxRspTime unter sun.net.httpserver standardmäßig auf je zehn Sekunden. Beide JVM-Vorgaben positiv halten. Die periodische Prüfung kann langsame Verbindungen später schließen. Bei langsamer Protokollsuche zuerst in Schema 41 den Index chat_record_sent_id auf accounts.chat_record(sent,id) prüfen.
-
-**JADV-72 · Besitzbelege.** Bei der ersten Besitzänderung Party.command mit erwarteter Revision 0 aufrufen. Ältere Clients lassen die Vorbedingung aus, intern als -1 dargestellt. Nach einer zweiten Aktion den ersten Auftrag wiederholen. Den ersten Beleg und den aktuellen Besitz erwarten. Ein anderes Ziel mit demselben Schlüssel scheitert. Nach unklarer Buchung lädt Possessions vor Wiederholung neu. In Migrations den Datenimport vor dem Eintrag seiner Version abschließen. Die nächste H2-DDL kann frühere Anweisungen festschreiben. Vor Änderung der Reihenfolge neu bauen und P68 und P67 wiederholen. [ItemActions](../server/src/main/java/org/jadv/server/inventory/ItemActions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java).
-
-**JADV-71 · Bestandsmigration.** Zum Ändern der Anfangsfrist die 60 Sekunden in ItemLedger.initialize anpassen und neu bauen. P67 mit einer eigenen Testdatenbank ausführen. Nach Aufnahme eine leere Fundstelle mit der neuen Frist erwarten. Bestehende Fundstellen behalten ihre gespeicherte Frist. Für die Vorgaben Änderung zurücknehmen und separates leeres Testprofil beginnen. Die frühere JSON-Quelle bleibt erhalten. Eine gescheiterte Übertragung darf den Versionszähler im Speicher nicht erhöhen. Diesen erst nach Commit fortschreiben. [ItemLedger](../server/src/main/java/org/jadv/server/inventory/ItemLedger.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java).
-
-**JADV-70 · Eigenschaftsversionen.** In CatalogTest.swords nur die Bezeichnung ändern, core.item.damage beibehalten und mit CatalogStore.publish in Database.transaction freigeben. Kennungen bestehen aus drei durch Punkte getrennten Teilen in Kleinschreibung. Der Standardwert legt STRING, INTEGER (64 Bit mit Vorzeichen), FLOAT (endliche doppelte Genauigkeit) oder BOOLEAN fest. Zahlenbereiche schließen beide Grenzen ein. Beispiel für eine Überschreibung `{"values":{"core.item.damage":{"type":"INTEGER","text":"0"}},"disabled":[]}`. Bei der Auflösung folgen auf den Standardwert die Elternvorlage, verträgliche Pakete, lokale Vorlage und individuelle Abweichung. Paketkonflikte verhindern die Freigabe. Ein Nullverweis mit gesetztem disable unterdrückt das Merkmal. Beides leeren setzt es zurück. Voreinstellungen sind serverintern, schreibgeschützt und dauerhaft. Nach Neubau P66 ausführen. Für die Rückkehr frühere Inhalte als neue kompatible Version freigeben. [Catalog](../server/src/main/java/org/jadv/server/content/model/Catalog.java), [CatalogStore](../server/src/main/java/org/jadv/server/content/CatalogStore.java), [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java).
-
-Eine geordnete SQL-Gruppe in [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java) anhängen. Vorhandene Positionen beibehalten. Neu bauen und Erstanlage sowie Upgrade an Kopien testen. Für Datenänderungen `Database.transaction` mit derselben Verbindung für alle Anweisungen verwenden. Im Rückruf weder bestätigen noch schließen. [check-database](../scripts/check-database) prüft beide Systeme, startet einen temporären Cluster mit privatem Unix-Socket für die Abfrage der Clusterkennung und TCP über Loopback für JDBC-Clients und stoppt ihn beim Beenden. PostgreSQL-Werkzeuge müssen im PATH liegen. Der reguläre Prüflauf überspringt PostgreSQL ohne Testcluster.
-
-Für feste PostgreSQL-Zonen Migrationen in [ZoneSchema](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/ZoneSchema.java) anhängen. zone_registry und zone_store beginnen je mit Version 1 und dürfen in getrennten Datenbanken liegen. Die Buchungsversion aus [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java) verwenden. Sie umfasst den persönlichen Zustand bestätigter bezahlter Ankünfte. Die Einrichtung offline je Datenbank mit derselben PostgreSQL-Sperre (advisory lock) serialisieren. Beide Historien, Pflichtspalten, Zuordnungsrevision und Datenbank-UUID vor dem Start prüfen. Bei unvollständiger Einrichtung anhalten, beide Ziele prüfen und dieselbe Migration wiederholen. Fehlende laufende Tabellen nie aus einer leeren Vorlage nachbauen.
-
-```sh
-PATH="$(brew --prefix postgresql@17)/bin:$PATH" scripts/check-database
-```
-
-Der Standardlauf legt im temporären Cluster getrennte leere Datenbanken für die Autorenwelt, die Wiederherstellung aus dem Archiv, die Testanmeldungen und die Protokollierung der Wizard-Aktionen an. [AuthoredPostgresTest](../server/src/test/java/org/jadv/server/account/AuthoredPostgresTest.java) prüft vor der ersten Migration die Identität des Clusters. Das Skript entfernt den Testcluster beim Beenden.
-
-[Accounts](../server/src/main/java/org/jadv/server/account/Accounts.java) schützt den letzten aktiven Administrator. Die Terminalausgabe im Datenbanktest erfasst nur temporäre Zugangsdaten. Niemals Passwort oder Nachweis protokollieren.
-
-[Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java) unterscheidet Web- und Spielzugang. Zur Administration nur die Sitzungs-ID verwenden, niemals den geheimen Schlüssel. Stopp und Freigabe mit übergebener Uhr getrennt testen.
-
-[account.html](../server/src/main/resources/account.html) und [style.css](../server/src/main/resources/style.css) mit der Formularverarbeitung in [AccountWeb](../server/src/main/java/org/jadv/server/adapter/web/AccountWeb.java) abstimmen. HTML-Escaping beibehalten, neu bauen und P15 prüfen. Zur Rücknahme beide Ressourcen zusammen zurücksetzen.
-
-Die Verwaltung verbindet Konto- und Sitzungsansichten über die Konto-ID. Jede privilegierte Aktion in Sessions prüfen. Ausgeblendete Schaltflächen schützen keinen direkten POST.
-
-[AccountPacket](../protocol/src/main/java/org/jadv/protocol/codec/AccountPacket.java) gemeinsam mit dem Schema ändern. Die kodierten Streams nutzen die offizielle Java-Laufzeit ohne generierte Klassen. Beide Seiten neu bauen. Handshake mit `./mvnw -pl protocol test` und paketierten Server mit dem Datenbanktest prüfen.
-
-Für Datenbank- und Webtests temporäre Speicher, PostgreSQL-17-Werkzeuge im PATH und den geprüften Bau verwenden. Browser und Spiel getrennt abnehmen.
+1. [Build und Protokollgenerierung](#build-und-protokollgenerierung)
+2. [Spieler und Inventar als JSON speichern](#spieler-und-inventar-als-json-speichern)
+3. [Spielobjekt im Speicher kopieren](#spielobjekt-im-speicher-kopieren)
+4. [Spielobjekt oder Spieler mit Builder erstellen](#spielobjekt-oder-spieler-mit-builder-erstellen)
+5. [Gespeichertes Spielobjekt referenzieren](#gespeichertes-spielobjekt-referenzieren)
+6. [Zone oder Instanz öffnen](#zone-oder-instanz-öffnen)
+7. [NPCs aus einer Vorlage erzeugen](#npcs-aus-einer-vorlage-erzeugen)
+8. [NPC-Platzierungen in einer Map definieren](#npc-platzierungen-in-einer-map-definieren)
+9. [Spieler in einem Bereich aufnehmen](#spieler-in-einem-bereich-aufnehmen)
+10. [Registriertes NPC-Verhalten konfigurieren](#registriertes-npc-verhalten-konfigurieren)
+11. [Spieler serverseitig bewegen](#spieler-serverseitig-bewegen)
+12. [Portable Desktop-Pakete bauen](#portable-desktop-pakete-bauen)
+13. [Grenze des Desktop-Clients](#grenze-des-desktop-clients)
+14. [Gelände, Einstiege und Schutzzonen definieren](#gelände-einstiege-und-schutzzonen-definieren)
+15. [Bodenstücke platzieren und erneuern](#bodenstücke-platzieren-und-erneuern)
+16. [Besitz dauerhaft buchen](#besitz-dauerhaft-buchen)
+17. [Offline-Weltordner pflegen](#offline-weltordner-pflegen)
+18. [Lokale Fundwiese anbinden](#lokale-fundwiese-anbinden)
+19. [Kampfschritte simulieren](#kampfschritte-simulieren)
+20. [Lokale Konten und Sitzungen anbinden](#lokale-konten-und-sitzungen-anbinden)
+21. [NPC-Reviere und Wiederkehr einrichten](#npc-reviere-und-wiederkehr-einrichten)
+22. [Persönliche Sicht synchronisieren](#persönliche-sicht-synchronisieren)
+23. [Persönliche Siege bestätigen](#persönliche-siege-bestätigen)
+24. [Öffentliche Übergänge definieren](#öffentliche-übergänge-definieren)
+25. [Handel und Tausch buchen](#handel-und-tausch-buchen)
+26. [Nativen Kontoclient pflegen](#nativen-kontoclient-pflegen)
+27. [Gruppen und privaten Chat anbinden](#gruppen-und-privaten-chat-anbinden)
+28. [Klassen und Ausbildung anbinden](#klassen-und-ausbildung-anbinden)
+29. [Persönliche Quests anbinden](#persönliche-quests-anbinden)
+30. [Verwahrung und Traglast konfigurieren](#verwahrung-und-traglast-konfigurieren)
+31. [Werkstatt und Bewertung anbinden](#werkstatt-und-bewertung-anbinden)
+32. [Private Instanzen einrichten](#private-instanzen-einrichten)
+33. [Weltentwürfe bearbeiten und balancieren](#weltentwürfe-bearbeiten-und-balancieren)
+34. [Waffenphasen und Effekte anbinden](#waffenphasen-und-effekte-anbinden)
+35. [Referenzwelten pflegen](#referenzwelten-pflegen)
+36. [Getrennt zugeordnete Knoten prüfen](#getrennt-zugeordnete-knoten-prüfen)
+37. [Privates Knotenprotokoll verwenden](#privates-knotenprotokoll-verwenden)
+38. [Magierbefehle und Weltfreigabe anbinden](#magierbefehle-und-weltfreigabe-anbinden)
+39. [Last persönlicher Sicht messen](#last-persönlicher-sicht-messen)
+40. [Prüfungen](#prüfungen)
+41. [Originalmodelle und Hofbaukasten pflegen](#originalmodelle-und-hofbaukasten-pflegen)
+
+## Build und Protokollgenerierung
+
+Im Projektverzeichnis
+`./mvnw -B -ntp clean package` ausführen.
+[`account.proto`](../protocol/src/main/resources/account.proto)
+beschreibt das Konto- und Spielprotokoll. Maven führt `protoc` in `protocol`
+aus und schreibt die Java-Quellen nach `protocol/target/generated-sources/protobuf`.
+Die generierten Klassen liegen im Java-Paket `de.jadventure.facade.game.client.protocol`.
+Desktop-Client und Server binden dieselbe Maven-Abhängigkeit ein,
+`de.jadventure:protocol:2.0.0-SNAPSHOT`. Die Bibliothek bringt die
+Protobuf-Laufzeit mit. Das Protobuf-Paket `org.jadv.protocol` und die
+Drahtversion 3 sind vom Java-Paket und der Maven-Version unabhängig.
+
+Die [binären Referenztests](../server/src/test/java/de/jadventure/facade/game/client/protocol/GeneratedContractTest.java)
+lesen mit `AccountPacket` und `Wire` aus V1 erzeugte Beispiele. Sie prüfen
+ein vorhandenes leeres `Play`, `enter` mit Heldenauswahl und Beruf,
+`move` mit Basis-Sequenz und Zielkoordinaten sowie `take` mit expliziter
+Inventarrevision `0` und einem separaten Besitzbeleg. Der V1- und der
+generierte Encoder können Felder in unterschiedlicher Reihenfolge schreiben.
+Das Beispiel mit leerem `Play` prüft zusätzlich Bytegleichheit. Die Tests
+prüfen die Nachrichten. Der lokale HTTP-Listener bietet bei normalem Start
+keine Spielendpunkte. Der Demo-Pfad der Fundwiese wird eigens aktiviert.
+
+Die generierten Nachrichten übernehmen Kodierung, Lesen und Feldpräsenz.
+Bei der Übernahme von Client- oder Serververhalten bleiben Sitzungsprüfungen
+aus V1 wie Aushandlung beim Verbindungsaufbau, Größen- und Duplikatprüfungen,
+Freigaben pro Besuch und Release sowie Fragment- und Transferbehandlung an
+der Transportgrenze. Die zugehörigen Adapter oder Anwendungsdienste
+interpretieren Geländemasken und Erinnerungsanfragen, wenden Deltas an und
+prüfen Inventarbelege und die Regeln für `Struct`-Operationen. Freigaben
+und Spielregeln gelten vor der Übergabe eines Befehls an die Fachlogik.
+[JADV-206](SPECIFICATION_de.md#v2-servergrundlage)
+
+Auf GitHub führt [Build and verify](../.github/workflows/build.yml) den
+Maven-Reaktor auf macOS ARM64 für Pull Requests und Pushes auf `main` aus.
+Die Prüfung umfasst beide Dokumentationsfassungen, die versionierten
+Rechteeingaben und die Hinweise in Server- und Clientpaket. Vor Maven wählt
+sie die festgelegte Temurin-Fassung. Der getrennte [Sol-Review](../.github/workflows/codex-review.yml)
+prüft Pull Requests über den vorhandenen Repository-Workflow.
+
+### Lokale Maven-Site erzeugen
+
+Wähle im Projektstamm das vorgesehene JDK und aktiviere das Dokumentationsprofil.
 
 ```sh
 . .mvn/temurin.sh
-./mvnw -B -ntp -Dquarkus.analytics.disabled=true clean verify
-scripts/check-database
-python3 scripts/check-accounts.py --stop
+./mvnw -B -ntp -Pdocumentation test-compile site
+```
 
-python3 scripts/check-accounts.py --frontier
-python3 scripts/check-client-content.py
-scripts/check-database --frontier
-python3 scripts/check-rights.py runtime
-scripts/check-no-brew
+Öffne `target/site/index.html`. Die Startseite verlinkt JavaDoc und
+Projektinformationen aller Module. Die Protokollreferenz enthält die
+generierten Nachrichtentypen. Für die Serverreferenz wird Lombok in einem
+temporären Quellbaum expandiert, damit die API auch die Builder zeigt.
+Server und Client haben zusätzlich eine separate Testreferenz. Der
+Dokumentationslauf kompiliert die benötigten Quellen bis einschließlich
+Testkompilierung.
+
+Aktualisiere das englische JavaDoc zusammen mit den Java-Änderungen.
+Erkläre die Nutzung des Typs und beschreibe Garantien am zuständigen Typ.
+Verlinke ihn von den aufrufenden Typen. Halte die Beispiele mit den
+tatsächlichen Einstiegspunkten und Tests in Einklang.
+[P258](ACCEPTANCE_de.md#p258-lokale-maven-site-prüfen)
+
+## Spieler und Inventar als JSON speichern
+
+
+Der [Spieler](../server/src/main/java/de/jadventure/business/world/player/Player.java)
+erbt `name` und die optionale `stackSize` von
+[GameObject](../server/src/main/java/de/jadventure/business/world/GameObject.java).
+Ein Stapel verwendet `count/maxCount` mit einem positiven Maximum.
+Das [Inventar](../server/src/main/java/de/jadventure/business/world/player/Inventory.java)
+enthält geordnete Spielobjekte und speichert deren Maps in `elements`.
+Jede [Attribut-Map](../server/src/main/java/de/jadventure/model/world/AttributeMap.java)
+enthält den konkreten Java-Klassennamen in `class`.
+
+Die [Persistenz](../server/src/main/java/de/jadventure/application/world/Persistence.java)
+wählt die generierte Ladefunktion für den gespeicherten Klassennamen.
+Der konkrete Typ muss zum erwarteten Typ passen. Die Funktion verarbeitet
+die [`Attributes`](../server/src/main/java/de/jadventure/model/world/Attributes.java),
+ruft den ausgewählten Konstruktor direkt auf und prüft das vollständige
+Objekt. Inventar und Einträge verwenden dieselbe Registrierung. Eine
+umbenannte Klasse braucht eine Zuordnung für ihren bisherigen Namen.
+
+In einer CDI-Bean `Persistence` als Konstruktorparameter verwenden.
+Ihr eigener Konstruktor erhält den `Store` vom
+[Producer](../server/src/main/java/de/jadventure/bootstrap/PersistenceBeans.java).
+Für den Dateiadapter
+`jadventure.v2.persistence.directory` auf ein vorhandenes beschreibbares
+Verzeichnis setzen. Ohne die Einstellung startet der HTTP-Listener und
+eine Dateioperation meldet das fehlende Verzeichnis. Nach Änderungen
+an der Verdrahtung [P220](ACCEPTANCE_de.md#p220-konstruktor-injection-prüfen) ausführen.
+
+`persistence.save(player)` leitet die Snapshot-ID aus dem Spieler ab.
+Die [Enum `PersistenceId`](../server/src/main/java/de/jadventure/application/world/PersistenceId.java)
+ordnet Klassen ID-Funktionen zu. Der erste passende Eintrag gilt für
+die Klasse und ihre Unterklassen. `Player` und seine Unterklassen verwenden
+`player/` und den mit `Locale.ROOT` kleingeschriebenen Namen. Fehlt ein
+passender Eintrag, löst Speichern `IllegalArgumentException` mit
+`Object cannot be saved` aus. Eingebettete Inventargegenstände nutzen
+ihre Attribut-Maps und brauchen keine eigene ID-Regel.
+
+`GameObject pangadil = persistence.load("player/pangadil")` lädt diese
+Adresse. Der gespeicherte Klassenname bestimmt weiterhin den konkreten
+Typ. Java prüft Zuweisungen an einen engeren Typ. Neue Spielersnapshots
+kommen ohne separates `id`-Feld aus. Ein `id`-Feld in einem älteren
+Snapshot wird ignoriert. Die Datei bleibt unter ihrer bisherigen Adresse lesbar.
+
+Der [JSON-Dateiadapter](../server/src/main/java/de/jadventure/data/world/JsonAttributeStore.java)
+bildet kleingeschriebene IDs der Form `typ/name[#nummer]` auf Dateien im
+gewählten Verzeichnis ab. `player/pangadil` ergibt zum Beispiel
+`player~pangadil.json`. Speichern ersetzt die Datei auf einem geeigneten
+Dateisystem atomar. Der [Beispieltest](../server/src/test/java/de/jadventure/application/world/PersistenceTest.java)
+speichert einen Spieler mit einem Trank und `stackSize` von `3/20`
+und lädt den Spieler über die abgeleitete ID. Einen Inventaruntertyp
+stellt er anhand seines vollständigen Klassennamens wieder her. Zum Ausprobieren
+einer anderen Stapelgröße den Wert im Beispiel und in den Prüfungen
+ändern, [P215](ACCEPTANCE_de.md#p215-spieler-json-rundlauf-prüfen)
+ausführen und die ursprünglichen Werte wiederherstellen. Der Test
+verwendet ein temporäres Verzeichnis ohne Serverstart.
+
+
+## Spielobjekt im Speicher kopieren
+
+Mit `Player copy = persistence.copy(player)` den aktuellen Zustand des
+Spielers kopieren. Die Persistenz liest seine Attribut-Map und ruft dieselben
+Attributkonstruktoren wie beim Laden aus einer Datei auf. Sie verwendet
+weder die Snapshot-ID-Regeln noch den Dateispeicher. Jedes eingebettete
+Objekt in der Map wird neu erzeugt. Neue Felder, die beim Kopieren erhalten
+bleiben sollen, in die Map schreiben und im Attributkonstruktor lesen.
+Eine ungültige Map oder eine Klasse ohne den erforderlichen öffentlichen
+Konstruktor führt zu einer `IllegalArgumentException`.
+
+[P216](ACCEPTANCE_de.md#p216-kopie-im-speicher-prüfen) prüft einen Spieler
+mit einem Stapel und einem Heiltrank. Zum Ausprobieren eines anderen
+Effekts den Trankeffekt und die passende Prüfung im Beispieltest ändern,
+P216 ausführen und beide Werte wiederherstellen.
+[JADV-210](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Spielobjekt oder Spieler mit Builder erstellen
+
+```java
+GameObject potion = GameObject.builder().name("Trank").stackSize("3/20").build();
+Player player = Player.builder().name("Pangadil").inventory(new Inventory(List.of(potion))).build();
+```
+
+Lombok `@SuperBuilder` stellt die geerbten Felder im Spieler-Builder bereit.
+Eine mit `@SuperBuilder` annotierte Unterklasse kann eigene Builder-Felder ergänzen.
+Ohne `stackSize` entsteht ein Einzelobjekt. Der Builder prüft Name, Stapel
+und Inventar nach denselben Regeln wie bei direkter Erstellung. Das Laden
+sowie die Kopie im Speicher verwenden die registrierte Ladefunktion.
+[JADV-211](SPECIFICATION_de.md#v2-servergrundlage) · [P217](ACCEPTANCE_de.md#p217-builder-für-spielobjekte-prüfen)
+
+## Gespeichertes Spielobjekt referenzieren
+
+[ObjectManagement](../server/src/main/java/de/jadventure/application/world/ObjectManagement.java)
+in den Servercode injizieren. Mit `Id<Player> link = management.id("player:pangadil", Player.class)`
+eine ID halten, ohne die Datei zu lesen. `link.get()` aufrufen, sobald
+ein Vorgang den Spieler braucht. Zwischen Vorgängen die ID halten, damit
+die Verwaltung das Objekt freigeben kann. In Attributen die Adresse aus
+`link.id()` speichern. Nach dem Lesen die ID über die Verwaltung erneut
+erzeugen. Die ID akzeptiert auch die bisherige Schreibweise
+`player/pangadil` und verwendet die bestehenden Snapshot-Dateien.
+
+`management.load(address, Player.class)` lädt sofort und liefert die aus
+dem geladenen Objekt abgeleitete ID. Solange das Objekt aktiv ist, verwenden
+die Ladeadresse und die abgeleitete ID dieselbe Referenz. Eine aufgelöste
+ID kann sich die ursprüngliche Snapshot-Adresse für ein erneutes Laden
+merken, falls die Datei unter der eigenen ID fehlt. Für einen über einen
+Neustart auflösbaren Verweis eine Adresse mit vorhandenem Snapshot
+speichern oder das Objekt zuerst unter seiner eigenen ID speichern.
+Laden und Entladen schreiben keine Dateien.
+
+`management.unload(link.id())` leert die gemeinsame Referenz und entfernt
+ihre Adressen. Das nächste `get()` kann den gespeicherten Zustand erneut
+lesen. Datei- und Wiederherstellungsfehler werden als `IOException`
+weitergegeben. Ein unpassender erwarteter Typ führt zu
+`ClassCastException`. Nach Beheben der Ursache kann ein weiterer Aufruf
+erneut laden. [JADV-212](SPECIFICATION_de.md#v2-servergrundlage) · [P218](ACCEPTANCE_de.md#p218-verwaltete-objektreferenzen-prüfen)
+
+Der [Attributvertrag](GameObject_de.md) beschreibt generierte Ladefunktionen,
+Defaults und Validierung. Die [Objektverwaltung](ObjectManagement_de.md) zeigt
+die Auflösung und den Lebenszyklus der Handles im Detail.
+
+## Zone oder Instanz öffnen
+
+[WorldMaps](../server/src/main/java/de/jadventure/application/world/WorldMaps.java)
+injizieren. Die Übungs-Map hat ein Raster mit 6 × 4 Feldern, einen Start bei
+`(1, 1)` und das Tor `nordtor` bei `(4, 3)`. Spalten und Zeilen zählen
+ab null. Mit `worldMaps.openZone("map:uebungsplatz")` die gemeinsame Zone
+öffnen oder mit `worldMaps.createInstance("map:uebungsplatz")` einen neuen
+Durchlauf erzeugen. `instance.setGateOpen("nordtor", true)` ändert den
+Zustand dieses Durchlaufs. Bereiche können ohne Snapshot-Verzeichnis
+laufen. Bei konfiguriertem Verzeichnis schreibt `persistence.save(instance)`
+den Zustand ausdrücklich.
+
+`Map` ist ebenfalls ein `GameObject`. `persistence.save(map)` schreibt
+ihre Attribute als `map~uebungsplatz.json` ins Snapshot-Verzeichnis.
+Wenn diese Datei fehlt, liest der Speicher die
+[mitgelieferte Übungs-Map](../server/src/main/resources/maps/uebungsplatz.json)
+mit demselben Attribut-Decoder. Für eine andere Torposition den Server
+stoppen, die mitgelieferte Datei als `map~uebungsplatz.json` ins
+konfigurierte Snapshot-Verzeichnis kopieren, die Koordinaten von
+`nordtor` ändern und den Server starten. Die Tor-ID beibehalten, damit
+gespeicherte Bereiche den Torzustand zuordnen können. Zum Rückgängigmachen
+bei gestopptem Server die vorige Datei wiederherstellen und neu starten.
+
+```json
+{
+  "class": "de.jadventure.business.world.area.Instance",
+  "name": "uebungsplatz",
+  "map": "map:uebungsplatz",
+  "openGates": ["nordtor"],
+  "instanceId": "fba06f6c-871c-42d2-8b5a-598ad7065894"
+}
+```
+
+Den gespeicherten Durchlauf über die Objektverwaltung unter
+`instance:<uuid>` entladen und erneut laden. Beim Öffnen von
+`zone:uebungsplatz` über WorldMaps wird die aktive Zone geteilt oder
+ihr gespeicherter Zustand geladen. Neue und wiederhergestellte Bereiche
+verwenden nach dem Neustart die aktuelle Map-Definition. Bei älteren
+Snapshots werden ihre Map-ID und ihr Torzustand gelesen. Das frühere
+Feld `mapRevision` bleibt ohne Wirkung und entfällt beim Speichern.
+[JADV-213](SPECIFICATION_de.md#v2-servergrundlage) · [P219](ACCEPTANCE_de.md#p219-bereichszustand-nach-einer-map-änderung-prüfen)
+
+## NPCs aus einer Vorlage erzeugen
+
+Der [mitgelieferte Ork-Soldat](../server/src/main/resources/npcs/ork-soldat.json)
+ist ein gewöhnlicher `NpcTemplate`-Snapshot. Bei konfiguriertem
+Snapshot-Verzeichnis schreibt `persistence.save(template)` die Datei
+`npc~ork-soldat.json`. Der Speicher verwendet die mitgelieferten
+Attribute, wenn keine Datei zu dieser ID vorhanden ist. Eine lokale
+Vorlage kann bei gleichem Schlüssel einen anderen Anzeigenamen verwenden.
+
+```java
+Instance first = worldMaps.createInstance("map:uebungsplatz");
+Instance second = worldMaps.createInstance("map:uebungsplatz");
+Npc firstOrc = first.npcs().getFirst();
+Npc secondOrc = second.npcs().getFirst();
+firstOrc.setHealth(12);
+```
+
+Beide Orks starten mit 30 maximalen Lebenspunkten aus der Vorlage.
+Nach der letzten Zeile hat nur der erste Ork 12 Lebenspunkte. Beim
+Speichern einer Instanz werden ihre NPC-Attribute zusammen mit dem
+übrigen Zustand eingebettet. Um die Beispielvorlage zu ändern, den
+Server stoppen, `maxHealth` im lokalen Snapshot ändern und neu
+starten. Neue NPCs übernehmen dieses Maximum. Gespeicherte NPCs
+behalten ihre eigenen Werte. Zum Rückgängigmachen den vorherigen
+Snapshot bei gestopptem Server wiederherstellen.
+[JADV-214](SPECIFICATION_de.md#v2-servergrundlage) · [P221](ACCEPTANCE_de.md#p221-npc-vorlage-und-getrennte-instanzen-prüfen)
+
+## NPC-Platzierungen in einer Map definieren
+
+[Die Übungs-Map](../server/src/main/resources/maps/uebungsplatz.json)
+platziert die Wache am Nordtor. In `npcPlacements` stehen die eindeutige
+`id`, die `position` mit `x` und `y` innerhalb der Map und die
+Vorlagen-ID `template`. `WorldMaps.createInstance` erzeugt diese NPCs
+automatisch. Gespeicherte Instanzen behalten ihre Exemplare. Beim Offline-Ändern
+der Map müssen referenzierte Platzierungs-IDs und gespeicherte Zellen
+gültig bleiben. Verschieben der Startzelle ändert nur neue Instanzen.
+[JADV-215](SPECIFICATION_de.md#v2-servergrundlage) · [P222](ACCEPTANCE_de.md#p222-npc-platzierungen-prüfen)
+
+## Spieler in einem Bereich aufnehmen
+
+`PlayerVisits` per Konstruktor in Servercode injizieren. Mit einem
+Snapshot-Verzeichnis und einem Spieler namens `Erin` den Einstieg `start`
+der Übungs-Map wie folgt verwenden.
+
+```java
+AreaId zone = new AreaId("zone:uebungsplatz");
+PlayerVisits.Visit visit = playerVisits.enter(player, zone, "start");
+persistence.save(player);
+playerVisits.leave(visit);
+Player restored = persistence.load("player/erin");
+PlayerVisits.Visit current = playerVisits.restore(restored);
+```
+
+```json
+{"location": {"area": "zone:uebungsplatz", "x": 1, "y": 1}}
+```
+
+Das JSON-Beispiel zeigt den Standort im Spieler-Snapshot für die
+mitgelieferte Map. Die Rasterkoordinaten beginnen bei null. `x` steht
+für die Spalte und `y` für die Zeile. `Player` liest das optionale Feld
+`location` über `Attributes`. Bei älteren Snapshots bleibt der Standort
+leer. `AreaId` akzeptiert die kanonischen Adressen `zone:<map-key>` und
+`instance:<uuid>`. Derselbe Aufruf von `enter` mit einer Instanz-ID wählt
+einen bestimmten Durchlauf aus. Nach dem Entladen muss der Snapshot
+einer Instanz zur Wiederherstellung verfügbar sein. Ein entladener,
+ungespeicherter Durchlauf ist nicht mehr verfügbar. Das endgültige
+Beenden eines gespeicherten Durchlaufs gehört zum Instanzlebenszyklus.
+
+Der Einstieg `start` verwendet die Startzelle der Map. Ein unbekannter
+Einstieg, ein geschlossenes Tor sowie fehlendes, gesperrtes oder außerhalb
+der Map liegendes Gelände verhindern den Eintritt. Scheitert `restore`, kann der
+Aufrufer mit `enter` ein bekanntes Ziel wählen. Ein erfolgreicher
+Eintritt ersetzt den bisherigen Aufenthalt. Den zurückgegebenen Bezug
+serverseitig für `requireCurrent` und `leave` halten. Für eine Prüfung
+der Offline-Änderung den Server anhalten, `start` im lokalen Map-Snapshot
+innerhalb der Grenzen verschieben und neu starten. Ein neuer Eintritt
+verwendet die neue Zelle. Ein wiederhergestellter Aufenthalt behält seine
+gespeicherte Zelle, sofern sie weiterhin benutzbar ist. Für die Rücknahme
+die vorherige Datei bei angehaltenem Server wiederherstellen.
+[JADV-216](SPECIFICATION_de.md#v2-servergrundlage) · [P223](ACCEPTANCE_de.md#p223-spielereintritt-und-wiederherstellung-prüfen)
+
+## Registriertes NPC-Verhalten konfigurieren
+
+Die [Vorlage des Ork-Soldaten](../server/src/main/resources/npcs/ork-soldat.json)
+wählt die Torwache über ihre `npc-behavior:`-ID aus. Das optionale Attribut
+`behavior` der Vorlage enthält Kennung und Parameter. Der Parameter
+`checksBeforeAlert` ist eine positive 32-Bit-Ganzzahl in Beobachtungen.
+
+```json
+{"behavior": {"id": "npc-behavior:gate-watch", "parameters": {"checksBeforeAlert": 2}}}
+```
+
+```java
+Instance run = worldMaps.createInstance("map:uebungsplatz");
+Npc guard = run.npcs().getFirst();
+run.setGateOpen("nordtor", true);
+NpcBehaviorRegistry behaviors = NpcBehaviorRegistry.builtIns();
+guard.observeGate(behaviors, run.isGateOpen("nordtor"));
+```
+
+```json
+{
+  "behavior": {
+    "reference": {"id": "npc-behavior:gate-watch", "parameters": {"checksBeforeAlert": 2}},
+    "state": {"openChecks": 1}
+  }
+}
+```
+
+Vorlagenausschnitt, Serveraufruf und Ausschnitt aus dem NPC-Snapshot
+zeigen eine Beobachtung des geöffneten Tors. `openChecks` beginnt bei null,
+erreicht nach aufeinanderfolgenden Beobachtungen eines geöffneten Tors
+die konfigurierte Schwelle und geht bei einem geschlossenen Tor auf null
+zurück. Der Aufrufer liefert den Torzustand. Beim Laden prüft der Server
+die Daten und erhält den gespeicherten Zähler. Fehlt `behavior` in einer
+älteren Vorlage oder einem NPC-Snapshot, fehlt das Feld auch beim
+erneuten Speichern.
+
+Für einen anderen Schwellwert den Server mit konfiguriertem
+Snapshot-Verzeichnis anhalten und `checksBeforeAlert` in einer
+gespeicherten `npc~ork-soldat.json` ändern. Danach starten und eine neue
+Instanz der Übungs-Map erzeugen. Bereits gespeicherte NPCs behalten
+Schwellwert und Zähler aus ihrem eigenen Snapshot. Zur Rücknahme bei
+angehaltenem Server die vorherige Vorlagendatei wiederherstellen. Um die
+Implementierung zu tauschen, eine kompilierte Implementierung unter
+derselben ID in `NpcBehaviorRegistry` registrieren und neu bauen. Damit
+gespeicherte Wachen lesbar bleiben, gilt der bisherige Parameter- und
+Zustandsvertrag weiter.
+[JADV-217](SPECIFICATION_de.md#v2-servergrundlage) · [P234](ACCEPTANCE_de.md#p234-registriertes-npc-verhalten-prüfen)
+
+## Spieler serverseitig bewegen
+
+Im Servercode den aktuellen Aufenthaltsbezug von `PlayerVisits` und
+einen monotonen Zeitwert in Nanosekunden verwenden. `Cell` ist
+`Map.Cell`, die Gangart `GridMovement.Gait`. Aus dem üblichen Einstieg
+`(1, 1)` der Übungs-Map wird mit diesem Aufruf ein Schritt nach
+`(2, 1)` angefordert. Der Aufrufer treibt die Schritte mit `advance`.
+
+```java
+long start = System.nanoTime();
+if (playerVisits.requestMove(visit, new Cell(2, 1), Gait.WALK, start) == PlayerVisits.MoveResult.ACCEPTED) {
+    PlayerLocation confirmed = playerVisits.advance(visit, System.nanoTime());
+}
+```
+
+Um die Position im Beispiel zu beobachten, `advance` beim ersten
+fälligen Takt mindestens 500 Millisekunden nach der Anfrage aufrufen.
+Vorher liefert es `(1, 1)`. Zum Anhalten `playerVisits.stop(visit)`
+aufrufen. Ein neues Ziel oder eine andere Gangart durch einen neuen
+`requestMove`-Aufruf setzen. Bei `UNREACHABLE` bleibt die Figur stehen.
+`SEARCH_LIMIT` meldet, dass die Suche ihr Budget von 16.384 besuchten
+Zellen aufgebraucht hat. In beiden Fällen kann der Aufrufer ein anderes
+Ziel anfordern.
+
+Zum Prüfen der Kartenabhängigkeit die Übungs-Map bei gestopptem Server
+in einem lokalen Snapshot-Verzeichnis ablegen, `nordtor` auf `(2, 1)`
+verschieben und den Server starten. Solange das Tor in der Zone
+geschlossen ist, weist `requestMove` dieses Ziel ab. Die frühere
+Map-Datei offline wiederherstellen und P224 ausführen, um den
+ursprünglichen Stand zu prüfen.
+[JADV-219](SPECIFICATION_de.md#v2-servergrundlage) · [P224](ACCEPTANCE_de.md#p224-serverseitige-bewegung-prüfen)
+
+## Portable Desktop-Pakete bauen
+
+Erstelle zuerst die regulären Maven-Pakete. `scripts/build-desktop-image`
+verbindet die geprüften Client- und Serverpakete mit den festgelegten
+LWJGL-Archiven der Zielplattform und der unveränderten Temurin-Laufzeit
+des Herstellers. Der Paketbau läuft auf Entwicklungsplattformen mit
+Python ab 3.12. `--cache` verwendet vorhandene geprüfte Eingaben. Das
+Archiv hat eine SHA-256-Begleitdatei und enthält `FILES.sha256`, die
+Herkunftsliste und die Originalhinweise. `--verify IMAGE` prüft die
+benötigten Archive, Originalhinweise und die vollständige geprüfte
+JRE-Dateiliste unabhängig von `FILES.sha256`. Die [Desktop-Herkunft](../legal/desktop/sources.tsv)
+nennt das genaue Temurin-Quellarchiv für jedes Ziel.
+
+[DesktopLaunch](../client/src/main/java/de/jadventure/client/DesktopLaunch.java)
+startet jeden Kindprozess mit der beigefügten Laufzeit. Das macOS-Fenster
+verwendet den Start auf dem ersten Thread. `PreviewClient` prüft unter
+Linux X11 oder Wayland vor dem Start der Ereignisschleife.
+[P268](ACCEPTANCE_de.md#p268-portable-desktop-pakete-prüfen)
+
+## Grenze des Desktop-Clients
+
+Das [Client-Modul](../client/pom.xml) baut das aus V1 abgeleitete Fenster
+und zeigt ein lokales Beispiel. Das Laufzeitpaket liegt unter `client/target/app`.
+
+| Gruppe | Übernahme und Adaptergrenze |
+| --- | --- |
+| Start und Fenster | [PreviewClient](../client/src/main/java/de/jadventure/client/PreviewClient.java) verwendet den jME-Start und die SDL-Ereignisroute aus dem V1-`Launcher`. V1-Kontozugang, Fensterprofile und der Start paketierter Dienste haben eigene Abhängigkeiten. |
+| Szene und Darstellung | [MeadowScene](../client/src/main/java/de/jadventure/client/MeadowScene.java) behält die prozedurale V1-Miniatur. Persönliche Sicht und Wände benötigen gefiltertes Gelände, Figuren, Gegenstände und geprüfte Modelle. |
+| Kamera und Eingabe | [CameraRig](../client/src/main/java/de/jadventure/client/CameraRig.java) übernimmt Projektion, Schwenken und Zoom aus V1. Die Vorschau adaptiert die Kamerasteuerung aus V1-`DeskInput`. Lokale Werte für Position und Ansichtsbereich ersetzen die V1-Typen für Figuren, Geländeausschnitt und Werkzeuge. |
+| Arbeitsfläche, Wizard und Autorenwerkzeuge | Andockbare Werkzeuge, Inventar, Wizard und Autorenansichten benötigen bestätigte Aktionen, Sitzungsfreigaben und Profilverwaltung an ihren Adaptern. |
+| Welt und Transport | [PreviewFrame](../client/src/main/java/de/jadventure/client/PreviewFrame.java) verwendet generierte `Transport`-, `VisibleActor`- und `TerrainDelta`-Typen. Die lokale Figurenposition verwendet Meter nach Osten und Norden. Die Ausdehnung speichert Breite minus eins in den unteren 15 Bit und Höhe minus eins darüber. Das V1-Weltmodul und seine Sitzungscodecs bleiben außerhalb der Vorschau. Ein Netzadapter benötigt Freigaben, Aushandlung und die Rekonstruktion der Ansicht. |
+
+Die synthetische Figurenposition und die zugehörige Blickposition in
+`PreviewFrame.example` ändern, neu bauen und die Tests erneut ausführen.
+Der im Projektionstest erwartete Mittelpunkt muss zur Änderung passen.
+Zum Wiederherstellen des Ausgangspunkts die Änderung am Beispiel
+zurücknehmen und neu bauen. Die native Probe schickt beim Start eine
+Ziehbewegung mit der rechten Maustaste. Die Position muss sich vor dem ersten
+Frame-Update ändern. Das folgende SDL-Mausradereignis prüft das Sichtvolumen
+der Kamera im dargestellten Fenster.
+[P229](ACCEPTANCE_de.md#p229-v1-desktop-vorschau-prüfen)
+
+## Gelände, Einstiege und Schutzzonen definieren
+
+Im lokalen Snapshot-Verzeichnis bei angehaltenem Server eine
+Map-Definition wie `map/ufer` speichern. Dieses vollständige Beispiel
+erzeugt eine Map mit einem 32×1- und einem 1×1-Chunk.
+
+```json
+{
+  "class": "de.jadventure.business.world.area.Map",
+  "name": "ufer",
+  "width": 33,
+  "height": 1,
+  "start": {"x": 31, "y": 0},
+  "gates": {},
+  "terrain": [
+    {"x": 0, "y": 0, "rows": ["................................"]},
+    {"x": 1, "y": 0, "rows": ["."]}
+  ],
+  "entries": {"east": {"x": 32, "y": 0}},
+  "protectionZones": [{"x": 31, "y": 0, "width": 1, "height": 1}]
+}
+```
+
+Die Map-Achsen zählen Zellen ab null. Bei `terrain` bezeichnen `x` und
+`y` dagegen die nullbasierten Chunk-Indizes. Ein Punkt steht für
+begehbaren Boden, `#` für eine gesperrte Zelle. Jeder Chunk enthält
+genau die Anzahl Zeilen und Spalten, die innerhalb der Map liegen.
+Vorhandene Definitionen ohne das Attribut `terrain` behalten ihren
+impliziten Boden. Eine explizit leere Liste gibt keine Zelle frei.
+`entries` enthält weitere Einstiege mit Namen aus Kleinbuchstaben,
+Ziffern, Unterstrich und Bindestrich; das erste Zeichen muss ein
+Kleinbuchstabe oder eine Ziffer sein. `start` bleibt reserviert.
+
+Nach dem Serverstart mit `PlayerVisits.enter(player, new
+AreaId("zone:ufer"), "start")` eintreten und von `(31, 0)` nach
+`(32, 0)` gehen. Alternativ dieselbe Zone am Einstieg `east` betreten.
+`Map.isProtected` erkennt `(31, 0)` als geschützt. `Map.allowsHarm`
+verlangt begehbare Endpunkte und prüft das geradlinige Segment zwischen
+den Zellmitten. Auch die Berührung des Rechteckrandes sperrt die Aktion. Zum Prüfen
+einer fehlenden Seite den Chunk `(1, 0)` offline entfernen und neu
+starten. Der Einstieg `east` und die Bewegung dorthin werden
+abgewiesen. Den Chunk offline wieder einsetzen, neu starten und
+P225 ausführen.
+[JADV-220](SPECIFICATION_de.md#v2-servergrundlage) · [P225](ACCEPTANCE_de.md#p225-gelände-und-bereichstrennung-prüfen)
+
+## Bodenstücke platzieren und erneuern
+
+Auf der [Fundwiese](../server/src/main/resources/maps/fundwiese.json)
+liegen zwei Schilde und ein Stapel aus drei Kieseln. Die Map-Einträge
+geben lokale ID, nullbasierte Zelle, Vorlagenadresse und Nachschubdauer
+in Sekunden an. [Schild](../server/src/main/resources/items/uebungsschild.json)
+und [Kiesel](../server/src/main/resources/items/flusskiesel.json) sind
+separat gespeicherte Vorlagen. Änderungen daran wirken auf neue Stücke.
+
+```java
+var zone = worldMaps.openZone("map:fundwiese");
+var piece = zone.findSites().getFirst().piece().orElseThrow();
+var now = Instant.parse("2026-01-01T10:00:00Z");
+var handle = objects.load("zone:fundwiese", Area.class).reference().orElseThrow();
+var removed = worldMaps.takeGroundPiece(handle, piece.pieceId(), now).orElseThrow();
+persistence.save(zone);
+worldMaps.refillGroundItems(new AreaId("zone:fundwiese"), now.plusSeconds(30));
+persistence.save(zone);
+```
+
+Servercode gibt die Zeit vor und ruft den Nachschub auch nach Neustarts
+ausdrücklich auf. Der Aufruf prüft den aktiven oder wiederhergestellten
+Bereich anhand seiner ID. Er löst Vorlagen für fällige Fundstellen auf,
+bevor er Ersatzstücke einsetzt. Ein entladener Bereichshandle kann kein Stück entnehmen. Der Aufrufer speichert den Bereich, wenn
+der neue Zustand dauerhaft werden soll. Die Entnahme gibt das Stück mit
+seiner ursprünglichen Identität und seinen Attributen zurück. Ein
+Inventarvorgang muss den Besitzwechsel noch bestätigen.
+
+Der Fundstellen-Snapshot speichert die Platzierungs-ID in `name` und das
+eingebettete Stück oder den UTC-Zeitpunkt `refillAt` mit `replacementId`.
+Das Stück hat kein Ortsattribut. Ein Bereich ohne gespeicherte
+Fundstellen behält eine leere Liste. Position oder Dauer in einer
+lokalen Map-Definition bei gestopptem Server ändern und neu starten.
+Bestehende Fundstellen verwenden Ort und künftige Dauer aus der aktuellen
+Map. Eine laufende Frist und die Attribute eines vorhandenen Stücks
+bleiben im Snapshot erhalten. Entfernen einer noch gespeicherten
+Platzierungs-ID verhindert das Wiederherstellen. Zum Rückgängigmachen
+bei gestopptem Server die vorherige Map-Datei wiederherstellen.
+[P226](ACCEPTANCE_de.md#p226-bodenstücke-und-nachschub-prüfen)
+
+## Besitz dauerhaft buchen
+
+Den injizierten `PossessionService` mit einem aktuellen
+`PlayerVisits.Visit` aufrufen. Auf der Fundwiese liegt am Einstieg ein
+erreichbarer Schild. `shieldId` stammt aus `Area.findSites()`.
+`now` ist die kontrollierte UTC-Zeit des Servers. Bei verlorener
+Antwort dieselbe Auftrags-UUID und dieselben Parameter senden.
+
+```java
+var pickup = new Order(orderId, Action.PICKUP, shieldId);
+var receipt = possessionService.submit(visit, pickup, now);
+if (receipt.result() == Result.APPLIED) {
+    possessionService.submit(visit, new Order(equipId, Action.EQUIP, shieldId), now);
+}
+```
+
+`Order`, `Action` und `Result` gehören zu `PossessionReceipt`.
+`Player.inventory()` liefert alte Inventareinträge und neue getragene
+Stücke. Bereits identifizierte alte Stücke wechseln mit ihrer UUID in
+den buchbaren Besitz. Generische Altinventareinträge belegen reguläre
+Plätze. Ihre alten Attribute enthalten keine Masse und zählen mit
+null Gramm zur Traglast. `player.ownership().possessions().hands()` liefert
+Handplätze mit konkreten Stück-IDs. Ein Zweihänder verwendet in beiden
+Händen dieselbe ID. `SPLIT` verlangt eine positive Menge und `MERGE` einen
+bestehenden kompatiblen Zielstapel. `STORE` und `RETRIEVE` wechseln
+zwischen getragenem Inventar und persönlichem Lager.
+`DROP` legt am bestätigten Standort ab. Eine später erfolgreiche
+Aufnahme verwendet dieselbe UUID.
+
+Optionales `unitGrams` in der Gegenstandsvorlage legt die positive Masse
+je Einheit für neue Exemplare fest. Die Standardwerte sind 100 für
+Material, 1.500 für ein Schwert, 3.000 für einen Schild und 4.000 für einen
+Zweihänder. Eine Massenerhöhung über 37.500 Gramm lässt sich in einer
+isolierten Vorlage bei gestopptem Server prüfen. Neue Exemplare sind
+dann zu schwer. Die vorherige Vorlage offline wiederherstellen und
+P227 erneut ausführen. Gespeicherte Exemplare behalten ihre Masse.
+Der Buchungsdienst verarbeitet Boden und Spielersnapshot gemeinsam.
+[JADV-222](SPECIFICATION_de.md#v2-servergrundlage) · [P227](ACCEPTANCE_de.md#p227-besitzbuchung-prüfen)
+
+## Offline-Weltordner pflegen
+
+Das [Beispielmanifest](../server/src/test/resources/world-folder/World.json)
+deklariert Format `1`, die Welt-`uuid`, `definitions` und `media`.
+Jede Definition nennt ihre `id`, stabile `uuid`, `origin`, `license`
+und eine Liste benötigter Mediennamen. Die typisierte Adresse bestimmt die
+Datei in `definitions/`. Beispielsweise verwendet `npc:wache` die Datei
+`definitions/npc~wache.json`. Die Datei ist eine V2-Attribut-Map mit der
+passenden konkreten `class`. Ihr `name` für Maps oder `key` für Vorlagen
+muss zur Adresse passen. Jede lokale Mediendatei unter `media/` nennt
+Dateiname, SHA-256, Herkunft, Lizenz und `scope: offline`. Der Leser
+begrenzt Medien auf 16 MiB pro Datei und 64 MiB pro Paket, auch beim
+Zusammenführen. Er prüft diese Grenzen beim Lesen der Bytes.
+
+Der [Katalog](../server/src/main/java/de/jadventure/application/world/authoring/WorldCatalog.java)
+löst `extends` nur zwischen Gegenstandsvorlagen beziehungsweise zwischen
+NPC-Vorlagen auf. Eigene Attribute überschreiben die Werte der Elternvorlage.
+Beispielsweise lässt sich `maxHealth` in einer Arbeitskopie der
+[Elternvorlage für die Wache](../server/src/test/resources/world-folder/definitions/npc~wache.json)
+ändern, prüfen und anschließend `map:uferprobe` öffnen. Die abgeleitete
+Wache übernimmt die Lebenspunkte und behält ihren eigenen Namen. Zum
+Rückgängigmachen die vorherige Eltern-Datei wiederherstellen. Zyklen
+melden die Kette der Adressen. Der Server prüft explizite Chunk-Daten,
+typisierte Platzierungen sowie Verhaltenskennung und Parameter über
+die regulären Konstruktoren.
+
+`rename` passt Adressen, typisierte Platzierungsverweise und Elternbezüge
+an und nennt jede Änderung. Die Definitions-UUID bleibt erhalten.
+`compare` ordnet Definitionen nach UUID zu und zeigt geänderte Attribut-
+und Manifestfelder. Medien werden nach Dateiname und hinterlegtem Nachweis
+verglichen. `export` kopiert alle geprüften Abhängigkeiten. `import` führt
+zwei vollständige Pakete zusammen und behält die UUID der Zielwelt.
+Konflikte bei Definitions-IDs, UUIDs oder Medien brechen den Vorgang ab.
+Jeder Schreibbefehl stellt ein validiertes Paket in ein neues Verzeichnis
+außerhalb aller Eingabewelten. Dabei gelten auch für symbolische Links
+die tatsächlichen Verzeichnisse. Das Werkzeug bereitet das Paket im
+Elternverzeichnis des Ziels vor. Unter Windows koordinieren sich die
+Schreibbefehle über `.jadventure-world.lock` im Elternverzeichnis. Nach
+jeder Veröffentlichung gibt das Betriebssystem die Sperre frei. Das
+Werkzeug prüft den freien Zielnamen und verschiebt den vorbereiteten Baum
+atomar dorthin. Unter POSIX ersetzt das atomare Verschieben die eigene
+leere Zielreservierung. Ein fehlgeschlagener Vorgang räumt sein
+Zwischenverzeichnis und eine unbenutzte eigene Reservierung auf.
+Rechte und Herkunft für eine Übernahme oder Weitergabe separat prüfen.
+Die [Rasteranbindung](../server/src/main/java/de/jadventure/application/world/authoring/MapDraft.java)
+des grafischen Editors bearbeitet die regulären Kartenattribute. Ergänze
+[SceneArtwork](../protocol/src/main/java/de/jadventure/facade/game/client/protocol/SceneArtwork.java)
+für ein Aussehen, das der reguläre Client darstellen kann. Die
+[Prüfung des grafischen Editors](ACCEPTANCE_de.md#p260-den-grafischen-welteditor-prüfen)
+deckt geprüfte Platzierungsänderungen, Chunkkoordinaten, Export und die
+Freigabe an den Client ab.
+
+[P246](ACCEPTANCE_de.md#p246-offline-weltordner-prüfen)
+
+[DefinitionDraft](../server/src/main/java/de/jadventure/application/world/authoring/DefinitionDraft.java)
+zeigt auf Grundlage der geprüften Katalogvererbung die Herkunft jedes
+Felds. Reiter folgen der UUID aus dem Manifest. Zurücksetzen entfernt den
+lokalen Schlüssel auf der ersten Ebene. Umbenennen überlässt die
+Aktualisierung der typisierten Verweise dem Weltkatalog. Vor dem
+Offline-Export prüft der Editor geöffnete und importierte Kataloge erneut.
+[WorldBalance](../server/src/main/java/de/jadventure/application/world/authoring/WorldBalance.java)
+lädt die reguläre Klassenausrüstung und vergleicht die aufgelöste
+Kampfregel mit bestätigten Ausführungen in einem frischen Speicher.
+Mit einer Klasse als optionalem Schlussargument führt `world-folder fight`
+denselben Einzelklassenbericht wie der grafische Editor aus.
+[AnimalAuthorPreview](../client/src/main/java/de/jadventure/client/view/AnimalAuthorPreview.java)
+zeigt beim gewählten Phasenfortschritt dieselben Originalmodelle wie
+der reguläre Client. Der isolierte Server-NPC liefert den Kollisionswert.
+[P262](ACCEPTANCE_de.md#p262-grafische-definitionen-und-balancing-prüfen)
+
+## Lokale Fundwiese anbinden
+
+Der Server registriert `/local/meadow` bei ausdrücklicher Aktivierung und
+behandelt nur aus IPv4-Loopback eintreffende WebSockets mit entsprechendem
+Host und ohne Browser-Origin. Pro Nachricht wird ein generierter
+`Transport` binär übertragen. Der Demo-Gruß verwendet Version 3 und keine
+optionalen Merkmale. Die Sitzung nutzt `enter`, `play` mit `move`,
+`pickup` oder `equip` sowie `leave`. Der Eintritt erhält den Besuch und die
+Freigabe 1. Jede Verbindung zählt ihre Anfragen getrennt.
+
+Ein gemeinsamer Worker ruft `PlayerVisits` und `PossessionService` abseits
+des HTTP-Eventloops auf. Ein gemeinsamer Abgabeschutz beendet beim
+Serverstopp die Annahme weiterer Socket-Callbacks. Der Worker arbeitet
+bereits angenommene Aufträge ab und speichert offene Besuche. Bei einem
+Schreibfehler bestätigt der Server kein `LEFT`. Pro Verbindung sind
+Nachrichtengröße, ausstehende Aufträge und Sendeaufgaben begrenzt.
+Die Inventarrevision bezieht sich auf den bestätigten Besitz.
+Der Worker bestätigt fällige Schritte und
+liefert vollständige Rahmen bei Eintritt, Abgang und Änderungen.
+Bodenstücke tragen Koordinaten. Eigene getragene Stücke erhalten
+zusätzlich eine Typangabe ohne Koordinaten. Für fremd getragene
+Ausrüstung wird nur die sichtbare Art freigegeben. Der Client übernimmt
+Netzwerkereignisse im jME-Hauptthread, aktualisiert Figuren und
+Schildmarkierungen und wendet die bestehende SDL-Eingabe und Kamera an.
+
+[P230](ACCEPTANCE_de.md#p230-zwei-lokale-desktopprofile-prüfen)
+
+## Kampfschritte simulieren
+
+Der Serveraufrufer startet die Uhr eines Bereichs über
+`CombatService.advance(visit, 0)`. Ein neu oder erneut belegter Bereich
+startet beim aktuellen Weltschritt. Ein Bereich mit noch aktiven früheren
+Aufenthalten holt jeden fälligen Schritt nach. Neue Aufträge und
+Wiederbelebungen setzen den aktuellen Weltschritt voraus.
+Beim Nachholen behalten bereits angenommene Aufträge ihre exakten Ziele.
+Später eingetretene Spieler erhalten keine rückwirkenden Aktionen oder
+Bewegungsschritte. Ihre aktuell belegten Zellen sperren weiter die Bewegung.
+`inCombat(visit)` fragt die persönliche Frist auch in einer Zone ohne
+gestartete Kampfuhr ab. Schritt 1 entspricht 50.000.000 Nanosekunden.
+Bewegungsanforderungen verwenden dieselbe Zeitbasis. `submit(visit, order)`
+bindet eine UUID des Auftrags, eine `CombatActionId` und eine `NpcTarget`- oder
+`PlayerTarget`-Kennung. `Receipt` bestätigt Annahme oder Ablehnung. Die Liste
+von `Release` liefert die Entscheidung bei Auslösung oder Unterbrechung.
+Mit `cancel(visit, orderId)` kann nur der ursprüngliche aktive Aufenthalt
+die noch wartende Phase dieses Auftrags beenden. Ein erneuter Abbruch
+des bereits beendeten Auftrags verändert keine andere vorbereitete Aktion.
+
+Für ein Beispiel in [CombatServiceTest](../server/src/test/java/de/jadventure/application/world/CombatServiceTest.java) den Schritt 17 und das
+bestätigte Schwert verfolgen. Für eine Änderung die Reichweite des Zweihänders
+in [CombatActions](../server/src/main/java/de/jadventure/business/world/combat/CombatActions.java) testweise von zwei auf eine Zelle senken.
+Die Torprobe meldet aus zwei Zellen Entfernung `RANGE`. Den Wert zurücksetzen
+und [P236](ACCEPTANCE_de.md#p236-kampfschritte-prüfen) ausführen. Beim Wiederherstellen eines [Players](../server/src/main/java/de/jadventure/business/world/player/Player.java) ohne
+`combatVitals` gelten volle Ressourcen. Die normalen Speicheraufrufe übernehmen
+bestätigten Zustand. Ein kanalisierter Zauber, eine Kampfquittung und ein
+Wiederbelebungsangebot gelten für den laufenden Prozess.
+
+[JADV-225](SPECIFICATION_de.md#v2-servergrundlage) · [P236](ACCEPTANCE_de.md#p236-kampfschritte-prüfen)
+
+Der Kampfschritt leitet Waffenübung aus dem tatsächlichen Lebensverlust nach
+Abwehr und Schadenszuordnung ab. Für jede Waffenart zählt im ursprünglichen
+Auftrag die höchste Stufe eines berechtigten Gegners.
+[WeaponPractice](../server/src/main/java/de/jadventure/business/world/combat/WeaponPractice.java)
+verwaltet die Zehntelwerte und die Originalaufträge im Attribut. Beim Verlassen,
+Reisen, Training und Buchen von Gegenständen speichert die Spielfigur dieses
+Attribut mit. Die generierte private Kampfsicht überträgt Ränge und genaue
+Fähigkeitsquellen. Autorisierte Sichtaktualisierungen verwalten die Schnellplätze
+im Desktop. Eine zugeordnete Antwort liefert die Rückmeldung zum Auftrag.
+[P263](ACCEPTANCE_de.md#p263-waffenübung-und-ranggebundene-schnellplätze-prüfen)
+
+
+## Lokale Konten und Sitzungen anbinden
+
+`AccountWire` vereinbart vor Zugangsdaten das lokale Protokollprofil v3 mit Korrelation und Freigabe. `AccountLink` verfolgt Request-ID, Besuch und Freigabe. Browserformulare und WebSocket rufen dieselbe Kontoverwaltung über den Account-Worker auf. `AccountWorld` übersetzt die gewählte Figuren-UUID in einen echten `PlayerVisits.Visit` und prüft diesen Besuch bei Spielaktionen und Belegabfragen. Antworttexte enthalten Statuscodes und freigegebene Spieldaten.
+
+`Account.account_admin` meldet die aktuelle Kontorolle für die eigene
+spielfähige Figurenliste. Außerhalb der Welt nimmt `admin-roster` den
+Kontonamen entgegen und liefert `Account.admin_roster`. `LocalAccounts`
+prüft die genaue Freigabegeneration und Rolle beim Lesen des Registers.
+Das typisierte Ergebnis enthält nur Name und Rasse.
+
+`delete-preview` und `delete-confirm` verwenden `Roster.selected` für die Figuren-UUID und `Account.replacement` für die bestätigte Auftrags-UUID. Die Browserformulare halten eine eigene Vormerkung. `LocalAccounts` veröffentlicht den neuen Registerstand nach dem atomaren Schreiben. `Store.saveAll` kann exakte Adressen gemeinsam mit den aktualisierten Snapshots sperren. Ein alter Spielstand am gesperrten Namen wird auch nach Neustart nicht geladen. `AccountSocket` wiederholt fehlgeschlagene Bereinigungen pro Figur. `CombatService` bestätigt die Freigabe erst nach der Ruhefrist.
+
+[JADV-226](SPECIFICATION_de.md#v2-servergrundlage) · [P231](ACCEPTANCE_de.md#p231-lokale-konten-und-sitzungen-prüfen) · [P255](ACCEPTANCE_de.md#p255-figurenlöschung-und-sitzungsbereinigung-prüfen)
+
+## NPC-Reviere und Wiederkehr einrichten
+
+Eine NPC-Vorlage kann `npc-behavior:patrol-guard`, `npc-behavior:prey`,
+`npc-behavior:pack`, `npc-behavior:alpha` oder `npc-behavior:dragon`
+verwenden. `sight` misst Sichtweite in Rasterzellen. `interval` misst die
+Kampfschritte zwischen Bewegungen. Die bisherigen Gate-Watch-Parameter
+bleiben verwendbar. Das Element unter `npcPlacements` gibt Heimat,
+Patrouillenpunkte, Revier und Wiederkehr an.
+
+```json
+{
+  "id": "watch",
+  "position": {"x": 2, "y": 2},
+  "template": "npc:guard",
+  "habitat": {
+    "patrol": [{"x": 3, "y": 2}, {"x": 4, "y": 2}],
+    "territoryRadius": 6,
+    "minimumLevel": 2,
+    "maximumLevel": 4,
+    "respawn": {"kind": "FIXED", "seconds": 30}
+  }
+}
+```
+
+Füge bei einem budgetierten Wächter, Beutetier, Rudelmitglied oder Alpha
+optional `behavior.parameters.hunt` hinzu. Das Beispiel verwendet die
+Referenzverteilung und das registrierte Alpha-Verhalten.
+
+```json
+{"helpers":1,"callRadius":3,"returnSteps":15,"restSeconds":4,"regenSeconds":2,"regenPercent":40}
+```
+
+Ein Kampf gewinnt höchstens einmal bis zu `helpers` berechtigte Rudelhelfer.
+Das Verhalten erlaubt null für Wächter und Beutetiere, einen für ein
+Rudelmitglied und zwei für einen Alpha. Die optionale `callRadius` reicht
+von 1 bis 8 Feldern und setzt einen zugelassenen Helfer voraus. Der Vorgabewert
+ist 5. `returnSteps` reicht von 0 bis 100 und wirkt als Mindestabstand
+zusätzlich zum normalen Bewegungstakt des NPCs. `restSeconds` und
+`regenSeconds` reichen von 1 bis 30. Die Vorgaben sind 3 und 1.
+`regenPercent` reicht von 0 bis 50 und ist mit 25 vorbelegt. Null deaktiviert
+die Heimkehrheilung. Erst ein begehbares und freies Heimatfeld ermöglicht
+vollständige Heilung und Ruhe. Beim Speichern des Bereichs trägt nur der
+ursprüngliche NPC sein `huntTiming`. Die Frist trägt keine Zielbindung in
+den nächsten Ladevorgang. Vergleiche das Budget und führe vor der Freigabe
+[Prüfung P274](ACCEPTANCE_de.md#p274-autorisierte-npc-jagdprofile-prüfen) aus.
+Stelle das frühere Profil im Offline-Entwurf wieder her, um es für neu
+angelegte NPCs zurückzunehmen.
+
+Für Jagdfristen `kind` auf `HUNT` setzen sowie `minimumSeconds` und eine
+`huntArea` ergänzen. Gleich benannte Jagdgebiete teilen beobachtete
+Jagdeinheiten innerhalb desselben geladenen Bereichs. Eine fehlende
+`habitat`-Angabe behält die frühere stationäre Platzierung ohne automatische
+Wiederkehr. Bereits vorhandene Bereichs-Snapshots laden ihre gespeicherte
+NPC-Liste. Eine Zone mit leerer Altliste wird beim Laden nicht aufgefüllt.
+
+Zum Prüfen die [Wachenprobe](../server/src/test/java/de/jadventure/application/world/NpcWorldTest.java) vorübergehend mit geschlossenem Tor
+weiterfahren und die unveränderte bestätigte Position vergleichen.
+Die Änderung zurücknehmen und [P235](ACCEPTANCE_de.md#p235-npc-verhalten-und-wiederkehr-prüfen) ausführen. Für Bereiche ohne Spieler
+`CombatService.advance(areaId, step, now, groups)` mit bestätigten Gruppen
+und derselben kontrollierten Simulationsuhr wie bei anderen Bereichen
+aufrufen. Dieser Aufruf prüft auch Echtzeitfristen und liefert die
+wirksame Abrechnung nach Freigabe der Weltmonitore. [JADV-228](SPECIFICATION_de.md#v2-servergrundlage)
+
+## Persönliche Sicht synchronisieren
+
+`PersonalViews.open(visit)` bindet eine Ansicht an den bereits autorisierten
+Aufenthalt. Der Aufrufer hält den `Session`-Handle nur in der Verbindung,
+die diesen Aufenthalt besitzt. `frame(session, base, rebuild)` bestätigt
+Sicht sowie Erkundung. `walk` und `approach` prüfen freigegebene begehbare
+Zellen. `groundTarget` löst nur eine vorher ausgegebene und noch sichtbare
+Bodenreferenz auf. Die Aufnahme bleibt eine Besitzbuchung.
+
+`TerrainSight` prüft die komplette Linie vom Mittelpunkt der bestätigten
+Zelle. Ein geschlossenes Tor, eine undurchsichtige Zelle oder ein
+fehlender Chunk stoppen den Strahl. Das undurchsichtige Zielfeld selbst
+bleibt sichtbar. `~` in einer Geländezeile beschreibt ein transparentes
+Hindernis. Es blockiert Bewegung, lässt aber Sicht durch.
+`Exploration` speichert feste zuletzt selbst gesehene Symbole als eigenes
+`GameObject` mit Figur- und Bereichs-ID. Nur tatsächlich sichtbare
+Änderungen werden übernommen. Figuren, Gegenstände und aktuelle
+Torzustände gelangen nicht in diese Datei.
+
+Der generierte `Transport` führt Besuch und Freigabe. Die
+`Account`-Operation `frame` transportiert `Play.sequence` und
+`Play.base`. Basis 0 ersetzt eine Ansicht. Ausbleibendes Gelände im
+Teilbild erhält das bestätigte Fenster. `TerrainDelta` verwendet
+absolute Weltkoordinaten, 15 Bit je Achse, und ein Fenster von 96 × 96
+Zellen. `own` und `recalled` übertragen geordnete Paare aus Feldindex
+und Symbol mit je 16 Bit little-endian. `hide` entzieht Sicht über eine
+Bitmaske. Entfernte Objekte verwenden `actor:<kennung>` oder
+`item:<kennung>`. Ein Fensterwechsel liefert eine neue gefilterte Basis.
+
+Im Client verarbeitet `PersonalViewState` nur passende Besuchs- und
+Freigabewerte. Die Lücke löscht aktive Projektionen und verlangt Basis 0.
+`PersonalViewScene` zeichnet freigegebene Felder farbig und Erinnerung
+grau. Die andockbare Karte nutzt dasselbe bestätigte Gelände und die
+bestätigte Beobachterposition. Sie zeigt den aktuellen Ausschnitt von
+96 × 96 Zellen aus der Freigabe. Kartendarstellung und Klickauswertung
+nutzen denselben Weltursprung. Kamerabefehle ändern `CameraRig` lokal
+anhand des nach dem Andocken verbleibenden Sichtfensters. Geländeansicht
+und Erinnerung bleiben an die bestätigte Spielerbewegung gebunden.
+
+Ein Treffer im Spielfeld sammelt die aktuell identifizierten Figuren
+der getroffenen Zelle. Die Auswahl hält die genauen freigegebenen
+Referenzen und sortiert die Einträge für die Darstellung. Eine Auswahl
+ändert das lokale Ziel. Eine spätere Handlung prüft die Referenz erneut
+über `AccountDesktopView` und den bestehenden generierten Spielauftrag.
+Eine Basislücke, ein Entzug oder ein Besuchswechsel löscht die Karte,
+offene Überlagerungsauswahlen und veraltete Ziele.
+
+Der Kontogruß fordert die Merkmale 16 und 32 gemeinsam an. Der native
+Desktop bietet zusätzlich vor der Anmeldung das optionale Merkmal 8 an.
+Bietet der Server ebenfalls Merkmal 8 an, sendet er jeweils ein
+`Transport.update` für den exakten Aufenthalt und seine Freigabe.
+Die Kontouhr fasst Weltänderungen zusammen, solange die Darstellung die
+Bestätigung schuldet. Der Renderthread übernimmt ein passendes Teilbild,
+der Kontoworker sendet `Transport.applied` mit dessen Sequenz. Eine Lücke
+leert die Szene und sendet `Transport.rebuild` für die verworfene Sequenz.
+Die nächste Beobachtung folgt in beiden Fällen denselben Sichtregeln
+wie eine Abfrage. Die Sichtbestätigung trägt keine Auftragsnummer.
+Die getrennte Antwortwarteschlange liefert Auftragsantworten und
+Originalbelege auch bei ausstehender Sichtbestätigung. Clients mit dem
+bisherigen Profil fragen jeweils einen Sichtstand ab. Bei jedem neuen Besuch oder einer Sitzungsübernahme erteilt die Verbindung eine neue Freigabe und beginnt die Sequenz erneut. Die Kontoverbindung bezieht veröffentlichte Figurennamen aus der bestätigten Figurenwahl. Technische Speicherkennungen bleiben auf dem Server. Nach einer unklaren Besitzantwort kann der Besitzer den Beleg über die Auftrags-UUID abfragen.
+
+Ein persönlicher Aufnahmeauftrag speichert seinen opaken Ausgabe-Alias
+zusammen mit der Buchung. Eine identische Wiederholung liefert den
+dauerhaften Beleg auch nach einem Neustart. Ein anderer Alias darf
+denselben Auftrag nicht wiederverwenden. Abgewiesene private
+Aufnahmebelege liefern keine Stück-UUID. Tragebestand und eigene
+Handplätze wechseln mit der bestätigten Besitzrevision. Fremde
+Handplätze liefern nur sichtbare Ausrüstungskategorien.
+
+Eine Fehlerantwort auf eine ausstehende Sichtanfrage entzieht die
+Ansicht bis Basis 0. Fehler einer Spielhandlung wirken auf diese
+Handlung. Nach dem Entzug eines Felds müssen verbleibende Figuren und
+Bodenstücke weiterhin auf aktuell freigegebenen Feldern stehen.
+
+[P232](ACCEPTANCE_de.md#p232-persönliche-sicht-und-neuabgleich-prüfen)
+
+## Persönliche Siege bestätigen
+
+`CombatService` erfasst im geladenen Bereich die wirksamen Beiträge.
+Der Übergang von lebend zu tot hinterlegt die NPC-UUID und die
+Beteiligten als `NpcDefeat`. Der Bereichssnapshot hält diesen offenen
+Nachweis bis zur Bestätigung. Der reine Kampfschritt führt dabei keine
+Speicheroperation durch. Der autoritative Bereichsschritt bestätigt
+danach alle vorgemerkten Siege desselben Ladehandles, auch nach Neustart
+und ohne Besucher. Nach einem Schreibfehler bleiben die offenen Siege
+für den nächsten gültigen Schritt erhalten. `RewardService.confirm` kann
+den eigenen Beleg auch über einen aktuellen Besuch prüfen. Die Buchung verbindet den Bereich ohne offenen Sieg und das aktualisierte
+`RewardBook` durch `Store.saveAll`. Ein Wiederholungsversuch liest zuerst
+den ursprünglichen Beleg. Eine verlorene Commit-Antwort lässt sich durch
+den gespeicherten Bereichsstand abgleichen. `inbox` zeigt nur Ansprüche
+und Erfahrung der autorisierten Figur. Bei `collect` bucht derselbe
+Speicher die beanspruchte Stück-UUID, den Bestand und den Besitzbeleg
+zusammen mit dem Verbrauch des Anspruchs. Eine zweite Anmeldung kann den
+ursprünglichen Beleg nach Wiederaufnahme über dieselbe Auftrags-ID abrufen.
+
+Die Übungstabelle verwendet einen unabhängigen Materialwurf und einen
+Ausrüstungswurf mit exklusiven Qualitätsalternativen. Klassenvorräte,
+Gruppenverwaltung, Quest-Pflichtstücke und freigegebene Autorentabellen benötigen
+jeweils ihren eigenen Anschluss.
+
+[JADV-229](SPECIFICATION_de.md#v2-servergrundlage) · [P237](ACCEPTANCE_de.md#p237-persönliche-beute-prüfen)
+
+### Persönliche Beute konfigurieren
+
+Eine NPC-Vorlage kann `loot` mit `copper`, `openDragon`, `partyRadius`,
+`sources` und optional `required` enthalten. Jede Quelle legt für
+`GREY`, `WHITE`, `GREEN`, `BLUE`, `SILVER`, `GOLD` und `empty`
+genau 1.000.000 Wahrscheinlichkeitsmarken fest. Gib auch Nullwerte an.
+Jede positive Qualität braucht für jede Klasse mindestens eine Variante.
+Eine Variante enthält `grade`, die bewertete Gegenstandsvorlage
+`template`, `professions` und das relative `weight`. Eine leere
+Klassenliste erlaubt alle Klassen. Die Qualitätsstufe der Vorlage muss
+der Variante entsprechen. Ein Pflichtstück nennt `quest` und die
+passende Abgabevorlage `template`. Die ursprünglich aktive Quest und
+die bestätigte Quelle geben dieses unteilbare Original frei.
+`rewardMaterials` enthält weiterhin die garantierten Materialien.
+
+Für normale feindliche Kreise schließt die Aufnahme nach Schritt 19.
+Setze `openDragon` nur bei einem Drachen, um später weitere Kreise
+zuzulassen. Ein positiver `partyRadius` schließt lebende Mitglieder eines
+berechtigten gewöhnlichen Kreises nach direktem Abstand ein. Der
+Verzichtsbonus gilt nur im ursprünglichen ersten Kreis.
+
+Sende `LootExchange.SET_PREFERENCE` über `Play.loot` mit einer
+Mindestqualität von 0 bis 6. Sechs lehnt optionale Ausrüstung ab.
+`CLAIM_BATCH` erhält eine Auftrags-UUID und bis zu zehn ausgewählte
+IDs. Bei leerer Auswahl gelten die ältesten verfügbaren Ansprüche.
+`BATCH_RECEIPT` verwendet dieselbe UUID. Ohne Übertragung entsteht
+kein Sammelbeleg. Die Auftragsidentität gehört zur autorisierten Figur
+und zur Sammelabholung. `LIST` liefert die eigene gebuchte Erfahrung,
+den Kontostand, die Mindestqualität und den Resthinweis.
+
+[P280](ACCEPTANCE_de.md#p280-gewichtete-persönliche-beute-und-abholung-prüfen)
+
+## Öffentliche Übergänge definieren
+
+Füge dem Map-Snapshot ein Array `transitions` hinzu. Jeder Eintrag enthält `name`, die nullbasierte Zelle `source`, die typisierte `destination` und den Namen `entry` der Zielzelle. Aussagekräftige Ziele stehen unter `entries` in der Ziel-Map. Der Offline-Katalog prüft jede Verbindung und aktualisiert passende Zielzonen bei Map-Umbenennungen. Die Beispielkarten verwenden `zone:fundwiese/zum-uebungsplatz` und `zone:uebungsplatz/zur-fundwiese`.
+
+Der generierte Account-Vertrag verwendet `Play.action = travel`, eine UUID in `action_id` und `item = zone:<quelle>/<übergang>`. Eine private Abfrage verwendet `travel-receipt` mit derselben UUID. `TRAVEL_CONFIRMED` enthält Quellübergang, Zielzonen-ID in `notice` und die ganzzahligen Ankunftskoordinaten `x` und `y`. Eine historische Antwort verändert die autoritative aktuelle Freigabe nicht.
+
+[P240](ACCEPTANCE_de.md#p240-öffentliche-übergänge-prüfen)
+
+Setze `passage` im Übergang einer Map, wenn der Einzelserver Preis oder
+Zutritt prüfen soll. `price` enthält den Preis in kleinsten Währungseinheiten,
+`groupRequired` verlangt eine aktuelle Gruppe und `capacity` begrenzt die
+Aufenthalte im Ziel. Bei null gilt die gewöhnliche Zellprüfung.
+`alternatives` enthält geprüfte Einstiege in ihrer Reihenfolge.
+`condition` prüft bei Bedarf bestätigten Ruf, Mitgliedschaft und Rang.
+Am Kontoterminal folgen auf `travel-preview` die Bestätigung `travel-confirm`
+mit derselben Reise-UUID und bei Bedarf `travel-receipt` für den Originalbeleg.
+[P272](ACCEPTANCE_de.md#p272-einen-bestätigten-lokalen-übergang-prüfen)
+
+## Handel und Tausch buchen
+
+`TradeService.browse` und `preview` benötigen einen aktiven `Visit`,
+die registrierte Market-ID und die UUID des lebenden Händlerexemplars.
+`confirm` erwartet die vorher ausgegebene Vorschau-ID und eine separate
+Auftrags-UUID. Die Vorschau bindet den Aufenthalt, das Händlerexemplar,
+die Bestands-, Spieler- und Wallet-Version und eine Frist von 30 Sekunden.
+Bestand und Rechte werden am selben Kontakt erneut geprüft. Steuerung
+und Uhrzeit kommen vom Server.
+
+Ein `Market` speichert feste Einheitstarife, begrenzte einzelne Stücke
+und private Rückkaufsrechte. Ein Preis von null ist gratis, ein
+Verkaufswert von minus eins schließt den Ankauf aus. Einheitstarife verwenden
+ganzzahlige kleinste Währungseinheiten. Der Gesamtpreis ist Tarif mal
+geprüfte Stapelmenge. Ein Warenkorb umfasst höchstens
+16 Einzelstücke oder ganze Stapel. Rückkauf verwendet den ursprünglichen
+Erlös und dieselbe UUID. Stapel werden beim Handel vollständig übertragen.
+Dynamischer Nachschub, abgeleitete Wertbudgetpreise und Handelsdialoge
+benötigen gesonderte Produktabläufe.
+
+`openSwap`, `offer`, `consent` und `confirmSwap` bilden den direkten
+Tausch. Beide Spieler sehen dieselbe Revision, die angebotenen Stückdaten
+und das Geld je Seite. Neue Angebote löschen beide Zustimmungen.
+Die Reservierung gilt für laufende Aufenthalte und endet bei Abbruch
+oder nach zwei Minuten. Normale Besitzaktionen dürfen reservierte
+Stücke nicht ändern. Der Dienst legt beim Commit zwei abgeglichene
+Spielerstände, Wallets, den Beleg und die einmalig beschreibbare
+Zuordnung unter `trade-commit/<vorschlags-uuid>` in dieselbe atomare
+Ablage. Die Warenkorbbestätigung nutzt dieselbe Zuordnung. Bei einer
+Wiederholung des bestätigten Vorschlags und seiner Revision erhält jede
+berechtigte Figur ihren persönlichen Beleg aus dem ursprünglichen
+Auftrag. Eine neue Auftrags-ID lässt den ursprünglichen Belegschlüssel
+bestehen. Der Abgleich prüft jeden noch aktiven Aufenthalt einzeln und
+übernimmt den neuesten gespeicherten Besitz vor Freigabe der restlichen
+Reservierungen. Die serverseitige API übernimmt diese Prüfung ohne zusätzliche
+Wire-Operation.
+
+`Wallet` ist ein eigenes `GameObject` mit Adresse `wallet/<figurenschlüssel>`,
+`balance` als nichtnegativem `long` und eigener Snapshot-Version.
+Ein fehlender Wallet-Snapshot entspricht null Einheiten. Zum Vorbereiten
+einer Buchung `withBalance` mit dem geprüften Endbetrag aufrufen. Es
+erzeugt genau eine nächste Version. `Persistence.commitTrade` kann die
+Wallet gemeinsam mit anderen vorbereiteten Spieler- und Fachsnapshots
+in `Store.saveAll` schreiben. `TradePlayer` übergibt die laufende
+Figur, den vorbereiteten Besitz und den bisher gespeicherten Anzeigenamen.
+Der Wallet-Schlüssel behält ein numerisches `#`-Suffix der Figur. Beutelöhne und Reisegebühren können
+diesen Vertrag im selben Commit verwenden. Erst nach Commit veröffentlichen.
+Positions- und Attributdaten bleiben in normalen Spieler-Snapshots.
+
+[P242](ACCEPTANCE_de.md#p242-handel-und-tausch-prüfen)
+
+Ein Markt kann unter `visitorRules` seine Fraktion und eine geordnete Liste
+von Ausschlüssen oder Preiskategorien angeben. Jede Kategorie enthält eine
+Priorität, ihre Bedingung und bei Bedarf absolute Beträge für bestimmte
+Vorlagen. Die Bedingung prüft Ruf, Mitgliedschaft und Rang. Der Markt prüft
+beim Laden überlappende Kategorien gleicher Priorität sowie die Grenzen
+beider Handelsrichtungen. Für Quests stehen `minimumRank` und `membership`
+in den Bedingungen der Definition.
+
+Eine geschützte NPC-Vorlage legt unter `factionProtection` die Attribute
+`faction`, `standingLoss` und `restitution` fest. Die kopierte Regel gilt
+für den tatsächlich platzierten Zeugen. Die Kampfsimulation meldet nur
+erkannte wirksame Ereignisse. `QuestBook` speichert Vorfall und Originalbeleg.
+Der generierte Marktvertrag gibt der Figur ihre örtlichen Vorfälle aus und
+bereitet einen gesonderten bestätigten Ausgleich vor. Buch und Geldbörse
+werden im selben versionierten Schreibvorgang bestätigt.
+[P265](ACCEPTANCE_de.md#p265-fraktionsbedingungen-preise-und-ausgleich-prüfen)
+
+## Nativen Kontoclient pflegen
+
+Die Oberfläche verwendet die aus V1 weiterverwendete jME-Anwendung
+und den SDL-Eingabestrom.
+[DesktopAccount](../client/src/main/java/de/jadventure/client/DesktopAccount.java)
+verarbeitet je eine ausstehende Anmeldung, Figurenwahl oder Wiederaufnahme.
+Er gibt die Verbindung nach Aufnahme an die Spielansicht und erhält sie
+nach Ende der letzten Abfrage zurück. Der Desktop erfasst die ursprüngliche
+Frist vor der Bereinigung der Szene. Nach Abschluss von READY durch
+`AccountLink` prüft der Worker dieselbe Frist erneut. Erst dann darf er
+`resume` senden. Der Worker erfasst die Zeit der zugeordneten Antwort.
+Ein verzögerter Render-Schritt kann eine fristgerechte Antwort weiterhin
+übernehmen. Bei einer verspäteten oder verlorenen Antwort sowie bei
+Abbruch übernimmt die Anmeldung wieder die Kontrolle.
+[PersonalViewState](../client/src/main/java/de/jadventure/client/view/PersonalViewState.java)
+verwirft Modelle und Auswahl bei Lücken und beim Entzug der Freigabe.
+
+Das [generierte Schema](../protocol/src/main/resources/account.proto)
+ergänzt Rasse, Körperform, exakten Empfänger und eigene Kampfsperre
+optional. Der Katalog nennt die wählbaren Körperformen. Frühere
+Standardformen und unbekannte Körperdetails bleiben männlich dargestellt.
+Eine identifizierte Spielerfigur kann Rasse, Körperform, dauerhafte Klasse
+und sichtbare Ausrüstung zeigen. Anonyme Umrisse verzichten auf
+identifizierende Details. Genaue Stück-UUIDs und bestätigte Eigenressourcen
+bleiben privat. Sichtbare Zeilen enthalten Grundkategorie, Modellform,
+Plätze und freigegebene Grundstufe. Die Bodennachricht behält ihren opaken
+Alias und kann Form und Grundstufe enthalten.
+
+Die [persönliche Projektion](../server/src/main/java/de/jadventure/application/world/PersonalViews.java)
+liefert `VisibleActor.animation` mit dem optionalen Startschritt
+`animation_start_step` in Feld 31, der abgelaufenen Zeit in Sekunden
+in Feld 6 und der optionalen Dauer `animation_duration` in Sekunden in
+Feld 32. Der Start verwendet die Serveruhr des Gebiets in 50-ms-Schritten.
+Position in Metern und Blickrichtung im Bogenmaß stammen aus derselben
+Beobachtung. Eine
+neue Szene übernimmt die abgelaufene Zeit. Zwischen bestätigten
+Beobachtungen kann der Client die Pose weiter abspielen. Beim Wechsel
+von Modell oder Ausrüstung werden die Formen aktualisiert, während die
+aktuelle Beobachtung ihre Phase behält. Ältere Frames ohne Startfeld
+liefern eine Pose ohne festen Zeitanker.
+
+`Play.tick` enthält den zuletzt bestätigten Gebietsschritt auch dann,
+wenn ein Frame eine unveränderte Figur auslässt. Feld 33 ergänzt in
+Drahtversion 3 die optionale `ActorGesture` für identifizierte Spieler.
+Sie enthält `ATTACK` oder `BLOCK` mit eigenem Startschritt, abgelaufenen
+Sekunden und Dauer. Die Oberkörperpose kann über der bestätigten
+Gangart laufen. Die Geste enthält weder Zielreferenz noch Ergebnis.
+Ältere Clients überspringen die neuen Felder.
+
+Sieht ein Beobachter die Landung in Schritt 23, enthält die
+Figurennachricht beispielsweise diese Phasenfelder.
+
+```json
+{"animation":"LANDING","animationStartStep":"21","elapsed":0.1,"animationDuration":0.2}
+```
+
+Das registrierte Drachenverhalten verwendet `Npc.Motion` für
+Bodenbewegung, Flug, Landung und harmloses Feuer. Bei Kampfauslösung
+kann dieselbe Beobachtung eine Bisspose liefern. Die Szene steuert
+Gliedmaßen, Flügel, Höhe und Kiefer anhand der Serverphase.
+
+Passe für eine sichtbare Änderung die Auslenkung der Flügel in
+`FigureModel.poseDragon` an und baue neu. Flug und Landung teilen einen
+Flügelschlagzyklus von sechzehn 50-ms-Schritten. Zyklus und
+bestätigten Startschritt beim Ändern der Auslenkung beibehalten.
+Vergleiche beide Beobachter mit [P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen)
+und stelle zur Rücknahme den ursprünglichen Wert wieder her.
+
+Passe eine prozedurale Form in
+[FigureModel](../client/src/main/java/de/jadventure/client/view/FigureModel.java)
+an. Ändere zum Beispiel die Oberkörperbreite, baue neu und vergleiche
+beide Formen in Vorschau und freigegebener Welt. Setze die Änderung für
+das frühere Modell zurück. Texturen und Snapshots brauchen keinen
+Neuaufbau. Die Welt verwendet Meter. SDL und Werkzeuge verwenden
+Framebuffer-Pixel ab links oben. Die lokale Geste bewegt nur das Modell.
+Anlegen, Aufnehmen, Gehen und Annähern verwenden die bestehenden
+Serveroperationen.
+
+Passe eine eigene Ausrüstungsform oder ihre Farben in
+[EquipmentModel](../client/src/main/java/de/jadventure/client/view/EquipmentModel.java)
+an. Holz, Stahl, Leder, Messing, Segeltuch und Stoff sind Farbtöne auf
+dem gebündelten Unshaded-Material. Dolch und Robe bekommen getrennte,
+begrenzte Qualitätsdekorationen. Fehlt eine Dekoration, bleibt die
+Grundform verwendbar. Ändere für eine Materialprobe den Farbton der
+Robe, baue neu und vergleiche Form, Kleidungsplatz und Stückidentität
+mit der früheren Fassung. Setze zur Rücknahme den Farbwert im Java-Code
+zurück.
+
+`item:starter-boots` verwendet `FEET`, `item:travel-cloak` verwendet
+`BACK` und `item:starter-robe` verwendet `CHEST`. Diese Einzelstücke
+verwenden in Snapshots die vorhandene Kategorie `MATERIAL`. Schlüssel
+haben Bodenformen. Anlegen, Ablegen und Ausrüstungssätze verwenden die
+vorhandene genaue UUID und Revision. Kleidung nutzt Darstellungsplätze
+und bewahrt das Waffen- und Werteverhalten. [P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen)
+
+[NativeDesktop](../client/src/main/java/de/jadventure/client/NativeDesktop.java)
+verwendet [DesktopLayout](../client/src/main/java/de/jadventure/client/DesktopLayout.java)
+für Zeichnung und Trefferprüfung. Andockflächen reservieren Platz
+neben der Kamera. Frei liegende Werkzeuge fangen Zeigereingaben in
+der verbleibenden Kamerafläche ab. Charakter und Umgebung lesen den
+aktuell freigegebenen Frame. Rückmeldungen bleiben lokal beim
+aktuellen Besuch.
+
+[DesktopPreferences](../client/src/main/java/de/jadventure/client/DesktopPreferences.java)
+verwendet den Loopback-Port und die Figuren-UUID als Profilschlüssel.
+Die Einstellungen speichern freie Positionen relativ zur verfügbaren
+Fläche und lesen ältere Dateien mit Andockseiten. Änderungen sperren
+die Begleitdatei, lesen den aktuellen Profilstand und ersetzen die
+Datei atomar. Zurücksetzen betrifft nur das aktive Profil. Verwende
+zum Prüfen einer Layoutänderung eine getrennte Einstellungsdatei,
+gruppiere zwei Werkzeuge an einer Andockseite und verschiebe ein drittes
+über das Spielfeld. Ändere die Fenstergröße, starte neu und vergleiche
+Kamera- und Zeigerrechtecke. Setze das Profil für die ursprüngliche
+Anordnung zurück.
+
+[P233](ACCEPTANCE_de.md#p233-den-nativen-kontoclient-prüfen)
+
+## Gruppen und privaten Chat anbinden
+
+Sende im generierten `Account`-Vertrag die Operation `social` mit einem `special`-Objekt. Das Feld `action` wählt beispielsweise `read`, `invite`, `accept`, `share`, `follow` oder `chat`. `name` bezeichnet einen vollständigen Figurennamen und `offer` eine konkrete Angebots-UUID. Für `chat` sendet der Client `channel` als `GROUP`, `SAY` oder `WHISPER` und den Text als `body`. Antworten enthalten die aktuellen Mitglieds-, Angebots- und Nachrichtenzeilen. Der Client behandelt diese Meldungen getrennt von persönlichen Sicht- und Inventarrahmen.
+
+Im Desktopclient lässt [AccountDesktopView](../client/src/main/java/de/jadventure/client/AccountDesktopView.java)
+Sozialabfragen und Spielfeld-Frames über denselben seriellen Konto-Worker
+laufen. `DesktopSocialState` hält die aktuelle Mitglieds- und Angebotsansicht,
+den offenen Sozialauftrag, Rückmeldungen, den Entwurf und zugestellte
+Chatzeilen. Der Server legt den Empfängerkreis fest. Eine Antwort mit
+der eigenen Chatzeile bestätigt die Annahme. Der Server prüft die
+Zustellung für jeden Empfänger gesondert. Erhalte bei einer Ablehnung
+den Entwurf und neuere Texteingaben. Entziehe bei fehlgeschlagener
+Aktualisierung die alte Gruppenansicht und veraltete Angebotsaktionen.
+
+Die Einträge `GRUPPE` und `CHAT` in [DesktopPreferences](../client/src/main/java/de/jadventure/client/DesktopPreferences.java)
+erlauben getrennte Werkzeuganordnungen. [NativeDesktop](../client/src/main/java/de/jadventure/client/NativeDesktop.java)
+führt Textfelder und Eingabefokus. Prüfe bei einer Änderung der
+Bedienung ein Angebot und eine Direktnachricht mit der P239-Probe für
+zwei Konten. Tippe danach bei fokussiertem Chatfeld Buchstaben, die
+auch Spielkürzel sind. Das ändert den Entwurf bei unverändertem
+Spielzustand. Setze nur das Testprofil für die Standardanordnung zurück.
+
+`SocialService.activeGroups` liefert eine unveränderliche Zuordnung bestätigter aktiver Figuren zu Gruppen. Erfasse sie vor Bereichs- und Kampfsperren, wenn ein Aufrufer bestätigte Gruppen für Kampfschritte verwendet. Leite einen bestätigten Besuchswechsel an `AccountWorld.transferSocial` weiter. Das beendet die alte Route und alte Nachrichten, während die Gruppe bestehen kann.
+
+[P239](ACCEPTANCE_de.md#p239-gruppen-und-chat-prüfen)
+
+## Klassen und Ausbildung anbinden
+
+`CareerService` führt Klassenwahl, Erfahrung und Ausbildung am
+aktuellen Aufenthalt. Die erste Wahl bucht gebundene Starterstücke,
+den Ressourcenvorrat und `Career` in einem Spieler-Snapshot.
+`CombatActions` prüft die typisierte Fähigkeit und die bestätigte
+Ausrüstung. `CareerOrder` und `CareerState` verwenden den
+gemeinsamen generierten Vertrag für eigene Daten. Der Server
+bewertet Übungen in eigenem Zustand am Ausbilder.
+
+[P238](ACCEPTANCE_de.md#p238-klassen-und-ausbildung-prüfen)
+
+Eine Antwort auf die Übung verwendet die private `PracticeCue.id` und die
+ursprüngliche Übung. Der Hinweis enthält ein separates Ziel, die Phase und
+ihre Taktgrenzen. `TrainingCourse` stellt die isolierten Ziele bereit.
+`CareerService` bestätigt Aufenthalt und Fortschritt. Die Schrittkennung
+verhindert, dass eine verzögerte Antwort auf dieselbe Aktion für einen
+späteren Schritt gilt.
+
+`DirectionTechniques` benennt die Freigaben der aktiven Richtung.
+`CombatActions` löst die bestätigte Ausrüstung auf. `CombatService` prüft
+den aktuellen Akteur, Gruppe, Ziele und Bezahlung bei der Freigabe. Die
+Kampfphase verarbeitet Lebens- und Vorratskosten gemeinsam. Laufende
+Bereichseffekte halten genaue Aufenthaltskennungen für Quelle und Ziel.
+
+`DesktopTransactions` besitzt die temporären Vorschauen und bindet
+jeden Auftrag an dieselbe Dialoggeneration. `AccountDesktopView` übergibt
+alle Kontobefehle an denselben Worker. Eine Reise entzieht die alten
+Ansichts- und Werkzeugfreigaben. Der Bildschirm nimmt nur das bestätigte
+Ziel-Envelope als neue Besuchsfreigabe an. Der alte Client liest bis dahin
+keine neuen Push-Frames aus der Mailbox. Eine abgeschlossene Reise ohne
+Besuch stoppt die Belegabfragen und erlaubt die Rückkehr zur angemeldeten
+Figurenwahl. Das Fenster hält die Original-ID
+auch bei einem Verbindungsverlust für eine persönliche Belegabfrage fest.
+
+`TownTrade` löst die Tauschfigur über die persönlich freigegebene
+Referenz auf. `TradeService` bestätigt die gemeinsame Revision und bucht
+beide Seiten atomar. `TravelService` nennt die Ausgänge in der bestätigten
+Zelle. Preis, Zutritt, Ankunft und ursprünglicher Beleg verbleiben in der
+vorhandenen Reiseautorität.
+
+[P275](ACCEPTANCE_de.md#p275-handel-werkstatt-und-reisen-im-desktop-prüfen)
+
+### Native Klasse und persönliche Beute
+
+`DesktopCareer` verarbeitet berechtigte Antworten auf `CareerOrder` und
+exakte `PracticeCue`-Meldungen. Die Ausrüstungsvorschau liest dieselben
+`StarterKits`-Definitionen wie die bestätigte Wahl. Ein versionierter Punkte-
+oder Richtungsauftrag sperrt zuvor verfügbare Kampfkürzel. `AccountDesktopView`
+gibt sie erst nach einer persönlich bestätigten Kampfsicht mit einem Schritt
+nach der Klassenantwort frei. Die Antwortschranke bleibt vom reproduzierbaren
+Klassen- und Punkteergebnis getrennt.
+
+`DesktopLoot` sendet Abholungen mit `LootExchange` und lesende
+`BATCH_RECEIPT`-Anfragen über denselben Konto-Worker. Auftrag und genaue
+Auswahl bleiben für die Wiederaufnahme dem lokalen Profil zugeordnet. Die
+private `LIST` enthält das bestätigte Kupfer, die gebuchte Erfahrung und den
+Resthinweis des Servers. `LootBatchResult` muss zum Originalauftrag passen,
+bevor es die ausstehende Bestätigung ersetzt. Bei einem Aufenthaltswechsel
+ziehen beide Werkzeuge ihre private Sicht zurück.
+[P281](ACCEPTANCE_de.md#p281-desktop-klasse-ausbildung-und-persönliche-beute-prüfen)
+
+
+## Persönliche Quests anbinden
+
+
+Speichere auf dem gestoppten Server die aktuelle `QuestCatalog`-Fassung
+unter `quest-catalog/world` als `quest-catalog~world.json`. Eine
+[QuestDefinition](../server/src/main/java/de/jadventure/business/world/quest/QuestDefinition.java)
+enthält `speaker`, `objective`, `text`, `terms` und die positive Fassung
+`version`. Verwende `npc:<schlüssel>` für Sprecher und Siegesquelle.
+`objective.area` bindet eine genaue `zone:`- oder `instance:`-Adresse.
+`east` und `north` bezeichnen die Zielzelle im selben Koordinatensystem
+wie die Karte. Erhöhe bei einer Text- oder Regeländerung `version`.
+Ersetze zur Rücknahme den ursprünglichen Katalog bei gestopptem Server.
+Bestätigte Durchläufe können ihre eingebettete Fassung weiter verwenden.
+Die Testdefinition im [Paketablauf](../scripts/check-quest-account)
+zeigt die vollständigen JSON-Felder.
+
+Sende über `operation=play`, `action=quest` ausschließlich das passende
+`QuestExchange`-Kommando. `TALK` erhält die veröffentlichte Sprecherreferenz
+und liefert verfügbare Auswahlen. Für `PREVIEW` benötigt `ACCEPT` dieselbe
+Referenz und den Questschlüssel, `COMPLETE` die Referenz und den Durchlauf,
+`ABANDON` nur den Durchlauf. `CONFIRM` akzeptiert Angebots-ID und stabile
+Auftrags-UUID. Bewahre die Auftrags-ID auch bei verlorener Antwort auf.
+`RECEIPT` verwendet die ursprüngliche Auftrags-ID. `JOURNAL`, `PIN`,
+`UNPIN` und `CLOSE` lesen oder ändern nur den bestätigten privaten Umfang.
+`QUEST_UNAVAILABLE` verlangt eine neue Sicht und ein neues Angebot. Nach
+Speicherfehler bestätige den ursprünglichen Auftrag mit demselben Beleg.
+
+[AccountDesktopView](../client/src/main/java/de/jadventure/client/AccountDesktopView.java)
+ordnet Questaufrufe mit den übrigen Kontoanfragen.
+[DesktopQuestState](../client/src/main/java/de/jadventure/client/DesktopQuestState.java)
+hält den aktiven Kontakt, die Vorschau, den Originalbeleg und die aktuelle
+Journalprojektion. Bedienelemente verwenden die genaue Angebots-ID,
+den genauen Durchlauf und die aktuelle Sprecherreferenz. Bei Entzug
+der Daten oder des persönlichen Frames entfallen die Markierungen.
+`PersonalExplorationMap` zeichnet freigegebene bekannte Zellen und
+`PersonalViewScene` den separaten Ring für einen bestätigten Lieferanten.
+`scripts/check-quest-account --desktop` prüft denselben Controller und
+die Geometrie mit zwei isolierten Konten.
+
+[P244](ACCEPTANCE_de.md#p244-persönliche-quests-prüfen)
+
+## Verwahrung und Traglast konfigurieren
+
+[Possessions](../server/src/main/java/de/jadventure/business/world/player/Possessions.java)
+enthält reguläres Inventar, Hände, angelegte Taschen und Inhalte,
+persönliches Lager, Ausrüstungssätze und dauerhafte Belege. Ein
+Gesamtvorschlag berücksichtigt 40 reguläre Plätze, 80 Lagerplätze
+und insgesamt 256 persönliche Einträge. Ältere Überbestände dürfen
+gleich bleiben oder sinken. Ausrüstung und angelegte Taschen zählen
+zur Last. Beim Tragepack zählt je Inhalt ein auf Gramm aufgerundetes
+Viertel. Das Lager belastet die Figur nicht.
+
+[CarryingRules](../server/src/main/java/de/jadventure/business/world/player/CarryingRules.java)
+bestimmt die Beweglichkeit aus aktueller Tragkraft und Gesamtgramm.
+Über 100 % bis 125 % dauert ein Schritt das Fünfviertelfache. Über
+125 % führt ein Laufauftrag nur zu langsamem Gehen. Über 150 % sind
+normales Gehen und zusätzliche Last gesperrt. Vor dem nächsten
+Schritt gelten die aktuelle Figur und ihr aktueller Besitz. Die
+Klassenstärke bestimmt deren Tragkraft. Im Handel müssen auch indirekte
+Bewegung und Zusammenführung gebundene Angebotsstücke erhalten.
+
+Ergänze optional `storageContacts` in den Map-Attributen. Der
+stabile Name zeigt auf ein begehbares Feld mit `x` und `y`. Die
+Fundwiese hat am Start einen Kontakt. Verschiebe den Kontakt offline,
+starte neu und prüfe fehlenden Kontakt am alten Ort sowie Zugriff am
+neuen Nachbarfeld. Setze das Feld anschließend für den alten Ablauf
+zurück. Die Vorlagenart `BAG`, `PACK` oder `QUIVER` definiert eine
+Tasche mit bis zu acht Einträgen. Der Köcher hält `AMMUNITION`. Eine
+regulär getragene Tasche lässt sich erst nach dem Anlegen befüllen.
+
+Das generierte `Play.carrying_order` trägt die Parameter und die
+ausdrückliche Verlustbestätigung. `inventory_revision` bindet eine
+Änderung an den bestätigten Ausgangsstand. Die Leseaktion `inventory`
+liefert `Play.carrying_state` an den berechtigten Eigentümer. Aufnehmen
+verwendet den bestehenden Auftrag mit optionalem opakem Alias.
+Aufgenommene Stapel füllen kompatible reguläre Stapel in gespeicherter
+Reihenfolge. Ein Rest erhält den bisherigen Eingangsschlüssel. Bei
+vollständigem Auffüllen nennt der Beleg den ersten Zielstapel.
+
+Die Desktop-Bestandssteuerung erfasst beim Beginn der Auswahl die
+genaue Stück-UUID und die bestätigte Revision. Maus und Tastatur
+bestätigen über dieselbe Steuerung. Der Konto-Worker ordnet
+Bestandsaufträge in die übrigen Besuchsaktionen ein. Eine geänderte
+Inventarrevision oder verlorene Freigabe verwirft den vorbereiteten
+Auftrag. Eine Verlustaktion braucht eine gesonderte Bestätigung.
+Lokale Profile speichern für Ausrüstungskurzbefehle entweder die
+genaue UUID oder eine ausdrücklich gewählte Vorlagen-ID. Die
+Vorlagenauflösung verwendet den aktuellen eigenen Tragebestand.
+
+Das generierte `HeldPiece` ergänzt optionale Angaben zu Vorlage,
+Qualität und Masse je Einheit. Für die Freigabe zum Anlegen in der
+Hand prüft der Server dieselben Trag- und Reservierungsregeln wie bei
+der Buchung. Das private `CombatState` liefert
+wirksame Werte und aktive Effekte mit Ablaufzeit. Die eigene Figur
+kann als Quelle angezeigt werden. Eine fremde Quelle bleibt offen.
+
+[GroundDrop](../server/src/main/java/de/jadventure/business/world/area/GroundDrop.java)
+speichert Eigentümer, öffentliche Freigabe und Ablauf. Frühere
+Ablagen ohne diese Attribute bleiben öffentlich. Im aktiven Kontoablauf
+entfernt eine versionierte Bereichsbuchung abgelaufene Einträge.
+Die Sicht prüft dieselben Fristen beim Ausgeben und Auflösen eines
+Boden-Alias.
+
+[P253](ACCEPTANCE_de.md#p253-traglast-lager-und-ablageschutz-prüfen)
+
+## Werkstatt und Bewertung anbinden
+
+Speichere Rezepte mit `CraftRecipe`. Die Station ist ein benannter Einstieg in der Map. `CraftService` ordnet jeweils eine Einheit, gleicht bestätigte Besitzdaten ab und weist eine veraltete Vorschau zurück. `EquipmentValue` hält die ursprünglichen Punkte am Stück. `CraftExchange` liefert das eigene Ergebnis über die bestehende Kontoverbindung.
+
+[P243](ACCEPTANCE_de.md#p243-handwerk-und-wertebudget-prüfen)
+
+Lege eine Definition `gathering-site:KEY` mit benanntem Kontakt in
+einer öffentlichen Zone, Werkzeug mit Verschleiß, Materialvorlage und
+Anfangsmenge an. [Das mitgelieferte Beispiel](../server/src/main/resources/gathering-sites/erzader.json)
+enthält sechs Einheiten Roheisen. Der Weltlader prüft Kontakt, Werkzeug
+und Material im Offline-Paket. Zur Laufzeit hält `gathering-stock/KEY`
+den Restbestand. Das persönliche Handwerksbuch enthält den Originalbeleg.
+Für eine getrennt bevorratete Quelle verwende einen neuen Schlüssel.
+
+In `CraftExchange` liefert `SITE` die veröffentlichten Bedingungen am
+Kontakt. `BEGIN` mit `GATHER` verwendet `recipe` für den Quellschlüssel.
+Serielles `FORGE` übermittelt `series`, `series_unit` und
+`series_count` gemeinsam bei Start, Abschluss und Abbruch. Frage bei
+Antwortverlust den Originalauftrag per `RECEIPT` ab. Die optionalen
+Definitionsattribute `minimumExperience` und `trainingLimit` messen
+ganze Zehntel. Bisherige Rezepte verwenden 0 und 300, Sammelstellen
+standardmäßig 0 und 200. [P267](ACCEPTANCE_de.md#p267-sammelstellen-und-schmiedeserien-prüfen)
+
+
+Ein veröffentlichtes `equipment-profile:world` lädt seine Wertetabelle beim
+Serverstart. `pointsPerLevel` und optionale `slotFactors` bestimmen das
+Grundbudget neuer Stücke. `factors` enthält wirksame Einheiten pro Punkt,
+`curves` enthält steigende Paare aus `cost` und `value`, beginnend bei 0/0.
+Jeder Wert hat genau eine Methode. Die Kosten einer Kurve bestimmen die
+lineare Umrechnung zwischen zwei Stützpunkten. Oberhalb der letzten Stütze
+gilt die letzte Steigung. Erforderliche Schlüssel sind die sechs
+Klassenattribute, `PRIMARY`, `SECONDARY` und `BLOCK`. Ohne eigene Tabelle
+gilt der ursprüngliche lineare Standard.
+
+Ein `CraftRecipe` kann `nativeBonuses`, `wearer` und `upgrade` ergänzen.
+Eine `ItemTemplate` kann eine ursprüngliche `initialRating` für Lose,
+Funde oder Beute definieren. Ein Questautor kann `rewardRecipe` für
+privaten Lohn nach erfolgreicher Abgabe setzen. Kampfeffekte, Werkstatt
+und Vergleich greifen auf dieselbe gestartete Wertetabelle zu.
+
+`UPGRADE_PREVIEW` gibt die Projektion und eine 30 Sekunden gültige
+`upgrade_preview` frei. `BEGIN` bindet bei Austausch oder Steinwahl dieselbe
+Vorschau mit identischen Eingaben. `COMPARE` prüft `comparison_source` in
+der zuständigen Quellenautorität. Händler und Rückkauf verwenden
+`identified_contact`, Tausch `source_order` und `source_version`,
+Questlohn die genaue private `source_order`. Der Bodenfund bezieht `piece`
+aus der persönlichen Sicht. Die Rückgabe enthält Grundbudget, feste,
+aktive und mögliche Werte sowie getrennte Platzalternativen.
+[P270](ACCEPTANCE_de.md#p270-aufwertungen-und-ausrüstungsvergleich-prüfen)
+
+## Private Instanzen einrichten
+
+
+Speichere bei gestopptem Server `run-catalog~world.json` im
+Snapshot-Verzeichnis. Die Datei enthält ein `RunCatalog`-Attributobjekt
+mit `RunDefinition`-Einträgen. Der Name ist die dauerhafte Map-ID der
+Instanz ohne Präfix. Gib `source` als öffentliche Zone, `entrance` als
+Quellzelle und `entry` als vorhandenen Namen im privaten Ziel an. Die
+`limits` halten Platzkapazität und Zeitgrenzen in Sekunden. Türen
+verweisen auf Gate-IDs und optional eine getragene `item:`-Vorlage.
+Etappen benennen eine tatsächliche NPC-Platzierung. Die optionale
+Etappenöffnung benötigt eine gemeinsame Tür. Belasse Platzierung und
+Map-ID bei Textänderungen stabil. Nutze das Beispiel in der
+[Paketprobe](../scripts/check-private-run-account). Stelle für eine
+Rücknahme die vorherigen Definitionen beim gestoppten Server wieder her.
+
+Der persönliche Account-Kanal sendet `Play.run` über `operation=play`.
+`ENTER` verwendet den Map-Schlüssel und eine stabile Auftrags-UUID.
+`RETURN` verwendet eine neue UUID. Bei Antwortverlust verwendet die
+Wiederholung dieselbe UUID. `OPEN_DOOR` setzt die genaue nahe Tür.
+`START_ATTEMPT` öffnet eine Etappe ohne Begegnungsregeln ausdrücklich.
+Eine Etappe mit `encounter` wartet auf eine bestätigte feindliche Handlung.
+`RESET_ATTEMPT` benötigt die zuvor bestätigte Versuchs-UUID.
+`STATUS` zeigt eigenen Türzustand, bestätigte Etappen und freie Kapazität.
+Der Server fragt vor der nächsten Weltaktion nach Fristablauf den
+ursprünglichen Rückkehrort ab. `RUN_ENDED` liefert die neue Freigabe.
+
+
+Der serielle Konto-Takt stößt abgelaufene Rückwege an. Er entzieht die
+alte Sicht bei einem blockierten Rückweg einmal und wiederholt nur den
+betroffenen Rückweg. Der Client übernimmt die bestätigte neue Freigabe mit
+der erzeugten Rückreisenachricht.
+
+[P241](ACCEPTANCE_de.md#p241-private-durchläufe-prüfen)
+
+### Eine Bossbegegnung einrichten
+
+Ergänze optional ein Objekt `encounter` in der bestehenden Bossetappe.
+`OPEN` verwendet den regulären Zutritt. `INSTANCE` unterbindet während
+des Versuchs neue Bindungen. Für `LOCAL` wähle eine gemeinsame Kartentür
+und einen Bereich für den Boss und alle Beschwörungsorte. Der Ursprung
+gehört dazu, die äußere Kante liegt außerhalb. Setze nach 1 bis 120
+Sekunden Ruhe mit `RETURN`, `RESET` oder `RECREATE` zurück. `RETURN`
+führt den Originalboss heim. `RESET` hält bereits erschienene zugehörige
+Körper für den neuen Versuch inaktiv. `RECREATE` erzeugt eine neue
+Boss-UUID. Definiere bis zu 12 Plätze und nenne Eltern vor den Nachfolgern.
+Jeder Platz verwendet ein begehbares freies Feld und eine bekannte
+NPC-Vorlage auf Bossstufe. Verwende die gewählte Begegnungstür nicht
+als Beschwörungsort oder Fundplatz. Ein abgelegtes Stück verzögert das
+Schließen, bis das Türfeld wieder frei ist. Ein Nachfolger wartet auf das bestätigte
+Erscheinen seines Vorgängers und danach auf seine eigene Frist.
+Die einzelnen Erfahrungsanteile müssen in das Gesamtbudget `rewardBudget`
+passen. Beim Standardwert null gibt keine Beschwörung Erfahrung.
+
+```json
+{
+  "access": "LOCAL",
+  "gate": "shared",
+  "bounds": {"x": 2, "y": 0, "width": 6, "height": 5},
+  "reset": "RECREATE",
+  "quietSeconds": 2,
+  "rewardBudget": 7,
+  "summons": [
+    {"id": "first", "template": "npc:trail-helper", "home": {"x": 4, "y": 0},
+     "afterSeconds": 0, "experience": 7},
+    {"id": "second", "template": "npc:trail-helper", "home": {"x": 5, "y": 0},
+     "parent": "first", "afterSeconds": 2}
+  ]
+}
+```
+
+[P278](ACCEPTANCE_de.md#p278-bossbegegnungen-prüfen)
+
+## Weltentwürfe bearbeiten und balancieren
+
+Die Beispieldaten liegen in [editor-world](../server/src/test/resources/editor-world/World.json).
+Prüfe einmalig einen ganzen Bearbeitungsschritt mit [editor-changes.json](../server/src/test/resources/editor-changes.json).
+Jeder Eintrag in `changes` trägt eine `id`, einen JSON Pointer in `path`
+und bei Zuweisung einen `value`. Ohne `value` entfernt er das Ziel. Listen
+verwenden nullbasierte Indizes und `-` zum Anhängen. Mit `add FILE` startet
+eine neue Definition mit eindeutigem `id`, `uuid`, `origin`, `license`,
+`media` und einem Objekt `attributes`. `remove ID` prüft verbleibende Referenzen.
+Der feste Dialogkatalog `quest-catalog:world` enthält die V2-Questdefinitionen
+mit Text, Geber, Ziel, Version und Lohn. Bei einer veröffentlichten
+Queständerung erhöht der Autor die positive `version`. Der Geber und die
+Quelle sind NPC-Vorlagen. Die Zielzone muss eine passende Platzierung und
+einen begehbaren Guidepunkt enthalten.
+
+[NpcBalance](../server/src/main/java/de/jadventure/business/world/npc/NpcBalance.java)
+prüft die Prozentanteile `health`, `damage`, `attackSpeed`, `armor`,
+`resistance`, `movement`, `dodge`, `reach` und `behavior`. Die Summe ist
+100. Jede Achse liegt zwischen der Hälfte und dem Anderthalbfachen ihres
+Referenzanteils. Verhalten belegt zwei Punkte plus `ceil(sight / 3)`,
+zwei Punkte für selbstständige Aggression, einen Punkt für Rudelmitgliedschaft
+und zwei Punkte je Helfer. Flug- und reine Torbeobachtung gelten außerhalb
+des bewerteten gewöhnlichen Gegnerprofils. Eine balancierte wirksame Vorlage
+kombiniert das Prozentprofil ausschließlich mit einer bepreisten Regel.
+Frei eingetragene absolute Werte wie `maxHealth` oder ein Verhaltensparameter
+`interval` verhindern die Freigabe mit `balance`. Die Bewegungsachse
+bestimmt bei diesem Profil die Kadenz. Der Editor und der Vergleich gegen
+eine bestehende Fassung verlangen ein Budget für neue oder wirksam geänderte
+Vorlagen, neue Platzierungsbindungen und geänderte Stufenintervalle. Die
+Definitionen unveränderter Altexemplare bleiben lesbar.
+
+Der Vergleich meldet Referenz und effektive Werte je platzierter Stufe.
+Angriffstakt und Bewegungstakt sind in 50-ms-Schritten angegeben. Der
+zulässige Faktor je Offensive, Verteidigung und Reichweite ist 1,65.
+Ihr gemeinsames Produkt darf 1,85 erreichen. Kampf regelt Schaden, Kadenz,
+Reichweite, Bewegung und Schutz mit den gespeicherten Exemplarwerten.
+Der Kampflauf wählt die Stufe über den regulären Spawn, kontrolliert Würfe
+und Zeit und begrenzt jeden der fünf Klassenläufe auf 600 Schritte. Er
+meldet bestätigte Niederlagen, Siege, Zeitgrenzen, Lebensverlust, Erfahrung
+und die Zahl der Beuteansprüche. Krieger, Magier und Schurke setzen ihre
+registrierten Angriffe bei gültigem Werkzeug und ausreichender Ressource ein.
+Priester und Paladin verwenden ihre eigene Heiltechnik bei bestätigtem
+Lebensverlust. Die reguläre Angriffsregel dient als Rückfall. Der Bericht
+zählt erfolgreich ausgelöste Aktionen und zeigt die verbleibende Ressource.
+Wiederholung mit denselben Eingaben liefert
+dieselben Werte. Die separat per Client gestartete Probe verwendet die laufende
+Serveruhr. [P247](ACCEPTANCE_de.md#p247-den-welteditor-und-die-isolierte-spielprobe-prüfen)
+
+## Waffenphasen und Effekte anbinden
+
+Die generierten Nachrichten `CombatOrder` und `CombatState` nutzen die
+Felder 42 und 44 in `Play`. Persönliche Kontoaufträge unterstützen Status,
+Einreichen, Abbrechen und das genaue Wiederbelebungsangebot. Der Auftrag
+bindet Ziel, Originalhände und beim Bogen Originalstapel und Köcher.
+
+Die private Ansicht enthält `pending_actions` mit Fristen in
+Serverschritten und `revival_ready`. Angriffshinweise stehen nur in
+der persönlich identifizierten Gegneransicht. Die aktive Bossmarkierung
+erscheint am passenden persönlich identifizierten Gegner während des
+Versuchs. Der Desktop hält für die Bedienung den genauen Auftrag oder
+das Angebot fest und baut Rückmeldungen mit der nächsten Sichtbasis neu
+auf. Auslösungen stammen aus den bestätigten Ergebnissen. Die Animation
+folgt der lokalen Uhr.
+
+Der
+Server übergibt den genauen geladenen Bereich, Schritt, autoritative Wandzeit
+und die bestätigten Gruppen an `CombatService.advance`.
+`AmmunitionBooking` prüft nach einem unklaren Schreibvorgang die konkrete Figur,
+den vollständigen Besitzstand samt Version und Originalbeleg sowie die
+vorgemerkten Ressourcen. Der Bereich hält den fälligen Schritt und seine
+Eingaben im Speicher. Der Takt wiederholt die Leseprüfung und lässt unabhängige
+Bereiche fortschreiten. Betroffene Schützen behalten den Besuch. Neue Aufträge
+erhalten `CLOCK_PENDING`. Die genaue bestätigte Buchung löst einmal aus. Bei
+nachweislich unveränderter Version entfällt der Schuss. Der gespeicherte Beleg
+bleibt nach einem Serverneustart erhalten. Die Wiederaufnahme des Schritts
+gilt innerhalb des laufenden Serverprozesses.
+
+Normale Schläge unterscheiden Schwert, Zweihänder, Nebenhandklinge, Stab,
+Zauberstab, Streitkolben, Dolch, Bogen und Faust. Stab und Zauberstab lösen
+unterschiedliche Standardangriffe ohne Manaverbrauch aus. Eine erreichbare
+Nebenhandklinge schlägt mit halber Stärke und kostet eine weitere Einheit.
+`weapon_used` enthält die Waffenarten mit tatsächlichem Lebensverlust.
+Auch ein vollständig abgewehrter ausgelöster Pfeil ist verbraucht.
+
+Das optionale Attribut `defense` der NPC-Vorlage ist ein typisiertes Objekt
+`NpcDefense`. Rüstung und magischen Widerstand in Basispunkten angeben.
+Eine Umleitung referenziert eine getrennte örtliche Platzierung. Der
+Bereich prüft Anwesenheit, Reichweite, Wirkungslinie und Schutz. Die
+Absorption folgt der Annahmereihenfolge. Reflexion verwendet den
+zugeteilten Lebensverlust. Schaden und Heilung entscheiden gemeinsam über Tod.
+
+Effekte verwenden absolute Fälligkeiten. Der letzte Termin zählt mit.
+Beim Auffrischen bleiben Quelle und ein früherer ausstehender Termin
+erhalten. Ein stärkerer Effekt unterdrückt innerhalb seiner Familie nur
+während seiner Laufzeit. Spätere Impulse bleiben der schwächeren Quelle.
+Historische Heilung erzeugt keine neue Beteiligung an einem aktuellen Kampf.
+
+Die Map kann Geländehöhen in `elevations` mit `x`, `y` und vorzeichenbehaftetem `z` definieren. Übrige Zellen liegen bei Null. Ein normaler Nahkampfeffekt erlaubt eine Höheneinheit. Bei größeren Reichweiten gilt die registrierte vertikale Reichweite. Die Linie zwischen den Endpunkten beginnt jeweils eine Einheit über dem Boden. Erhöhte Zwischenzellen, geschlossene Tore und Hindernisse können sie sperren.
+
+`CombatRatings` übernimmt aus `EquipmentValuation` nur die für den Träger wirksamen Handwerksboni. Bestätigte Klassenwerte bestimmen die geprüften Maxima. `RECKLESS_STRIKE` bucht bei Auslösung sechs Einheiten Technikvorrat und drei LP. Vor eingehenden Effekten muss ein LP verbleiben. Der nächste Auftrag ist vierzig Schritte später verfügbar. Die natürliche Erholung ergänzt außerhalb des Kampfes je Sekunde eine Einheit bis zum bestätigten Maximum.
+
+[P254](ACCEPTANCE_de.md#p254-waffenphasen-und-effekte-prüfen)
+
+Der erste Feldpuls bindet die bestätigte Zelle in der geplanten Kampfphase.
+Das Kampffeld prüft das ursprüngliche Ziel und die aktuellen Linien vom
+Zentrum zu den Empfängern. Der Kampfschritt ordnet tatsächlichen Schaden zu,
+bevor er die Heilung aus Lebensraub zusammen mit Reflexion und weiteren
+gleichzeitigen Änderungen auswertet.
+[CombatEffects](../server/src/main/java/de/jadventure/business/world/combat/CombatEffects.java)
+verwaltet tragbare Figuren- und genaue Ausrüstungsquellen, Auffrischung und
+absolute Pulstermine. Die private Sicht führt pro freigegebenem Empfänger die
+relevanten Quellen als Anzeigereihen. Fremde Kennungen und Originalaufträge
+bleiben privat.
+[P266](ACCEPTANCE_de.md#p266-felder-lebensraub-und-auraquellen-prüfen)
+
+
+## Referenzwelten pflegen
+Die gebündelten Definitionen liegen unter `server/src/main/resources`.
+Die Karten verwenden die bestehenden Übergänge und NPC-/Fundplatz-Typen.
+`npcs` kann bis zu 32 unterschiedliche, garantierte `rewardMaterials`
+über `item:`-Referenzen angeben. Das Offline-Weltwerkzeug prüft den
+Materialtyp und zieht diese Referenzen beim Umbenennen mit.
+
+`quest-catalogs/world.json` enthält die ursprünglichen Aufträge. Eine
+Quest kann neben `speaker` auch `recipient`, `delivery`, `requiredQuest`
+und `requiredItem` verwenden. `requiredProfession` verlangt eine bestätigte
+Klasse. `requiredRecipe` prüft die Originalstück-ID gegen den persönlichen
+Schmiedebeleg der Figur. `delivery` bezeichnet das Einzelstück
+aus der persönlich bestätigten Beute eines passenden Sieges während
+dieses Durchlaufs. Auch ein weiterer Sieg nach Erreichen der
+Nachweiszahl kann das Stück liefern. Die Angebotsvorschau merkt sich dessen UUID. Bestätigung prüft
+das vorhandene, freie Stück erneut und bucht dessen Verbrauch, Questbeleg
+und Lohn gemeinsam. Die Kampfsimulation hält wirksame Questzeugen getrennt
+vom ursprünglichen Beutekreis.
+
+Über den generierten Kontovertrag liefert `Play.loot` die persönliche
+Liste und eine beanspruchte Buchung. `Play.market` führt `BROWSE`,
+`PREVIEW`, `CONFIRM` und `RECEIPT` aus. Ein persönlich sichtbarer
+Händlerkontakt ist für Liste und Vorschau erforderlich. Bestätige mit
+Angebots-ID und stabiler Auftrags-UUID. Bewahre die UUID für den späteren
+Receipt-Aufruf. Die Marktdaten liegen unter `markets`. Übernommene
+Buchungen werden aus dem regulären Snapshot gelesen.
+
+[P245](ACCEPTANCE_de.md#p245-referenzwelten-prüfen)
+
+## Getrennt zugeordnete Knoten prüfen
+
+Der generierte Kontovertrag bleibt erhalten. `travel-preview` bindet `area/exit`
+und die ursprüngliche `action_id` für 30 Sekunden an den aktuellen Besuch.
+`travel` bestätigt dieselben Eingaben. Nach der bestätigten Abreise gibt der
+Quellserver seinen Besuch frei. Am zugeordneten Zielknoten meldet sich der
+Spieler an und betritt die Welt mit derselben Figur. Bei ausgewählter Figur ist
+`travel-receipt` auch ohne aktiven Besuch verfügbar. Der Abschlussbeleg bewahrt
+die ursprüngliche Auftrags-ID und Abbuchung. `x` und `y` nennen das tatsächlich
+bestätigte Feld, gegebenenfalls ein geprüftes Ersatzfeld im selben Gebiet. Ab
+60 Sekunden nach PostgreSQL-Uhr bestätigt der Eintritt am aktuellen Quellknoten
+die Erstattung.
+
+[P251](ACCEPTANCE_de.md#p251-mehrserverbetrieb-mit-postgresql-prüfen) startet zwei
+paketierte Serverprozesse und generierte Clients auf Loopback. Die Probe prüft
+die Ankunft und beide Knoten nach einer Passwortänderung. Getrennte JDBC-Sitzungen
+prüfen Händlerbuchung, Erstattung nach der tatsächlichen PostgreSQL-Frist und
+den Verlust der zuständigen Sitzung, bevor der Knoten seine Aktivierung meldet.
+Jeder Lauf erstellt einen privaten PostgreSQL-Verbund und eine eigene Datenbank
+zur Wiederherstellung.
+
+## Privates Knotenprotokoll verwenden
+
+Das gemeinsame Protobuf-Schema erzeugt getrennte Typen
+`NodeControlRequest` und `NodeControlReply`. Nach gegenseitiger Prüfung von
+Zertifikat und Peer-Name überträgt JSSE pro Verbindung einen
+längenbegrenzten Austausch. Die Kontonachrichten bleiben in ihrem eigenen
+Dienst. Die Statusroute zeigt eine begrenzte aktuelle Knotenansicht.
+
+[ClusterAccess](../server/src/main/java/de/jadventure/application/cluster/ClusterAccess.java)
+ist der Zuständigkeitsport. Der JDBC-Adapter hält an jeder Aktivierung
+einen PostgreSQL-Sitzungsnachweis und prüft beide ursprünglichen
+Laufzeitsperren in der Metadatentransaktion der Bestätigung. Er liest
+Originalzelle und Frist aus der bezahlten Reise. Der Platzbeleg bleibt
+getrennt von Kontoeintritt und ursprünglicher Spielbuchung.
+[P269](ACCEPTANCE_de.md#p269-authentifizierte-knotensteuerung-prüfen)
+
+
+### Private Zuteilung und Gruppeneintritt prüfen
+
+P271 sendet gewöhnliche generierte `RunExchange.ENTER`-Anfragen mit stabiler
+Auftrags-UUID. Die Übergabeantwort enthält Instanz und `target_node`.
+Beide Teile verwenden den vorhandenen Kontoweg. Vor der Buchung prüft die
+Weiterleitung den exakten Quellbereich. Im Metadatenvorgang prüft der
+JDBC-Adapter erneut die Bereitschaft des Ziels. `RunBook` bleibt für Map-ID,
+Etappen, Fristen und den persönlichen Rückkehrpunkt zuständig.
+
+Die Paketprobe prüft gleichzeitige Anfragen, höhere freie Kapazität, eine
+Gruppenreservierung, getrennte verbrauchte und abgelaufene Plätze, wirksamen
+Etappenfortschritt, Verlust der ursprünglichen Datenbanksitzung und Eintritt
+in dieselbe gespeicherte Instanz nach Betreiberzuordnung.
+Ein absichtlich fehlgeschlagener Ladeversuch und eine veraltete lokale
+Zuordnung blockieren weder einen zweiten Start noch den Ablauf eines
+unabhängigen Durchlaufs.
+[P271](ACCEPTANCE_de.md#p271-private-durchläufe-im-verbund-prüfen)
+
+### Wartung, Sicherung und Wiederanlauf prüfen
+
+Starte `scripts/check-cluster-maintenance` mit den PostgreSQL-Werkzeugen in
+`PATH`. Die Probe verwendet die gepackten Konto- und Knotenabläufe mit eigenen
+Datenbankprofilen, Identitäten und synthetischen Figuren. Sie prüft zwei
+Käufer am selben Bestand. Eine bezahlte Abfahrt bleibt über den Prozessstopp
+und Wechsel der Zuständigkeit hinweg offen. Danach verwenden die Clients die
+ursprünglichen Aufträge. Die Rücksicherung nutzt ein separates leeres Profil.
+Beim Gebietstransfer vergleicht die Probe Quelle, Ziel und ein Profil mit
+abweichendem veröffentlichtem Weltstand.
+[P276](ACCEPTANCE_de.md#p276-wartung-und-wiederanlauf-im-verbund-prüfen)
+
+## Magierbefehle und Weltfreigabe anbinden
+
+Magierbefehle verwenden den generierten Account-Aufruf `wizard` mit
+`special.action`. Der Account-Einstieg prüft die aktuelle Rolle bei jedem
+Aufruf. Die fachliche Bestätigung hängt an exakt demselben Aufenthalt und
+der vorher gelesenen Bereichsrevision. Verwenden Sie für die Wiederholung
+eines bestätigten Eingriffs die ursprüngliche Vorschlagskennung.
+
+Die native Ansicht verwendet `wizard-ground` mit den generierten
+[`WizardGround`- und `WizardGroundView`-Nachrichten](../protocol/src/main/resources/account.proto).
+`REGION` wählt einen begrenzten Kachelausschnitt im aktuellen Aufenthalt.
+Eine `PREPARE_*`-Anfrage enthält den genauen Bereich und dessen
+bestätigte Revision sowie das betroffene Objekt, die vorhandene Vorlage
+oder die Zielposition. `CONFIRM` und `RECEIPT` verwenden die
+ursprüngliche Vorschlags-UUID.
+[`WizardTools`](../server/src/main/java/de/jadventure/application/world/WizardTools.java)
+prüft das Ziel erneut und speichert den getrennten Bereichs-Snapshot mit
+dem Beleg. Die private Projektion bleibt getrennt von persönlichen
+Spielansichten. Löschen folgt dem Pfad für Bodenobjekt-Änderungen,
+damit weder Kampf noch Belohnung ausgelöst werden.
+
+Die aktive Bewegung eines NPC zählt eine Fehlprobe nur, wenn der Schritt
+fällig ist und trotz gültigem Ziel tatsächlich keine Strecke möglich war.
+Normale Schritte, Erreichen der Reichweite und ein neues Ziel setzen die
+Folge zurück. Budgeterschöpfung zählt nicht als Fehlbewegung. Der 20. echte
+Fehlversuch sucht eine freie, erreichbare Korrekturzelle unter Habitat-,
+Sicht-, Tür-, Reichweiten- und Schutzregeln. Der Export enthält für die
+letzten zwei Weltenstunden Stunde, Minute, Region, Bewegungsart und Anzahl.
+
+Die Offline-Prüfung lädt vollständige Attribut-Maps und verwendet dieselbe
+Wiederherstellung wie der Server. In einer aktiven privaten Instanz bleiben
+Etappen- und Platzierungskennungen, Durchlaufzustand und Türbindungen
+geprüft. Ein erst vorbereitetes Archiv wird durch den atomaren Wechsel
+des Aktivierungszeigers wirksam.
+[JADV-241](SPECIFICATION_de.md#v2-servergrundlage) · [P249](ACCEPTANCE_de.md#p249-magierwerkzeuge-und-weltfreigabe-prüfen)
+
+## Last persönlicher Sicht messen
+
+[`check-personal-view-load`](../scripts/check-personal-view-load) erstellt lange,
+explizite Chunks im temporären Spielstandverzeichnis. Die Probe nutzt den
+regulären Konto-WebSocket des gepackten Servers, zwei autorisierte
+`AccountLink`-Clients und den JSON-Speicher. Die Route führt durch persönlich
+bestätigte Teilstücke. Das andere Profil bewegt sich gleichzeitig und prüft
+Besuch und Freigabe auf seinen eigenen Antworten. Ein Prozesszeitlimit erkennt
+einen fehlgeschlagenen Lauf.
+
+`PersonalViews` bietet zwei standardmäßig deaktivierte lokale Ereignisse des
+JDK Flight Recorder. `de.jadventure.ExplorationWrite` misst den erfolgreichen
+Speicheraufruf von der Serialisierung bis zur Bestätigung.
+`de.jadventure.PersonalViewSizes` erfasst erinnerte Zellen und aktuell
+benutzbare Figurenreferenzen des Empfängers sowie die Zahl der im Prozess
+reservierten Referenzen. Diese erfasst auch ältere Aufenthalte. Die Ereignisse
+zählen Einträge. Sie schätzen keine Java-Heap-Größe in Bytes. Sie enthalten
+keine Namen, Konto-IDs, Positionen oder Referenzwerte. Die Probe aktiviert die
+beiden Ereignisse nur im temporären Server und verwirft die Aufzeichnung
+zusammen mit der Testwelt. Die Bytezahlen gelten für die getrennten gespeicherten
+JSON-Dateien. Die Zeitmessungen gelten für Rechner, JVM und Testwelt des Laufs.
+
+[P252](ACCEPTANCE_de.md#p252-last-persönlicher-sicht-messen)
+
+## Prüfungen
+
+```sh
 python3 scripts/check-docs.py
+python3 scripts/check-rights.py inputs
 python3 scripts/check-rights.py packages
 ```
 
-## Docking
-
-Mit [P21–P23](ACCEPTANCE_de.md#p21-docking) in einem Testprofil beginnen. Nach dem [Bau](#bauen) vom Projektstamm in einer grafischen Sitzung `scripts/check-layout` ausführen. [GameWindowTest](../client/src/test/java/org/jadv/client/window/GameWindowTest.java) prüft Modus, Lage und Rückholung an künstlichen Bildschirmen. [ToolsTest](../client/src/test/java/org/jadv/client/workspace/tools/ToolsTest.java) verwendet getrennte Profile. Für P24 zwei physische Anzeigen verwenden.
-
-[Prüfablauf](../scripts/check-layout) in einem temporären Profil mit 60 Sekunden Frist je Prozess. Der erste Lauf meldet `LAYOUT_OPEN` im Vollbild mit 100 %, danach `LAYOUT_OK` im Fenster mit 125 %. Je Spielprozess müssen danach `START_OK` und `START_CLOSED` folgen. Prüfe Wiederherstellung, Mira im Paarmodus ohne Änderung der Einzelansicht, Rückfall bei beschädigter Datei in 520 × 360 und die getrennten Schreib- und Leseprozesse mit `LAYOUT_SAVED` und `LAYOUT_RESTORED`.
-
-[Desk](../client/src/main/java/org/jadv/client/workspace/Desk.java) berechnet den Maßstab. `Launcher.column` und `Launcher.line` rechnen vom Fenster in Entwurfseinheiten um. Die obere Leiste belegt 42 Einheiten. Darunter beginnt (0, 0) links oben. Die aktive Titelfläche ist 32 Einheiten hoch. Beim Loslassen zählt zuerst der Titel einer anderen Gruppe, danach ein Streifen von 24 Einheiten links, rechts oder unten. [DeskView](../client/src/main/java/org/jadv/client/workspace/DeskView.java) zeichnet dieselben Flächen über [Overlay](../client/src/main/java/org/jadv/client/menu/Overlay.java). Die Textur darf bei hoher Pixeldichte mehr Bildpunkte haben, ohne die Mausziele zu verschieben. [Speicherformat](ARCHITECTURE_de.md#prozesse-und-zuständigkeit).
-
-**Änderung ausprobieren.** In [Tools](../client/src/main/java/org/jadv/client/workspace/tools/Tools.java) die bevorzugte Anfangsbreite von 280 auf 320 ändern. Mit `./mvnw -B -ntp -pl client -am package -DskipTests` neu bauen, das [isolierte Profil aus P21](ACCEPTANCE_de.md#p21-docking) öffnen und Robin wählen. Bei 100 %, einem breiten Fenster und **Oberfläche → Standardlayout** wird der rechte Bereich um 40 Einheiten breiter. Wieder 280 einsetzen, neu bauen, zurücksetzen und P21 wiederholen.
-
-**Nachfrage prüfen.** [PromptView](../client/src/main/java/org/jadv/client/menu/PromptView.java) belegt während der Entscheidung die Eingabe. Die 600 × 392 Entwurfseinheiten liegen zentriert im Fenster. Die erste Taste beginnt bei y = 192, die weiteren folgen alle 54 Einheiten. [LayoutPrompt](../client/src/main/java/org/jadv/client/window/LayoutPrompt.java) setzt nach dem Umschalten des Häkchens den Fokus auf **Behalten** zurück. [Ablage und Dateigrenzen](ARCHITECTURE_de.md#prozesse-und-zuständigkeit) und [P23](ACCEPTANCE_de.md#p23-layout) gemeinsam prüfen.
-
-Im Projektstamm `./mvnw -B -ntp -pl client -am -Dtest=LegacyLayoutsTest,LayoutPromptTest -Dsurefire.failIfNoSpecifiedTests=false test` und nach dem Paketbau [`scripts/check-prompts`](../scripts/check-prompts) in einer grafischen Sitzung ausführen. Auf einem Dateisystem mit Unix-Linkzahl `invalid OK` bei absichtlich abgebrochenem Start, `uncoordinated OK` für einen Paarprozess ohne gemeinsames Verzeichnis und `closed OK` beim Schließen der offenen Frage mit Häkchen erwarten. Drei Doppelstarts im künstlichen Profil müssen `empty 0`, `matching 1`, `suppressed 0` und zuletzt `PROMPTS_OK` liefern. Die Fensterprobe bricht die Frage mit Escape ab. Für eine sichtbare Änderung in `LayoutPrompt` die Beschriftung von `KEEP` probeweise durch „Dateien behalten“ ersetzen. Wie oben neu bauen und im künstlichen P23-Profil die erste Auswahl prüfen. **Behalten** wiederherstellen, neu bauen und P23 wiederholen.
-
-## Spielfiguren
-
-[Heroes](../server/src/main/java/org/jadv/server/account/Heroes.java) bindet jede Abfrage an den angemeldeten Eigentümer. [Hero](../protocol/src/main/java/org/jadv/protocol/model/Hero.java) und [Race](../protocol/src/main/java/org/jadv/protocol/model/Race.java) enthalten nur öffentliche Felder. Grundwerte mit einer weiteren Migration ändern. In einer isolierten Kopie den Katalog mit P25 prüfen und bei Rücknahme die alte Sicherung zurückspielen.
-
-[Roster](../protocol/src/main/java/org/jadv/protocol/codec/Roster.java) und Schema gemeinsam pflegen. Nach Erweiterungen beide Richtungen mit dem unabhängigen Binärbeispiel in P26 vergleichen. Bei unbestätigter Änderung vor einem weiteren Versuch die Liste abrufen.
-
-AccountWeb zeigt freigegebene Namen und Völker. In P27 die Auswahl in CharacterPicker mit der bestätigten UUID in AccountSession vergleichen.
-
-[Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java) speichert einen geprüften [ItemStock](../world/src/main/java/de/jadventure/world/inventory/ItemStock.java) in getrennten Bindungs- und Ortszeilen mit JSON-Metadaten zu Fundstellen. Anfangsfrist nur mit frischer isolierter Datenbank ändern und P29 mit passenden Fristen wiederholen. Einen einzigen Schreiber betreiben. Zur Rücknahme die vorherige Sicherung laden.
-
-Auf frischer Datenbank die Bestätigung in CharacterPicker und AccountSession mit P30 prüfen. Vorgemerkte ID nur in der Spielsitzung halten. Eigentümerprüfung und Bestandsänderung gemeinsam in Possessions.delete ausführen. Bei erneuter Namensvergabe stets eine neue UUID verwenden.
-
-## Gemeinsame Simulation
-
-[Aktionen und Bedingungen](#aktionen-und-bedingungen) · [Inventar und Effekte](#inventar-und-effekte) · [Gruppen und Bewegung](#gruppen-und-bewegung) · [Kampf und Gegner](#kampf-und-gegner) · [Wiederbelebung und Vergütung](#wiederbelebung-und-vergütung) · [Charakterentwicklung](#charakterentwicklung) · [Wirtschaft und Handwerk](#wirtschaft-und-handwerk) · [Ruf und Aufträge](#ruf-und-aufträge) · [Inhaltsbearbeitung](#inhaltsbearbeitung) · [Referenzspiel und Prüfungen](#referenzspiel-und-prüfungen) · [Details zur Simulation](#details-zur-simulation)
-
-### Aktionen und Bedingungen
-
-**JADV-73 · Privater Neuabgleich.** Nach einer verlorenen Antwort `connection.receipt("contest")` verwenden. play().result() liefert die frühere Meldung und play().frame() die neue Sicht. Einen Abruf verwerfen und die vorherige Sequenz bestätigen. Der Server liefert einen vollständigen gefilterten Stand mit Basis 0. Transportausgabe außerhalb der Simulationssperren halten. Neue Feldnummern in [account.proto](../protocol/src/main/resources/account.proto) und beide Richtungen prüfen. Beide Seiten neu bauen. Für die Rücknahme optionaler Felder nach Prüfung der Datenbankverträglichkeit vorige kompatible Client- und Serverversion einsetzen. [Play](../protocol/src/main/java/org/jadv/protocol/codec/Play.java), [InventoryResult](../protocol/src/main/java/org/jadv/protocol/codec/InventoryResult.java), [Updates](../protocol/src/main/java/org/jadv/protocol/sync/Updates.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java). Im Projektstamm `./mvnw -pl client -am test` ausführen. In UpdatesTest eine niedrigere Vollbildrevision vor und nach Updates.clear() vergleichen. In RecoveryTest Login.Recovery vor und nach dem Öffnen abbrechen.
-
-**Inventaranzeige ändern · A-148.** In [AccountItems](../client/src/main/java/org/jadv/client/inventory/AccountItems.java) die Beschriftung `Gepäck` in `Tasche` ändern, im Projektstamm `./mvnw -B -ntp package` ausführen und ein isoliertes Konto aus P28 nutzen. Der erste Reiter ändert sich. Der Ortswert `Lager`, die Freigabe `Lager zugänglich`, das Präfix `Geschützt` und die Warnstufen in [OwnedItems](../client/src/main/java/org/jadv/client/inventory/OwnedItems.java) sind Protokollwerte und müssen zu Belongings passen. Beschriftung zurücknehmen, neu bauen und AccountItemsTest und P78 wiederholen. [GroundItems](../client/src/main/java/org/jadv/client/inventory/GroundItems.java) projiziert dieselben Orte und Ausrüstungshöhen wie PersonalScene. Bei Markern ist die Höhe für den Klick angenähert. Beschriftungen und Bestätigungsaufträge gehören nicht in den Spielstand. [ItemOrder](../protocol/src/main/java/org/jadv/protocol/message/ItemOrder.java) verbindet Auftrag, Ausgangsversion und Bestätigung. Auf beiden Seiten unabhängig prüfen.
-
-**JADV-145 · Level aufbauen.** Für ein künstliches Rechteck `new ChunkMap(65,33,6,(x,y)->'g')` verwenden. Einen Atlas je unveränderlicher Revision zwischen Aktivierungen teilen. Externe Daten über einen asynchronen Executor laden. Eine fehlende Seite gibt keinen Zugriff frei. Nach Abschluss erneut prüfen. Ebene null verwenden. Koordinate 31,999 liegt auf der ersten Seite, 32 auf der zweiten. Mit P141 bei 32, 16 und 8 m gegen vollständige Suche prüfen, dann Aktualisierungszeit und gehaltenen Speicher samt Rückverweisen messen. Speichergrenzen und 40 Schritte Nachlauf unabhängig behandeln (A-117).
-
-**JADV-144 · Eigenen Händler hinzufügen.** [Smith](../server/src/main/java/org/jadv/server/trade/business/Smith.java) und [Village](../server/src/main/java/org/jadv/server/content/Village.java) als Vorlage verwenden. Events.Behavior und Events.Condition implementieren. PASSED nur bei ausreichender gerichteter Beziehung liefern. In Village.install Fabrik für neue Exemplare, Version, typisierte Vorgaben, Abonnements und zulässige Vorschläge registrieren. Editorbeschreibung und ausdrückliche Versionszuordnung im selben Bau ergänzen. Geprüften Code vor Auswahl der neuen Version auf allen zuständigen Servern installieren. Ältere Fabriken für gebundene Freigaben erhalten.
-
-Der unabhängige Hilferuf verwendet etwa `new Events.Reaction(0,new Events.Proposal(Set.of(Events.Area.SPEECH),new Events.Help(hit.attacker())))`. Der Waffenwechsel benötigt COMBAT und INTERACTION. Party.perform prüft lebende Inkarnation, Besitz und endgültige Tragfähigkeit vor dem Phasenwechsel. Zeit und feste Ziehung aus NpcContext lesen. Veränderliche Weltverweise, Ein- und Ausgabe, eigene Threads und persönliche Besucherdaten aus Aufrufen heraushalten. Teure reine Arbeit mit unveränderlichen Eingaben getrennt planen und bei Rückkehr den Aufenthalt erneut prüfen. P140 ausführen und den Angriffsbaum mit den beiden Besuchermenüs abgleichen.
-
-**JADV-74 · Serverereignisse.** de.jadventure.world.simulation.Events.Behavior implementieren, Klasse mit Fabrik für neue Exemplare, unveränderlichen skalaren Parametern und erlaubten Ereignistypen registrieren. Die Levelprobe GameEventsTest.placements verwenden. Beim zweiten Bauern Hafer durch Roggen ersetzen und dessen Erwartung anpassen. Neu bauen und P70 ausführen. Nur der zweite Empfänger ändert sich. Änderung zurücknehmen und neu bauen. Die reine Attempt-Prüfung läuft vor dem Schreiben. Committed folgt dem erfolgreichen Commit und kann ein lokales Named-Ereignis auslösen. Ein wiederholter Beleg erzeugt kein Ereignis. Nur vertrauenswürdigen Servercode verwenden. Aufrufe liefern Vorschläge und erhalten über den Kontext keinen Datenbank- oder Netzzugriff. [GameEvents](../server/src/main/java/org/jadv/server/simulation/GameEvents.java), [ItemActions](../server/src/main/java/org/jadv/server/inventory/ItemActions.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java).
-
-**JADV-75 · Besucherbedingungen.** Eine reine Condition in Leaf verwenden. Mit Group kombinieren und wiederverwendbare Ausdrücke über Reference benennen. Draw liest ein bestehendes Ergebnis ohne neuen Wurf. Smith bietet Gespräch ab neutral, besondere Waren ab dem zweiten freundlichen Grad und Rabatt ab dem dritten an. In Smith eine Voraussetzung für discount ergänzen und P71 wiederholen. Nur bei bestandener Prüfung sieht der Besucher das Angebot. Für die vorige Regel die Voraussetzung entfernen und neu bauen. Die Vorschau liefert nur öffentliche Bezeichnungen und freigegebene Hinweise. Kontext unmittelbar vor der Aktion neu bilden und permits verwenden. [Conditions](../server/src/main/java/org/jadv/server/content/model/Conditions.java), [Smith](../server/src/main/java/org/jadv/server/trade/business/Smith.java).
-
-**JADV-76 · Dorfschmied.** Aktionscodes stabil halten. Jedes neue Menü ersetzt den vorigen Schlüssel. Nur der Server bestimmt den Besucher. Die Antwort an die aktuelle Spielansicht binden und verspätete Antworten verwerfen. Für Änderungen am Speicher eine Migration ergänzen, beide Profile prüfen sowie Client und Server neu bauen. [Dialogue](../server/src/main/java/org/jadv/server/trade/Dialogue.java), [Smith](../server/src/main/java/org/jadv/server/trade/business/Smith.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [AccountSocket](../server/src/main/java/org/jadv/server/adapter/socket/AccountSocket.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java).
-
-### Inventar und Effekte
-
-**JADV-169 · Grundqualität.** Verwende ItemGrade für Ziffer, Namen und Farbe und behalte die gespeicherten Craft.Quality-Schlüssel. ItemInstance.grade liest nur die Grundstufe und behandelt Stücke ohne Handwerksdaten als gewöhnlich. Prüfe bei Änderungen die Erkennungsgrenze und den reihenweisen Entzug in der Account-Verbindung sowie die privaten Inventar- und Handelsansichten. [ItemGrade](../protocol/src/main/java/org/jadv/protocol/model/ItemGrade.java) · [Perception](../world/src/main/java/de/jadventure/world/perception/Perception.java) · [Belongings](../server/src/main/java/org/jadv/server/inventory/Belongings.java) · [Market](../server/src/main/java/org/jadv/server/trade/Market.java) · [Exchange](../server/src/main/java/org/jadv/server/trade/Exchange.java).
-
-**JADV-77 · Mengenstapel.** Packing.transfer mit gleichem Besitzer zum Teilen einsetzen, mit unterschiedlichen zum Übergeben. Packing.merge wählt ein bestimmtes Ziel. Das unveränderliche Ergebnis als einen Buchungsvorschlag verwenden. Anfangsgrenzen und Stückgewichte für Tränke 20 × 250 g, Pfeile 200 × 20 g und Erz 100 × 500 g. Ein Schwert wiegt 1.500 g, ein Schild 3.000 g, ein Zweihänder 3.500 g, Brustschutz 6.000 g und Beinschutz 4.000 g. Lokales Szenario mit fünf Gegenständen getrennt halten. Vor Änderungen Versionsverträglichkeit prüfen. [ItemInstance](../world/src/main/java/de/jadventure/world/inventory/ItemInstance.java), [ItemStock](../world/src/main/java/de/jadventure/world/inventory/ItemStock.java), [Packing](../world/src/main/java/de/jadventure/world/inventory/Packing.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [ItemActions](../server/src/main/java/org/jadv/server/inventory/ItemActions.java), [ItemLedger](../server/src/main/java/org/jadv/server/inventory/ItemLedger.java), [InventoryResult](../protocol/src/main/java/org/jadv/protocol/codec/InventoryResult.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java).
-
-**JADV-78 · Taschen und Ausrüstungssätze.** Mit scripts/check-database --roleplay die Inventarszenarien in temporären H2- und PostgreSQL-Datenbanken ausführen. Gear.move wechselt den Behälter, Gear.open prüft den Besitzer. Gear.equip prüft den ganzen Satz. Ausdrückliche Platzwahl beachten, möglichst wenige verschiedene Stücke in stabiler Reihenfolge verdrängen, gefüllte Taschen schützen und anschließend sämtliche Plätze und das Gewicht prüfen. Für Voraussetzungen mit unabhängiger Kraft beginnen. Nur ohne Eigenbonus freigeschaltete Stücke tragen zur nächsten Prüfung bei. Gear.active liefert nach einem Verlust die nutzbare Teilmenge. Klassen- und Ausbildungsprüfung über Requirement.allowed vorgeben. Gear.permits kennt die ersten Rüstungs- und Waffenkategorien. Im Kampf nur Hand- und Munitionsplätze wechseln. Gespeicherte Auswahlen vorab und bei Buchung erneut prüfen. [Gear](../world/src/main/java/de/jadventure/world/inventory/Gear.java), [Packing](../world/src/main/java/de/jadventure/world/inventory/Packing.java), [ItemInstance](../world/src/main/java/de/jadventure/world/inventory/ItemInstance.java), [ItemStock](../world/src/main/java/de/jadventure/world/inventory/ItemStock.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [ItemLedger](../server/src/main/java/org/jadv/server/inventory/ItemLedger.java), [Equipment](../server/src/main/java/org/jadv/server/inventory/Equipment.java).
-
-**JADV-79 · Wirksame Werte.** Mit inventory Wirkungen aus Besitz, direktem Inventar, Taschen, Ausrüstung und aktiven Händen rekonstruieren. Gleichartige Materialstapel vor UNIQUE, STRONGEST, STACK, LIMITED oder PER_UNIT zusammenfassen. Die Quellenmenge ersetzen, damit kein Bonus erneut addiert wird. Party und ItemActions prüfen die Tragfähigkeit für den künftigen Bestand. Bei geänderten Maxima resize verwenden. Aus 80 von 100 werden im Kampf 80 von 150 und sonst 120 von 150. Überlauf vor der Buchung an der Aktionsgrenze behandeln. [Attributes](../server/src/main/java/org/jadv/server/character/Attributes.java), [Gear](../world/src/main/java/de/jadventure/world/inventory/Gear.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [ItemActions](../server/src/main/java/org/jadv/server/inventory/ItemActions.java).
-
-**JADV-80 · Befristete Effekte.** Party aktualisiert vor der Bewegung die Serveruhren. Possessions meldet Pulse und Ended über GameEvents. Den vorzeichenbehafteten Betrag einmal im Empfängersystem anwenden. Quellenabhängige Auren mit räumlichem Index und serverseitiger Bedingung aktualisieren. Geänderte Sehstärke verwirft auch im Stand die Beobachtungen von Stücken und die aktuelle Geländesicht. Blindheit sperrt die Erkennung selbst innerhalb von zwei Metern. Neue Materialien verwenden einen zurückhaltenden optischen Standardwert. Vor Änderungen beide Dienste bauen und Zeit- und Sichtprüfungen ausführen. [Effects](../server/src/main/java/org/jadv/server/character/Effects.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Perception](../world/src/main/java/de/jadventure/world/perception/Perception.java), [Sight](../world/src/main/java/de/jadventure/world/perception/model/Sight.java), [Knowledge](../world/src/main/java/de/jadventure/world/perception/Knowledge.java), [GameEvents](../server/src/main/java/org/jadv/server/simulation/GameEvents.java). Beim Auffrischen den ursprünglichen Beginn behalten. Effects vergleicht jeden nachzuholenden Impuls mit dem Beginn der Konkurrenz auf derselben Uhr. Bereits fällige Impulse gehören zum früheren Zeitraum. Scheidet der stärkere Effekt aus, seine Überschneidungen so lange behalten, bis die ausstehenden schwächeren Impulse diese Zeiträume passiert haben. In Effects.advance die Sperrzeiten vor dem Verbrauch der 256 Impulse erfassen. Überholte Zeiten mit dem Zeiger entfernen. Für die Bewegung das Gewicht je Bestandsfassung zwischenspeichern. Worlds.LocalStore liefert stableStrength nur, wenn kein Zeitlimit der Ausrüstung den Bonus ändern kann. Effects.StackWindow vermerkt offene Zeitgrenzen. In EffectsTest.stackedDebt zählen die ersten 44 verspäteten Impulse weiterhin einfach. Bei Änderung der Schrittgrenze auch Uhr und Wiederherstellung prüfen.
-
-**JADV-81 · Gegenstandsvarianten.** Craft.create mit ausdrücklich freigegebenen Varianten aufrufen und das Ergebnis einem Einzelstück zuweisen. spend ändert Verschleiß und Ladungen, repair den Zustand und enchant die Verbesserung einer bestimmten UUID. Erwerb, erstes Anlegen und Nutzung getrennt von Figuren- oder Kontobindung bestimmen. Bei Übergabe beide Seiten prüfen. Für Sockelvorgänge Craft.socket mit geprüfter Berechtigung verwenden. Den gesamten Vorschlag vor der Buchung erneut prüfen. Einzelne Einheiten in Stapeln können keinen individuellen Ausrüstungszustand tragen. [Craft](../world/src/main/java/de/jadventure/world/inventory/Craft.java), [Gear](../world/src/main/java/de/jadventure/world/inventory/Gear.java), [ItemInstance](../world/src/main/java/de/jadventure/world/inventory/ItemInstance.java), [Packing](../world/src/main/java/de/jadventure/world/inventory/Packing.java), [ItemLedger](../server/src/main/java/org/jadv/server/inventory/ItemLedger.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Attributes](../server/src/main/java/org/jadv/server/character/Attributes.java).
-
-**JADV-82 · Boden und Lager.** Für eine zulässige Position Party.drop und vor unwiderruflichem Verlust Custody.warning verwenden. Gesperrte, reservierte und aufgabenrelevante Stücke abweisen. Bindung verhindert öffentliche Weitergabe. Bei Lagerbewegung geprüften Kontakt, Kampfstatus und Kapazität übergeben. Vollständigen Ortswechsel gegen die gelesene Revision buchen und bei Konflikt neu laden. Überfällige Ablagen beim Laden und im Betrieb bereinigen. [Custody](../world/src/main/java/de/jadventure/world/inventory/Custody.java), [ItemInstance](../world/src/main/java/de/jadventure/world/inventory/ItemInstance.java), [ItemStock](../world/src/main/java/de/jadventure/world/inventory/ItemStock.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Packing](../world/src/main/java/de/jadventure/world/inventory/Packing.java), [ItemLedger](../server/src/main/java/org/jadv/server/inventory/ItemLedger.java), [ItemActions](../server/src/main/java/org/jadv/server/inventory/ItemActions.java), [Attributes](../server/src/main/java/org/jadv/server/character/Attributes.java).
-
-**JADV-83 · Persönliche Werkzeuge.** BAGS und die festen Reiter BAG2 bis BAG4 im Layout erhalten. [VisitItems](../client/src/main/java/org/jadv/client/inventory/VisitItems.java) teilt den persönlichen Abruf zwischen Reitern. Auftrag und Ausgangsrevision laufen für Zeiger und Tastatur über [ItemTransfer](../client/src/main/java/org/jadv/client/inventory/ItemTransfer.java). Revisionswechsel mit staleDrag prüfen. [Hotkeys](../client/src/main/java/org/jadv/client/inventory/Hotkeys.java) löst Typ- und Stückverweise lokal auf. Mit HotkeysTest im Wegwerfprofil prüfen. Für Änderungen beim Ausbilder [Outfits](../client/src/main/java/org/jadv/client/career/Outfits.java) und [Academy](../server/src/main/java/org/jadv/server/character/Academy.java) anpassen. P68, P74 und P79 wiederholen. [Belongings](../server/src/main/java/org/jadv/server/inventory/Belongings.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Packing](../world/src/main/java/de/jadventure/world/inventory/Packing.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [AccountSocket](../server/src/main/java/org/jadv/server/adapter/socket/AccountSocket.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java).
-
-Zum Üben in ItemTransfer den Hinweis `Köcher nur für Pfeile` ändern. `./mvnw -B -ntp -pl client -am -Dtest=AccountItemsTest -Dsurefire.failIfNoSpecifiedTests=false test` ausführen. Die gemeldete Abweichung prüfen, die erwartete Meldung anpassen und den Test wiederholen. Danach beide Übungsänderungen zurücknehmen. Die acht Taschenplätze in Gear, ItemTransfer und AccountItems gemeinsam pflegen. Die Grenze von 200 Einheiten je Stapel in Packing erlaubt in ItemOrder und ItemTransfer höchstens 199 je Auftrag. Beim Teilen bleibt eine Einheit übrig und beim Zusammenlegen enthält das Ziel bereits mindestens eine.
-
-### Gruppen und Bewegung
-
-**JADV-158 · Lebenszyklus und Rückkehr.** Führe für beide Datenbankprofile `scripts/check-database --lifecycle` aus. Ein verbindliches Etappenergebnis kann `PrivateRuns.complete` in seiner gesperrten Transaktion aufrufen. Sie legt den Zeitpunkt nur einmal fest. Verwende für Rückkehrversuche den dauerhaft erzeugten Auftrag und den bestehenden Reisebeleg. Prüfe bei Transportänderungen den Widerruf vor der neuen Figurenansicht. [PrivateRuns](../server/src/main/java/org/jadv/server/travel/PrivateRuns.java) · [scripts/check-database](../scripts/check-database) · [PeerTest](../server/src/test/java/org/jadv/server/adapter/socket/PeerTest.java).
-
-**JADV-157 · Private Durchläufe.** Teste mit `scripts/check-database --instances` eine wegwerfbare H2-Datei und einen separaten PostgreSQL-Cluster. Der Server bestimmt beide veröffentlichten Eingänge in der vorhandenen Reiseaktion. Testaufbauten können nach Prüfung ihres Ziels den internen freigegebenen Übergang verwenden. Eine neue Route erst nach erfolgreicher Ankunftsprüfung und Transaktionsbuchung freigeben. [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java) · [PrivateRuns](../server/src/main/java/org/jadv/server/travel/PrivateRuns.java) · [scripts/check-database](../scripts/check-database).
-
-**JADV-84 · Abenteuergruppen.** Die synchronisierte Gruppenverwaltung Groups für Mitgliedschaften verwenden. Nur angemeldete Figuren dürfen agieren. Gruppenkennung und Platznummer getrennt von Beitritts- und Anzeigereihenfolge führen. Über combat je Figur den Kampf melden und nach dem Nachlauf beenden. Belohnungshistorie getrennt führen. Position, Erkundung und Chatverlauf gehören nicht zur Mitgliedschaft. Sitzungsübernahme erhält die Figur. [Groups](../server/src/main/java/org/jadv/server/social/Groups.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Tactics.status liest die aktive Instanz ohne Level nachzuladen. Freigaben dort und in GroupPanel.details gemeinsam ergänzen. Getrennte, entfernte und körperliche Klassen testen. VisitSocial.accept bindet Werkzeugantworten an die aktive Spielansicht.
-
-**JADV-85 · Gruppensicht.** Die private Erweiterung social für Mitgliedschaft und Signale verwenden. Absender über Sessions prüfen. group.position, group.sight und group.map als getrennte positive Effektkategorien führen. Bei Lebenswechsel replaceDragon aufrufen. Vor Ausgabe und Bewegung den Weg überprüfen. Nur eine neue Aktion kann das Folgen wieder starten. Der Client projiziert den Hinweis mit der aktuellen Kamera und ändert die Drachenbeschriftung nur am identifizierten Gegner. [Tactics](../server/src/main/java/org/jadv/server/social/Tactics.java), [Groups](../server/src/main/java/org/jadv/server/social/Groups.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Knowledge](../world/src/main/java/de/jadventure/world/perception/Knowledge.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [AccountSocket](../server/src/main/java/org/jadv/server/adapter/socket/AccountSocket.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java).
-
-**JADV-86 · Livechat.** Über social reinen Text senden und ausstehende Zeilen nur der privaten Antwort beifügen. Der Server ermittelt den Absender aus der angemeldeten Sitzung. Der Client darf ihn nicht vorgeben. Beim Versand und bei der Zustellung prüfen, ob der Empfänger den Absender stummgeschaltet hat. Eingabe erst nach dem Betriebshinweis aktivieren. Textfelder vor Bewegungsbefehlen berücksichtigen. Der Serverdienst chatRecords erfordert eine administrative Browsersitzung, Anlass und einen Zeitraum von höchstens 24 Stunden. Bis zu 100 Datensätze je Aufruf zurückgeben und den Zugriff atomar dokumentieren. [Chat](../server/src/main/java/org/jadv/server/social/Chat.java), [ChatAudit](../server/src/main/java/org/jadv/server/social/ChatAudit.java), [Groups](../server/src/main/java/org/jadv/server/social/Groups.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Accounts](../server/src/main/java/org/jadv/server/account/Accounts.java), [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java).
-
-**Eingabe und Versand · A-150.** Verfolge eine Nachricht von [ChatPanel](../client/src/main/java/org/jadv/client/social/ChatPanel.java) über [SocialTools](../client/src/main/java/org/jadv/client/social/SocialTools.java) bis [VisitSocial](../client/src/main/java/org/jadv/client/session/facade/VisitSocial.java). Das Gruppenformular in [GroupPanel](../client/src/main/java/org/jadv/client/social/GroupPanel.java) verwendet dieselbe Warteschlange. In DeskInput erhält nur das aktive Feld vorläufigen und bestätigten Text. Bei Änderung der Größe WAITING und die Ablehnungsgrenze in AccountSessionTest.socialQueue und chatQueueFull gemeinsam anpassen. `./mvnw -B -ntp -pl client -am -Dtest=AccountSessionTest,GroupPanelTest,ChatPanelTest,ToolsTest -Dsurefire.failIfNoSpecifiedTests=false test` und P65 ausführen. Der erste abgewiesene Entwurf darf erst beim ausdrücklichen Wiederholen gesendet werden. Für die Rückkehr WAITING auf acht und die Testgrenzen auf die bisherigen Werte zurücksetzen, den Client neu bauen und beide Prüfungen wiederholen. Die gespeicherten Daten bleiben gleich.
-
-**JADV-87 · Lokale Reisen.** journey im Figurenkanal mit UUID des Auftrags, erwarteter Quelle und gewählter Figur senden. Nähe, Begegnungssperre, Kapazität, Kampf und sichere Ankunft prüfen. Persönliche Erkundung der Quelle vor Übergabe sichern. Eintritt unter dem Sitzungsmonitor vorbereiten und vorläufige Anwesenheit bei Fehler entfernen. In Schema 21 Figur sperren, eindeutigen Standort ändern, gegebenenfalls game_world.wallet belasten und game_world.journey in derselben Transaktion anlegen. Vor Wiederholung den ursprünglichen Beleg abgleichen. Ansicht und Kamera aus der bestätigten Figurenliste neu aufbauen. Gruppenchat gilt levelübergreifend, Nähe und taktische Freigaben nur vor Ort. [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Journeys](../server/src/main/java/org/jadv/server/travel/Journeys.java), [Groups](../server/src/main/java/org/jadv/server/social/Groups.java), [Positions](../server/src/main/java/org/jadv/server/travel/Positions.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Tactics](../server/src/main/java/org/jadv/server/social/Tactics.java), [Chat](../server/src/main/java/org/jadv/server/social/Chat.java), [AccountSocket](../server/src/main/java/org/jadv/server/adapter/socket/AccountSocket.java), [AccountConnection](../protocol/src/main/java/org/jadv/protocol/connection/AccountConnection.java). Worlds.resolveTransfer steuert Wiederholungen. Sessions.cancelActivities löst lokale Vorbereitungen. LostReply führt echte H2-Commits vor dem simulierten Fehler aus. SessionsTest.lostJourney prüft Kanal, zweite Figur, Übernahme, Wiederholungsfrist und Rückreise. Konto und aktive Figurenübersicht vor dem Kennungswechsel laden. Ein vorübergehender Lesefehler erhält das Angebot oder die Wiederaufnahme bis zur bisherigen Frist. Bewegung und Angriffe stoppen ohne Warten auf einen Wiederbelebungsbeleg. Nach fehlgeschlagenem Ausbildungsabruf bleiben weder Körper noch Kraftwert zurück. Der Eintritt lässt sich sofort wiederholen. Sessions bereitet Handoff vor dem Entzug vor. Worlds liest die Ausbildung vor dem Eintritt.
-
-Für eine Menüänderung nur die sichtbare Beschriftung `Reisen` in [Desk](../client/src/main/java/org/jadv/client/workspace/Desk.java) ändern, mit `./mvnw -DskipTests package` neu bauen und [P83](ACCEPTANCE_de.md#p83-lokale-reisen) wiederholen. Die neue Beschriftung in **Ansicht**, dieselbe Hin- und Rückreise und unveränderten Besitz prüfen. Beschriftung zurücksetzen und neu bauen. Die Zwei-Meter-Regel in [Worlds.destination](../server/src/main/java/org/jadv/server/simulation/Worlds.java) und die Auftrags-UUID von der Anzeige getrennt halten. Bei einer Ortsänderung beide Leveldefinitionen und den Übergang in [JourneyCheck](../client/src/test/java/org/jadv/client/JourneyCheck.java) angleichen. Koordinaten werden in Metern angegeben.
-
-**JADV-134 · Lebenszyklen prüfen.** Von [InstanceDirectory](../server/src/main/java/org/jadv/server/simulation/InstanceDirectory.java) aus Worlds.load, enter, cross und tick verfolgen. Zugang und Levelversion wählen den Durchlauf. Vor verspäteten Änderungen Aktivierung, Aufenthalt und Zieleinheit erneut prüfen. Dieselbe dauerhafte Figuren-ID kann zurückgekehrt sein. Ein neues Exemplar aus den Platzierungsdaten aufbauen. Ein gespeichertes Stück über ItemFactory.restore mit seiner genauen Bindung wiederherstellen. Catalog.PropertyKey verwendet String, Long, Double oder Boolean. Zurücksetzen mit null erbt die Vorgabe, Deaktivierung unterdrückt sie und null als Zahl bleibt ein eigener Wert. Für das Modell flüchtige Vorlagenschlüssel über Party.Store.smithGear liefern. Die Vorgabe ist leer. Nur Modellschlüssel getragener Stücke zeigen. Gespräche beim Austausch neu binden und das Folgen eines abreisenden Ziels sofort beenden.
-
-**JADV-153 · Einen Schritt nachstellen.** In server/src/main/java/org/jadv/server bei LevelLoop.begin beginnen und Worlds.LevelSimulation.advance verfolgen. TurnBudget ordnet die abgeschlossene serielle Arbeit nach Startzeit zu und verwendet die größte Zahl zusätzlich zum laufenden Schritt fälliger Schritte. In TurnBudgetTest.sample statt eines Ausreißers von 49 ms je zwanzig Messungen zwei erzeugen. Die erste Prüfung des Grenzwerts muss fehlschlagen. Original wiederherstellen und P149 wiederholen. In LevelLoopTest.burst die erste Ansicht anhalten und zwanzig weitere eintreffen lassen. Danach den Schritt einplanen und seine Position bei Freigabe prüfen. Die wartenden Ansichten müssen ihre Ergebnisse auch bei erneut fälligem Schritt erhalten.
-
-In PulseTest acht Sekunden an den 100-ms-Grenzen vergleichen. Gebündelte Ausgabe erhält 160 vollständige Spielentscheidungen. Die gesonderte grobe Variante verwendet 80 Entscheidungen oder 81 nach Wechsel während eines Zaubers. Sie erhält Bewegungsprüfungen in 50-ms-Teilen und Fristen auf derselben Zeitachse. Abweichende Trefferwerte erwarten, weil Auswahl und Auslösung in andere Schritte fallen können. Eine Türänderung nach 101 ms verliert ein Annahmeintervall. Takt im Zauber wechseln und nach Abgang des Zaubernden wiederholen. Für den laufenden Inventarpfad Party.collect, LocalStore.defer, InventoryWrite.execute und Bookings.deliver verfolgen. SimulationProbe.transfer hält den echten Commit an und verwirft danach seine Antwort.
-
-Im Projektstamm nach dem Paketbau `scripts/check-preparation 2` für Plattformthreads und virtuelle Threads mit gleicher Obergrenze (1–16) ausführen. In world/src/test/java/de/jadventure/world wechselt PreparationCheck die Reihenfolge der seriellen Referenz und beider Threadarten. Die 40 gemessenen Durchläufe nach zehn Aufwärmläufen vergleichen. Zeiten und Prozess-CPU in Nanosekunden. Die Zuweisungen umfassen Messaufbau und Kopien der Teilmengen. Die Ausgangsdaten entstehen vor der Messung. Fehlerhafte, verspätete oder nicht angenommene Teilaufträge laufen lokal erneut. Die Frist von 35 ms begrenzt das Warten. Die Ersatzberechnung kommt hinzu. In CadenceTest 50 und 100 ms bei denselben zwei Sekunden, derselben Strecke und gleichen Zauber- und Beutefristen vergleichen. Der isolierte Vergleich ändert weder laufende Timer noch die Protokollzeit.
-
-**Spielprüfung offen.** Mit lokalen PostgreSQL-Werkzeugen im PATH `scripts/check-database --turns` ausführen. TurnTrial erzeugt frische H2- und PostgreSQL-Speicher. TurnTrial-Zeilen nach Profil, Spielerzahl, belegten Leveln, Runde und Threads vergleichen. Danach folgen Antworten, Dauer in ns, CPU in ns, zugewiesene Byte, langsamster Levelabschluss in ns ab Wellenstart, größter Eingang und maximale Zahl gleichzeitiger Threads, SQL-Anzahl und Index des langsamsten belegten Levels. LevelTrial ergänzt für jedes Level einschließlich des leeren Index, Belegung, Summe und Maximum der Dauer. IOTrial vergleicht zwölf unabhängige Aufträge nach Profil, Typ, Runde und Modus (0 einzeln, 1 zwei Plattformthreads, 2 zwei virtuelle Threads), danach Anzahl, Spitze, Dauer in ns, bei Freigabe überzählige Aufgaben und längste Startverzögerung in ns. Beides mit `--stagger` wiederholen. device, flow und view über die Gastnummer verbinden. Abgeschlossene, ausgelassene und verspätete Aufrufe mit Summen und Maxima von wait, build und interval vergleichen. Den automatischen Versand getrennt prüfen. Zum Rückbau der Ablaufänderung nach geordnetem Stopp den vorherigen Serverstand wiederherstellen. Keine Datenumstellung erforderlich.
-
-**JADV-135 · Lokale Parallelität prüfen.** Sessions.play von der Aufnahme über Belegsuche und angenommene Absicht bis zur persönlichen Ausgabe verfolgen. Die Grenze von 4096 Eingangsbytes und eine laufende Spielanfrage je Verbindung erhalten. Die faire Lebenszyklussperre erlaubt parallele Levelschreiber. Nur der Schreiber der Aktivierung darf eingereihte Befehle anwenden. Gemeinsame Änderungen schließen alle lokalen Schreiber aus. Innerhalb des Schritts nie den Sitzungsmonitor anfordern. Sessions.tick für die direkte serielle Referenz verwenden. LevelLoopTest und SimulationProbe nach P131 vergleichen. Belegabfragen auf das Minimum aus vier und Poolgröße minus eins begrenzen. Beim Stopp auf wartende Bildanfragen und offene Lesezugriffe prüfen. Die Lastprobe erfasst je Gast die Anzahl (Count), Summe (Ns) und Spitze (MaxNs) in Nanosekunden. wait beginnt nach Ausführung von Befehl und Belegabfrage vor Eintritt in die Bildwarteschlange und endet beim Zugang zum Levelschreiber. build umfasst den anschließenden Bildaufbau mit Lebenszyklussperre, Berechtigungsprüfung, Bestandsabgleich und Messmarken bis vor den Vergleich und die Kodierung. interval misst den Abstand zweier gemessener Eintritte in die Warteschlange, auch über eine Wiederaufnahme hinweg. Bei n Bildern müssen n Wartezeiten, n Aufbauzeiten und n−1 Abstände vorliegen. In den Aufenthalts- und Kaufprüfungen mit ProbeTasks.until begrenzt auf Annahme warten. Die kontrollierte Taktuhr bleibt unabhängig von den Wartefristen der Arbeiter und Speicherzugriffe.
-
-**JADV-136 · Unklare Zahlung nachstellen.** Sessions.market, Bookings.submit und Market.execute über Purchase.reserve und StockOrder.allocate bis Purchase.pay verfolgen. Mit LostReply die Belegeinfügung vor dem Abschluss anhalten und die Bewegung einer zweiten Figur prüfen. Speicher neu öffnen und ursprünglichen Beleg prüfen. Eine abgewiesene Sicherung mit der nächsten Aufnahme aus den laufenden Daten vergleichen. Nie die abgewiesene Aufnahme mit erhöhter Revision erneut senden. Für Fristen die periodische Koordination verwenden. Sessions.tick erhält die serielle Zehnsekundenreferenz.
-
-**JADV-137 · Empfang im Stand.** AccountConnection mit automatischem Versand öffnen. Mit hello aushandeln, anmelden, Figur wählen und die erste Ansicht anfordern. Mit observe Arbeit einplanen und mit latest nach Anbindung im jME-Thread den aktuellen Stand erneut prüfen. Bei Entzug die fehlende Ansicht behandeln. Keine UI-Arbeit und keine blockierenden Anfragen im Empfänger. Wire, Peer und ViewFeed mit P133 verfolgen. Eine verzögerte Übertragung beim Entzug der Magierrechte prüfen. Nach verlorener Aufnahmeantwort eine neue Verbindung öffnen, Sitzung wiederaufnehmen und mit receipt die ursprüngliche Kennung abfragen.
-
-**JADV-138 · Zwei Zonen prüfen.** `scripts/check-database --zones` mit Projekt-JDK und PostgreSQL-Werkzeugen im PATH ausführen. Der Lauf erzeugt private Speicher und vorübergehende Zertifikate. PlacementTest prüft Zeitablauf und strikte Protobuf-Dekodierung. ZoneIT startet gepackte Prozesse und trennt jede Datenbank einzeln. ClusterNode, Registry, ZoneFence und PlacementServer verfolgen. Bei fehlender interner Antwort beide Besitzer neu auflösen. Nur dieselbe gültige Anfrage an dieselbe Aktivierung wiederholen.
-
-**JADV-143 · Inventararbeit messen.** Für P139 eine Wegwerfkopie instrumentieren. Jeden Eintrag der Besitzschleife in ItemStock und jedes Stück in Inventory.Loadout.from zählen. Persönliche passive und befristete Stücke in Attributes getrennt zählen. Aufbau und jeden Party.tick vor der Gegenrechnung des Tests erfassen. Validierung, Darstellung und Laufzeit getrennt betrachten. Beim Aufbau und Ersetzen je 10.000 plus 800 Besuche erwarten. Bewegung allein fügt in diesem Fall keine hinzu. Viermal wiederholen und je neuem Bestand mit drei vollständigen Durchläufen je Figur für Gewicht, passive Quellen und Ausrüstung vergleichen. Speicherung mit scripts/check-database --roleplay und scripts/check-database --economy prüfen.
-
-**JADV-142 · Bestandsschreiber ergänzen.** ItemLedger.update und StockVersions.mark folgen. Globale Sperre bis zum Abschluss halten. Alte und neue Eigentümer auch beim letzten Abgang erfassen. Persönliche Abfragen auf owner_id begrenzen. Erst nach Rückkehr aus der Transaktion über Bookings.collect übernehmen. Belegrevision und letzte Bestandsänderung getrennt führen. Für P138 in einer Wegwerfkopie die Wiederverwendung in StockReads.read kurz abschalten. MarketProbe.views muss wegen der zusätzlichen persönlichen Abfrage scheitern. Änderung zurücknehmen und mit beiden Speichern wiederholen.
-
-**JADV-141 · Zustellung wiederholen.** StockOrder.allocate, Purchase.pay und Followups.Message.receive der Reihe nach prüfen. Händler- und Zonenaufrufe aus der persönlichen Transaktion heraushalten. Eine zwingende Folge nur mit dauerhaftem Auftrag und wiederholsicherem Empfänger ergänzen. Mit P137 Rücknahme, verlorene Bestätigung und konkurrierende Prozesse prüfen. CounterCrash beendet nach Prüfung der PostgreSQL-Testkennung nur den isolierten Kindprozess.
-
-Im Projektstamm `scripts/check-database --economy` starten. In der isolierten FollowupProbe die veränderte Nutzlast durch das Original ersetzen. Die erwartete Klärung muss ausbleiben und der Test scheitern. Diese Teständerung zurücknehmen und erneut prüfen. Empfängerversion und Migration 38 zusammenhalten.
-
-**JADV-154 · Wiederanlauf prüfen.** Im Serverpaket der Kette Hub.compete, ClusterNode.compete, Offers.tryStart und Registry.claim folgen. Bei Zusatzrouten prüft Offers.best auch die aktuelle Aktivierung der öffentlichen Route. Keine Netzaufrufe und kein Laden unter der Zuteilungssperre. ZoneFence.replace vergleicht unter derselben Zeilensperre den letzten bestätigten Stand, die laufende Besitznummer und die Frist. Erst nach Commit Registry.fenced aufrufen. Auf Rückstand, fehlende Ausgabe oder abweichende Revision mit Sperre reagieren. LevelLoop.progress ausschließlich nach einem fertigen Takt veröffentlichen. VitalSigns darf weder den Sessionmonitor noch den Schreiber belegen. Bei Änderungen P151 mit einem frischen PostgreSQL-Cluster auf einem POSIX-System ausführen. Die Kindprozesse und Testkennwörter nur in der isolierten Umgebung verwenden.
-
-**JADV-156 · Prüffall ändern.** In server unter org.jadv.server von Dashboard und Orders zu Maintenance.schedule gehen. Das Formular sendet POST /admin/operations mit CSRF, Anlass, Route, Aktivierung, Besitznummer und Steuerungsrevision wie bei JADV-155. Beispiel für die zusätzlichen Felder bei der ersten Vorschau `action=preview&verb=MAINTAIN&unit=DEPLOYMENT&lead=600&edition=0&upgrade=COMMON`. edition ist die Wartungsrevision. Die Bestätigung verwendet die Vorschau-ID. Falsche Revision oder zweiter Plan führen zur Ablehnung. Im Test RecoveryIT.announce lead von 3 auf 5 Sekunden ändern. P153 baut das Paket neu. Der spätere Stopp muss weiterhin einen Abschluss je Aktivierung liefern. Auf 3 zurückstellen und erneut prüfen. Keine echten Zugangsdaten verwenden.
-
-Hub fragt db1 ab. Sessions.service sammelt Zahlungs- und Speicherergebnisse ein und wiederholt nur fehlende Abschlüsse. ClusterNode wartet bei Serverwartung auch auf die weiteren Instanzen. Für Änderungen am Archivformat in RecoverySet die Formatnummer erhöhen, die Leseregel und die Gegenproben mitändern. Beispielauszug aus manifest.properties im Format 1 mit UTC-Millisekunden und Protokollnummer `captured=1798315200000` und `protocol=3`. Die vollständige Datei aus dem Paket erzeugen. Die Markerdatei COMPLETE enthält den SHA-256-Wert des Manifests in kleinen Hexziffern ohne Zeilenumbruch.
-
-**JADV-155 · Betriebsdaten und Kosten.** Vom Formular in AccountWeb über Dashboard zu Orders.create und Orders.confirm gehen. Die Buchungsdatenbank entscheidet über Sollfassung und Auftragsstatus. Operations.refresh liest den Auftrag etwa einmal pro Sekunde. Sessions.operate wendet Änderungen zwischen Schritten an. Monitor.publish ersetzt pro Fünfsekundenfenster einen von 180 Plätzen pro Route. Die Abfrage der Übersicht liest nur die Zusammenfassung. Die Erfassung sortiert die vorhandenen Zeitfenster einmal pro Probe. Das belastet auch den Betrieb mit geschlossener Übersicht. Für einen Vergleich die gleiche Population nach fünf Sekunden Vorlauf 30 Sekunden laufen lassen. Nur im zweiten Fenster mit `--overview` /admin/operations einmal pro Sekunde mit eigener autorisierter Sitzung lesen. Anfragen, erreichte Last, Fehler, Schrittzeiten und Speicherdauer je Ziel vergleichen.
-
-Orders.Scope prüft Eingriffe für genau grenzland und drachenwiese mit Generationsnummer. Bei weiteren Leveln auch die Eingabeprüfung und die Formulare anpassen. Dashboard.Request.detail wählt für die Kurzansicht ältere Messzeilen anhand ihrer deutschen Präfixe aus. Bei Änderungen der Beschriftung auch diese Auswahl und OperationsIT prüfen. Die vollständige Einzelprobe bleibt unabhängig davon abrufbar.
-
-Beispiel für einen lokalen Test mit den Formularfeldern `action=preview&verb=SETTINGS&revision=0&argument=false,true,35&reason=Testfall`. Das gebundene CSRF-Feld beibehalten. Die Rückgabe liefert die ID für `action=confirm&confirm=yes&id=…`. Ein Statusabruf sendet `action=status&id=…`. Vor Neustart und nach Konflikt die tatsächliche Basis laden. In CLUSTER bei jedem Versenden privater Daten die zusätzliche Abfrage von Accounts.grant berücksichtigen. LiveFeed übermittelt nur freigegebene Werte. Eine veraltete Gruppenrevision oder ein abgelaufener Besuch beendet die Zustellung.
-
-**JADV-140 · Zuordnung prüfen.** Im Serverpaket von ServerSettings über [Targets](../server/src/main/java/org/jadv/server/adapter/jdbc/Targets.java) zu Registry.install gehen. Betriebskonfiguration auf frischen Testdatenbanken ausprobieren. Instanzvorgabe weglassen und Grenzlandziel auf einem zweiten frischen Aufbau vergleichen. Vorhandene Zeilen bleiben gleich. Nur Wegwerfbestände zur Rücknahme neu anlegen. Bei echten Daten [ZoneMove](../server/src/main/java/org/jadv/server/recovery/ZoneMove.java) verwenden. Migrationsgruppen in ZoneSchema anhängen. Aktuell gilt Version 3 für zone_registry und Version 2 für zone_store sowie Version 1 für zone_data. Vorzeichenbehaftete Zuordnungsrevision, Besitznummer und Ladezähler getrennt behandeln. [AreaStore](../server/src/main/java/org/jadv/server/cluster/AreaStore.java) schreibt die Fassung mit Game.JSON. Prüfsumme über UUID, Zeilenumbruch, dezimalen Zähler, Zeilenumbruch und unverändertes JSON in UTF-8 bilden. Änderungen an Worlds.ROAD, Drachen- oder Lichtposition verlangen eine neue Fassung, Konvertierung und passende Clientinhalte. Vor und nach Änderungen `scripts/check-database --targets` und P136 prüfen. Worlds nur geprüfte Fassungen übergeben. JADV_RESIDENTS ergänzt reine Simulationsrouten bis zur Gesamtgrenze zehn. Alle teilen Zeitgeber des Hub und Ausführungspool bei getrennten Aufräumarbeiten. Einen Arbeiter mit PlacementTest.oneWorker prüfen. Bereitschaft gilt für die öffentliche Route. Bei Ausfall einer Zusatzinstanz laufen unabhängige Instanzen weiter.
-
-**JADV-139 · Protokollbeispiel.** journey mit roster.name `55008d2c-9aca-45a3-b552-588d8c6f31cf`, roster.race `drachenwiese` und gewählter Figuren-UUID senden. Bei fare mit message `1` Bestätigung einholen. Login.FARE und Passages.FARE gemeinsam pflegen. Bei abweichendem Preis abbrechen. prepareTrip mit diesem roster und message senden. route.message als geprüfte Adresse und route.token nach hello für probe verwenden. Erst depart mit gleichem roster, Preis und reachable.token erlaubt die Belastung. Bei destination den Aufenthalt verwerfen und die geprüfte Spieladresse aus message öffnen. Nach hello den Befehl arrive mit geliefertem roster und token senden. Kein Passwort der Quelle weitergeben. Bei account neuen Schlüssel und gewählte Figur erwarten. Mit einer vollständigen Ansicht beginnen. Auch login und resume können unterwegs destination liefern. P135 einschließlich 60 Sekunden Wartezeit prüfen.
-
-Für P135 PersistenceProbe.retirement mit [TravelStock](../server/src/test/java/org/jadv/server/simulation/TravelStock.java) und PassageProbe.exercise vergleichen. Nur für die lokale Entladung die Testuhr vorstellen. Für den Ablauf der Zuständigkeit die echten Datenbankfristen verwenden. LostReply hält die Zahlung unmittelbar vor dem Commit an. Sowohl die gültige Antwort nach Abmeldung als auch eine verlorene Bestätigung mit SQLSTATE 08006 prüfen. Letztere entzieht das Schreibrecht. Ursprüngliches Stück und Beleg nach Wiederholung einschließlich Schutz- und Ablaufzeit vergleichen. Den Fall mit getrennten und gemeinsamen Instanzspeichern ausführen.
-
-Für die Clientsequenz die sechs gezielten Methoden aus [AccountSessionTest](../client/src/test/java/org/jadv/client/session/facade/AccountSessionTest.java) für [P83](ACCEPTANCE_de.md#p83-lokale-reisen) und [P135](ACCEPTANCE_de.md#p135-bezahlte-reise) ausführen. `paidJourney` nutzt Quelle und Ziel im Testprozess mit eigener Erreichbarkeitsverbindung. `loginAfterPaidJourney` und `cancelPaidArrival` melden sich nach einer bestehenden Buchung neu an der Quelle an und senden den Ankunftsnachweis auf einer frischen Verbindung. Für eine Änderung der Weiterleitung `Passages.Ticket.reply` prüfen und den PostgreSQL-Nachweis mit getrennten Prozessen ausführen. Nur synthetische Anmeldedaten und Nachweise verwenden.
-
-In [CharacterTest](../world/src/test/java/de/jadventure/world/encounter/CharacterTest.java) den Wechsel von Schwert und Schild zum Zweihänder bei Händler und Spieler vergleichen. Beide Hände ändern sich gemeinsam. Das Gewicht bleibt gleich und ein Speicherfehler erhält die alte Ausrüstung. Für eine Ablehnung bei Platzmangel mit mitgeführtem Ring zwei freie Einzelplätze als Grenze setzen. Packing.DEFAULT wiederherstellen und P130 wiederholen. Das Modell nutzt flüchtige Ausrüstung. Die Vorgabe im Dorf bleibt unverändert.
-
-**JADV-88 · Ziel und Fokus.** Die Felder 10 und 11 von VisibleActor enthalten Sichtkennung und vorzeichenbehaftete Haltung. Beim Fortschreiben eines Differenzbildes beide erhalten. Beim Angriff die dezimale Referenz im Feld item senden. Überlagerungsliste, Gruppenzeile, Kontext und Aktionsleiste aus derselben persönlichen Sicht bedienen. Beim Auslösen eines Menübefehls die Auswahl erneut prüfen. Magierfenster und lokale Testoberfläche behalten getrennte Geometriedateien. [Actor](../protocol/src/main/java/org/jadv/protocol/message/Actor.java), [Play](../protocol/src/main/java/org/jadv/protocol/codec/Play.java), [Updates](../protocol/src/main/java/org/jadv/protocol/sync/Updates.java), [Perception](../world/src/main/java/de/jadventure/world/perception/Perception.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Targets](../client/src/main/java/org/jadv/client/combat/Targets.java).
-
-**Bestätigte Bewegung.** [Movement](../client/src/main/java/org/jadv/client/exploration/Movement.java) nutzt zwei Posen derselben Beobachtung bei 20 Hz. Monotone Nanosekunden und höchstens 100 ms verwenden. Bei Lücke, eigener Versetzung oder Sprung über zwei Meter sofort korrigieren. [PlayerActions](../client/src/main/java/org/jadv/client/workspace/PlayerActions.java) hält das Klickziel und die zu lösenden Tasten. DeskInput behandelt Zeigerkoordinaten vor der Kameraprojektion. Zum Ausprobieren OVERLAP in [TargetMap](../client/src/main/java/org/jadv/client/combat/TargetMap.java) von .72 auf .40 Meter senken. Im Projektstamm `./mvnw -pl client -am package` ausführen und neu starten. Zwei Figuren mit .60 Meter Abstand haben nun getrennte Schilder. .72 wiederherstellen, neu bauen und P34 und P84 samt MotionTest, TargetsTest und AccountSessionTest wiederholen. Gespeicherte Orte bleiben gleich.
-
-### Kampf und Gegner
-
-**JADV-205 · Persönliche Questhinweise.** [QuestGuidance](../server/src/main/java/org/jadv/server/quest/QuestGuidance.java) nutzt die NPC-Definition aus dem gebundenen Questziel und die aktuelle Platzierung des angehefteten Suchgebiets. Verschiebe zum Geografietest die Sammelfläche in einem isolierten H2-Autorenpaket und führe [P209](ACCEPTANCE_de.md#p209-persönliche-questhinweise-prüfen) aus. Prüfe vor dem Besuch den Richtungshinweis und nach eigener Erkundung die feste Markierung. Stelle die ursprüngliche Autorendatei vor dem Bau des Standardpakets wieder her. [PersonalScene](../client/src/main/java/org/jadv/client/render/scene/PersonalScene.java) zeichnet drei unabhängige Ringe. [ExploreMap](../client/src/main/java/org/jadv/client/exploration/ExploreMap.java) zeichnet den aktuellen Kartenhinweis. Dieselbe Prüfung bestätigt die Entfernung der Hinweise, ohne gespeichertes Kartenwissen zu verändern.
-
-**JADV-89 · Waffenintervall.** Annäherung zeitlich begrenzen, Vorbereitung, Auslösung, Erholung und Waffenwechsel über 20 Schritte anhand der Serverzeit steuern. Die Auswahl lenkt keinen begonnenen Schlag um. Bei Abbruch das Intervall erhalten. Vor Abschluss des Wechsels die Inventarversion erneut prüfen. Pro vollem Sprintschritt 250 Tausendstel verbrauchen, den letzten Schritt anteilig abrechnen und bei Erschöpfung zum Laufen wechseln. [Actions](../world/src/main/java/de/jadventure/world/combat/Actions.java), [Body](../world/src/main/java/de/jadventure/world/combat/Body.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Patrol](../world/src/main/java/de/jadventure/world/encounter/Patrol.java). Party bestimmt die nutzbare Haupthand. Actions.melee bindet die Instanz. Für den Streitkolben gilt das Schwertintervall mit 17–25 stumpfem Grundschaden aus Damage.
-
-**JADV-90 · Fähigkeitsquellen.** Tausendstel verwenden und den Rest der Regeneration bei 20 Hz weiterführen. Erholung von Leben, Mana und Ausdauer fünf, zwei beziehungsweise eine Sekunde verzögern. Ohne ausdrückliche Opferregel mindestens einen Lebenspunkt übrig lassen. Den dauerhaften Anteil regelmäßig sichern. Bei Auslösung genaue Auswahl und Auftrag in game_world.skill_use mit game_world.skill_state buchen. Mit demselben Schlüssel wiederholen. Echtzeitfristen an den festgelegten Geltungsbereich binden. Der Ring gewährt den zweiten Rang und passiv fünf weitere Ausdauer. [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java).
-
-**JADV-91 · Schadensanteile.** Damage führt vier Nachkommastellen durch die Reduktion. Multiplikation und Addition auf Überlauf prüfen. Ungültige Grenzen ablehnen. Erst die verbleibende Summe für die Anzeige runden. Serverseitigen Zufallsgenerator und reine Funktion für eingehenden Schaden übergeben. Die menschliche Faust verwendet jetzt 24 Schritte Intervall, das Schwert 36. Der Dienst behält typbezogene Diagnosewerte und meldet den errechneten Trefferwert persönlich. [Damage](../world/src/main/java/de/jadventure/world/combat/model/Damage.java), [Body](../world/src/main/java/de/jadventure/world/combat/Body.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java).
-
-**JADV-92 · Gleichzeitige Heilung.** Settlement übernimmt Festkommawerte aus Damage und stellt die Zurechnung des aktuellen Schritts bereit. Proportionale Heilung nach größten Resten aufteilen, Gleichstände in ursprünglicher Reihenfolge lösen. Negativen Zwischenstand bis zur Heilung erhalten. Ergebnis auf den persönlichen Vorrat anwenden, bei Tod anstehende Aktionen abbrechen und bei gleichzeitiger Heilung die Regenerationsverzögerung bewahren. [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java), [Body](../world/src/main/java/de/jadventure/world/combat/Body.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java).
-
-**JADV-93 · Zauberauslösung.** fireball, beam, circle, chain oder summon mit freigegebenem Rang verwenden. Der Strahl zahlt je Wirkung. Kreise behalten ihr Zentrum. Ketten schließen bereits getroffene Empfänger aus und wählen den nächsten erlaubten Körper in stabiler Reihenfolge. Jeden Empfänger durch die typbezogene Schadensberechnung führen. Dauerhaft gebundenes Mana getrennt reservieren. Freigabe erhöht die Verfügbarkeit ohne neues Mana zu erzeugen. [Spells](../world/src/main/java/de/jadventure/world/combat/Spells.java), [Body](../world/src/main/java/de/jadventure/world/combat/Body.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java).
-
-**JADV-94 · Kampfbeteiligung.** Beteiligung über Groups.combat melden und dieselbe Kennung bis zum Ende des Nachlaufs halten. Beim Haltungswechsel keine Angriffe verdoppeln. Im Kampf Waffenwechsel verzögern. Gewöhnliche Übergänge nach abgeschlossener Auswertung des Schritts bestätigen. Der besondere Rückteleport nach Gruppenaustritt setzt weiterhin das Kampfende voraus. Spielansicht bis zur bestätigten Abmeldung erhalten. Abgelaufene Zugänge erlauben keine Wiederaufnahme einer weiterhin kämpfenden Figur. Authentifizierte Übernahme nutzen. [Combat](../world/src/main/java/de/jadventure/world/combat/Combat.java), [Body](../world/src/main/java/de/jadventure/world/combat/Body.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Groups](../server/src/main/java/org/jadv/server/social/Groups.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java).
-
-**JADV-95 · NPC und Bedrohung.** Nur reagierende NPCs einplanen. Eigene Sicht und aktuelle Freigabe prüfen. Bei Gleichstand nach bisherigem Ziel und Entfernung die Einfügereihenfolge erhalten. Gültige Provokation hebt auf das bisherige Maximum an. Die letzte erfolgreiche erzwingt die Auswahl für die volle Dauer. Gewöhnlichen Ablauf für Annäherung und Biss oder unbewaffnete Antwort verwenden. Verlorene Kontakte nach hundert Schritten entfernen. Beim Verlassen oder ausdrücklichen Versetzen bereinigen. [Threat](../world/src/main/java/de/jadventure/world/encounter/Threat.java), [Npc](../world/src/main/java/de/jadventure/world/encounter/Npc.java), [Patrol](../world/src/main/java/de/jadventure/world/encounter/Patrol.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java).
-
-**JADV-96 · Bossversuche.** Absteigende Schwellen bei 75, 50 und 25 Prozent verwenden. Bei großem Sprung jede Pflichtphase und die letzte Phase ausführen. Nach Heilung abgeschlossene Übergänge nicht wiederholen. Das Beispiel erhöht die Rüstung. Dem administrativen Eingriff den genauen Versuch übergeben. Laufzeitsperren nicht speichern und nach Neustart keinen Sieg ableiten. [Encounter](../world/src/main/java/de/jadventure/world/encounter/Encounter.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Combat](../world/src/main/java/de/jadventure/world/combat/Combat.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Party.finishDefeated nach resolveEncounter ausführen. Treffer abrechnen und Bedrohung aktualisieren, bevor die Patrouille zu Hause heilt. In PerceptionTest.lastHitAtHome der Patrouille einen Lebenspunkt geben und zwei Punkte Schaden vormerken. Genau einen Sieg erwarten.
-
-**JADV-97 · Kampfanzeige.** Den Kampfstatus über die Kontositzung auslesen. Lebenspunkte des Ziels sowie eigene Bedrohung über die aktuelle persönliche Sichtkennung auslesen. Aus der Animationszeit keinen Schaden ableiten. Gelesene Folgenummern überspringen. Lokal bleiben eigenständige Gesten erhalten. [Actions](../world/src/main/java/de/jadventure/world/combat/Actions.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). [VisitForms](../client/src/main/java/org/jadv/client/workspace/VisitForms.java) verwaltet einen nativen Editor. [CombatTools](../client/src/main/java/org/jadv/client/combat/CombatTools.java) übergibt die genaue Auswahl an [VisitCombat](../client/src/main/java/org/jadv/client/session/facade/VisitCombat.java). BattlePanel und SkillPanel stellen die persönlichen Antworten dar. Bei neuer Taktung INTERVAL und combatPoll gemeinsam ändern. Eine offene Anfrage behalten und über combatBudget den sofortigen Stopp prüfen. Zur Rückkehr 200 ms wiederherstellen, neu bauen und `./mvnw -B -ntp -pl client -am -Dtest=AccountSessionTest,SkillPanelTest,BattlePanelTest -Dsurefire.failIfNoSpecifiedTests=false test` und P93 wiederholen. SkillList für Anzeige und vorgemerkte Auswahl gleich prüfen. Nach Änderungen an Abruf oder Freigabe recoveredSkill, queuedRank und hiddenTab ausführen. P85 mit WeaponCheck und P93 mit CombatCheck spielen.
-
-### Wiederbelebung und Vergütung
-
-**JADV-161 · Etappenbeute.** Rufe `MilestoneLoot.earn` im selben Realm-gesperrten Vorgang wie den kanonischen Etappenbeleg auf. Übergebe die wirksam beteiligten Figuren aus dem bestätigten Kampf oder die autorisierte Figur eines anderen Ereignisses. `scripts/check-database --milestone-loot` unterbricht einen Wegwerfprozess vor und nach der Buchung und prüft danach die dauerhafte Spielzeit und die Abholung auf H2 und PostgreSQL. [MilestoneLoot](../server/src/main/java/org/jadv/server/reward/MilestoneLoot.java) · [scripts/check-database](../scripts/check-database).
-
-**JADV-98 · Tod und Wiederkehr.** Eindeutigen Todesfall im Ressourcenstand erhalten. Leben, Mana und Ausdauer in Prozent als 50/50/50 am Punkt, 100/100/100 im Tempel, 30/20/30 bei einfachem Zauber, 60/40/60 bei verbessertem Zauber und 20/10/20 bei COMBAT herstellen. Beim Priesterrückruf RECALL gelten 20/20/20. Nur vertrauenswürdige Aussteller erzeugen Angebote. Antworten über Sessions serialisieren. [Revival](../world/src/main/java/de/jadventure/world/combat/model/Revival.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Party.settleCombat wahrt die Reihenfolge von Abrechnung, Tod und Begegnungsende. Recalls verwaltet die gemeinsame Ladung und die Angebotsdauer. Vor Grenzänderungen PriestTest.departedDuringRecovery prüfen. Auch ohne Instanzsperre den Startpunkt erst nach Ende der persönlichen Kampfbindung anbieten.
-
-**JADV-99 · Beiträge und Beuterecht.** Nur positive Beträge zählen. Ersten und letzten Schritt pro Beteiligtem sowie wirksame Summen nach Art führen. Nur die eigene Sperre anzeigen. Zustellung mit Versuchskennung bestätigen. Rücksetzung verwirft die Teilnahme. Neues Leben entwertet frühere Sichtkennungen. [Participation](../world/src/main/java/de/jadventure/world/combat/model/Participation.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Groups](../server/src/main/java/org/jadv/server/social/Groups.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java). Rewards.book reserviert den Versuch innerhalb der Transaktion. Bei doppeltem Schlüssel zum Sicherungspunkt zurückkehren und den bestätigten Beleg lesen. Sonst sperrt Rewards.book die vorhandenen Figuren in UUID-Reihenfolge vor Questfortschritt und Aufteilung. Gleichzeitige Abrechnungen desselben Versuchs ergeben einen Beleg und eine Auszahlung. Wirksame Provokation ist ein feindlicher Beitrag und kann wie Schaden das einsekündige Zeitfenster eröffnen. Erfolglose Versuche zählen nicht.
-
-**JADV-100 · Persönlicher Aufstieg.** Bei Gegnerstufe minus Figurenstufe bis −10 sowie ab −9, −5, −2, 3 und 6 gelten 0, 25, 60, 100, 120 und 150 Prozent. Drei Klassensteigerungen und zwei freie Punkte je Aufstieg vergeben. Im Kampf absoluten Vorrat erhalten, sonst Anteil abrunden. Zehn wirksame Übungen ergeben innerhalb der Ausbildungsgrenze einen Fertigkeitswert. [Progress](../server/src/main/java/org/jadv/server/character/Progress.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java).
-
-**JADV-193 · EP und Waffenübung in Autorenwelten.** `Balancing.experience` definiert die exakte Rechnung der Siegbelege. Der gespeicherte Berechtigtenkreis bleibt auch bei null EP vollständig. `Balancing.weaponPractice` steuert mit `base`, `perLevel` und `cap` die Lernobergrenze der Waffenfamilie ab gemeinsamem Start. Eine wirksame Anwendung wird beim bestätigten Lebensverlust erkannt und als `Party.Practice` mit genauer Ursache gebucht. Der Fertigkeitentext verwendet den bestätigten persönlichen Wert. [P191](ACCEPTANCE_de.md#p191-persönliche-ep-und-waffenübung-prüfen)
-
-**JADV-101 · Qualität und Verzicht.** Jede erreichbare Kombination aus Klasse und Stufe prüfen. Die Qualität je Quelle einmal ziehen. Erst danach eine passende Variante gewichtet auswählen, unabhängig vom aktuellen Ausbildungsstand. Das Ergebnis enthält keine privaten Einstellungen. [Loot](../server/src/main/java/org/jadv/server/reward/model/Loot.java), [Craft](../world/src/main/java/de/jadventure/world/inventory/Craft.java), [Gear](../world/src/main/java/de/jadventure/world/inventory/Gear.java).
-
-**JADV-102 · Sieg und Abholung.** Vor jedem Wurf den ursprünglichen Sieg abfragen. Bestätigten Kreis und letzte persönliche Mindeststufe verwenden. Abholung prüft Besitzer, Frist und Platz und bucht Inventarrevision und Entfernung des Anspruchs gemeinsam. Nur der Server erzeugt Ansprüche. [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java), [Loot](../server/src/main/java/org/jadv/server/reward/model/Loot.java), [Progress](../server/src/main/java/org/jadv/server/character/Progress.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Possessions](../server/src/main/java/org/jadv/server/inventory/Possessions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Chat](../server/src/main/java/org/jadv/server/social/Chat.java). SessionsTest.deliverAgain simuliert zuerst eine verlorene Commit-Antwort und danach einen Zustellfehler. Genau einmal 101 Kupfer gutschreiben. Von RewardsPanel über VisitRewards zum gemeinsamen Budget in WorldVisit gehen. Eine vorgemerkte Wahl nur während eines passenden Abrufs behalten. Nach Änderungen an Aufnahme oder Auswertung neu bauen und AccountSessionTest.revivalChoice und rewardReceipt prüfen. Die dauerhafte Wiederholung über RewardsProbe auf beiden Speichern prüfen. Den Präfix für Abholungen bei Anzeigeänderungen erhalten.
-
-**JADV-176 · Persönliche Tierbeute definieren.** Das Feld `loot` der Kreatur verweist auf die stabile Tabelle. `independentRolls` enthält stapelbare Materialien. `alternatives` beschreibt die möglichen Qualitäten desselben Ausrüstungswurfs. `byClass` verweist auf passende Varianten derselben Qualität. `chanceBp` gibt Basispunkte an. Vor der Buchung die wirksame Tabelle auflösen. `Rewards.reserveVictoryClaim` verbindet einen persönlichen Stückanspruch in derselben Transaktion mit dem genauen Siegversuch. Gewöhnliche Materialien und Ausrüstung erhalten eine Frist. Eine spätere Pflichtquelle kann nach der vorhandenen Konvention dauerhafte Ansprüche anlegen. Beim Paketexport die typisierten Klassenverweise prüfen. Nach Änderungen an Chancen, Varianten, Abholung oder Zustellung [P181](ACCEPTANCE_de.md#p181-persönliche-tierbeute-prüfen) ausführen.
-
-**JADV-197 · Gegner und Ertrag bewerten.** `Balancing.npcCombat` übernimmt die geprüften Referenzwerte und Begrenzungen. `npcLevels` enthält stufenbezogene Stärken, Verhalten und Fundgrenzen. `NPCs.allocationPercent` verteilt Anteile auf die veröffentlichten Eigenschaften. Die Runtime verwendet aus derselben Prüfung die Werte der gewürfelten Stufe. Die Freigabevorschau zeigt getrennt Erwartungswert, sichere Obergrenze einschließlich Verzicht und nominellen Ertrag je Platz bei beiden Wartezeiten. Verbindliche Fundgrenzen verwenden den Referenzerlös und jede Menge. [P194](ACCEPTANCE_de.md#p194-gegnerbudget-und-beutewert-prüfen)
-
-**JADV-198 · Kämpfe wiederholen.** Die Simulation erstellt für jeden Lauf frische Figuren und Gegner mit festen Eingaben und zieht im gewöhnlichen Welttakt. Der Bericht zählt einen Lauf an seiner Zeitgrenze gesondert. Er misst die geringste erreichte Lebensmenge und den verbleibenden Stand. Der Vergleich je Klasse warnt bei mindestens fünf Sekunden Unterschied im Median, mindestens 15 Prozentpunkten beim höchsten Lebensverlust oder unterschiedlichen Siegraten. Die sechs Sollbereiche gelten für die vorgesehenen Stufenpaare. Ein Sieganteil von mindestens der Hälfte auf Stufe 1 gegen Alpha 5 erzeugt ebenfalls eine Warnung. Die automatische Probe wiederholt gewöhnliche Angriffe in einer vorbereiteten Arena. Eine Vorschau berechnet die Kämpfe außerhalb der Spielkoordination und liefert Seiten für genau die bestätigbare Fassung.
-
-**JADV-192 · Reine Gruppennähe freigeben.** Kombiniere `GROUP_PROXIMITY` mit `partyRadius` aus der freigegebenen Balancing-Fassung. Ermittle zuerst den berechtigten Kreis. Beim Tod des Gegners müssen Mitgliedschaft, Verbindung, Leben, Spielzone und Schutz aus der aktuellen Simulation stammen. Prüfe für exakte Distanz die Positionen dieses Schritts. Die Belegbuchung arbeitet allein mit der versiegelten Empfängermenge. Wiederhole [P190](ACCEPTANCE_de.md#p190-gruppenquest-und-jagdlast-prüfen) mit einer eigenen Verbindung pro Figur. Die gewöhnliche Beutepräferenz lässt den getrennten Pflichtfund unberührt. Für die verkürzte Frist zählen aktuelle Gruppen und Solos mit einer bestätigten Auslösung im selben Jagdgrund.
-
-**JADV-178 · Exklusive Questfunde binden.** Der eigene Mengenwurf gehört zum bestätigten Sieg. `QuestLoot` verwahrt offene Funde und abgeholte Stapel außerhalb des normalen Besitzes. Bei der Abholung Figur und genauen Durchlauf sperren. Fortschritt, vollständige Bereinigung und Beleg gemeinsam buchen. [P185](ACCEPTANCE_de.md#p185-questfunde-aufnehmen-und-bereinigen) prüft Bedarf, normale Tasche und Ziele hinter der sichtbaren Liste. Bei Abgabe und Abbruch dieselbe Sperre für den genauen Durchlauf verwenden. Nach einer möglicherweise verlorenen Abgabeantwort den aktuell gebuchten Klassenstand der Figur übernehmen. Die konkurrierenden Entscheidungen und den unabhängigen Besitz mit [P186](ACCEPTANCE_de.md#p186-questabgabe-und-abbruch-prüfen) nachstellen.
-
-**JADV-191 · Persönliche Anheftung abgleichen.** Prüfe die Schlüssel der aktuellen Figur und speichere den gewünschten Wert für den exakten offenen Durchlauf. Berechne Kompakttext und Journal aus demselben bestätigten Bestand. Mit [P187](ACCEPTANCE_de.md#p187-persönliches-questbuch-und-anheftung-prüfen) erneute Anmeldung, Seitenwechsel, Abgabe und Figurenwechsel prüfen.
-
-**JADV-177 · Örtliche Händler definieren.** `Levels.services[].vendor` verweist auf das geprüfte Händlerprofil. Angebotszeilen verweisen auf eine Gegenstandsvorlage und enthalten die bestätigten Mengen und Preise. Prüfe getrennte Händlerkennungen trotz derselben Vorlage, alle fünf Klassen sowie Mindeststufe und Wiederholung des Bestellbelegs. Verwende [P182](ACCEPTANCE_de.md#p182-örtliche-händler-prüfen).
-
-**JADV-194 · Wertebudget eines Exemplars.** `Balancing.items` definiert die Kosten. `allocationPercent` verteilt eine Zielstufe. `directValues` gibt gewünschte direkte Wirkungen vor. In beiden Fällen prüft `ContentGraph` den registrierten Platz und die Deckung vor dem Export. `effects` nimmt Zahlen für lineare Umrechnung und die Typen `CURVE`, `RELATIVE` und `REGISTERED`. `references` setzt gemeinsame Bezugswerte. `pricePerPoint` liefert den Tarif für Händlerzeilen mit `pricing: BUDGET`. Die gespeicherte Herkunft enthält feste Punkte und die Vorlagenfassung. Die Klassenauflösung nutzt die freigegebene Reihenfolge der Attribute. [P192](ACCEPTANCE_de.md#p192-verteilte-gegenstandswerte-prüfen)
-
-**JADV-195 · Verzauberungen und Sockel definieren.** `Items.requirements` setzt Stufe und Hauptattribut. Die bewertete `requirementReduction` deckt jede Stufe der Erleichterung. `sockets` benötigt eine gleich hohe bewertete `socket`-Wirkung. `Enchantments.points` enthält direkte dauerhafte Budgetpunkte. Unter `requires` stehen Voraussetzungen für Gegenstand, verzaubernde Figur und Träger. `Vendors.enchantments` aktiviert die freigegebenen Rezepte am persönlich erreichbaren Händler. Der bestätigte Kaufbeleg umfasst beide Kennungen beim gebuchten Rückkauf eines bewerteten Sockelstücks. [P193](ACCEPTANCE_de.md#p193-verzauberungen-und-sockel-prüfen)
-
-**JADV-196 · Ausrüstung in Kontoansichten vergleichen.** [Gear](../world/src/main/java/de/jadventure/world/inventory/Gear.java) berechnet die nutzbare Stufe und die vollständige vorgeschlagene Ausrüstung. [EquipmentComparison](../server/src/main/java/org/jadv/server/inventory/EquipmentComparison.java) ergänzt die bestehenden Antworten um die freigegebenen Felder. Bodenprüfungen verwenden dieselben identifizierten Stücke wie der persönliche Spielstand. Gegenstandslohn speichert bei der Auftragsannahme die geprüfte Fassung und gelangt in der Abschlusstransaktion in die persönliche Abholung. [ItemComparisonView](../client/src/main/java/org/jadv/client/inventory/ItemComparisonView.java) liest dieselbe Darstellung in den Arbeitsflächen.
-
-**JADV-178 · Örtliche Dialogtexte und gemeinsamer Auftrag.** `Levels.services[].dialog` verbindet den Dienst mit dem lokalen Dialog. `Dialogs.quest` benennt den gemeinsamen Auftrag. Ein Fortschrittsziel kann ein registriertes Ereignis ohne Gegenstand verlangen. Die Prüfung umfasst beide Orte, einen gehaltenen Dialog der bisherigen Fassung und die Aktivierung beim neuen Kontakt. Verwende [P183](ACCEPTANCE_de.md#p183-köche-und-questdurchlauf-prüfen).
-
-### Charakterentwicklung
-
-**JADV-103 · Klassenwahl und Wachstum.** Jedes Profil beginnt mit sechzig Punkten. Der Viererzyklus gibt pro Aufstieg drei feste und zwei freie Punkte. Einen Punkt gegen angezeigten Rest und Stufe bestätigen. Kraft und Vorratsgrenzen neu berechnen. Krieger starten ohne Wut, Schurken mit voller Energie ohne Kombopunkte. Die übrigen Klassen nutzen Mana. Nur lebend außerhalb des Kampfes in gelernte Richtungen wechseln. [Vocation](../protocol/src/main/java/org/jadv/protocol/model/Vocation.java), [Roster](../protocol/src/main/java/org/jadv/protocol/codec/Roster.java), [Heroes](../server/src/main/java/org/jadv/server/account/Heroes.java), [Classes](../server/src/main/java/org/jadv/server/character/Classes.java), [Progress](../server/src/main/java/org/jadv/server/character/Progress.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Bei einer bestehenden Figur zuerst den Eintritt und die Ausbildung absichern, dann die Klasse dauerhaft festlegen. [CareerPanel](../client/src/main/java/org/jadv/client/career/CareerPanel.java) bindet jede gezeichnete Aktion an ihre Vorschau. [VisitCareer](../client/src/main/java/org/jadv/client/session/facade/VisitCareer.java) prüft Klasse, Richtung und Attribut vor Nutzung. Nach Änderung erlaubt [VisitCombat](../client/src/main/java/org/jadv/client/session/facade/VisitCombat.java) nur exakt neu freigegebene Fähigkeiten. Bei Taktänderung VisitCareer.INTERVAL anpassen, neu bauen und CareerPanelTest, AccountSessionTest.careerGrantRefresh sowie P99 prüfen. Zur Rückkehr eine Sekunde wiederherstellen.
-
-**JADV-104 · Krieger im Kampf.** Block kostet zwei plus aufgerundete verhinderte Punkte geteilt durch fünf. Perfekte Kosten halbieren und Verteidigerrabatt vor letzter Rundung anwenden. Teilzahlung trägt denselben Anteil am Schutz. Die drei Fachpläne ersetzen gemeinsame Varianten von Stufe 20 bis 40. Ab 45 Kernfrist um fünf Prozent kürzen und ab 50 Abschluss anwenden. Beim Eintritt gelernte Richtung aus dem Klassenstand übernehmen. [Warrior](../world/src/main/java/de/jadventure/world/profession/Warrior.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Body](../world/src/main/java/de/jadventure/world/combat/Body.java), [Actions](../world/src/main/java/de/jadventure/world/combat/Actions.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Classes](../server/src/main/java/org/jadv/server/character/Classes.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Jede Waffe mit eigenem Typ und Attributbonus würfeln. Nur den Nebenhandanteil einmal halbieren.
-
-**JADV-105 · Schulen des Magiers.** Eine genau bezeichnete vorübergehende Quelle trägt die Reservierung. Bewegung bricht die Vorbereitung ab. Kanalschritte einzeln bezahlen. Ausgelöstes Brennen je Quelle über den Richtungswechsel erhalten. Beim Blinzeln die ganze Bewegungsfläche erneut prüfen und die Feldmitte festhalten. Ausbildungsvarianten teilen sich die ursprüngliche Frist. [Mage](../world/src/main/java/de/jadventure/world/profession/Mage.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Spells](../world/src/main/java/de/jadventure/world/combat/Spells.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Classes](../server/src/main/java/org/jadv/server/character/Classes.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java).
-
-**JADV-106 · Priester und Rückruf.** Erneuerung einmal bezahlen und sechs Sekundenschritte von fünf plus einem Fünftel Weisheit planen. Derselbe Urheber behält bei Erneuerung den nächsten Termin. Je Gruppe stärkste Restkapazität wählen, bei Gleichstand früheren Ablauf bevorzugen. Nur wirksame Heilung und verbrauchten Schutz anrechnen. Seelenband nutzt den tatsächlichen Verlust. Krankheit hat bei Reinigung Vorrang vor Gift und Fluch bei Bann vor schädlicher Magie. [Prayer](../world/src/main/java/de/jadventure/world/profession/Prayer.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Spells](../world/src/main/java/de/jadventure/world/combat/Spells.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Effects](../server/src/main/java/org/jadv/server/character/Effects.java), [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java), [Revival](../world/src/main/java/de/jadventure/world/combat/model/Revival.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java). In PriestTest.lostAcknowledgement nach dem Speichern der Angebotskennung die Bestätigung und anschließend die erste Abfrage scheitern lassen. Das konkurrierende Angebot muss gesperrt bleiben. Lesezugriff wiederherstellen und ohne zweiten Schreibvorgang erneut versuchen. Wirksame Unterstützung beim offenen Drachenversuch berechtigt den Helfer zum Kampfrückruf. Zuschauer bleiben ausgeschlossen.
-
-**JADV-107 · Schurke und Munition.** Bis zu fünf Punkte beim Angreifer über Zielwechsel behalten. Für den Abschluss alle Punkte reservieren und bei Abbruch freigeben. Rückenbereich vom Verteidiger ableiten und Deckungsgleichheit ausschließen. [Rogue](../world/src/main/java/de/jadventure/world/profession/Rogue.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Craft](../world/src/main/java/de/jadventure/world/inventory/Craft.java), [Gear](../world/src/main/java/de/jadventure/world/inventory/Gear.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java).
-
-**JADV-108 · Paladin und Auren.** Auren auf lebende lokale Mitglieder mit freier Wirkungslinie begrenzen. Gebetsreservierung und Schildkosten ohne perfekten Kriegerblock verwenden. Opfer strikt nicht tödlich und getrennt vom Schaden behandeln. [Paladin](../world/src/main/java/de/jadventure/world/profession/Paladin.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Prayer](../world/src/main/java/de/jadventure/world/profession/Prayer.java), [Abilities](../world/src/main/java/de/jadventure/world/combat/model/Abilities.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Warrior](../world/src/main/java/de/jadventure/world/profession/Warrior.java), [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java), [Damage](../world/src/main/java/de/jadventure/world/combat/model/Damage.java), [Skills](../server/src/main/java/org/jadv/server/character/Skills.java).
-
-**JADV-109 · Klassenvergleich.** BalanceTest mit 71, 88 und 105 und neuer Zufallsfolge je Schritt starten. Jede BAL-Zeile nennt Stufe, Szenario, Richtungsindex oder minus eins, Klassenindex und Paare aus Median und Spannweite für Schaden, Heilung, Absorption, Übernahme, Verbrauch, lebende Schritte, Restleben, Eröffnungsschaden, Überheilung und Bedrohung. Verbrauch zählt die gebuchten Kosten des Hauptvorrats. Fünf weitere Paare zeigen die Kosten für Ausdauer, Mana, Wut, Energie und Kombopunkte in dieser Reihenfolge. Zugänge im selben Schritt verrechnen sich nicht mit den Kosten. Schaden hat zehntausend Einheiten je Punkt, Vorräte tausend. Klassenindizes folgen Vocation.HUMAN. [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Damage](../world/src/main/java/de/jadventure/world/combat/model/Damage.java), [Settlement](../world/src/main/java/de/jadventure/world/combat/Settlement.java).
-
-### Wirtschaft und Handwerk
-
-**JADV-110 · Preise und Geldbörse.** In Prices einen exakten Bruch bis zum letzten Basispunktfaktor verwenden. 20 Prozent plus 80 Prozent des Haltbarkeitsanteils ansetzen. Händlerankauf abrunden und Verkauf aufrunden. Null und minus eins erhalten. Höchsten Ankauf gegen günstigsten Verkauf am gemeinsamen Bestand prüfen. [Prices](../server/src/main/java/org/jadv/server/trade/business/Prices.java), [Conditions](../server/src/main/java/org/jadv/server/content/model/Conditions.java), [Smith](../server/src/main/java/org/jadv/server/trade/business/Smith.java), [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java).
-
-**JADV-111 · Warenkorb beim Händler.** OFFERS in Market für Bestandsgrenzen anpassen. Das Beispielschwert kostet ein Erz und Kupfer. Neue Ware bezahlt im selben Korb keine Materialkosten. Verringerte Grenze vor Austausch der Liste in beiden Profilen testen. [Market](../server/src/main/java/org/jadv/server/trade/Market.java), [Merchandise](../server/src/main/java/org/jadv/server/trade/Merchandise.java), [Accounts](../server/src/main/java/org/jadv/server/account/Accounts.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Dialogue](../server/src/main/java/org/jadv/server/trade/Dialogue.java), [Prices](../server/src/main/java/org/jadv/server/trade/business/Prices.java). In [CartPanel](../client/src/main/java/org/jadv/client/trade/CartPanel.java) widerruft eine Zeilenänderung die Vorschau vor dem nächsten Klick. Bei Änderung der Reihenfolge die bepreiste Zusammenfassung und ihre Bestätigung benachbart halten. Bei Annahme alter Zustimmung Reihenfolge zurücksetzen und P107, recoveredCart sowie ScrollableToolFormTest.changedQuote wiederholen.
-
-**JADV-112 · Persönlicher Rückkauf.** Buyback über die Inventartransaktion sperren. Stabile Händlerzuordnung über Lebenszyklen erhalten. Beim Tausch exakte Materialversion und Menge verlangen. Höchstens 50 Einträge je Figur und Händler mit Warnung vor Verdrängung. [Buyback](../server/src/main/java/org/jadv/server/trade/Buyback.java), [Market](../server/src/main/java/org/jadv/server/trade/Market.java), [Merchandise](../server/src/main/java/org/jadv/server/trade/Merchandise.java), [ItemLedger](../server/src/main/java/org/jadv/server/inventory/ItemLedger.java). Eine einzelne Lieferung mit mehr als 50 neuen Einträgen vor der Verdrängung ablehnen.
-
-**JADV-113 · Direkter Spielertausch.** Beide Teilnehmer in derselben Instanz innerhalb zweier Meter verlangen. Vor der Platzprüfung beide Angebote entfernen. Ganze UUIDs erhalten, Teilmengen neu kennzeichnen und Erwerbsbindung anwenden. Beide Inventarbelege mit Geld unter der Bestandssperre buchen. [Exchange](../server/src/main/java/org/jadv/server/trade/Exchange.java), [ItemActions](../server/src/main/java/org/jadv/server/inventory/ItemActions.java), [GameEvents](../server/src/main/java/org/jadv/server/simulation/GameEvents.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java). Auch der Eigentümer darf einen angebotenen Stapel nicht teilen. Nach unklarem Transfer die Inventarstände neu laden. Verwende [ExchangePanel](../client/src/main/java/org/jadv/client/trade/ExchangePanel.java), [ScrollableToolForm](../client/src/main/java/org/jadv/client/workspace/tools/ScrollableToolForm.java) und [VisitTrade](../client/src/main/java/org/jadv/client/session/VisitTrade.java). Bei anderer Taktung INTERVAL in Millisekunden setzen, Client und Server gemeinsam neu bauen und P109 sowie exchangeRevision mit Revision zwei und drei wiederholen. Zur Rückkehr 750 ms wiederherstellen.
-
-**JADV-114 · Ausbildung und Sammeln.** SITES um definierte Materialien und Werkzeuge erweitern. Bis zum Rezeptlimit zwei Zehntel je Erfolg vergeben, auf den letzten zehn Fertigkeitsstufen eins. Nach zwei Sekunden auslösen und unfertige Arbeit bei Abgang verwerfen. [Trades](../server/src/main/java/org/jadv/server/crafting/Trades.java), [Market](../server/src/main/java/org/jadv/server/trade/Market.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Merchandise](../server/src/main/java/org/jadv/server/trade/Merchandise.java), [Game](../protocol/src/main/java/org/jadv/protocol/message/Game.java), [Packing](../world/src/main/java/de/jadventure/world/inventory/Packing.java). Ein wiederholter Start nach dem Sammeln liefert das ursprüngliche Ergebnis.
-
-**JADV-115 · Arbeit an der Schmiede.** Geschützte oder gebundene Rohstoffe ablehnen. Bei Reparatur oder Verzauberung Stückkennung erhalten. Unbegrenzte Einkäufe gegen Verkauf und Verwertung prüfen. Das Schwert erfordert begrenzte Gewinnung und liefert nur ein Erz zurück. [Workshop](../server/src/main/java/org/jadv/server/crafting/Workshop.java), [Trades](../server/src/main/java/org/jadv/server/crafting/Trades.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Bei passendem Abschluss und überholter Inventarversion die Materialien freigeben. BookingChecks.jobRequest kopiert die Einheit nur für workshop. Verspätete und passende Anfragen in WorkshopProbe vergleichen. Ein bezahlter Beleg gibt auch nach verlorener Commit-Antwort nur die zugehörige Einheit oder Sammelarbeit frei. Ein fehlender Beleg lässt die Vorbereitung bestehen.
-
-Beginne in [VisitWorkshop](../client/src/main/java/org/jadv/client/session/VisitWorkshop.java) und [WorkshopPanel](../client/src/main/java/org/jadv/client/trade/WorkshopPanel.java). Die normale Tab-Steuerung aus ScrollableToolForm bedient Werkstatt und Gespräch. Ändere zum Beispiel die Anordnung der Bestätigungszeilen im Werkstattreiter und baue mit `./mvnw -B -ntp -pl client,server -am package` neu. Lade am Dorfschmied die Werkstatt und bestätige erst nach Prüfung der Zeilen genau eine Einheit. Prüfe bei falscher Einheit, fehlender Zutat und Abbruch, dass die Anzeige keinen Zugang zu einer anderen Einheit gibt. Stelle die ursprünglichen Zeilen wieder her und wiederhole P110 und P111.
-
-**JADV-116 · Durchgängigkeit beim Besitzerwechsel.** Zwei Erz und ein Holz ab Gewinnung, neun verbleibende Hammerpunkte, 25 Kupfer für die Weitergabe, ein Erz zur Reparatur und ein zurückgewonnenes Erz verfolgen. Speicher neu öffnen und letzten Vorgang wiederholen. [Market](../server/src/main/java/org/jadv/server/trade/Market.java), [Exchange](../server/src/main/java/org/jadv/server/trade/Exchange.java), [Workshop](../server/src/main/java/org/jadv/server/crafting/Workshop.java), [Trades](../server/src/main/java/org/jadv/server/crafting/Trades.java), [Custody](../world/src/main/java/de/jadventure/world/inventory/Custody.java), [Buyback](../server/src/main/java/org/jadv/server/trade/Buyback.java).
-
-### Ruf und Aufträge
-
-**JADV-117 · Gerichteter Dienstzugang.** Einladung, Beförderung, Austritt und direkte Folgen ausdrücklich zuweisen. Rangschwellen bei 200, 400 und 600. Ausschlüsse beidseitig prüfen. Hilfe auf 60 positive Punkte je UTC-Tag begrenzen. Bis zum ersten Fraktionseintrag wirkt die bisherige persönliche Vorstellung. [Factions](../server/src/main/java/org/jadv/server/social/Factions.java), [Dialogue](../server/src/main/java/org/jadv/server/trade/Dialogue.java), [Smith](../server/src/main/java/org/jadv/server/trade/business/Smith.java), [Market](../server/src/main/java/org/jadv/server/trade/Market.java), [Prices](../server/src/main/java/org/jadv/server/trade/business/Prices.java).
-
-**JADV-118 · Persönliche Questchronik.** Vor Freigabe alle Wege, Erreichbarkeit und Schwellen prüfen. Für eine beliebige Aufgabe die Schwelle eins setzen, für alle die Anzahl oder ein eigenes Minimum wählen. Folgeabschnitte an stabile Antwortkennungen binden. Nur erfüllte Bedingungen erlauben die Annahme. [Quests](../server/src/main/java/org/jadv/server/quest/Quests.java), [Migrations](../server/src/main/java/org/jadv/server/adapter/jdbc/schema/Migrations.java), [Conditions](../server/src/main/java/org/jadv/server/content/model/Conditions.java).
-
-**JADV-119 · Gespräche mit dem Bauern.** Sprecher in den Ortsindex der Wiese aufnehmen. Sicht und Reichweite vor Ausgabe der Kennung prüfen. Bei Bestätigung genaue Antworten, Ruf des Besuchers und Durchlauf vergleichen. Nur freigegebene Antworten ohne verborgene Bedingungen anbieten. [Conversations](../server/src/main/java/org/jadv/server/quest/Conversations.java), [Quests](../server/src/main/java/org/jadv/server/quest/Quests.java), [Factions](../server/src/main/java/org/jadv/server/social/Factions.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java). In SessionsTest.changedOffer nach der Vorschau die Ausgabe austauschen. Nach dem Zurückrollen darf kein aktiver Durchlauf bestehen.
-
-**JADV-120 · Gemeinsame Entdeckungen.** VISIT, GATHER, ESCORT, ACTION und VICTORY mit geprüften Zielkennungen verwenden. Ein Zusatz nach der Raute unterscheidet unabhängige passende Aufgaben. Bei Eskorte den lebenden Begleiter desselben Versuchs im Zielgebiet verlangen. [Objectives](../server/src/main/java/org/jadv/server/quest/Objectives.java), [Quests](../server/src/main/java/org/jadv/server/quest/Quests.java), [Conversations](../server/src/main/java/org/jadv/server/quest/Conversations.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java), [Trades](../server/src/main/java/org/jadv/server/crafting/Trades.java), [Workshop](../server/src/main/java/org/jadv/server/crafting/Workshop.java).
-
-**JADV-121 · Tägliche Lieferungen.** Nur geschütztes Material des aktuellen Durchlaufs annehmen. Eicheln einzeln sammeln und alle passenden mitgeführten Stücke abgeben. Frühere Teilabgaben bleiben bei Fehlschlag verbucht. Schutz übriger abgelaufener Eicheln lösen. Kupfer oder Heiltrank als ausschließliche Wahl verwenden. [Delivery](../server/src/main/java/org/jadv/server/quest/Delivery.java), [Objectives](../server/src/main/java/org/jadv/server/quest/Objectives.java), [Quests](../server/src/main/java/org/jadv/server/quest/Quests.java), [Conversations](../server/src/main/java/org/jadv/server/quest/Conversations.java), [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Delivery.advance zählt mitgeführte, eingelagerte und bereits abgegebene Stücke dieses Durchlaufs. Delivery.release entsperrt Überschüsse bei Abschluss und Ablauf. Unabhängige persönliche Sperren und Handelssperren erhalten.
-
-**JADV-122 · Örtliche Wiedergutmachung.** Nur identifizierte, unerlaubte und wirksame Taten berücksichtigen. Dienst prüft den eigenen Besucher. Gewählten Vorfall sperren, höchstens eine Zahlung oder verdienten Abschluss verbrauchen und andere Vorfälle erhalten. [Justice](../server/src/main/java/org/jadv/server/social/Justice.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Dialogue](../server/src/main/java/org/jadv/server/trade/Dialogue.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Participation](../world/src/main/java/de/jadventure/world/combat/model/Participation.java), [Delivery](../server/src/main/java/org/jadv/server/quest/Delivery.java). Erst der bezeugte Angriff zählt als Vorfall dieser Figur in diesem Versuch. Frühere Heilung oder unbemerkter Schaden verhindern die Identifikation nicht. Eine erkannte wirksame Provokation zählt auch ohne Verletzung. Bei einem tödlichen ersten Treffer kann ein lebender Zeuge den Täter identifizieren. Persönliche Meldungen verlangen Identität, auch wenn für den Kampf das Aussehen genügt. Nach Speicherfehlern erneut versuchen. Einen wartenden Vorfall erst verwerfen, wenn die Datenbank die Löschung der Figur bestätigt.
-
-**JADV-123 · Persönliches Questbuch.** Kapitel mit run, story, label, phase und coins ausgeben. Graph, Zeugen, Filter und Entscheidungen anderer Mitglieder zurückhalten. Ansicht nach erfolgreichem Auftrag erneuern. [QuestBook](../server/src/main/java/org/jadv/server/quest/QuestBook.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Conversations](../server/src/main/java/org/jadv/server/quest/Conversations.java), [Delivery](../server/src/main/java/org/jadv/server/quest/Delivery.java). QuestBook liest laufende Aufträge getrennt. Den Seitenwechsel mit BookProbe in StoryTest prüfen.
-
-Für eine Textänderung am angehefteten Kapitel `QuestBook` oder die Beschriftung in [StoryPanel](../client/src/main/java/org/jadv/client/quest/StoryPanel.java) ändern, mit `./mvnw -DskipTests package` neu bauen und **Ansicht → Journal → Ziel anheften** sowie **Ansicht → Angeheftet** prüfen. Dasselbe Kapitel in beiden Ansichten und nach dem Blättern vergleichen. Ursprünglichen Text wiederherstellen und neu bauen. Anzeigetext von Durchlauf-UUID und dezimaler Revision trennen. Neue Kapitelaktionen in `VisitStory.deliveryModes` und im zulässigen Serverübergang gemeinsam ergänzen. P115, P117 und P119 wiederholen.
-
-**JADV-124 · Erlernen einer Spezialisierung.** Je Weg ein Einzelszenario vorsehen. Gemeinsame Technikfristen bei Wechsel erhalten. Im regulären Spiel höchstens einen wirksamen Feuer- oder Heileinsatz je Schritt buchen, begrenzt auf doppelte Figurenstufe plus zehn bis 100. Zehn Lernpunkte erhöhen die Fertigkeit um eins. Beim Anlegen Satzkennungen erneut prüfen. [Academy](../server/src/main/java/org/jadv/server/character/Academy.java), [Classes](../server/src/main/java/org/jadv/server/character/Classes.java), [Equipment](../server/src/main/java/org/jadv/server/inventory/Equipment.java), [Training](../world/src/main/java/de/jadventure/world/profession/Training.java), [Party](../world/src/main/java/de/jadventure/world/simulation/facade/Party.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java). Baue Client und Server vom Projektstamm. Führe am lokalen Bildschirm mit Temurin `python3 -B scripts/check-accounts.py --career` aus. Die [Testvorbereitung](../server/src/test/java/org/jadv/server/CareerFixture.java) erstellt einen frischen temporären H2-Bestand mit fünf Klassen und den nötigen Stufen. Für einen anderen Lehrgang in [CareerCheck](../client/src/test/java/org/jadv/client/CareerCheck.java) dieselben Prüfungen für Versuch und Schritt behalten, gewünschte Richtung wählen und neu bauen. Der Client muss das Ergebnis beim Wiedereintritt zeigen. Zur Rückkehr Änderung der Testvorbereitung entfernen und P120 wiederholen.
-
-### Inhaltsbearbeitung
-
-**JADV-125 · Definitionen bearbeiten.** SET für lokalen Wert, INHERIT für kompatiblen Grundtyp und DISABLE für ausdrückliche Deaktivierung verwenden. Der installierte Smith-Vertrag nutzt drei Meter als Vorgabe. Fehler nennen das betroffene Feld. Vor Basisänderung Verwendungen prüfen. [Studio](../server/src/main/java/org/jadv/server/content/Studio.java), [Catalog](../server/src/main/java/org/jadv/server/content/model/Catalog.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Die native Ansicht **Inhalte** im Magierfenster verwendet dieselbe Freigabeprüfung. Die Werkbank hält höchstens einen ausstehenden Auftrag und zeichnet bestätigte Definitionen. [WizardStudioCanvas](../client/src/main/java/org/jadv/client/wizard/authoring/WizardStudioCanvas.java)
-
-**JADV-126 · Verbundene Regelformulare.** Freigegebene Felder und Formular gemeinsam erweitern. Feldkennungen in Fehlermeldungen verwenden. Bei Fehler vorherigen Entwurf erhalten. Die ersten Rezeptfelder prüfen Kosten bei unbegrenzter Materialquelle. Tatsächlicher begrenzter Abbau bleibt unabhängig. [Scenarios](../server/src/main/java/org/jadv/server/content/Scenarios.java), [Studio](../server/src/main/java/org/jadv/server/content/Studio.java), [Loot](../server/src/main/java/org/jadv/server/reward/model/Loot.java), [Quests](../server/src/main/java/org/jadv/server/quest/Quests.java), [Workshop](../server/src/main/java/org/jadv/server/crafting/Workshop.java). Das Formular übernimmt die vollständige geprüfte Regelstruktur. Es sendet alle Felder einschließlich außerhalb des sichtbaren Ausschnitts.
-
-**JADV-127 · Isolierte Vorschau und Austausch.** Version JAdventure.local/1 verwendet nur benannte Datenverträge. Zeichenkettenwerte auf Katalogkennungen begrenzen. Testpreise bestimmen und konfigurierte Beute mit eigenem Zufallsstrom auswürfeln. Autor beim Export weglassen. [Sandbox](../server/src/main/java/org/jadv/server/content/Sandbox.java), [Scenarios](../server/src/main/java/org/jadv/server/content/Scenarios.java), [Studio](../server/src/main/java/org/jadv/server/content/Studio.java). Die Werkbank sendet jeweils einen Vergleichsblock, sperrt vor dem Einlesen einen früheren Vergleich und verwirft verspätete Antworten beim Entzug. [StudioWorkbench](../client/src/main/java/org/jadv/client/wizard/authoring/StudioWorkbench.java)
-
-**JADV-128 · Gemeinsame Aktivierung und Rücknahme.** Aktives Paket für neue Aufträge und das Schmiedangebot nutzen. Lohn und Dialogziele je Durchlauf binden. Rezepte und Klassenverträge sind Prüfvorgaben. Eigene Einträge bleiben Katalogdaten bis zur ausdrücklichen Verwendung. [Releases](../server/src/main/java/org/jadv/server/content/Releases.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Market](../server/src/main/java/org/jadv/server/trade/Market.java), [Conversations](../server/src/main/java/org/jadv/server/quest/Conversations.java), [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java). Die bestätigte Basis muss der Serverentwurfsbasis entsprechen. Die Ablage führt Änderungen gegen die aktive Revision zusammen und erhält den Entwurf bei Konflikten. Rückgängig und Wiederholen halten bis zu sechzehn geprüfte Schritte. Laden und Aktivieren setzen diese Historie zurück.
-
-### Referenzspiel und Prüfungen
-
-**JADV-129 · Das Abenteuer auf der Drachenwiese.** Bauer, Heilplatz und Ausbildung am Dorftreffpunkt bündeln. Reichweite und Kampfbindung auf dem Server prüfen. Aktion aus der Werkstattbuchung und Sieg aus der Abrechnung verwenden. Bloßer Besitz zählt nicht. [Adventure](../server/src/main/java/org/jadv/server/quest/Adventure.java), [Delivery](../server/src/main/java/org/jadv/server/quest/Delivery.java), [QuestBook](../server/src/main/java/org/jadv/server/quest/QuestBook.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Workshop](../server/src/main/java/org/jadv/server/crafting/Workshop.java). Sessions übergibt die serverseitigen Ortsprüfungen an Delivery.contact. Beide Ansprechpartner können den Lohn des Dorfauftrags auszahlen.
-
-**JADV-130 · Nachvollziehbare Gegenbuchungen.** Konto und Geldbeutel sperren. Pro Figur und Versuch eine dauerhafte Gegenbuchung mit ursprünglichem Betrag, Zeitpunkt und Anlass erfassen. Abgeholte Stücke sperren die Automatik. Ansprüche, Erfahrung und ursprüngliche Belege bleiben erhalten. [Evidence](../server/src/main/java/org/jadv/server/operations/Evidence.java), [Rewards](../server/src/main/java/org/jadv/server/reward/Rewards.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [AccountWeb](../server/src/main/java/org/jadv/server/adapter/web/AccountWeb.java), [ChatAudit](../server/src/main/java/org/jadv/server/social/ChatAudit.java).
-
-**JADV-131 · Kontrollierter Stopp und Wiederanlauf.** In isolierten Profilen Kindprozesse direkt vor und nach der Siegbuchung beenden. Offenen Anspruch mit genauer Kennung und Auftrag zu 75 Kupfer neben der neuen Fassung zu 92 Kupfer wiederherstellen. Reale Fristen erhalten. Entfernte tote Figuren beim Eintritt wiederbeleben. [Database](../server/src/main/java/org/jadv/server/adapter/jdbc/Database.java), [Releases](../server/src/main/java/org/jadv/server/content/Releases.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java).
-
-**JADV-132 · Lastmessung im Rollenspiel.** Alle Verbindungen aufwärmen, um ein Stück konkurrieren, eine Sitzung wiederaufnehmen und zwei berechtigte Editoren sowie einen abgewiesenen Zugriff prüfen. Gruppenabfragen, persönlichen Auftrag und Kauf zeitlich verteilen. Bestätigungen wiederholen. Eine veraltete Vorschau gezielt ablehnen. [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [GameEvents](../server/src/main/java/org/jadv/server/simulation/GameEvents.java), [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java). Für Last- und Wiederanlaufproben liest der Starter die Kennung des temporären Clusters über den lokalen PostgreSQL-Socket. Vor der Initialisierung JADV_TEST_PG_CLUSTER über die verwendete Verbindung vergleichen und beim ersten Lauf ein leeres Spielschema verlangen. Sowohl `LoadSeed` als auch `scripts/test_processes.py` lehnen vorhandene Objekte im Schema public ab, darunter Funktionen und Typen. In `LoadCheck` je genutztem Termin eine reguläre frame- oder play-Anfrage zählen. Aufwärmphase und Zusatzaktionen ausnehmen. Prüfen, dass `planned` der Summe aus `missed`, `completed` und `late` entspricht. Verspätete Antworten bleiben in der Zeitstatistik.
-
-Für Antwortzeiten [StreamSamples](../client/src/test/java/org/jadv/client/StreamSamples.java) und die Zeile `flow` je Treiber verwenden. [LoadCheck](../client/src/test/java/org/jadv/client/LoadCheck.java) plant alle drei Sekunden eine reguläre Aktion. `due` beginnt am Solltermin der Aktion, `dispatch` unmittelbar vor `socket.play`. Beide enden bei der zurückgegebenen Spielansicht, einschließlich einer Wartezeit auf die passende Ansicht nach `outcome`. Eine verzögerte Aufnahme kann erst später abgeschlossen sein. Die Darstellung liegt außerhalb der Messung. Das 50-ms-Beobachtungsraster enthält zwischen Aktionen lokale Lesezugriffe. Bei fünf Aktionen je Treiber in 15 Sekunden fallen p95 und p99 nach dem verwendeten Rangverfahren beide auf das Maximum. Pro Perzentil Stichprobenzahl und Treiber angeben. Aus der Differenz zweier Perzentile lässt sich keine Phasendauer ableiten.
-
-[LoadCheck](../client/src/test/java/org/jadv/client/LoadCheck.java) sendet beim Bewegungsprofil alle drei Sekunden einen Auftrag. Der frühere Testtreiber bewegt zusätzlich die sichtbare Figur zwischen (16,5 und 18,5) bei y = 15. Bei Rollenspiel ersetzt die umkämpfte Aufnahme zwei Bewegungen. Mit `--combat` läuft Gast 9 als vorletzte Aktion auf x = 16,25 und y = 15 zu, knapp außerhalb des geschützten Startbereichs. Als letzte Aktion nach dem abschließenden Kauf greift er den sichtbaren Schmied an. Bei einer Verlegung des Startbereichs oder des Schmieds den Anlaufpunkt prüfen und einen tatsächlich ausgelösten Schlag nachweisen. Den bezahlten Beleg auch bei unterbrochenem Handel mit `mode=receipt` abrufen. [LoadViews](../world/src/test/java/de/jadventure/world/LoadViews.java) zählt tatsächlich ausgelöste Nahkampfschläge und protokolliert je Prozess und Gast den Aufwand. Für die zusätzliche Gruppe die Gäste 3 und 4 einladen. Vor einem Serverwechsel muss die Figur ihre Gruppe verlassen.
-
-In der normalen Probe laufen die Empfänger auf virtuellen Threads. `allocated=-1` bedeutet, dass es für den Empfänger keinen Threadzähler gibt. `pulse` nennt die gemessene Prozesssumme. Für eine getrennte Vergleichsprobe mit 15 oder 30 Sekunden `--allocations` ergänzen. Nur in dieser Testkopie verwendet Peer einen Plattformthread je Empfänger. `allocated` unter `view` umfasst dann Zuweisungen auf diesem Thread zwischen Auftragsbeginn und tatsächlicher Zustellung. Andere Arbeiter und unterdrückte Lieferungen bleiben außerhalb dieser Zahl. Zeiten dieses Sonderlaufs getrennt halten. Die Aufrufe von Sight ordnen Strahlen direkt der gerade berechneten persönlichen Ansicht zu.
-
-Für die Messkopie von Sight muss der über pom.xml festgelegte Prozessor Lombok 1.18.48 nach dem Paketbau im lokalen Standardverzeichnis `~/.m2/repository` liegen. Das Skript prüft vor javac die SHA-256-Prüfsumme. Bei Abweichung die Herkunft prüfen und mit dem freigegebenen Toolstand neu bauen. Keine Bibliothek in den Spielserver kopieren.
-
-Die Messkopie bindet Sonden an eindeutige Quelltextstellen. Bei einer geänderten Stelle die Zuordnung in [install](../scripts/load_series.py) prüfen und P128 nach einem Neubau wiederholen. `duration main grenzland count=300 late=2 sum=1125000000 p50=3200000 p95=5300000 p99=9100000 max=63000000` zeigt beispielhaft 300 Schritte, zwei über 50 ms, Zeitangaben in ns. Nur Schritt und Transaktion verwenden diese Histogramme mit Obergrenzen in Zehntelmillisekunden und exaktem Maximum. [LoadTimes](../client/src/test/java/org/jadv/client/LoadTimes.java) speichert bis 32.768 Einzelzeiten exakt und fasst längere Reihen mit 512 Klassen je Verdopplung zusammen. Ein Rang wird am oberen Klassenrand abgelesen und am Maximum begrenzt. Zurück zum Kurzvergleich ohne Zusatzoptionen. Ein Wechsel des Profils erfordert einen neuen Start.
-
-[PollWindow](../client/src/test/java/org/jadv/client/PollWindow.java) misst geprüfte Antworten einschließlich Nachzüglern ab Solltermin (`due`) und Versand (`dispatch`). Abschlüsse durch die gewählte Sekundenzahl teilen. Verpasste Termine auf die geplante Trennung (`pause`), Zusatzarbeit wie den Verbindungsaufbau (`special`), verspäteten Start (`delayed`) oder eine ausstehende Antwort (`waiting`) aufteilen. Bei Abbruch können Termine offen bleiben (`unfinished`). Eine gezielt veraltete Vorschau erhöht `rejected`. Eine fehlerhafte Antwort bricht den Lauf ab. Die [Lastreihe](../scripts/load_series.py) kompiliert [LoadViews](../world/src/test/java/de/jadventure/world/LoadViews.java) und seine Aufrufe nur in den temporären Server. Bei geändertem Quelltext zuerst den Ablauf prüfen und dann die Einfügestelle anpassen. Zur Rücknahme die zusammengehörigen Testdateien wiederherstellen, neu bauen und P128 wiederholen.
-
-**JADV-133 · Lokale Gesamtabnahme.** Reaktor mit beiden Integrationsprofilen sauber bauen. scripts/check-docs.py prüft für jede Rollenspielregel Ergebnis, Testverweis, Annahme, nummerierten Abnahmefall und die drei technischen Kapitel. Bedienungswege in der Spielanleitung und tatsächliche Prüfungen in der Nachweismatrix pflegen. [Sessions](../server/src/main/java/org/jadv/server/session/facade/Sessions.java), [Worlds](../server/src/main/java/org/jadv/server/simulation/Worlds.java), [Releases](../server/src/main/java/org/jadv/server/content/Releases.java), [Evidence](../server/src/main/java/org/jadv/server/operations/Evidence.java). Im Projektstamm `python3 -B scripts/test-isolation.py` ausführen. ProbeTasks und LoadTasks verwenden eine Frist je Gruppe. test_processes.stop_all erzwingt nach Fristablauf den Stopp und prüft jedes weitere Kind. In test_processes.stop_all den früheren ShutdownError erhalten, falls danach das Schließen des Terminals scheitert.
-
-### Details zur Simulation
-
-Für JADV-49 die Route in Patrol konfigurieren. Alle in Frage kommenden Nachbarn an Npc.change übergeben und abgelehnte Wechsel im nächsten Schritt erneut versuchen. Game.ACCOUNT_DRAGON außerhalb des Zeichenvorrats für Figurennamen halten. Die ursprüngliche Zone nutzt weiter Hatchling. Nach Änderungen P32 ausführen. Beim Einschalten der beiden Sperren neben den Spielern auch nahe Bewohner aus dem räumlichen Index heranziehen. Die Flugzeit über Verfolgung und Rückkehr hinweg bis zur zulässigen Landung erhalten.
-
-Für JADV-51 je Verbindung eine Instanz von Updates halten. Für automatisches Zusammenführen send mit frame oder play verwenden. Für Protokolltests poll mit expliziter Basis aufrufen. UpdatesTest und P33 ausführen. Spieleingaben nacheinander bearbeiten. Nur im Abrufvergleich 50 ms zwischen regulären Anfragen warten. Sessions prüft zusätzlich den Level der Projektion. Nur die aktive Magieransicht umgeht die Sichtprüfung.
-
-Nach Anbindung der Welt Anzeigegruppen aus der letzten vollständigen Sicht mit Vorrang der eigenen Figur bilden. Mehrfachtreffer anhand der Gruppenzuordnung und Stückkennungen auflösen. Veraltete Treffer verwerfen und Modelle nur für Stellvertreter erstellen. Nach Änderungen an Auswahl, Eingabewarteschlange oder Interpolation P34 prüfen.
-
-Für P35 bleibt [CrowdCheck](../client/src/test/java/org/jadv/client/CrowdCheck.java) mit einer kurzlebigen lokalen Datenbank als Testquelle erhalten. Der automatische Aufruf fehlt. Für echte Anmeldungen, Hin- und Rückwege und 61 Sekunden Leerlauf mehrere Minuten einplanen. Die sechs Zeilen mit wave enthalten verstrichene Zeit und empfangene Antworten einschließlich der gewollten Pause nach jedem Abruf. Die Zeiten getrennt von der Dauer eines Serverschritts auswerten. Den Schild im Fensterpaar erneut prüfen, sobald die Welt angebunden ist.
-
-Mit embeddedLifetime in DatabaseIT die H2-Schreibverzögerung und Rücknahme über Schließen und Wiederöffnen hinweg prüfen. Die Zusatzverbindung nur im Serverbetrieb halten, damit Wartung und Migration die Datei unabhängig freigeben können.
-
-Das Referenzlayout in [Frontier](../server/src/main/java/org/jadv/server/content/Frontier.java) zählt Meter ab der Südwestecke von einschließlich null bis ausschließlich 4096. Zeilen von Süd nach Nord lesen. Die Zeichen g, w, p, =, h, t, c, r und d bedeuten Wiese, Weg, Pfad, Brücke, Haus, Taverne, Höhle, Ruine und Drachenboden. Wasser (~), Mauern (#) und Bäume (f) sperren den Weg. Testweise das dritte HOUSE von x=30 auf 31 verschieben und die zugehörigen Stichproben in FrontierTest um eins erhöhen. Neu bauen, Eingang bei 33 / 18 prüfen und beide Dateien zurücksetzen. Bei Änderungen an Cache oder Index P36 prüfen.
-
-JADV-54. In RouteSearch.search die gewichtete Schätzung mit der bekannten Weglänge vergleichen. Jede Kante ab einem halben Meter Länge muss canMove bestehen. SEARCH_LIMIT begrenzt die Gesamtzahl aller Einfügungen. Auch der Ersatz eines teureren Weges zählt. In TravelTest die gesperrte Spalte von 64 auf 65 verschieben, das erwartete Ufer, die Abfrage known(65,15) und das anschließende Klickziel anpassen, den Halt prüfen und die Werte zurücksetzen. P37 und die Tests der kleinen Karten ausführen.
-
-P39. `--frontier` prüft Kartenfenster und Route im Protokoll. Die neun Klickziele, der Neustart mit der Figur Camera bei 120,5 / 15,5 und der Wettlauf um den Schild im Spiel stehen noch aus.
-
-## Sicht und Erkundung
-
-**JADV-152 · Abschnitt planen.** In world/src/main/java/de/jadventure/world Party.Walker.prepare, RouteSearch.plan, Navigation.clearMove und Body.travel verfolgen. Im Kontospiel zuerst die Gerade prüfen, dann acht Nachbarn im Abstand von 0,5 m mit Distanzgewicht 1,25. Ersetzte Knoten gegen die Grenze von 8.192 zählen. Höchstens 32.768 Freiraumprüfungen. SECTION für einen sicheren Teilweg, GOAL für einen vollständigen Auftrag, BLOCKED für ein ungültiges Ziel oder einen ausgeschöpften erreichbaren Bereich und BUDGET für die Arbeitsgrenze ohne nutzbaren Teilweg zurückgeben.
-
-Im Welttest RouteTest.width den kleineren Radius von 0,30 auf 0,35 m ändern. P148 ausführen. Weiterhin passt nur der kleinere Körper. 0,30 m wiederherstellen. Auf einem unbelasteten Rechner `scripts/check-routes` ausführen. Jede Zeile erfasst einen ganzen Versuch auf vollständig bekanntem Grund mit bis zu 32 Abschnitten. Auf drei Aufwärmläufe folgen sieben Messungen. Median der Nanosekunden und der zugewiesenen Byte im Plattformthread vergleichen. Die grobe Versuchsvariante baut die Übergänge an den 32-m-Grenzen je Aufruf neu und prüft die feinen Zugänge mit demselben Körper. Sie erteilt keine echte Bewegungsfreigabe. Die gerade Referenz prüft die gesamte gewünschte Linie ohne Umweg.
-
-**JADV-151 · Encoder vergleichen.** In protocol/src/main/java/org/jadv/protocol AccountPacket.encode, Play.write, Protobuf.nested und Wire.encode verfolgen. Jede Bedingung für beide Durchgänge an derselben Stelle belassen. Zur Prüfung einer Längengrenze den Namen in EncodingTest.corrections von 64 auf 63 Bäume verkürzen und P147 ausführen. Nach jeder Bewegung genau den kürzeren Namen erwarten. Die Prüfung der ursprünglichen Grenze wiederherstellen. Bei Ergänzungen die bisherigen Vergleichsfolgen erhalten.
-
-Nach dem Paketbau `scripts/check-encoding > encoding.csv 2> encoding.log` ausführen. Zehn Empfänger wechseln sich auf einem Plattformthread bei 256 MiB G1-Heap ab. Eine erste Runde wärmt die JVM auf. In jeder der drei erfassten Runden je Typ 2.000 Kodierungen zum Aufwärmen und anschließend 6.000 mit Zeitmessung ausführen. Jede Eingabe vor der Messung prüfen. bytes enthält die Transporthülle. allocated ist die mittlere Anzahl zugewiesener Byte je erfolgreicher Kodierung. perSecond misst den Kodierdurchsatz. p50ns, p95ns und p99ns geben die verstrichene Zeit in Nanosekunden an. collections und gcMillis betreffen die JVM während der jeweiligen Messreihe. Das Protokoll enthält auch Pausen des Vorlaufs. Mit gleichen Testklassen und Abhängigkeiten ausschließlich den produktiven Encoder wechseln. Netzwerk, Simulation und Darstellung erfordern getrennte Läufe.
-
-**JADV-150 · Aufwand je Empfänger prüfen.** Sessions.project, Tactics.project, Party.observation und Updates.publish verfolgen. Der zuständige Simulationsablauf prüft beide Orte und die Revisionen der Sichtkorridore. Mit Party.view einer unabhängigen Simulation vergleichen. Nach einer Bewegung vor der Wiederverwendung auf Stopp prüfen. Ein verworfener leerer Vergleich darf die Freigabe bestätigen. Folge und Zeit bleiben unverändert. Bei einem neuen Merkmal der Erscheinung die Prüfung erweitern und P146 ausführen.
-
-In P129 zählt builds die vollständigen Objektauswertungen einschließlich der Quellen, reused unveränderte Freigaben, floors die Bodensuchen und expired die verlorenen Abschnitte des Verlaufs. buildCount umfasst alle zeitlich erfassten Projektionen. Bei separater Auswertung von Quellen kann die Summe aus builds und reused größer sein. waitNs, buildNs, Kandidaten, Strahlen und ausgelieferte Bytes unter gleicher Last vergleichen. Bei Vollsuchen zählt candidates auch fremde getragene Stücke. reference zählt die ungefilterten Besuche nur für diese Suchen und avoided die Differenz. reused gesondert vergleichen. endpoints und poses zählen auch Prüfungen, die eine erneute Suche auslösten. Der isolierte Agent in `scripts/check-map stream` misst erreichbare Objekte für Sender und vier offene Nachrichten, dann nach kumulativer Bestätigung und Entzug. Gemeinsame Objekte zählen je Messung einmal. Simulation, Netzpuffer und Testtreiber liegen außerhalb des gemessenen Bestands.
-
-**JADV-149 · Aufnahme verfolgen.** Nach der Buchung in Party.observation beginnen. Bei Perception und Tactics nur eigene oder ausdrücklich geteilte Beobachtungen zulassen. Vor der Kodierung Pieces.changes prüfen. Bei gleicher Kennung ersetzt eine Übergabe den Ort. Beim Zusammenlegen entfällt die Quelle und der Zielstapel ändert sich. Updates.apply über Beobachtungs- und Stückkennung mit einer frischen Sicht desselben Takts vergleichen. AccountConnection und ViewFeed prüfen. In P129 geänderte Typzeilen und entfernte Stücke getrennt von Figuren zählen. Bei Änderungen an Kennungen oder Animation P145 wiederholen.
-
-**JADV-148 · Geländeänderung prüfen.** Von Sessions.project über TerrainSurvey.changes zu Play gehen. Die Bytes vor der Übernahme in Updates dekodieren. Anzeige des TerrainReader nach gesondertem Nachladen fehlender Seiten mit Knowledge.window vergleichen. Das lokale Patch gehört nie zu einem Paket der Version 3. Mit TerrainDeltaTest.boundary die inneren Nutzdaten vergleichen, anschließend Gesamtverkehr in P129 prüfen. Verspätete Antwort nach Lücke mit UpdatesTest.revokedTerrain testen. Mit `scripts/check-database --zones` Registry.upgradeProtocol prüfen. ZoneIT.changeProtocol verwendet künstliche Altzuordnungen und prüft die Transaktionsgrenze. KnowledgeTest.replacement mit TerrainDeltaTest.acrossWindows vergleichen. Die erste Probe ändert die Welt, die zweite prüft Übertragung, Verwerfen und Überlauf.
-
-**JADV-147 · Lokale Verdeckung testen.** PersonalMap.replace nur rekonstruierte Fenster übergeben. Für geordnete persönliche Testdaten advance verwenden. Ein Fragezeichen im Schritt liefert keinen neuen Wert. Im vollständigen Fenster entzieht es das Feld. Ausblendung vor der Strahlprüfung anwenden. Eine positive Korrektur benötigt ein aktuelles Zeichen. Für Kartografierechte nur ausdrücklich erinnerbares Gelände übergeben. P143 nach jeder Änderung wiederholen.
-
-**Zwei Spieler vergleichen.** `./mvnw -pl world -am -Dtest=ReleaseTest,UpdatesTest,WireTest -Dsurefire.failIfNoSpecifiedTests=false test` ausführen. In ReleaseTest der Methode exchange von Party.observation über die Dekodierung von AccountPacket bis Updates.apply folgen. Die andere Welt sucht in jedem Schritt neu. Beide Brückensymbole und Erinnerungsmarkierungen unabhängig vergleichen. Siehe [P150](ACCEPTANCE_de.md#p150-zwei-persönliche-ansichten-vergleichen).
-
-**JADV-146 · Geometrie prüfen.** Visibility mit einem festen Stand von Terrain verwenden. Der Empfänger darf beobachtete Zeichen im persönlichen Gedächtnis speichern. Er darf die Quelle nicht bearbeiten. Für Teildaten Patch.released verwenden. Beobachtungen desselben Besuchs mit change an absoluten Koordinaten vergleichen. Bei Reise die frühere Beobachtung verwerfen. Nach einer Änderung der Verdeckung im laufenden Spiel die eigene Sicht neu bestimmen. Bei jeder Ausgabe die aktuellen Gruppenrechte prüfen. P142 einschließlich der Referenz ohne Flächennachweise ausführen.
-
-P40. Mit ./mvnw -pl world -am -Dtest=SightTest -Dsurefire.failIfNoSpecifiedTests=false test prüfen. Die Stichprobe wechselt zwei Schleifen über 100.000 Punkte mit Startwert 548 ab. Nach zehn Aufwärmrunden die nächsten zwanzig Durchläufe und beide Trefferzahlen vergleichen. Unter macOS arm64 mit Temurin 25 dauerte das Runden auf mm mit Ganzzahlvergleich 9,81 ms, der direkte Vergleich quadrierter Abstände 2,51 ms. Beide zählten je Durchgang 25.447 Treffer. Der direkte Vergleich vermeidet Rundung an Schwellen. Die Zeiten enthalten weder Sichtlinien noch Darstellung und Netzverkehr.
-
-Für ein neues Bodenstück die optischen Werte in Perception.ITEMS ergänzen. Drei Abstände prüfen und nach dem ersten Bild die Sichtlinie sperren. Dekodierte Antwort und von Updates rekonstruierten Stand prüfen. Öffentliche Ersatznamen nie für Besitzänderungen verwenden. Beim Wettlauf um den Schild nähern sich die Beteiligten südlich der Felsen, bevor sie die Kennung für die Aufnahme lesen.
-
-P42. KnowledgeTest mit Querung bei 64 / 15 ausführen. Beim Blick vom Dorf die Brücke durch Wasser ersetzen. Änderungen vor saved() auslesen, Knowledge neu anlegen und Erinnerungsbit sowie ursprüngliche Querung prüfen. Zum Ufer gehen und Wasser erwarten. Mit CameraCheck eine entfernte Antwort prüfen. Bei 4095 / 4095 darf eine neue Figur auch beim Neuabgleich nur 9216 Platzhalter erhalten.
-
-Beim Verschieben von Ressourcen zwischen Modulen mit clean package bauen. Sonst können alte Dateien in target verbleiben. Anschließend python3 scripts/check-client-content.py ausführen. Die Prüfung sucht in allen Anwendungsarchiven nach den drei Namen, identischen Dateiinhalten und dem Referenzgenerator sowie außerhalb der Archive nach den Ressourcennamen. Neue Ressourcen und Generatoren zusätzlich einzeln prüfen. Nur das Serverpaket soll die drei JSON-Dateien enthalten.
-
-P44. Die ersten 80 Schritte von TravelTest.unknown auf offenem Grund und mit verdeckter Mauer vergleichen. Figuren, Ziele und persönliche Antworten müssen übereinstimmen. Beide Welten bis auf Spalte 60 gleich halten. In forgottenCrossing eine gespeicherte Seite nach Sperrung der Brücke laden. Erst bei Sicht auf den Fluss darf der Beobachter die Erinnerung ersetzen.
-
-P45. DatabaseIT.oldCrossing schreibt Beobachtungen einer vierreihigen Querung in eine temporäre H2-Datenbank. Der normale Referenzserver startet mit drei Reihen. Bei 24,5 / 15,5 auch nach Wiederaufnahme das erinnerte Holz bei 64 / 13 prüfen. Von 61,5 / 15,5 das aktuelle Wasser und nach Abmeldung die gespeicherte Seite prüfen. Dafür ist kein Editor oder besonderer Betriebsparameter erforderlich.
-
-## Magierbefehle
-
-AccountConnection.wizard mit Wizard.data verwenden. Die Aktion enable liefert level, width und height. Für inspect bei offset 0 starten und jeweils um die Zahl der gelieferten rows bis total weitergehen. Bis zu 256 Zeilen tragen kind, key, label, x, y und seconds. Eine negative Dauer bedeutet keine laufende Frist. Für region ganzzahlige x und y als untere Ecke senden. width × height Felder in aufsteigender y-Reihenfolge bis zu einer Kantenlänge von 256 lesen. Beim Schließen disable senden. Fehlerantworten zurückweisen und Zwischenspeicher vor Wiederverbindung leeren.
-
-Die autorisierte Antwort `inspect` liefert `corrections` auf eigenen Seiten. `correctionsOffset` jeweils um bis zu 256 empfangene Zeilen bis `correctionsTotal` erhöhen. Jede Zeile enthält die Startsekunde einer Simulationsminute, das Einmeterfeld, die Bewegungsart, das Ergebnis, die Häufigkeit und die Zahl verschiedener NPCs. Bei älteren Antworten kann die Liste fehlen. Der Server hält die verdichteten Zeilen der laufenden und der vorherigen Minute je Aktivierung vor. `Balancing.returnHome` und `Balancing.spawn.restSeconds` stammen beim Laden aus dem ausgewählten Profil. Siehe [P179](ACCEPTANCE_de.md#p179-heimkehr-und-positionskorrektur-prüfen).
-
-Der Desktop ordnet das zweite SDL-Fenster nach Fensterkennung und tatsächlichem Fokus zu. WizardVisit nutzt AccountConnection.inspect auf der laufenden Spielverbindung und bindet Freigabe und Antworten an Aufenthalt und Entzugszähler. WizardMap baut ein eigenes Geländebild und eine eigene Objektliste. Detailkacheln bleiben vorübergehend in voller Auflösung. Beim Vollladen entsteht aus allen Bereichen eine größenbegrenzte Übersicht. WizardSurface stellt nach dem Zeichnen und Beenden den OpenGL-Kontext des Spiels wieder her. Die Oberfläche folgt dem UI-Maßstab des Spiels. GameWindow stellt nach einer vorübergehenden Teilung den vorherigen Spielmodus wieder her. Im Magierprofil stehen nur Fenstergrenzen und Kameraeinstellungen je Figur.
-
-Rollenanzeige, bestätigtes Einschalten und Entzug auf derselben Verbindung prüfen. Das persönliche Spiel verarbeitet während der Inspektion weiterhin reguläre Bilder. AccountSessionTest.wizardInspection und [P48](ACCEPTANCE_de.md#p48-magierfenster) führen durch Protokoll- und Desktopprüfung.
-
-WizardActions bereitet einen unveränderlichen WizardIntervention-Auftrag vor. Inspiziertes Quellobjekt und Ziel getrennt halten. Für teleport Spielerkennung, Ankunftsnachweis und endliche x- und y-Werte senden. relocate nutzt die Drachenkennung. moveItem sendet die Stückkennung und das Ziel. createItem sendet Katalogtyp und Ziel. changeItem sendet Stückkennung und Typ. removeItem sendet die Stückkennung, refill die Kennung der freien Stelle.
-
-WizardVisit stellt einen ausdrücklich bestätigten Schreibauftrag über AccountConnection.intervene an und prüft Aufenthalt und Magierfreigabe erneut. Zur Bestätigung den zugeordneten Auftrag und die technische Kennung aus der Antwort verwenden. Anschließend die Objektliste neu abrufen. Unbestätigte Aufträge nie erneut senden. Sessions und Party prüfen Berechtigung, aktuelles Objekt und Position, bevor die Datenbanktransaktion den Auftrag bestätigt. DatabaseIT.interventions erzwingt im Protokollschritt einen ungültigen Kontobezug und prüft das Zurückrollen der vorausgegangenen Bestandsänderung.
-
-P49. Mit lokalem PostgreSQL `scripts/check-database` starten. `--frontier` prüft die Kamera. Die H2-Desktopprüfung deckt Vergabe und Entzug im laufenden Spiel ab. Das paketierte Eingriffsszenario mit beiden Speicherprofilen wiederholen. In DatabaseIT.interventions alle sieben Protokollzeilen prüfen. Kontokennung, Zeit und Auftrag nach erneutem Aufbau der Sitzung kontrollieren.
-
-**Zwei Fenster separat prüfen.** Den [P6-Aufbau](#animationen) auf einem entsperrten Desktop mit Fenstermanager verwenden. Im Projektverzeichnis [`python3 jme-probe/windows.py`](../jme-probe/windows.py) starten (Windows `python jme-probe/windows.py`). Den Fokus dem Test überlassen. Unter X11 braucht auch Xvfb einen Fenstermanager wie Openbox. Eine Zeitüberschreitung beim Fokus nach 300 Bildern kann auf eine gesperrte Sitzung hindeuten. Der Prüftreiber begrenzt die JVM auf 30 Sekunden.
-
-[WindowProbe](../jme-probe/src/main/java/org/jadv/probe/WindowProbe.java) lässt jME bei Fokusverlust weiterlaufen und schaltet die Standardeingabe ab. Der SDL-Empfänger verteilt Prüftasten nach Fensterkennung und tatsächlichem Tastaturfokus. [MapWindow](../jme-probe/src/main/java/org/jadv/probe/MapWindow.java) zeichnet ein Feldraster auf eine SDL-Oberfläche. Cocoa braucht dafür Texturen. Dort OpenGL anfordern und nach Zeichnen oder Schließen den Spielkontext wiederherstellen. Zur Gegenprobe das Zurücksetzen von `held` bei `SDL_EVENT_WINDOW_FOCUS_LOST` vorübergehend entfernen. `world key leaked` erwarten. Die Zeile wiederherstellen und [P48](ACCEPTANCE_de.md#p48-magierfenster) wiederholen.
-
-## Editor und Gelände
-
-**Offline-Freigabe.** [MapReleases](../server/src/main/java/org/jadv/server/content/release/MapReleases.java) verwendet den Parser des Offline-Katalogs, prüft ohne Schreibzugriff und bestätigt beim Veröffentlichen das Autorenrecht und die Versionsbasis in der Schreibtransaktion. Bei der ersten Aktivierung werden die normalen Fundstellen getrennt nach Map-Kennung in den Bestand übernommen. `MapReleaseTest`, `AccountWebTest.authoring` und `LevelTest` ausführen. Die lokale Demo übernimmt dasselbe gespeicherte JSON und dieselbe Level-ID über `JADV_WORLD` und `JADV_LEVEL`.
-
-**Türen und Etappenziele.** [DoorService](../server/src/main/java/org/jadv/server/travel/DoorService.java) bestätigt Schlüssel und Öffnung im richtigen Geltungsbereich in einer Buchung. Eine daran gebundene Etappe verwendet dieselbe Transaktion. `DoorTerrain` übernimmt für Bewegung und Sicht bestätigte Öffnungen auf denselben Feldern und Kanten. [Milestones](../server/src/main/java/org/jadv/server/travel/Milestones.java) ordnet die Kennungen einer Fassung unter der Freigabesperre dauerhaften Kennungen zu. Bei der Aktivierung rekonstruiert die neueste Freigabe geöffnete Türen und bestätigte Siege. `DoorServiceTest` und `MilestonesTest` ausführen.
-
-**Persönliche Questfundstellen.** Einer Fundstelle eine optionale Regel `personal` zuweisen. [QuestSites](../server/src/main/java/org/jadv/server/quest/QuestSites.java) prüft veröffentlichten Auftrag, Phase und `GATHER`-Ziel und verwendet Aufgabendurchlauf und stabile Fundstellenkennung als Ereignisschlüssel. Die persönliche Ansicht entsteht nach der gemeinsamen Sicht. Sammeln prüft eigene Sicht und Reichweite und speichert Nachweis und Fortschritt gemeinsam in der bestehenden Questbuchung. `QuestSitesTest` ausführen.
-
-P50. GroundDraftTest gemeinsam mit PartDraftTest und WorldDraftTest ausführen, anschließend scripts/check-editor. Bei mehrfacher Platzierung lokale Bauteilkoordinaten verwenden. Ein Entwurf schreibt weder ins aktive Raster noch in die Datei. Nur eine getrennte Übernahme darf ihn veröffentlichen.
-
-**Hofbaukasten.** [BuildKit](../protocol/src/main/java/org/jadv/protocol/terrain/BuildKit.java) definiert die dauerhaft gespeicherten Rasterzeichen und Kennungen. Die GLB-Teile verwenden Meter, Y nach oben, X entlang der Kante und +Z nach vorn. Der Ursprung liegt am Befestigungspunkt auf Bodenhöhe. Bei der Ecke liegt er am Knick zweier halber Meter. Der [Generator](../models/build-kit/generate.py) erstellt alle neuen PNG- und GLB-Dateien unter `protocol/src/main/resources/build-kit`. Im Projektstamm Blender 5.3.1 mit `--background --factory-startup --python-exit-code 1 --python models/build-kit/generate.py` ausführen. Nach Änderungen den [Prüfsummennachweis](../legal/shared/build-kit.sha256) erneuern und den Boden unter **Boden** in einem Bauteil malen und erneut öffnen. Die Katalogmodelle beschreiben die sichtbare Form. Platzierung, Sperren und Sichtkanten werden im Kartenmodell definiert.
-
-**Feldkanten.** Eine Platzierung speichert `id`, `x`, `y`, `turns`, `piece`, `blocksMovement` und `blocksSight`. Bei `turns=0` reicht eine gerade Kante von `(x,y)` bis `(x+1,y)`. Eine Ecke beginnt am Knick und reicht nach links und in Richtung +Y. Die dreidimensionale Ecke aus dem Baukasten benötigt die doppelte Breite und Tiefe, um beide vollen Rastersegmente abzudecken. Die unveränderliche Kennung bleibt beim erneuten Öffnen erhalten. Mit [FieldEdgeTest](../world/src/test/java/de/jadventure/world/movement/FieldEdgeTest.java), [TerrainDeltaTest](../protocol/src/test/java/org/jadv/protocol/codec/TerrainDeltaTest.java) und [MapReleaseTest](../server/src/test/java/org/jadv/server/content/release/MapReleaseTest.java) die Kanten am Chunkübergang, Freigabe und Rückzug prüfen.
-
-**Vorderwände.** Die kurze Form entsteht beim Modellimport. Oberhalb von 0,18 Metern liegende Teilgeometrie entfällt. Schneidende Teilgeometrie erhält einen eigenen Positionspuffer und behält das Material. Eine offene Tür dreht um ihre Scharnierseite. Ändert sich die Freigabe, werden entzogene Wandmodelle entfernt. Durch die Weltkamera mit 50 und 150 Prozent sowie nach Verschieben und Andocken des Werkzeugs prüfen. Eine Wand außerhalb der geschützten Sichtstrahlen vollständig erwarten.
-
-P51. Mit Magieraktion editScope das Ziel target PART, MAP, LEVEL oder INSTANCE abfragen. width, height, uses und version lesen. region nimmt dasselbe Ziel an. editCheck oder editApply mit target, base, description von 1–160 Zeichen, restore gleich null und cells mit je x, y und einem Zeichen value senden. Zur Rücknahme Versionsnummer als restore mit leerer Liste senden. editHistory mit version liefert before und value, Konto-UUID und UTC-Millisekunden. Kollision oder veraltetes Feld lehnt den ganzen Satz ab. EditorTest.bridge prüft Ufer und persönliche Sicht. Die Westöffnung bei 25 / 8 hält den bisherigen Fundort des Zweihandschwerts gültig. Das Mauerstück bei 24 / 9 schützt die Sichtgrenze vom Start aus.
-
-P52. TerrainWorkbench verwendet GroundDraft.packed statt einer Liste von Protobuf-Strukturen. Ein Feld besteht aus zwei nullbasierten nichtnegativen 16-Bit-Koordinaten und einer UTF-16-Codeeinheit in Big Endian. Die Folge in Base64 kodieren. EditorTest.bounded prüft 256 Felder innerhalb der 4096-Byte-Anfragegrenze. Der Arbeitsbereich hält die genaue Vorprüfung von gespeicherten Vergleichen getrennt. Antworten gelten nur für die ursprüngliche Zielwahl und die jeweils neueste gültige Vergleichsanfrage. WizardTerrainCanvas steuert die Schließnachfrage. WizardVisit löscht den gesamten Arbeitsbereich bei einem Wechsel der Magierfreigabe. P48 prüft den nativen Dialog und Entzug, P52 die dauerhafte Änderung und Wiederherstellung.
-
-P53. EditorTest.crossingAfterRestart ersetzt alle zwölf Felder nach dem Wegsetzen des Besuchers. Persönlichen Ausschnitt desselben Kontos nach erneutem Aufbau des Sitzungsdienstes prüfen. GroundDraftTest.newRun hält die Leveldefinition mit Editions.newInstance fest. Diese Schnittstelle erzeugt ein unabhängiges Gelände. Der Kontoserver betreibt weiterhin eine dauerhafte Instanz je Datenbank.
-
-P54. define nur als aktiver Magier senden. Felder sind id nach [a-z][a-z0-9_-]{0,31}, name bis 64 und description bis 256 Zeichen, colour als #RRGGBB, texture als leere Zeichenfolge oder freigegebene Prüfsumme, walkable als Wahrheitswert, speed, light und height als ganze Zahlen gemäß A-34. Der Server vergibt symbol und version. palette ab offset 0 in Seiten von 64 abfragen. Die Kennung nur in diesem Bestand verwenden. SurfaceTest vergleicht zwei Läufe mit je 20 Schritten bei vier Metern pro Sekunde Grundtempo.
-
-P55. upload in Blöcken zu 2048 Byte mit offset und Base64-Feld bytes senden. Bei null beginnen. Mit digest, origin von 5–240 Zeichen und rights gleich own-game-transfer-cache abschließen. Nach Unterbrechung neu beginnen. resource mit symbol und action definition oder image anfordern. Bei 4096 Byte Anfragelimit bleiben. Nur die Prüfsumme als Dateinamen zulassen. TextureCacheTest und DatabaseIT.textures mit temporären Profilen ausführen. Die SDL-Palette prüft das gewählte PNG mit Texture.check vor der Übertragung. Jede Bestätigung muss zum Byteversatz oder zur exakten Bildkennung passen. Erst der letzte Beleg erlaubt das Anlegen der Oberflächenversion. Nur ein bestätigtes Symbol wird Pinsel. TerrainImages prüft die Sichtfreigabe der Spielverbindung vor Cachezugriff, Download und Darstellung. ClientTransport verfolgt alle rekonstruierten Bilder und beendet die Freigabe auch bei einem zwischenzeitlichen Verlust. GroundTextures legt deckend zusammengerechnete Bildflächen nur auf aktuell sichtbare Felder. Für die gezielte Prüfung TerrainPaletteTest, GroundTexturesTest, TextureCacheTest, AccountSessionTest.coalescedTerrainImage und TerrainMaterialsTest verwenden.
-
-**Spielprüfung offen.** P56. Eigenes Muster mit 48 × 48 Pixeln im temporären Profil erzeugen. Ausgegebene PNG-Prüfsumme und Dateiinhalt, vergebene Version, persönlichen Ausschnitt und wiederhergestellten Weg prüfen. Der Standardtest verwendet keine Dateien aus dem echten Benutzerprofil.
-
-P57. Das Magierszenario ergänzt nach der Rücknahme eine zweite Version ohne Bild. Versionen 1 und 2 bei 83 / 15 und 84 / 15 einsetzen. Nach Entzug im Browser mit normaler Sitzung prüfen, nach Neustart auch mit neuem Profil. Jedes Profil darf nur ein Materialbild enthalten.
-
-### Weltdefinitionsdateien
-
-Öffne den Ordner mit [World.json](../content/JAdventure/World.json) als Wurzel. [WorldProject](../world/src/main/java/de/jadventure/world/content/WorldProject.java) erkennt darin die Weltdatei und verschachtelte JSON-Dateien in den Verzeichnissen nach Inhaltsart. Aktiviere im Editor das [JSON Schema](../world/src/main/resources/content/world-project.schema.json) und wähle für eine Datei unter `NPCs/` den Schemazweig `#/$defs/NPCs`. Eine Definition besteht aus `format`, `id`, `revision` und den Feldern ihrer Art. `format` ist derzeit 1. Übersetzbare Felder verlangen Text in der durch `defaultLocale` vorgegebenen Sprache. Der Beispielordner zeigt die Grundlagen und dient dem Bearbeiten von Dateien.
-
-Füge in einer Kopie eine zweite Datei unter `Terrain/` mit neuer UUID hinzu. Lies den Ordner erneut. Verschiebe die Datei in einen Unterordner derselben Art und behalte die UUID. Lesbare Verweise geben den Pfad ohne Dateiendung an. Für Levelpositionen unterscheidet beispielsweise `level:West/Glade#4,6` den Levelpfad vom exakten Punkt in Metern. `save` schreibt eine gelesene Definition mit alphabetischen Objektschlüsseln und unveränderter Reihenfolge in Listen. Lies nach jeder Änderung erneut. Stelle zum Zurücknehmen die vorherige Datei aus deiner Kopie wieder her. Prüfe mit [P163](ACCEPTANCE_de.md#p163-weltordner-lesen-und-speichern). [JADV-179](SPECIFICATION_de.md#weltdefinitionen-als-dateien)
-
-Baue für die Kommandozeilenprüfung die Serverabhängigkeiten. Die folgenden Befehle öffnen keine Datenbank und schreiben keine Dateien im Weltordner. `show` gibt wirksame JSON-Felder und ihre Herkunft aus. `uses` zeigt direkte und mittelbare Verwendungen. Für eine NPC-Platzierung verwende bei `show` einen Levelverweis mit Platzierungsschlüssel wie `'level:West/Glade#meadow'`. Ohne zulässigen Bestand meldet der Prüfer Dateipfad und Feld und endet mit Status 1.
-
-```sh
-./mvnw -B -ntp -pl server -am -DskipTests package
-scripts/world-content check content/JAdventure
-scripts/world-content show content/JAdventure terrain:Path
-scripts/world-content uses content/JAdventure balancing:Start
-```
-
-Eigene Objektfelder überschreiben einzelne geerbte Schlüssel. Listen lassen sich über `lists` je Feld ersetzen, ergänzen und durch Vergleich der Werte kürzen. Entfernen wird vor Ergänzen angewendet. Angaben in `areas[].overrides` und `services[].overrides` dürfen die ausdrücklich benannten Bewegungs- und Kampffelder der jeweiligen Platzierung ändern. Lies die [Prüfung P164](ACCEPTANCE_de.md#p164-vererbung-und-verweise-prüfen).
-
-#### Pakete vergleichen
-
-Exportiere den gemeinsamen Ausgangsstand in ein neues Verzeichnis. Nach Änderungen in zwei getrennten Kopien exportierst du beide Entwürfe. Der eingehende Entwurf benennt den gemeinsamen Ausgangsstand mit `--base`. Wiederhole `--select=ART:PFAD` für einen Teilbestand. Der Export ermittelt dabei auch benötigte Abhängigkeiten. Für benötigte Projektmedien übergib mit `--media` eine JSON-Datei, die geprüfte relative Medienpfade ihren SHA-256-Werten zuordnet. Bewahre die Nachweise der Freigabe mit der Prüfsumme getrennt auf.
-
-```sh
-scripts/world-content export content/JAdventure /tmp/jadv-base
-scripts/world-content export /tmp/jadv-editor-a /tmp/jadv-current --base=/tmp/jadv-base
-scripts/world-content export /tmp/jadv-editor-b /tmp/jadv-incoming --base=/tmp/jadv-base
-scripts/world-content compare /tmp/jadv-base /tmp/jadv-current /tmp/jadv-incoming
-```
-
-Lege `/tmp/jadv-editor-a` und `/tmp/jadv-editor-b` vorher als getrennte Kopien der Quelldateien an. Gib jeder bearbeiteten Definition eine höhere Revision. Prüfe bei Konflikten Ausgangswert, aktuellen Wert und eingehenden Wert. Erneut exportieren, nachdem der Entwurf die gewünschte Auflösung enthält. Mit `--remove=UUID` bestätigst du eine vorgeschlagene Entfernung im Vergleich. Die Vorschau und alle drei Eingabepakete bleiben für die spätere Prüfung verfügbar.
-
-#### Karten in Chunks aufteilen
-
-Eine Autorenkarte mit 128 × 128 Metern verwendet sechzehn Chunkreferenzen. Setze `cellMeters` auf 1 und `chunkSize` auf 32. Jeder Chunk gibt den absoluten Ursprung `origin` und die Anzahl `size` seiner Felder an. `terrain` enthält für jedes Feld eine Referenz auf eine Geländedefinition, zeilenweise ab dem Ursprung. Auf rechteckigen Karten endet der letzte Chunk an der Kartenkante. Jede Seite muss genau einmal vorhanden sein.
-
-`theme` erhält `HUMAN` oder `ORC` und `seed` eine vorzeichenbehaftete ganze Zahl. In `visualOverrides` wählt jeder Eintrag für seine lokale `cell` die Variante 0, 1 oder 2. Die Siedlungen verwenden dieselben Bodenregeln für Pflaster, Weg und Gras. Objekte gehören in die Liste ihres Chunks oder der Karte. Die Position verwendet absolute Meter. Ein Modell wie `model:Scenery/Well` definiert `visual` und `radius`. `collides` und `blocksVision` wirken unabhängig. Die eingebaute Geometrie erscheint über eine Markierung, die von der persönlichen Beobachtung abhängt.
-
-Ein Schlüssel in `start.byClass` verweist auf eine spielbare Klassendefinition. Jede zulässige Klasse wird vor dem gemeinsamen Speichern von Figur und Start aufgelöst. Mit benanntem `Arrival` und einem örtlichen `reviveAt` bleiben sichere Rückkehrpunkte verfügbar. Eine Änderung am Startverweis gilt ab der Aktivierung für neu erstellte Figuren.
-
-`safeArea` und `safeAreas` definieren geschlossene Kreise, Rechtecke oder Polygone. In einem geschützten Level müssen der Start und `reviveAt` begehbar sein und in der Zone liegen. Zentrale Händler und Köche stehen dort. Geschützte Dienste verwenden ein friedliches Verhalten. Die Freigabe prüft die wirksamen NPC-Platzierungen einschließlich ihrer örtlichen Überschreibungen. `arrivalClearance` legt als Levelwert den Mindestabstand zum gewöhnlichen Aggressionsbereich fest. Der Standard beträgt 10 m. Eine Ausnahme über `allowDangerousArrival` gilt für den einzelnen Übergang und lässt die anderen Zielprüfungen bestehen.
-
-Feste Bewohner verwenden eine Punktreferenz. Gruppen verwenden eine Fläche, Anzahl, Mindestabstand und gewichtete Stufen. Die wirksame Rolle legt die Tierart fest. Ein geschützter Dienst muss stillstehen und innerhalb der Zone liegen. Die lokale gesteuerte Probe setzt den Zufallsstart vor der ersten Aktivierung. P174 wiederholt Platzwahl, leeren Aufenthalt, Entladen und Neustart.
-
-Mit dem Tod beginnt `respawn.seconds` für den Platz. `respawn.dynamic` erlaubt eine Verkürzung bis `respawn.minSeconds`. Im aktiven Balancingprofil beträgt `spawn.lookbackSeconds` standardmäßig 300 und `spawn.divisor` verwendet `HUNTING_UNITS`. In die Gruppen- und Einzelzählung fließen bestätigte Jagdhandlungen und aktuelle Positionen im festgelegten Gebiet ein, auch wenn die Bewegung des Tiers nicht an die Fläche gebunden ist. Jede Platzierung schaltet die Dynamik einzeln ein. Die [Fristberechnung](../world/src/main/java/de/jadventure/world/encounter/SpawnDemand.java) rundet auf ganze Simulationsschritte auf. Der [Server](../server/src/main/java/org/jadv/server/simulation/Worlds.java) prüft das fällige Exemplar anhand der wirksamen Inhalte vor seiner Erzeugung. `spawn.restSeconds` legt die anfängliche Ruhe fest. Der Standard beträgt drei Sekunden.
-
-Die [Tiermodelle](../scripts/export-settlement-animals.py) mit Blender 5.3.1 aus einer leeren Szene erzeugen. Editierbare Blender-Dateien liegen unter `content/JAdventure/Assets/Sources/Animals`, Laufzeit-GLBs unter `Assets/Animals` des Autorenprojekts. Das Clientpaket kombiniert diese GLBs mit den Zuordnungen unter `models/animals`. Die [Freigabeliste](../legal/animals/approved-animal-models.properties) bestätigt beide Teile. Den Export und die sieben Bewegungen je Art nach P175 prüfen.
-
-Das [Wertebudget](../world/src/main/java/de/jadventure/world/inventory/ItemBudget.java) liest `Balancing.items` nach Vererbung und Überschreibungen. Multipliziere Itemlevel, Punkte je Stufe und Platzfaktor als Dezimalwerte. Fehlende Faktoren verwenden das Startprofil. Runde erst beim Überführen in die Genauigkeit des betroffenen Werts. Die Ausrüstung verwendet die dauerhafte Gegenstandsstufe, während Qualität und aktuelle Haltbarkeit getrennt gespeichert bleiben.
-
-Ein öffentlicher Ausgang verwendet `rect`, `to` und `trigger: OWN_ENTRY`. `to` kann einen benannten Punkt mit Blickrichtung oder genaue Meterkoordinaten enthalten. Eine Bewegung aus einem Ausgangsrechteck hinaus löst keinen Wechsel aus. Die Zieldefinition kann die Ankunftsruhe mit `arrivalQuiet.waitMillis`, `durationMillis` und `cooldownMillis` anpassen. Übergänge ins eigene Level werden bei der Prüfung abgewiesen.
-
-Ein Level referenziert die Karte und benannte Punkte. `level:Humans/Start#27,43` wählt 27 und 43 Meter. `level:Humans/Start#27.5,43.5` wählt die Mitte des Feldes bei 27 und 43. Ein benannter Punkt kann neben `position` eine `facing`-Angabe in Grad enthalten. Zwei Level auf derselben Karte behalten getrennte Aufenthalte und Erkundung. Die Positionsprüfung verwendet dieselbe Körperfläche wie die Bewegung. Siehe [P169](ACCEPTANCE_de.md#p169-große-autorenkarten-prüfen).
-
-
-## Betriebstests
-
-P58. AccountWebTest · `python3 scripts/check-accounts.py --stop` · `scripts/check-database --stop` · Webanfragen ohne Spieler.
-
-P59. Lasttests bleiben ausgesetzt.
-
-P60. Nach dem Paketbau python3 -B scripts/check-accounts.py --recovery für H2 und scripts/check-database --recovery für PostgreSQL 17 mit passenden Sicherungswerkzeugen im PATH ausführen. Der Treiber beendet nur seinen eigenen temporären Spielserver abrupt. Die zweite Kopie bis zum Ablauf der ursprünglichen 60 Sekunden offline halten. Die Prüfungen killed, stopped, restored und refilled einzeln auswerten.
-
-P61. Für [Lastreihe](../scripts/load_series.py), [Wiederherstellung](../scripts/recovery_check.py) und [Kontoszenarien](../scripts/check-accounts.py) denselben Stand verwenden. Serverzähler zu Beginn und Ende jedes Laufs vergleichen. Bei ausgelassenen Maven-Tests das getrennte PostgreSQL-Ergebnis nennen. Zweitbildschirmprüfung und Weitergaberechte getrennt beurteilen.
-
-P62. scripts/check-database ausführen. DatabaseIT ruft [PoolProbe](../server/src/test/java/org/jadv/server/adapter/jdbc/PoolProbe.java) für beide Treiber auf. Sitzungskennungen der Datenbank, Rücknahme, wiederhergestellte Isolation, zwei belegte Plätze und erneutes Öffnen prüfen. Der Zeitvergleich verwendet dasselbe SELECT 1 mit 80 Abschlüssen nach acht Aufwärmrunden. H2 bleibt für beide Varianten offen. Für Kapazitätstests nur die Poolgröße variieren. Migration und Offlinezugriff getrennt halten.
-
-P63. LoginTest mit den Servertests ausführen. Nach dem Paketbau auf macOS `python3 -B scripts/check-accounts.py --logins` für H2 und `scripts/check-database --logins` für einen temporären PostgreSQL-Cluster aufrufen. [LoginProbe](../server/src/test/java/org/jadv/server/LoginProbe.java) bereitet zwölf Spielverbindungen und zwölf unabhängige HTTP-Formulare vor und gibt alle Anfragen gemeinsam frei. Ein zweites Konto fragt 50 ms nach jeder Antwort die nächste Spielansicht ab. Längste Antwortzeit, beobachtete Schritte und Anmeldedauer von der gemeinsamen Freigabe bis zum Abschluss der letzten Anmeldung vergleichen. Dieselbe Hardware, zwei Poolplätze und denselben Passwortaufwand verwenden. Die Einplanung des Clients beeinflusst beide Messungen. Das Abfrageintervall betrifft nur die Beobachtung der Spielansichten. Beide Datenbanken nacheinander messen.
-
-P64, P65. Fehler- und Gruppenfälle nach Anbindung wiederholen.
-
-## Unabhängige Prüfung
-
-Sauberen Quellbaum verwenden und JDK, Grafiktreiber, Anzeige und Revision festhalten. P18 im frischen Profil wiederholen. P24 nach Fensteranbindung separat prüfen.
-
-### Offline-Balancing
-
-`AuthoringBalance` verteilt den Rest mit exakter Dezimalarithmetik auf entsperrte Anteile. Der letzte Rundungsrest landet bei einem beteiligten Anteil. Der Editor übernimmt die Verteilung in einem einzigen Verlaufsschritt. Die Klassenvorschau berechnet eine feste Verteilung mit dem produktiven Gegenstandsrechner. Als Ausgangswert dient das beim ersten Öffnen des Werkzeugs gelesene Profil. Die Gegnerzeilen stammen aus derselben Populationsübersetzung wie die Livekampfwerte. EP und Ertrag folgen den regulären Belohnungsregeln.
-
-Der Editor führt `--simulate-world` zeitlich begrenzt auf einer Wegwerfkopie des Entwurfs aus. Der Magierbefehl exportiert die freigegebenen Summen einer geprüften Vorschau und verwirft danach die Vorschau. Beim Laden der Bestandsdatei vergleicht der Editor Pfade, IDs und Autorenwerte der Definitionen. Schemaort, Revisionsmetadaten und Medien beeinflussen diesen Abgleich der Definitionen nicht. Baue beide Artefakte und führe `scripts/check-authoring-editor balance` aus. [P203](ACCEPTANCE_de.md#p203-balancing-entwurf-und-echten-bestand-prüfen).
-
-## Weltfreigabe im Magiermodus
-
-Der Konto-WebSocket bindet Archivtransfer, Vergleich und Freigabe an Magierbesuch und Berechtigung. Der begrenzte Seitentransfer prüft die exakten Archivbytes. Die historische Ausgangsfassung muss in derselben Welt wirksam gewesen sein. Das gemeinsame Inhaltsmodell löst Feldentscheidungen auf und prüft das vollständige Paket vor dem vorhandenen Aktivierungsplan.
-
-Die Kanalregression prüft Rolle, historische Ausgangsfassung, genaue Teilblöcke, Konflikte und Bestätigung. Die Kochprobe unter H2 belegt den alten Questvertrag und seine einmalige Buchung. Baue Client und Server und führe `python3 -B scripts/check-accounts.py --world-release-window NEUER_NACHWEISORDNER` in einer Desktopsitzung aus. Der Treiber verwendet Loopback-Dienste und Wegwerfzugänge. Bewahre nur die Bildschirmaufnahmen und das bereinigte Ergebnis auf. [P204](ACCEPTANCE_de.md#p204-private-weltfreigaben-im-magiermodus-prüfen)
-
-## Start und Wiederherstellung der Compose-Welt
-
-Der Datenbankcontainer meldet Bereitschaft, sobald die dauerhafte TCP-Verbindung unter der Anwendungsrolle funktioniert. Der Spielcontainer migriert, wartet auf den Administrator und prüft die Autorenfassung vor dem Start der Spiel- und Verwaltungsdienste. Der Spielprozess arbeitet ohne erhöhte Benutzerrechte und mit einer eigenen PostgreSQL-Rolle. Normalbetrieb und Testprofil sind getrennt. Das geschützte Testkennzeichen wird gemeinsam mit den Testkonten gebucht. Die kontrollierten H2-Befehle für Bewegung und Spielvorschau behalten ihre bisherige H2-Grenze.
-
-Die Betriebssperre des Einzelservers lässt genau einen Schreiber für die PostgreSQL-Autorenwelt zu. H2 und PostgreSQL verwenden dieselbe Paketprüfung und Archivtransaktion. Beim Containerersatz bleibt die persistente Datenbank erhalten. NPCs werden mit dem Level neu erzeugt. Die vorhandenen PostgreSQL-Wiederherstellungsbefehle prüfen und restaurieren das vollständige Datenbankarchiv. Führe `python3 -B scripts/check-compose-local.py --out PRIVATER_ORDNER` am lokalen Docker-Daemon aus. Der Treiber prüft verzögerten Start, fehlerhaften Erstimport, erste Verwaltung, Containerersatz und Wiederherstellung mit entsorgbaren Profilen. [P205](ACCEPTANCE_de.md#p205-lokales-compose-und-postgresql-wiederherstellung-prüfen)
-
-## M2-Vergleich der Datenbankprofile
-
-Starte H2 und das lokale Compose-PostgreSQL mit derselben geprüften Welt. Vergleiche den aktiven Inhaltsfingerabdruck. Personenbezogene Spielbuchungen werden anhand von Besitzer- und Auftragsbeziehungen verglichen. Die Testprofile erzeugen eigene Kennungen. Die reproduzierbaren Matrixbefehle und die regulären Magierprüfungen stehen in [P206](ACCEPTANCE_de.md#p206-beide-datenbanken-und-die-m2-welt-prüfen).
-
-## Bossversuche und Instanzzugänge
-
-Eine Autorendefinition bindet die Begegnung an eine eindeutige Platzierung mit Platzierungsname und nullbasiertem Platz. Der Server löst `Levels.encounters` beim Laden der Ebene auf. Er verwaltet öffentliche Ebenen und private, an einen bestätigten Durchlauf gebundene Ebenen getrennt. Bei eigener Bewegung über den Übergang teilen sich Ankunft und Instanzbindung dieselbe Buchung.
-
-Die Kampfsimulation entscheidet nach Wirkungen und interner Rettung über Sieg oder Abbruch. Die Zugangsprüfung benutzt den betroffenen Bereich und die tatsächliche Aufsetzposition. Dauerhafte Etappen bleiben von laufenden, unbestätigten Versuchen getrennt. [P207](ACCEPTANCE_de.md#p207-bossversuch-zutritt-und-rücksetzung-prüfen).
-
-## Beschworene Gegner und Wirkungen
-
-`Encounters.summons` weist jedem geschaffenen Körper eine genaue NPC-Vorlage, Position, Stufe und gegebenenfalls einen übergeordneten Eintrag zu. `delaySeconds` beginnt mit dem Versuch oder der bestätigten Erzeugung des Elternkörpers. `obstacles` und `pulses` gehören demselben Versuch. Die gemeinsame Prüfung erkennt Zyklen, nicht zugelassene Körper, unpassende Positionen und überschrittene Grenzen im Entwurf.
-
-Die Simulation entfernt Erzeugnisse und geplante Ausführungen über die Versuchskennung. Bestandshelfer behalten ihren eigenen Kampf und ihre eigene Heimkehr. Die ausdrücklich zugelassene Beitragsbuchung zählt erst im Bossgesamtergebnis mit der freigegebenen Tabelle. [P208](ACCEPTANCE_de.md#p208-beschwörungen-und-vollständige-neuerzeugung-prüfen)
-
+[Abnahmeschritte](ACCEPTANCE_de.md)
+
+## Originalmodelle und Hofbaukasten pflegen
+
+Der [Originalrenderer](../client/src/main/java/de/jadventure/client/view/OriginalModels.java)
+lädt geprüfte GLBs aus `client/src/main/resources/original`. Figurenwahl
+und Spiel verwenden dieselben Körperexporte. Der Schrittzähler der
+persönlichen Sicht steuert Gangart, Kampfpose und Tierclips. Aus der
+Pose folgt kein Schaden. Artspezifische Treffer, Sterben und Totlage
+nutzen die bestätigten Gebietsphasen. Die Totlage besitzt keine Zielreferenz.
+`species` in einer NPC-Vorlage legt die Form fest. Bei alten
+Schnappschüssen der Mühlenratte bleibt der ursprüngliche Vorlagenschlüssel
+die Ersatzzuordnung.
+
+Unter `decorations` enthält eine Map beispielsweise
+`{"x":4,"y":3,"artwork":"door","turns":2,"gate":"nordtor"}`.
+`x` wächst nach Osten, `y` nach Norden. Die Koordinaten zählen
+Einmeterzellen. `turns` zählt Vierteldrehungen von null bis drei.
+`gate` kann bei `door` ein Tor derselben Zelle referenzieren.
+`earth`, `gravel`, `paving`, `rock`, `mud`, `shore`,
+`flagstones` und `planks` wählen die ursprünglichen Bodenbilder.
+Die [Kennungsliste](../protocol/src/main/java/de/jadventure/facade/game/client/protocol/SceneArtwork.java)
+enthält auch die acht GLB-Bauteile und sieben Siedlungsformen.
+Die Vorlage des Übungsplatzes enthält ein Beispiel. Ändere dort die
+Drehung des Türblatts und des Rahmens gemeinsam. Starte die geprüfte
+Map neu und kontrolliere das Tor in der persönlichen Sicht. Stelle
+für die Rücknahme die vorige Map-Datei wieder her. Nach einer Änderung
+der geprüften Paketressourcen sind ein neuer Clientbau und die
+[P257-Prüfung](ACCEPTANCE_de.md#p257-originalmodelle-und-hofbaukasten-prüfen) erforderlich.
 
 ---
 
-[Übersicht](README_de.md) · [![UK](images/uk.png) English](DEVELOPMENT.md) · [![DE](images/de.png) Deutsch](DEVELOPMENT_de.md)
+[English](DEVELOPMENT.md) · [Deutsch](DEVELOPMENT_de.md) · [Dokumentation](README_de.md)

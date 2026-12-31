@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Mühlenwart",
+  "key": "muehlenwart",
+  "maxHealth": 30
+}

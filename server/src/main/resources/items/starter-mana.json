@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Manatrank",
+  "key": "starter-mana",
+  "kind": "MATERIAL",
+  "unitGrams": 80,
+  "stackSize": "1/20"
+}

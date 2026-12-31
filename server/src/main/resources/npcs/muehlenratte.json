@@ -1,0 +1,17 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "Ratte am Mühlenrad",
+  "key": "muehlenratte",
+  "species": "rat",
+  "maxHealth": 5,
+  "behavior": {
+    "id": "npc-behavior:prey",
+    "parameters": {
+      "sight": 4,
+      "interval": 8
+    }
+  },
+  "rewardMaterials": [
+    "item:muehlenkorn"
+  ]
+}

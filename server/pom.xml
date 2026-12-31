@@ -2,11 +2,77 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>org.jadv</groupId>
-        <artifactId>jadventure</artifactId>
-        <version>0.1-SNAPSHOT</version>
+        <groupId>de.jadventure</groupId>
+        <artifactId>jadventure-v2</artifactId>
+        <version>2.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>server</artifactId>
+    <name>JAdventure V2 Server</name>
+    <description>Authoritative world, gameplay, persistence and account services.</description>
+    <properties>
+        <site.home.href>../index.html</site.home.href>
+    </properties>
+
+    <reporting>
+        <outputDirectory>${maven.multiModuleProjectDirectory}/target/site/server</outputDirectory>
+    </reporting>
+
+    <profiles>
+        <profile>
+            <id>documentation</id>
+            <properties>
+                <javadoc.expanded.source>${project.build.directory}/javadoc-sources/main</javadoc.expanded.source>
+                <javadoc.main.source>${javadoc.expanded.source}${path.separator}${project.build.directory}/generated-sources/annotations</javadoc.main.source>
+            </properties>
+            <reporting>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <configuration>
+                            <offlineLinks>
+                                <offlineLink>
+                                    <url>../../protocol/apidocs/</url>
+                                    <location>${maven.multiModuleProjectDirectory}/target/site/protocol/apidocs</location>
+                                </offlineLink>
+                            </offlineLinks>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </reporting>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>${antrun.plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>expand-lombok-for-javadoc</id>
+                                <phase>test-compile</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <delete dir="${javadoc.expanded.source}"/>
+                                        <java classname="lombok.launch.Main" fork="true" failonerror="true">
+                                            <classpath refid="maven.compile.classpath"/>
+                                            <arg value="delombok"/>
+                                            <arg value="--classpath"/>
+                                            <arg pathref="maven.compile.classpath"/>
+                                            <arg value="--target"/>
+                                            <arg file="${javadoc.expanded.source}"/>
+                                            <arg file="${project.build.sourceDirectory}"/>
+                                        </java>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -20,46 +86,57 @@
     </dependencyManagement>
     <dependencies>
         <dependency>
+            <groupId>de.jadventure</groupId>
+            <artifactId>persistence-processor</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>de.jadventure</groupId>
+            <artifactId>protocol</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.quarkus.qute</groupId>
-            <artifactId>qute-core</artifactId>
-            <version>${quarkus.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.zaxxer</groupId>
-            <artifactId>HikariCP</artifactId>
-            <version>${hikaricp.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>${h2.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <version>${postgresql.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.jadv</groupId>
-            <artifactId>world</artifactId>
-            <version>${project.version}</version>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-arc</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-websockets-next</artifactId>
-            <!-- No HTTP compression in this world. Do not ship a native Brotli codec. -->
+            <artifactId>quarkus-vertx-http</artifactId>
+            <!-- The local bootstrap uses no HTTP compression. -->
             <exclusions>
                 <exclusion>
                     <groupId>com.aayushatharva.brotli4j</groupId>
                     <artifactId>brotli4j</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.agroal</groupId>
+            <artifactId>agroal-pool</artifactId>
+            <version>3.2.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.5.252</version>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.15</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
         </dependency>
     </dependencies>
     <build>
@@ -68,15 +145,30 @@
                 <directory>src/main/resources</directory>
             </resource>
             <resource>
-                <directory>${project.basedir}/../legal</directory>
-                <targetPath>META-INF/jadventure</targetPath>
+                <directory>${project.basedir}/../legal/shared</directory>
+                <targetPath>META-INF/jadventure/shared</targetPath>
                 <includes>
-                    <include>shared/**</include>
-                    <include>server/**</include>
+                    <include>JAdventure-MIT.txt</include>
+                    <include>Protobuf-LICENSE.txt</include>
+                    <include>Apache-2.0.txt</include>
                 </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../legal/server</directory>
+                <targetPath>META-INF/jadventure/server</targetPath>
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessors>
+                        <annotationProcessor>lombok.launch.AnnotationProcessorHider$AnnotationProcessor</annotationProcessor>
+                        <annotationProcessor>de.jadventure.persistence.processor.AttributeProcessor</annotationProcessor>
+                    </annotationProcessors>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -93,19 +185,6 @@
                 <extensions>true</extensions>
                 <executions>
                     <execution><goals><goal>build</goal></goals></execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-failsafe-plugin</artifactId>
-                <version>${failsafe.version}</version>
-                <configuration>
-                    <systemPropertyVariables>
-                        <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
-                    </systemPropertyVariables>
-                </configuration>
-                <executions>
-                    <execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution>
                 </executions>
             </plugin>
         </plugins>

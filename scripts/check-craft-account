@@ -1,0 +1,144 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+. ./.mvn/temurin.sh
+python3 scripts/check-rights.py packages
+python3 scripts/check-rights.py client
+case "${1:-}:$#" in
+    :0|--series:1|--equipment:1) ;;
+    *) echo 'Usage: scripts/check-craft-account [--series|--equipment]' >&2; exit 2 ;;
+esac
+exec python3 - "$JAVA_HOME/bin" "$root" "${1:-}" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+from zipfile import ZipFile
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+jdk, root = map(Path, sys.argv[1:3])
+serial = sys.argv[3] == "--series"
+equipment = sys.argv[3] == "--equipment"
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+
+
+def author(snapshots):
+    """Place original bundled workshop inputs in the disposable account starting zone."""
+    def save(filename, fields):
+        (snapshots / f'{filename}.json').write_text(json.dumps(fields), encoding='utf-8')
+
+    server_archive, = (root / 'server/target/quarkus-app/app').glob('server-*.jar')
+    with ZipFile(server_archive) as package:
+        recipe = json.loads(package.read('recipes/schwertprobe.json'))
+        iron = json.loads(package.read('items/roheisen.json'))
+        coal = json.loads(package.read('items/schmiedekohle.json'))
+        site = json.loads(package.read('gathering-sites/erzader.json')) if serial else None
+    recipe['area'] = 'zone:fundwiese'
+    iron['stackSize'] = '5/100' if serial else '3/100'
+    coal['stackSize'] = '4/100' if serial else '2/100'
+    if serial:
+        site['area'] = 'zone:fundwiese'
+        site['initialStock'] = 1
+        save('gathering-site~erzader', site)
+    finds = [('schmiedehammer', 0, 1), ('roheisen', 1, 1), ('schmiedekohle', 1, 0)]
+    if equipment:
+        iron['stackSize'] = '15/100'
+        coal['stackSize'] = '10/100'
+        recipe['quality'] = 'GREEN'
+        recipe['nativeBonuses'] = [{'statistic': 'CONSTITUTION', 'points': 2, 'level': 6, 'primary': 0}]
+        recipe['upgrade'] = {'statistic': 'PRIMARY', 'points': 3, 'level': 5, 'primary': 0}
+        for key, x, y, stat in [('fixture-garnet', 2, 1, 'CONSTITUTION'), ('fixture-quartz', 1, 2, 'BLOCK')]:
+            save(f'item~{key}', {'class': 'de.jadventure.business.world.item.ItemTemplate',
+                'key': key, 'name': key, 'kind': 'MATERIAL', 'initialRating': {
+                    'class': 'de.jadventure.business.world.item.EquipmentValue', 'name': f'item:{key}',
+                    'slot': 'GEM', 'quality': 'WHITE', 'revision': 1, 'level': 1,
+                    'budget': 4, 'points': {stat: 4}, 'wearer': {'level': 4, 'primary': 0},
+                }})
+            finds.append((key, x, y))
+    save('recipe~schwertprobe', recipe)
+    save('item~roheisen', iron)
+    save('item~schmiedekohle', coal)
+    save('map~fundwiese', {
+        'class': 'de.jadventure.business.world.area.Map', 'name': 'fundwiese',
+        'width': 6, 'height': 4, 'start': {'x': 1, 'y': 1}, 'gates': {},
+        'entries': {'schmiede': {'x': 1, 'y': 1}},
+        'itemPlacements': [
+            {'id': key, 'position': {'x': x, 'y': y}, 'template': f'item:{key}', 'refillSeconds': 180}
+            for key, x, y in finds
+        ],
+    })
+
+
+def expect_listener(process, port):
+    """Wait for the packaged account listener within its test budget."""
+    until = time.monotonic() + 12
+    while process.poll() is None and time.monotonic() < until:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('Isolated craft account server did not start')
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-craft-account-') as folder:
+    work = Path(folder)
+    snapshots = work / 'snapshots'
+    snapshots.mkdir()
+    author(snapshots)
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P243\n', encoding='utf-8')
+    classes = work / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
+                    str(root / 'scripts/probes/CraftAccountProbe.java')], cwd=work, check=True, timeout=15)
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.upper().startswith(('JADVENTURE_', 'QUARKUS_', 'SMALLRYE_', 'MP_CONFIG_'))
+                   and name.upper() not in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS')}
+    modes = ('series-first', 'series-restart') if serial else ('equipment-first', 'equipment-restart') if equipment else ('first', 'restart')
+    for mode in modes:
+        if mode == 'equipment-restart':
+            profile = {
+                'class': 'de.jadventure.business.world.item.EquipmentProfile', 'name': 'world', 'pointsPerLevel': 12,
+                'slotFactors': {'MAIN_HAND': 1.25},
+                'factors': {stat: 2 for stat in ['STRENGTH', 'DEXTERITY', 'INTELLIGENCE', 'WISDOM', 'CHARISMA',
+                                                 'PRIMARY', 'SECONDARY', 'BLOCK']},
+                'curves': {'CONSTITUTION': [{'cost': 0, 'value': 0}, {'cost': 10, 'value': 5}, {'cost': 20, 'value': 13}]},
+            }
+            (snapshots / 'equipment-profile~world.json').write_text(json.dumps(profile), encoding='utf-8')
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        log = work / f'{mode}.log'
+        with log.open('wb') as output:
+            server = subprocess.Popen([str(jdk / 'java'), '-Dquarkus.http.host=127.0.0.1', f'-Dquarkus.http.port={port}',
+                                       '-Djadventure.v2.accounts.enabled=true',
+                                       f'-Djadventure.v2.persistence.directory={snapshots}',
+                                       f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}', '-jar',
+                                       str(root / 'server/target/quarkus-app/quarkus-run.jar')],
+                                      cwd=work, env=environment, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            expect_listener(server, port)
+            subprocess.run([str(jdk / 'java'), '-cp', f'{classes}:{classpath}', 'de.jadventure.client.CraftAccountProbe',
+                            str(port), mode], cwd=work, check=True, timeout=30)
+        except (RuntimeError, subprocess.SubprocessError):
+            print(log.read_text(encoding='utf-8'), file=sys.stderr)
+            raise
+        finally:
+            server.terminate()
+            try:
+                server.wait(5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+PY

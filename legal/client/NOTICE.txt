@@ -1,0 +1,47 @@
+JAdventure V2 desktop preview
+Local macOS arm64 development use
+
+The code for the miniature scene and camera derives from JAdventure V1
+at 38a026e29f50a65b88bcd2a4b268e963427af10c under MIT.
+MeadowScene.java retains its procedural rendering.
+CameraRig.java takes local view inputs in place of V1 tool and protocol types.
+PreviewClient.java adapts the launch and camera input routes of Launcher.java
+and workspace/DeskInput.java. See ../shared/JAdventure-MIT.txt.
+
+The original humanoid, dragon, animal and equipment GLBs and mappings,
+courtyard GLBs and textures, scenery definitions, arm/hand attachment code,
+and dragon breath display derive from the same JAdventure V1 revision
+under MIT. The checksum catalogue original-models.sha256 identifies the
+runtime resources. The original JAdventure MIT licence is in the shared
+notices. Blender was used for the upstream artwork and is not included.
+
+The client uses the archives and SHA-256 values in credits.tsv.
+jMonkeyEngine Team and contributors, jMonkeyEngine 3.10.0-stable (BSD-3-Clause).
+Original terms in jMonkeyEngine-LICENSE.txt from
+https://github.com/jMonkeyEngine/jmonkeyengine/blob/v3.10.0-stable/LICENSE.md.
+JMonkeyEngine native-common and native-directories 0.1.5 (MIT) retain their
+embedded terms, reproduced in the two accompanying licence files.
+Lightweight Java Game Library and contributors, LWJGL 3.4.3 (BSD-3-Clause).
+Original terms in LWJGL-LICENSE.txt from
+https://github.com/LWJGL/lwjgl3/blob/3.4.3/LICENSE.md.
+Sam Lantinga and contributors, SDL 3.4.14 (zlib).
+The macOS arm64 LWJGL SDL archive identifies SDL commit
+147a8ee32dbf9ac02f3794964490687b6bbda1bc, tag release-3.4.14.
+Original terms in SDL-LICENSE.txt from
+https://github.com/libsdl-org/SDL/blob/release-3.4.14/LICENSE.txt.
+Google and contributors, Gson 2.14.0 (Apache 2.0) and Protocol Buffers Java
+4.35.0 (BSD-3-Clause). See ../shared/Apache-2.0.txt and
+../shared/Protobuf-LICENSE.txt.
+
+The regular development build retains the three original macOS arm64
+native archives and uses the host JDK. Portable images select their target
+archives separately and include the reviewed Eclipse Temurin JRE. The
+image-specific origins and rights are listed in notices/desktop.
+The preview draws original procedural geometry through jME's standard
+unshaded material. No V1 media or game data is loaded. Embedded engine
+resources and native components require review for any distribution.
+
+The native account desktop uses original JAdventure V2 UI and procedural
+humanoid, animal and item meshes with unshaded materials. Text is
+rasterized from the host JDK's logical sans-serif font at run time.
+The application adds no font file, model archive or animation asset.

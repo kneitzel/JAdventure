@@ -1,0 +1,6 @@
+{
+  "class": "de.jadventure.business.world.npc.NpcTemplate",
+  "name": "River Keeper",
+  "key": "keeper",
+  "maxHealth": 40
+}

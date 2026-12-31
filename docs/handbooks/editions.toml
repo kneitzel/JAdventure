@@ -1,19 +1,14 @@
-[user]
-title = "Playing JAdventure"
-lang = "en"
-contents = "docs/USER_GUIDE.md"
-
 [operator]
-title = "Operations manual"
+title = "JAdventure V2 operations"
 lang = "en"
 contents = "docs/OPERATIONS.md"
 
 [developer]
-title = "Developer guide"
+title = "JAdventure V2 development"
 lang = "en"
 contents = "docs/DEVELOPMENT.md"
 
 [specification]
-title = "Local game specification"
+title = "JAdventure V2 specification"
 lang = "en"
 chapters = ["docs/SPECIFICATION.md"]

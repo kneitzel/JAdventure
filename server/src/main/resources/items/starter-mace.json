@@ -1,0 +1,7 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Erster Streitkolben",
+  "key": "starter-mace",
+  "kind": "SWORD",
+  "unitGrams": 870
+}

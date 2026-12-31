@@ -1,0 +1,28 @@
+{
+  "class": "de.jadventure.business.world.trade.Market",
+  "name": "lehmspeer",
+  "area": "zone:lehmspeer",
+  "placement": "haendler",
+  "rates": [
+    {
+      "template": "item:hasenfell",
+      "buying": 1,
+      "selling": 1
+    },
+    {
+      "template": "item:uebungsschild",
+      "buying": 1,
+      "selling": -1
+    }
+  ],
+  "stock": [
+    {
+      "class": "de.jadventure.business.world.item.ItemPiece",
+      "name": "Übungsschild",
+      "pieceId": "45e20000-0000-4000-8000-000000000001",
+      "template": "item:uebungsschild",
+      "kind": "SHIELD"
+    }
+  ],
+  "buybacks": []
+}

@@ -1,0 +1,8 @@
+{
+  "class": "de.jadventure.business.world.item.ItemTemplate",
+  "name": "Giftvorrat der Ausbildung",
+  "key": "starter-poison",
+  "kind": "MATERIAL",
+  "unitGrams": 90,
+  "stackSize": "1/20"
+}

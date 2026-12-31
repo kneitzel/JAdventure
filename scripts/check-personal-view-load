@@ -1,0 +1,152 @@
+#!/bin/sh
+set -eu
+if [ "$#" -ne 0 ]; then
+    echo 'Usage: scripts/check-personal-view-load' >&2
+    exit 2
+fi
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ -z "${JAVA_HOME:-}" ] && [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+python3 scripts/check-rights.py packages
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    python3 scripts/check-rights.py client
+else
+    python3 scripts/check-rights.py client-headless
+fi
+exec python3 - "$root" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import os
+import resource
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+root = Path(sys.argv[1])
+jdk = Path(os.environ['JAVA_HOME']) / 'bin' if 'JAVA_HOME' in os.environ else Path(shutil.which('java')).parent
+runner = root / 'server/target/quarkus-app/quarkus-run.jar'
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}:{client.parent}/lib/*'
+probe = 'de.jadventure.client.PersonalViewLoadProbe'
+
+
+def fixture(directory):
+    directory.mkdir()
+    tiles = [{'x': x, 'y': y, 'rows': ['.' * 32] * 32} for y in range(2) for x in range(6)]
+    actors = [{'id': f'waypoint-{x}', 'position': {'x': x, 'y': 28}, 'template': 'npc:load-marker'}
+              for x in range(9, 185, 8)]
+    world = {'class': 'de.jadventure.business.world.area.Map', 'name': 'personal-load', 'width': 192, 'height': 64,
+             'start': {'x': 4, 'y': 31}, 'gates': {}, 'terrain': tiles, 'npcPlacements': actors}
+    marker = {'class': 'de.jadventure.business.world.npc.NpcTemplate', 'key': 'load-marker',
+              'name': 'Trail Marker', 'maxHealth': 25}
+    (directory / 'map~personal-load.json').write_text(json.dumps(world))
+    (directory / 'npc~load-marker.json').write_text(json.dumps(marker))
+
+
+def recordings(work):
+    configuration = '''<?xml version="1.0" encoding="UTF-8"?>
+<configuration version="2.0" label="JAdventure personal view load">
+    <event name="de.jadventure.PersonalViewSizes">
+        <setting name="enabled">true</setting>
+    </event>
+    <event name="de.jadventure.ExplorationWrite">
+        <setting name="enabled">true</setting>
+        <setting name="threshold">0 ns</setting>
+    </event>
+</configuration>
+'''
+    (work / 'personal-view.jfc').write_text(configuration)
+
+
+def wait_for_account(server, port):
+    deadline = time.monotonic() + 20
+    while server.poll() is None and time.monotonic() < deadline:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            pass
+        finally:
+            connection.close()
+        time.sleep(.05)
+    raise RuntimeError('Isolated P252 account server did not start')
+
+
+def exploration(directory, identities):
+    owners = dict(line.split('=', 1) for line in identities.read_text().splitlines())
+    if set(owners) != {'scout', 'observer'} or owners['scout'] == owners['observer']:
+        raise AssertionError('Probe must supply two different account character addresses')
+    profiles = {owner: name for name, owner in owners.items()}
+    results = {}
+    for path in directory.glob('exploration~*.json'):
+        snapshot = json.loads(path.read_text())
+        profile = profiles.get(snapshot['playerId'])
+        if snapshot['area'] != 'zone:personal-load' or profile is None or profile in results:
+            raise AssertionError('Exploration must belong to exactly one expected profile in the fixture area')
+        cells = snapshot['cells']
+        pages = {(((code >> 8) & 32767) // 32, (code >> 23) // 32) for code in cells}
+        results[profile] = (len(cells), len(pages), path.stat().st_size)
+    if set(results) != set(owners):
+        raise AssertionError('Expected an exploration file for each synthetic profile')
+    if results['scout'][1] != 12 or not 1 <= results['observer'][1] < 12:
+        raise AssertionError('Expected all twelve chunks only in the scout memory')
+    for profile, (cells, chunks, size) in results.items():
+        print(f'P252_{profile.upper()}_MEMORY chunks={chunks} cells={cells} bytes={size}', flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-personal-load-') as tmp:
+    work = Path(tmp)
+    snapshots = work / 'snapshots'
+    fixture(snapshots)
+    recordings(work)
+    bootstrap = work / 'bootstrap'
+    bootstrap.touch(mode=0o600)
+    bootstrap.write_text('Bootstrap-only-P252\n')
+    with socket.socket() as reserve:
+        reserve.bind(('127.0.0.1', 0))
+        port = reserve.getsockname()[1]
+    classes = work / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', str(classes),
+                    str(root / 'scripts/probes/PersonalViewLoadProbe.java')], cwd=work, check=True, timeout=15)
+    log = work / 'server.log'
+    with log.open('wb') as output:
+        server = subprocess.Popen([str(jdk / 'java'), '-Djava.awt.headless=true',
+                                   '-XX:StartFlightRecording=name=P252,settings=personal-view.jfc,filename=personal-view.jfr,dumponexit=true',
+                                   '-Dquarkus.http.host=127.0.0.1', f'-Dquarkus.http.port={port}',
+                                   '-Djadventure.v2.accounts.enabled=true',
+                                   '-Djadventure.v2.accounts.start-map=map:personal-load',
+                                   '-Djadventure.v2.persistence.backend=json',
+                                   f'-Djadventure.v2.persistence.directory={snapshots}',
+                                   f'-Djadventure.v2.accounts.bootstrap-file={bootstrap}', '-jar', str(runner)],
+                                  cwd=work, stdout=output, stderr=subprocess.STDOUT)
+    java = [str(jdk / 'java'), '-Djava.awt.headless=true', '-cp', f'{classes}:{classpath}', probe]
+    try:
+        wait_for_account(server, port)
+        subprocess.run(java + ['run', str(port)], cwd=work, check=True, timeout=150)
+    except (RuntimeError, subprocess.SubprocessError):
+        print(log.read_text(), file=sys.stderr)
+        raise
+    finally:
+        # Other children have already been collected. This isolated wait contributes only the server's CPU.
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        server.terminate()
+        try:
+            server.wait(12)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    print(f'P252_SERVER_CPU user_seconds={after.ru_utime - before.ru_utime:.3f} '
+          f'system_seconds={after.ru_stime - before.ru_stime:.3f}', flush=True)
+    subprocess.run(java + ['report', 'personal-view.jfr'], cwd=work, check=True, timeout=15)
+    exploration(snapshots, work / "profile-ids")
+    print('PERSONAL_VIEW_LOAD_OK profiles=2 chunks=12 rejoins=3', flush=True)
+PY

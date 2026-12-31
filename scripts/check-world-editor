@@ -1,0 +1,150 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    . ./.mvn/temurin.sh
+fi
+exec python3 - "$root" <<'PY'
+from http.client import HTTPConnection
+from pathlib import Path
+from hashlib import sha256
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+root = Path(sys.argv[1])
+source = root / 'server/src/test/resources/editor-world'
+changes = root / 'server/src/test/resources/editor-changes.json'
+editor = root / 'scripts/world-folder'
+client, = (root / 'client/target/app').glob('client-*.jar')
+classpath = f'{client}{os.pathsep}{client.parent}/lib/*'
+server_package = root / 'server/target/quarkus-app'
+server, = (server_package / 'app').glob('server-*.jar')
+server_path = f'{server}{os.pathsep}{server_package}/lib/main/*'
+jdk = Path(os.environ['JAVA_HOME']) / 'bin' if os.environ.get('JAVA_HOME') else Path('.')
+
+
+def command(*args, text=None):
+    """Use the packaged editor command and return its inspected output."""
+    return subprocess.run([editor, *args], input=text, capture_output=True, text=True, check=True, timeout=30).stdout
+
+
+def hashes(directory):
+    """Read exact source and snapshot bytes for the isolation check."""
+    return {path.relative_to(directory): sha256(path.read_bytes()).hexdigest()
+            for path in directory.rglob('*') if path.is_file()}
+
+
+def wait_for_preview(process, port):
+    """Wait for the actual packaged account endpoint with a bounded deadline."""
+    deadline = time.monotonic() + 15
+    while process.poll() is None and time.monotonic() < deadline:
+        connection = HTTPConnection('127.0.0.1', port, timeout=1)
+        try:
+            connection.request('GET', '/account')
+            if connection.getresponse().status == 200:
+                return
+        except OSError:
+            time.sleep(.025)
+        finally:
+            connection.close()
+    raise RuntimeError('The isolated preview did not start')
+
+
+def check_preview(work, saved, map_id, entry, active, classes, name, *options):
+    """Run the regular account transport against a fresh server and verify its cleanup."""
+    with socket.socket() as reserve:
+        reserve.bind(('127.0.0.1', 0))
+        port = reserve.getsockname()[1]
+    log = work / f'{name}.log'
+    environment = os.environ | {'JADVENTURE_V2_PERSISTENCE_DIRECTORY': str(active)}
+    with log.open('wb') as output:
+        preview = subprocess.Popen([editor, 'preview', saved, map_id, entry, str(port)],
+                                   cwd=work, stdout=output, stderr=subprocess.STDOUT, env=environment)
+    try:
+        wait_for_preview(preview, port)
+        subprocess.run([str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{classpath}',
+                        'de.jadventure.client.EditorAccountProbe', str(port), *options],
+                       cwd=work, check=True, timeout=30)
+    except (RuntimeError, subprocess.SubprocessError):
+        print(log.read_text(encoding='utf-8'), file=sys.stderr)
+        raise
+    finally:
+        preview.terminate()
+        preview.wait(timeout=12)
+    temporary = re.search(r'Temporary admin password file: (.+)/initial-password', log.read_text(encoding='utf-8'))
+    assert temporary and not Path(temporary.group(1)).exists(), 'isolated snapshots must be removed after shutdown'
+
+
+with tempfile.TemporaryDirectory(prefix='jadventure-v2-p247-') as location:
+    work = Path(location)
+    saved = work / 'candidate'
+    active = work / 'active'
+    active.mkdir()
+    (active / 'accounts~local.json').write_text('Deliberate active-state sentinel.\n', encoding='utf-8')
+    original_hashes, active_hashes = hashes(source), hashes(active)
+    invalid = work / 'absolute.json'
+    invalid.write_text(json.dumps({'changes': [{'id': 'npc:fox', 'path': '/balance'},
+                                               {'id': 'npc:fox', 'path': '/maxHealth', 'value': 9999}]}), encoding='utf-8')
+    transcript = command('edit', source, text=f'apply {invalid}\napply {changes}\nundo\nredo\nview map:river-yard 0 0\nsave {saved}\nquit\n')
+    assert all(value in transcript for value in ('checked budget: npc:fox', 'Applied checked changes',
+                                                 'Undone', 'Redone', '..#.#..', 'Wrote '))
+    assert command('validate', saved.resolve('World.json')).startswith('Valid world ')
+    balances = command('balance', source, saved)
+    assert 'level=2 reference=' in balances and 'level=3 reference=' in balances and 'health=77' in balances
+    scenario = ('fight', saved, 'map:river-yard', 'lookout', 'fox', '5', '770', '1', 'item:practice-blade')
+    trial = command(*scenario)
+    assert trial == command(*scenario)
+    for technique in ('WARRIOR_STRIKE', 'FIREBALL', 'RENEWAL', 'QUICK_STRIKE', 'LAY_HANDS'):
+        assert f'{technique}=' in trial, trial
+    print('EDITOR_P247_OK edit-undo-redo rejected-absolute-budget save-reopen released-five-class-techniques', flush=True)
+    classes = work / 'classes'
+    subprocess.run([str(jdk / 'javac'), '-cp', classpath, '-d', classes, root / 'scripts/probes/EditorAccountProbe.java'],
+                   cwd=work, check=True, timeout=20)
+    candidate_hashes = hashes(saved)
+    for number in range(2):
+        check_preview(work, saved, 'map:river-yard', 'lookout', active, classes, f'preview-{number}')
+    assert hashes(source) == original_hashes and hashes(active) == active_hashes and hashes(saved) == candidate_hashes
+    print('EDITOR_ISOLATION_P247_OK source candidate active-state byte-identical; preview state removed', flush=True)
+
+    grid_source = root / 'server/src/test/resources/graphical-world'
+    grid_saved = work / 'checked-grid'
+    before_grid = hashes(grid_source)
+    subprocess.run([str(jdk / 'javac'), '-cp', server_path, '-d', classes,
+                    root / 'scripts/probes/GraphicalWorldExportProbe.java'], cwd=work, check=True, timeout=20)
+    subprocess.run([str(jdk / 'java'), '-cp', f'{classes}{os.pathsep}{server_path}',
+                    'de.jadventure.application.world.authoring.GraphicalWorldExportProbe', grid_source, grid_saved],
+                   cwd=work, check=True, timeout=30)
+    assert command('validate', grid_saved.resolve('World.json')).startswith('Valid world ')
+    grid_hashes = hashes(grid_saved)
+    check_preview(work, grid_saved, 'map:lantern-yard', 'porch', active, classes, 'graphical-preview', 'graphical')
+    assert hashes(grid_source) == before_grid and hashes(grid_saved) == grid_hashes and hashes(active) == active_hashes
+    print('EDITOR_GRID_ISOLATION_P260_OK source candidate active-state byte-identical; preview state removed', flush=True)
+
+    # A checked candidate, one exact editor report, and the same class and gear on the real transport.
+    candidate = work / 'checked-definitions'
+    definitions = work / 'definitions.json'
+    definitions.write_text(json.dumps({'changes': [
+        {'id': 'npc:fox', 'path': '/species', 'value': 'wolf'},
+        {'id': 'map:river-yard', 'path': '/entries/trial', 'value': {'x': 5, 'y': 1}},
+    ]}), encoding='utf-8')
+    transcript = command('edit', source, text=f'apply {definitions}\nsave {candidate}\nquit\n')
+    assert 'Applied checked changes' in transcript and 'Wrote ' in transcript
+    setup = ('fight', candidate, 'map:river-yard', 'trial', 'fox', '1', '770', '1', 'class-starter', 'WARRIOR')
+    report = command(*setup)
+    assert report == command(*setup) and 'main=item:starter-sword · off=item:starter-shield' in report
+    technique = re.search(r'Resolved technique: (\S+) \(', report)
+    assert technique and 'WARRIOR_STRIKE=' in report, report
+    assert command('validate', candidate).startswith('Valid world ')
+    definition_hashes = hashes(candidate)
+    check_preview(work, candidate, 'map:river-yard', 'trial', active, classes, 'definition-preview', 'definitions', technique.group(1))
+    assert hashes(source) == original_hashes and hashes(candidate) == definition_hashes and hashes(active) == active_hashes
+    print('EDITOR_DEFINITION_ISOLATION_P262_OK deterministic class and gear; sources and saves unchanged', flush=True)
+
+PY
