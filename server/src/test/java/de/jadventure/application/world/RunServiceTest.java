@@ -463,6 +463,190 @@ class RunServiceTest {
     }
 
     /**
+     * Exercise generated private geometry using real visits, the JSON store and the original booking paths.
+     * @param publicationWork isolated workspace separate from live snapshots
+     * @throws Exception if a temporary definition, booking, or independent restart cannot be verified
+     */
+    @Test
+    @Tag("JADV-235")
+    void generatedGeometryUsesExactActivationAndKeepsConfirmedReceipts(@TempDir Path publicationWork) throws Exception {
+        var plan = TimedRunGeometryProbe.generate(1);
+        assertEquals(plan, TimedRunGeometryProbe.generate(1));
+        var alternate = TimedRunGeometryProbe.generate(2);
+        assertNotEquals(plan, alternate);
+        TimedRunGeometryProbe.validate(plan, plan.key(), 1);
+        TimedRunGeometryProbe.validate(alternate, alternate.key(), 1);
+        assertEquals("key requires its own gate", assertThrows(IllegalArgumentException.class,
+                () -> TimedRunGeometryProbe.validate(plan, plan.target(), 1)).getMessage());
+        assertEquals("helper clearance", assertThrows(IllegalArgumentException.class,
+                () -> TimedRunGeometryProbe.validate(plan, plan.key(), 2)).getMessage());
+        assertEquals("search budget", assertThrows(IllegalArgumentException.class,
+                () -> TimedRunGeometryProbe.requirePath(new Cell(0, 0), new Cell(139, 139),
+                        cell -> cell.x() >= 0 && cell.y() >= 0 && cell.x() < 140 && cell.y() < 140, "blocked")).getMessage());
+
+        Map square = world.persistence().load("map/run-square");
+        NpcTemplate soldier = world.persistence().load("npc/ork-soldat");
+        ItemTemplate pebble = world.persistence().load("item/flusskiesel");
+        ItemTemplate shield = world.persistence().load("item/uebungsschild");
+        ItemTemplate reinforced = world.persistence().load("item/verstaerkter-schild");
+        var firstMap = plan.map("probe-first");
+        var secondMap = plan.map("probe-second");
+        var rules = new RunCatalog(List.of(probeRules(firstMap), probeRules(secondMap)));
+        var local = java.util.Map.of("map/run-square", square.attributes(), "map/probe-first", firstMap.attributes(),
+                "map/probe-second", secondMap.attributes(), "npc/ork-soldat", soldier.attributes(),
+                RunCatalog.ADDRESS, rules.attributes(), "item/flusskiesel", pebble.attributes(),
+                "item/uebungsschild", shield.attributes(), "item/verstaerkter-schild", reinforced.attributes());
+        store = new FaultStore(new JsonAttributeStore(Optional.of(directory), Optional.of(local)));
+        world = world();
+        assertLatePreparationIsDiscarded(firstMap.id());
+
+        var key = new ItemPiece(new ItemTemplate(TimedRunGeometryProbe.KEY, "Trial key", ItemTemplate.Kind.MATERIAL, "2/5"));
+        var player = new Player("Alva", new Inventory(List.of(key)));
+        var first = world.visits().enter(player, SQUARE, "start");
+        var second = open("Beni");
+        var one = world.runs().enter(first, firstMap.name(), UUID.randomUUID(), 0, NOW, java.util.Map.of()).visit();
+        var two = world.runs().enter(second, secondMap.name(), UUID.randomUUID(), 0, NOW, java.util.Map.of()).visit();
+        var firstArea = (Instance) world.visits().currentArea(one);
+        var secondArea = (Instance) world.visits().currentArea(two);
+        assertNotEquals(firstArea.instanceId(), secondArea.instanceId());
+        assertTrue(firstArea.map().isProtected(plan.start()));
+        assertFalse(firstArea.map().allowsHarm(plan.key(), plan.start()));
+        var boss = npc(firstArea, "boss-c");
+        assertNotEquals(boss.npcId(), npc(secondArea, "boss-c").npcId());
+        assertFalse(java.nio.file.Files.exists(directory.resolve("map~probe-first.json")));
+        var gateApproach = new Cell(plan.gate().x() - 1, plan.gate().y());
+        assertEquals(PlayerVisits.MoveResult.ACCEPTED, world.visits().requestMove(one, gateApproach, Gait.WALK, 0));
+        long clock = reach(one, gateApproach, 0);
+        world.persistence().save(player);
+        assertEquals(PlayerVisits.MoveResult.UNREACHABLE, world.visits().requestMove(one, plan.target(), Gait.WALK, clock));
+
+        store.reject = true;
+        assertThrows(IOException.class, () -> world.runs().openDoor(one, TimedRunGeometryProbe.GATE, NOW));
+        assertFalse(firstArea.isGateOpen(TimedRunGeometryProbe.GATE));
+        assertEquals(BigInteger.TWO, saved("Alva").ownership().possessions().carriedPiece(key.pieceId()).quantity());
+        store.lose = true;
+        store.loseReadback = true;
+        assertThrows(TravelService.UncertainCommit.class, () -> world.runs().openDoor(one, TimedRunGeometryProbe.GATE, NOW));
+        assertThrows(IllegalStateException.class, () -> world.runs().status(one, NOW));
+        assertFalse(secondArea.isGateOpen(TimedRunGeometryProbe.GATE));
+        assertEquals(two.location(), world.visits().advance(two, clock));
+
+        var rejoined = world.runs().restore(saved("Alva"), NOW.plusSeconds(1)).orElseThrow();
+        var restored = (Instance) world.visits().currentArea(rejoined);
+        assertEquals(firstMap.attributes(), restored.map().attributes());
+        assertTrue(restored.isGateOpen(TimedRunGeometryProbe.GATE));
+        TimedRunGeometryProbe.requirePath(npc(restored, "boss-b").placement().orElseThrow().position(), plan.target(),
+                cell -> restored.isCellOpen(cell) && !restored.map().isProtected(cell), "helper route blocked");
+        world.runs().openDoor(rejoined, TimedRunGeometryProbe.GATE, NOW.plusSeconds(1));
+        assertEquals(BigInteger.ONE, saved("Alva").ownership().possessions().carriedPiece(key.pieceId()).quantity());
+        assertEquals(PlayerVisits.MoveResult.ACCEPTED, world.visits().requestMove(rejoined, plan.target(), Gait.WALK, clock));
+        reach(rejoined, plan.target(), clock);
+        assertTrue(npc(restored, "boss-a").health() > 0);
+        assertTrue(npc(restored, "boss-b").health() > 0);
+        var defeated = npc(restored, "boss-c");
+        defeated.setHealth(0);
+        restored.recordDefeat(new NpcDefeat(defeated.npcId(), defeated.templateId(), defeated.level(), List.of(
+                new NpcDefeat.Contributor(rejoined.playerId(), 1, 1, 8))));
+        store.lose = true;
+        assertThrows(IOException.class, () -> world.rewards().confirm(rejoined, defeated.npcId(), NOW.plusSeconds(2)));
+        var receipt = world.rewards().confirm(rejoined, defeated.npcId(), NOW.plusSeconds(2)).orElseThrow();
+        assertEquals(receipt.attributes(),
+                world.rewards().confirm(rejoined, defeated.npcId(), NOW.plusSeconds(3)).orElseThrow().attributes());
+
+        var command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
+                System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                TimedRunGeometryProbe.class.getName(), directory.toString(), defeated.npcId().toString(),
+                rejoined.location().areaId().value(), NOW.plusSeconds(3).toString(), publicationWork.toString());
+        var log = directory.resolve("restart.log");
+        var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS), "Restart probe exceeded deadline");
+            assertEquals(0, process.exitValue(), () -> readProbeLog(log));
+            assertTrue(readProbeLog(log).contains("TIMED_RUN_JSON_RESTART_OK"));
+            assertTrue(readProbeLog(log).contains("TIMED_RUN_JSON_PUBLICATION_OK"));
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
+        }
+        var preview = System.getProperty("jadventure.probe.preview");
+        if (preview != null) {
+            TimedRunGeometryProbe.preview(Path.of(preview), plan, soldier);
+        }
+    }
+
+    /**
+     * Complete a detached build after withdrawing its test reservation and check the actual area directory.
+     * @param mapId activation-local map address of the candidate
+     * @throws Exception if the asynchronous staging cannot complete within the test deadline
+     */
+    private void assertLatePreparationIsDiscarded(String mapId) throws Exception {
+        var maps = new WorldMaps(world.objects());
+        var reservations = java.util.concurrent.ConcurrentHashMap.<UUID>newKeySet();
+        var request = UUID.randomUUID();
+        reservations.add(request);
+        var build = new java.util.concurrent.CompletableFuture<Void>();
+        var late = build.thenApplyAsync(ignored -> {
+            try {
+                var staged = maps.stageInstance(mapId);
+                if (reservations.remove(request)) {
+                    world.objects().manage(staged);
+                }
+                return staged;
+            } catch (IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+        });
+        assertTrue(reservations.remove(request));
+        assertFalse(reservations.remove(request));
+        build.complete(null);
+        var discarded = late.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertThrows(IOException.class, () -> world.objects().load("instance:" + discarded.instanceId(), Instance.class));
+        assertThrows(java.nio.file.NoSuchFileException.class, () -> store.load("instance/" + discarded.instanceId()));
+    }
+
+    /**
+     * Drive one accepted movement order with deterministic time until it reaches its target.
+     * @param visit current authorized visit
+     * @param target desired cell
+     * @param clock time of the accepted request in nanoseconds
+     * @return last simulated clock
+     */
+    private long reach(Visit visit, Cell target, long clock) {
+        for (int step = 0; step < 80; step++) {
+            clock += 500_000_000L;
+            if (world.visits().advance(visit, clock).cell().equals(target)) {
+                return clock;
+            }
+        }
+        throw new AssertionError("Visit did not reach " + target);
+    }
+
+    /**
+     * Bind ordinary V2 admission and booking machinery to this activation's technical map key.
+     * @param map generated effective map
+     * @return experimental input for the public entry and private gate
+     */
+    private static RunDefinition probeRules(Map map) {
+        return new RunDefinition(map.name(), SQUARE, ENTRANCE, "arrive", new RunDefinition.Limits(2, 120, 45, 15),
+                List.of(new RunDefinition.Door(TimedRunGeometryProbe.GATE, false, "item:" + TimedRunGeometryProbe.KEY, true)),
+                List.of(new RunDefinition.Stage("terminal", "boss-c", true, "")));
+    }
+
+    /**
+     * Capture the independent JVM result for a failed assertion.
+     * @param log path owned by this test
+     * @return combined child output
+     */
+    private static String readProbeLog(Path log) {
+        try {
+            return java.nio.file.Files.readString(log);
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+
+    /**
      * Only a confirmed hostile effect against the configured occupant opens the original boss attempt.
      * @throws IOException if a real combat step or account snapshot cannot be booked
      */

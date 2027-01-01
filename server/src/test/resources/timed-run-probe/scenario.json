@@ -1,0 +1,8 @@
+{
+  "id": "scenario:fortress",
+  "uuid": "fba04acf-3e5a-45e8-8633-5fc0f8a5ba38",
+  "structure": "structure:three-bastions",
+  "kit": "kit:stone-fortress",
+  "difficulty": "normal",
+  "npc": "npc:ork-soldat"
+}
