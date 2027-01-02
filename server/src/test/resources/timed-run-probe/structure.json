@@ -1,0 +1,7 @@
+{
+  "id": "structure:three-bastions",
+  "uuid": "52360d46-fbd1-4293-ac9f-7e80a22d905f",
+  "entry": "start",
+  "terminal": "boss-c",
+  "branches": ["boss-a", "boss-b"]
+}

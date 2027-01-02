@@ -907,6 +907,37 @@ its own provisional seat.
 
 [JADV-235](SPECIFICATION.md#v2-server-foundation) · [A-197](ASSUMPTIONS.md#implementation-choices)
 
+## P282 Probe generated private geometry on JSON
+
+Run from the project root using JDK 25.
+
+```sh
+./mvnw -B -ntp -pl server -am \
+  '-Dtest=RunServiceTest#generatedGeometryUsesExactActivationAndKeepsConfirmedReceipts' \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The test assembles a small fortress from synthetic masks and uses the ordinary
+movement, gate and reward services with a disposable JSON snapshot directory.
+Check independent same-seed areas, conflicting placement and path cases,
+write failures, and lost acknowledgments. A fresh JVM explicitly applies the
+experimental termination decision before returning the character. It checks the
+saved reward and runs the normal offline install and rollback commands.
+An ordinary saved instance with a missing map must still be rejected.
+
+Optionally pass `-Djadventure.probe.preview=/absolute/path/to/new-folder` to
+export the tested map into a separate disposable world folder. After a normal
+package build, open its protected start in the existing desktop client.
+
+```sh
+scripts/world-folder preview /absolute/path/to/new-folder map:fortress-probe arrive 8791
+scripts/client-account 8791 --personal
+```
+
+The export is a renderer comparison with the generated terrain. Production
+generator definitions, automatic termination on process loss, and cancellation
+of a pending generation need their own integration evidence.
+
 ## P247 Check the world editor and isolated play
 
 Build from the project root with `./mvnw -B -ntp clean package`. Run

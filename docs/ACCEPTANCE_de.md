@@ -967,6 +967,39 @@ Wiederaufnahme ihre eigene reservierte Stelle wieder frei.
 
 [JADV-235](SPECIFICATION_de.md#v2-servergrundlage) · [A-197](ASSUMPTIONS_de.md#festlegungen-der-umsetzung)
 
+## P282 Erzeugte private Geometrie auf JSON erproben
+
+Führe die Probe vom Projektstamm mit JDK 25 aus.
+
+```sh
+./mvnw -B -ntp -pl server -am \
+  '-Dtest=RunServiceTest#generatedGeometryUsesExactActivationAndKeepsConfirmedReceipts' \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Der Test baut eine kleine Festung aus synthetischen Masken. Er nutzt die
+regulären Bewegungs-, Tür- und Belohnungsdienste mit einem temporären
+JSON-Snapshot-Verzeichnis. Prüfe getrennte Instanzen bei gleichem Startwert,
+ungültige Platzierungs- und Wegfälle, Schreibfehler und verlorene
+Bestätigungen. Eine neue JVM wendet die experimentelle Endentscheidung
+ausdrücklich vor der Rückkehr der Figur an. Sie prüft die gespeicherte
+Belohnung und führt die normalen Offline-Befehle für Installation und
+Rollback aus. Eine gewöhnliche gespeicherte Instanz mit fehlender Map wird
+weiterhin abgewiesen.
+
+Mit `-Djadventure.probe.preview=/absolute/path/to/new-folder` lässt sich die
+getestete Map in einen separaten temporären Weltordner exportieren. Öffne
+nach dem üblichen Paketbau ihren geschützten Einstieg im bestehenden Client.
+
+```sh
+scripts/world-folder preview /absolute/path/to/new-folder map:fortress-probe arrive 8791
+scripts/client-account 8791 --personal
+```
+
+Der Export dient zum Vergleich der Darstellung des erzeugten Terrains.
+Produktive Generator-Definitionen, automatisches Laufende bei Prozessverlust
+und Abbruch eines laufenden Aufbaus erfordern eigene Integrationsnachweise.
+
 ## P247 Den Welteditor und die isolierte Spielprobe prüfen
 
 Baue aus dem Projektstamm mit `./mvnw -B -ntp clean package`. Führe
